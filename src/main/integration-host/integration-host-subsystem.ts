@@ -23,7 +23,6 @@ import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import type { FunctionsOf } from './installed-host-spec.js'
-import { answerEgressAsks } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 
@@ -92,10 +91,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 egress: spec.egress,
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
-                  if (!spec.egress) return
-                  if (spec.component !== undefined) {
-                    answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, () => holdsEgress(integrations, spec.principal))
-                  }
+                  if (!spec.egress || spec.component !== undefined) return
                   const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
