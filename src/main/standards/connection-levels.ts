@@ -29,6 +29,8 @@ export interface ConnectionLevels {
   forget (providerId: string): void
   /** Where the levels of installed providers come from. A second call replaces the first. */
   attach (source: ConnectionSource): void
+  /** Asks the score providers about content not installed yet, named by its identifier (`connectionIdOf`), then answers what they settled: what a person is told before they add it. Never rejects. */
+  refreshContent (id: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
   /** Asks the score providers about an installed provider's pinned content, then answers `levelOf`. A curated level, or a provider with no pinned content, asks no one. Never rejects. */
   refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
 }
@@ -48,8 +50,20 @@ export function createConnectionLevels (): ConnectionLevels {
     const curated = rated.get(providerId)
     if (curated !== undefined) return { level: curated.level, by: curated.by }
     const id = source?.contentIdOf(providerId)
-    const settled = id === undefined ? undefined : source?.known(id)
+    return id === undefined ? 'not rated' : settledFor(id)
+  }
+
+  function settledFor (id: string): ConnectionRating | 'not rated' {
+    const settled = source?.known(id)
     return settled === undefined ? 'not rated' : { level: settled.level, by: settled.by }
+  }
+
+  async function ask (id: string, waitMs: number | undefined): Promise<void> {
+    try {
+      await source?.ask(id, waitMs)
+    } catch {
+      // A source that fails leaves the level as it was: the browser never invents one.
+    }
   }
 
   return {
@@ -64,12 +78,12 @@ export function createConnectionLevels (): ConnectionLevels {
     async refresh (providerId, waitMs) {
       const id = rated.has(providerId) ? undefined : source?.contentIdOf(providerId)
       if (id === undefined) return levelOf(providerId)
-      try {
-        await source?.ask(id, waitMs)
-      } catch {
-        // A source that fails leaves the level as it was: the browser never invents one.
-      }
+      await ask(id, waitMs)
       return levelOf(providerId)
+    },
+    async refreshContent (id, waitMs) {
+      await ask(id, waitMs)
+      return settledFor(id)
     }
   }
 }
