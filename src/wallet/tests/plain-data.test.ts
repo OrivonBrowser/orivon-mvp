@@ -55,7 +55,7 @@ describe('every type that crosses a channel is plain data', () => {
   })
 
   it('a log line and the triage', () => {
-    const entry: SigningLogEntry = { at: 1, principal: 'https://shop.example', accountId: 'main', kind: 'cipher', operation: 'encrypt', scheme: 'nip44-v2', path: 'm/44\'/1237\'/0\'/0/0', outcome: 'signed' }
+    const entry: SigningLogEntry = { at: 1, principal: 'https://shop.example', accountEntryId: 'builtin:mnemonic', accountId: 'main', kind: 'cipher', operation: 'encrypt', scheme: 'nip44-v2', path: 'm/44\'/1237\'/0\'/0/0', outcome: 'signed' }
     cloned(entry)
     cloned(emptyTriageState())
     const sources = freshSources()
