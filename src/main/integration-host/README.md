@@ -122,7 +122,9 @@ host (`web3site-data-runner.ts`), so a site whose integration runs in the backgr
 the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
 world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
 is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
-main world, where the page's functions run and where the code they throw is read.
+main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
+declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
+other code or function, a function the page lacks, and a group the browser answers itself, before it records anything.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
 them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
