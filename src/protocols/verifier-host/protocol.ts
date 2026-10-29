@@ -237,8 +237,12 @@ export interface SiteProvenance {
   readonly crossCheck?: CrossCheckReport
 }
 
-/** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed'
+/**
+ * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
+ * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
+ * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
+ */
+export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
 
 /** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
 export interface EthAnsweredBy {
@@ -317,7 +321,7 @@ export type HostRequest =
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
+  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
