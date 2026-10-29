@@ -2641,6 +2641,9 @@ PT-FX-37-2  Delete while the verifier host sleeps leaves the rows until the host
   Expected:  The host stays asleep through steps 2 and 3, and the count in step 3 is unchanged. After step 5 the count has fallen by the first site's chunks. verifier/code-partitions.json holds no site's name at any step
   Failure:   The host started at step 2 or 3: Delete woke it. The count is unchanged after step 5: the queue was lost at the quit or never handed over. The file names a site: the keys were written in clear
   Evidence:  The status page after step 1 and step 3, the three row counts and the contents of the file's "chunks" list (keys only)
+  Status:    open
+````
+
 ### FX-38 An installed component integration answers the codes it provides to a page, through the router
 
 ````
