@@ -9,6 +9,8 @@ export interface ComponentLaunch {
   readonly base: string
   /** Whether the component's type holds its egress grant. */
   readonly egress: boolean
+  /** Whether the person's Background execution switch is on for the integration: the document then also starts the component's background instance, which a component that exports `background.run` runs in. */
+  readonly background: boolean
   /** The functions the component answers for each code it provides, by the names the code's module defines. */
   readonly codes: Readonly<Record<string, readonly string[]>>
 }
@@ -34,9 +36,9 @@ export function parseComponentLaunch (argv: readonly string[]): ComponentLaunch 
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined
-  const { glue, base, egress, codes } = parsed as Record<string, unknown>
-  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
+  const { glue, base, egress, background, codes } = parsed as Record<string, unknown>
+  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || typeof background !== 'boolean' || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
   const entries = Object.entries(codes)
   if (entries.length === 0 || entries.length > MAX_CODES || !entries.every(([, names]) => isNames(names))) return undefined
-  return { glue, base, egress, codes: Object.fromEntries(entries) as Record<string, string[]> }
+  return { glue, base, egress, background, codes: Object.fromEntries(entries) as Record<string, string[]> }
 }

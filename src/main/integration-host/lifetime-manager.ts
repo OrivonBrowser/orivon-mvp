@@ -24,6 +24,8 @@ export interface IntegrationLifetime {
   refusalOf: (principal: Principal) => AcquireRefusal | undefined
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
+  /** The background instance of a component ended by itself, in `failure` or by returning. Counted like a host that stopped; the third in ten minutes makes the integration failing and puts its host to sleep, which ends the instance for good. */
+  backgroundEnded: (principal: Principal, failure: string | undefined) => void
   /** What the router tells of each call. Ids that are not integrations are ignored. */
   readonly outcomes: ProviderOutcomes
   /** The state of every host the manager knows. */
@@ -223,6 +225,14 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (!isIntegration(principal)) return
       log(`[integration-host] ${principal}: ${reason}`)
       strikes.record(principal, kind)
+    },
+    backgroundEnded (principal, failure) {
+      if (!isIntegration(principal)) return
+      log(`[integration-host] ${principal}: its background run ended${failure === undefined ? '' : ` (${failure})`}`)
+      if (strikes.record(principal, 'crash') !== undefined) {
+        // Starting it again and again would not help: the host leaves, and the router lets a call through in time.
+        deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not stop its background run: ${String(error)}`) })
+      }
     },
     outcomes: {
       answered: (id) => { if (isIntegration(id)) strikes.clean(id) },

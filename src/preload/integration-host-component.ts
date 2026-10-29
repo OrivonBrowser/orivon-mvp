@@ -1,6 +1,7 @@
 // A component's host document: provides each code the component answers by handing every call to the component's Worker. The Worker
 // is made at the first call, not at launch, and everything of it stays in this isolated world; the page has no way to reach it.
 import type { OrivonUse } from '../contracts/standards.js'
+import { superviseBackground } from '../integrations/background-run.js'
 import type { ComponentLaunch } from '../main/integration-host/component-launch.js'
 import { createComponentHost } from '../shim/worker/integration-component-host.js'
 import type { ComponentHost, ComponentWorker, ProvidedCallContext } from '../shim/worker/integration-component-host.js'
@@ -32,9 +33,10 @@ export interface ProvidedComponent {
 /**
  * Provides every code of `launch` on `runtime`, and returns the host that owns the component's Worker. The surface is made by the
  * installer a page host gets in its main world, on an object only this isolated world holds: the dispatching, the context a
- * function is handed and the code a failure carries are the same in both.
+ * function is handed and the code a failure carries are the same in both. With the Background execution switch on, it also starts the
+ * component's background instance and starts it again each time it ends.
  */
-export function provideComponent (runtime: Pick<HostRuntime, 'bridge'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ProvidedComponent {
+export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgroundEnded'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker): ProvidedComponent {
   const held: { orivonIntegration?: unknown } = {}
   installHostApi(runtime.bridge, held)
   const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown }
@@ -46,6 +48,8 @@ export function provideComponent (runtime: Pick<HostRuntime, 'bridge'>, launch: 
     implementations.set(code, implementation)
     surface.provide(code, implementation)
   }
+  // Only a host the person allowed to run in the background starts the second instance, and the browser hears of each ending it chooses.
+  if (launch.background) superviseBackground({ instance: host.background, ended: runtime.backgroundEnded })
   return { host, implementations, use }
 }
 

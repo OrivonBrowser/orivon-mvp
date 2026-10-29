@@ -39,10 +39,12 @@ How long a hosted integration's host lives, and when the browser stops asking it
   card shows. There is no toast, no notification and no sound.
 - **A component node may keep running between calls** through a second, background instance (owner decision). The WIT world gains an
   optional `background.run` export; the browser starts it once, only under the Background execution grant, in a second instance that
-  shares only the host's files with the instance serving calls. The lifetime manager starts it, supervises it with the same restart
-  backoff and strikes, stops it with its host, and counts both instances against the host's memory budget. A component without the
-  export runs only inside calls. *Provisional:* the WIT export and the runner that reads it belong to the component runner; the
-  manager's side lands with it, and until then a component host has one instance.
+  shares only the host's files with the instance serving calls. The host's document starts it when the host is up and starts it again
+  each time it ends, waiting one second, then doubling up to a minute, and starting over after a run that lasted a minute. Every ending
+  is reported to the browser, which counts it like a host that stopped: three in ten minutes make the integration failing and put its
+  host to sleep, which ends both instances. A component without the export runs only inside calls. The two instances are Workers of
+  one host document, so they are one host to the pool's cap and share its process; the browser keeps no memory accounting of its
+  own for the second. *Provisional:* that last point, until a measured case shows a component whose background run needs one.
 
 ## Context
 

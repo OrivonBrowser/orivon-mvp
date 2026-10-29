@@ -210,6 +210,12 @@ under the integration's Background execution grant, in a second instance that sh
 `provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
 and its world is `integration`; one that has it is built against `integration-with-background`.
 
+The host's document starts the second instance when the host is up and the launch argument main sets says the switch is on, and starts it
+again each time it ends, after a wait of one second that doubles up to a minute and starts over after a run that lasted a minute. It
+tells the browser of every ending over the host's channel (`background-ended`, with the failure the run ended in or none), and the
+browser counts each as the host having stopped: the third in ten minutes makes the integration failing and puts its host to sleep, which
+ends both instances. The two instances are Workers of one document, so they are one host to the pool's cap.
+
 ## Errors
 
 The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code

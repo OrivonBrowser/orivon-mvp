@@ -210,6 +210,49 @@ describe('a host that stops', () => {
   })
 })
 
+describe('the background instance of a component', () => {
+  it('counts each ending against the integration, and is failing at the third', async () => {
+    const { manager, pool, logs } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    await manager.start(id)
+    manager.backgroundEnded(id, 'limit')
+    manager.backgroundEnded(id, undefined)
+    expect(manager.failing(id)).toBeUndefined()
+    expect(pool.slept).toEqual([])
+    manager.backgroundEnded(id, 'timeout')
+    expect(manager.failing(id)).toMatchObject({ strikes: 3, kind: 'crash' })
+    expect(manager.conditionOf(id)).toMatchObject({ status: 'failing', reason: 'stopped 3 times' })
+    expect(logs.join('\n')).toContain('its background run ended (timeout)')
+  })
+
+  it('puts the host to sleep once it is failing, so the document stops starting the run again', async () => {
+    const { manager, pool } = rig({ backgrounds: ['a'] })
+    const id = principalOf('a')
+    await manager.start(id)
+    for (let ending = 0; ending < 3; ending++) manager.backgroundEnded(id, 'unavailable')
+    await settle()
+    expect(pool.slept).toEqual([id])
+    expect(manager.stateOf(id)).toBe('failed')
+  })
+
+  it('adds up with the host\'s own stops: two endings and a stop make it failing', async () => {
+    const { manager, send } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    await manager.start(id)
+    manager.backgroundEnded(id, undefined)
+    send('a', { kind: 'exit' })
+    send('a', { kind: 'down', reason: 'exited with code 1', restarting: true })
+    manager.backgroundEnded(id, undefined)
+    expect(manager.failing(id)).toMatchObject({ kind: 'crash' })
+  })
+
+  it('keeps no record for a provider that is not an integration', () => {
+    const { manager } = rig({ installed: ['a'] })
+    for (let ending = 0; ending < 4; ending++) manager.backgroundEnded('ipfs-provider', undefined)
+    expect(manager.failing('ipfs-provider')).toBeUndefined()
+  })
+})
+
 describe('health', () => {
   it('is failing after three deadlines missed, skipped for a while, and recovered by a clean answer', async () => {
     const { manager, time } = rig({ installed: ['a'] })

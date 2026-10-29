@@ -154,6 +154,12 @@ standards register, so `launch()` is called from `src/main/index.ts` once `insta
 `afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
 when the cap refused it.
 
+**A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
+when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts
+it and starts it again on its own wait (`src/integrations/background-run.ts`); it tells the channel each time the run ends, and
+`createLifetimeManager` records that as the host having stopped, so a run that ends over and over makes the integration failing and
+puts its host to sleep, which ends the run for good until a call is let through.
+
 **A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
 does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs
 in a Worker. `createComponentHandler` therefore reads the module and the output folder once when the host starts, checks every file

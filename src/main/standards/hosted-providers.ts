@@ -42,6 +42,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     },
     registry: standards.view,
     strike: (principal, reason) => { strike(principal, reason) },
+    backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     log
   })
   hubs.set(standards, hub)

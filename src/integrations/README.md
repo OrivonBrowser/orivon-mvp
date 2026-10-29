@@ -8,7 +8,7 @@ is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill sw
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
 codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
-minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. The design is in
+minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,

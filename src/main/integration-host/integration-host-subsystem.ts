@@ -111,7 +111,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         functionsFrom: (read) => { functionsOf = read },
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
-          strike: kept.strike, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
+          strike: kept.strike, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         }
       })
     },

@@ -63,6 +63,8 @@ export interface HostRuntime {
   readonly accept: (port: ChannelEnd) => boolean
   /** The codes the page has provided, with the names of the functions it gave. */
   readonly provided: () => ReadonlyMap<string, readonly string[]>
+  /** Tells the browser that the background instance of a component ended by itself, in `failure` or by returning. Held for the port like any message, and dropped when the queue is full. */
+  readonly backgroundEnded: (failure: string | undefined) => void
 }
 
 interface Provided {
@@ -200,6 +202,13 @@ export function createHostRuntime (): HostRuntime {
       }
       return true
     },
-    provided: () => new Map([...provided].map(([code, entry]) => [code, entry.names]))
+    provided: () => new Map([...provided].map(([code, entry]) => [code, entry.names])),
+    backgroundEnded: (failure) => {
+      try {
+        post(failure === undefined ? { type: 'background-ended' } : { type: 'background-ended', failure: replyCodeOf(failure) })
+      } catch {
+        // The queue is full or the port is gone; the next ending is told again.
+      }
+    }
   }
 }
