@@ -29,7 +29,7 @@ export interface ComponentStart {
   readonly glue: string
   /** The folder of the glue's core modules. */
   readonly base: string
-  /** Whether the component's type holds its egress grant, which is the only thing that lets its glue name sockets. */
+  /** Whether the component's type holds its egress grant now, which is the only thing that lets its glue name sockets and gives it any. */
   readonly egress: boolean
 }
 
@@ -49,7 +49,51 @@ export interface ComponentUsesReply {
   readonly outcome: ComponentOutcome
 }
 
-export type ToComponent = ComponentStart | ComponentCall | ComponentUsesReply
+/** The most a read asks for, and a write sends, in one round trip. */
+export const READ_BYTES = 64 * 1024
+export const WRITE_BYTES = 64 * 1024
+
+/**
+ * What a component's sockets ask of the host document, which holds the browser's sockets for it. A socket is named by a number the
+ * document chose for this Worker alone, never by the broker's id.
+ */
+export type NetRequest =
+  | { readonly op: 'connect', readonly host: string, readonly port: number }
+  | { readonly op: 'lookup', readonly hostname: string }
+  | { readonly op: 'read', readonly socket: number, readonly max: number }
+  | { readonly op: 'write', readonly socket: number, readonly data: Uint8Array }
+  | { readonly op: 'end' | 'abort' | 'close', readonly socket: number }
+  | { readonly op: 'no-delay', readonly socket: number, readonly on: boolean }
+  | { readonly op: 'keep-alive', readonly socket: number, readonly on: boolean, readonly delayMs?: number }
+
+export interface NetSocketFacts {
+  readonly socket: number
+  readonly remoteAddress: string
+  readonly remotePort: number
+  readonly localAddress: string
+  readonly localPort: number
+}
+
+export type NetValue =
+  | { readonly kind: 'socket', readonly facts: NetSocketFacts }
+  | { readonly kind: 'addresses', readonly addresses: ReadonlyArray<{ readonly address: string, readonly family: 'IPv4' | 'IPv6' }> }
+  /** A read's answer; no bytes means the peer ended its side. */
+  | { readonly kind: 'data', readonly data: Uint8Array }
+  | { readonly kind: 'done' }
+
+/** The answer to a request: its value, or the code of the OrivonError it ended in (`platformCode` as the broker reported it). */
+export type NetOutcome =
+  | { readonly ok: true, readonly value: NetValue }
+  | { readonly ok: false, readonly code: string, readonly platformCode?: string }
+
+/** The answer to a `component-net`. */
+export interface ComponentNetReply {
+  readonly type: 'component-net-reply'
+  readonly id: number
+  readonly outcome: NetOutcome
+}
+
+export type ToComponent = ComponentStart | ComponentCall | ComponentUsesReply | ComponentNetReply
 
 export type FromComponent =
   | { readonly type: 'component-ready', readonly background: boolean }
@@ -58,3 +102,5 @@ export type FromComponent =
   /** The component asks the browser for a code (`orivon:integration/uses`'s `call`). `serving` is the `context.id` it was given, or undefined for its own behalf. */
   | { readonly type: 'component-uses', readonly id: number, readonly code: string, readonly function: string, readonly args: readonly WitValue[], readonly serving: number | undefined }
   | { readonly type: 'component-background-ended', readonly failure: ComponentFailure | undefined }
+  /** The component's sockets ask the host document for one of the browser's. Sent only by a Worker started with `egress`. */
+  | { readonly type: 'component-net', readonly id: number, readonly request: NetRequest }

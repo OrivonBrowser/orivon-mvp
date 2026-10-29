@@ -8,17 +8,23 @@ import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, 
 import { pathSegments } from '../resolution/path-segments.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
+import type { BlockMemory } from '../gateways/cache.js'
 import { GatewayPool } from '../gateways/gateways.js'
 import type { Fetch } from '../gateways/gateways.js'
 import { ChunkSource } from './chunk-fetch.js'
 import type { ChunkDeps } from './chunk-fetch.js'
+import { CHECK_HERE, CheckTally, tallied } from './chunk-check.js'
+import type { ChunkChecker } from './chunk-check.js'
 import { feedOf, resolveFeed } from './feed.js'
-import type { FeedIndexStore } from './feed.js'
+import type { FeedId, FeedIndexStore, KeptFeedUpdates, ResolvedFeed } from './feed.js'
+import { KeptFeeds } from './kept-feeds.js'
 import { openFile, readWhole } from './joiner.js'
 import { decodeNode, lookup } from './mantaray.js'
 import type { ManifestNode } from './mantaray.js'
 import { DEFAULT_LIMITS } from './limits.js'
 import type { SwarmLimits } from './limits.js'
+import { startNode } from './node-wait.js'
+import type { Held, NodeStart, StartNode } from './node-wait.js'
 import { referenceCid, referenceOfCid } from './reference.js'
 import type { RoutePace } from '../route-pace.js'
 
@@ -27,13 +33,28 @@ export interface SwarmGathererOptions {
   /** Bee-API origins asked for `/chunks`, in order of preference; none means Swarm content cannot be opened. A local node is the intended one. */
   readonly endpoints: readonly string[]
   readonly feedIndexes: FeedIndexStore
-  /** Held before each mount reads anything: the node the endpoints name may need starting. A rejection fails the mount as it is. */
-  readonly beforeMount?: (signal: AbortSignal) => Promise<void>
+  /**
+   * Where the update a mount followed a feed to is kept between runs, for a mount that has a partition. A feed followed before is
+   * then followed again at once, from that update checked afresh, while a look for a newer one runs in the background and
+   * is used from the next mount. Unset, every mount of a feed asks the network.
+   */
+  readonly keptUpdates?: KeptFeedUpdates
+  /**
+   * Asks for the node the endpoints name, which may need starting, when a mount begins. The mount does not wait for it: a read
+   * waits only where a chunk has to come from an endpoint, before any request is sent, and a rejection fails that read as it is.
+   */
+  readonly beforeMount?: StartNode
+  /** Every mount waits for `beforeMount` before it reads anything, chunks it holds included: the node's answer is what says Swarm is switched off. */
+  readonly holdMounts?: boolean
   readonly limits?: Partial<SwarmLimits>
   /** The route these requests travel, which stretches every wait the limits were written for. Direct when unset. */
   readonly route?: RoutePace
-  /** A line for the report log: how long a mount and a large file took, and a bulk read that fell back. No line names a site or an address. */
+  /** A line for the report log: how long a mount and a large file took, how many chunks came from disk, and a bulk read that fell back. No line names a site or an address. */
   readonly log?: (line: string) => void
+  /** Where verified chunks are kept between mounts. The host gives one that also keeps them on disk; unset, they are kept in memory for the life of this gatherer. */
+  readonly memory?: BlockMemory
+  /** Where a chunk read from the node is checked against its address (the store behind `memory` has its own). Unset, in the thread that reads it. */
+  readonly checker?: ChunkChecker
 }
 
 const DEFAULT_INDEX_DOCUMENT = 'index.html'
@@ -44,6 +65,54 @@ const HAS_EXTENSION = /\.[^./]+$/
 const NODES_KEPT = 64
 /** A file at least this large has its read time logged. */
 const LOGGED_FILE_BYTES = 256 * 1024
+
+/** What one mount or one file read counts for its log line. */
+interface Tally extends Held {
+  chunks: number
+  readonly checks: CheckTally
+}
+
+function newTally (): Tally {
+  return { chunks: 0, checks: new CheckTally() }
+}
+
+/** ", N from a kept update" for a log line, and nothing when every feed was asked of the network. */
+function keptNote (feeds: number): string {
+  return feeds > 0 ? `, ${String(feeds)} from a kept update` : ''
+}
+
+/** ", N chunks from disk" for a log line, and nothing when none came from disk. */
+function diskNote (chunks: number): string {
+  return chunks > 0 ? `, ${String(chunks)} chunks from disk` : ''
+}
+
+/** How long a mount or a file read was held for the node, or that it was not. */
+function nodeNote (tally: Held): string {
+  return tally.waitedMs === undefined ? 'did not wait for the node' : `waited ${String(tally.waitedMs)} ms for the node`
+}
+
+/**
+ * `memory` adding to `tally` each chunk its `recallKept` takes from disk. A lookup answers later and others run beside it,
+ * so what counts is that it found a chunk, not a count taken before and after: each mount and each file read keeps a
+ * tally of its own, whatever else is being read.
+ */
+function counted (memory: BlockMemory, tally: Tally): BlockMemory {
+  const lookUp = memory.recallKept
+  if (lookUp === undefined) return memory
+  return {
+    remember: (partition, key, block) => { memory.remember(partition, key, block) },
+    recall: (partition, key) => memory.recall(partition, key),
+    recallKept: async (partition, key, ran) => {
+      const found = await lookUp.call(memory, partition, key, (on) => {
+        tally.checks.note(on)
+        ran?.(on)
+      })
+      if (found !== undefined) tally.chunks++
+      return found
+    },
+    share: (partition, key, start) => memory.share(partition, key, start)
+  }
+}
 
 function swarmRecord (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => r.pointer.kind === 'swarm')
@@ -67,7 +136,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
   const deps: ChunkDeps | undefined = options.endpoints.length === 0
     ? undefined
     : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, options.route === undefined ? {} : { route: options.route }), limits, ...(options.log !== undefined && { log: options.log }) }
-  const memory = new BlockCache()
+  const memory: BlockMemory = options.memory ?? new BlockCache()
+  const keeping = deps === undefined || options.keptUpdates === undefined ? undefined : new KeptFeeds(deps, options.feedIndexes, options.keptUpdates, () => options.route?.firstWait(limits.feedCheckTimeoutMs) ?? limits.feedCheckTimeoutMs, options.log)
 
   return {
     id: 'swarm',
@@ -77,21 +147,46 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
       const startedAt = Date.now()
-      await options.beforeMount?.(signal)
-      const nodeReadyAt = Date.now()
-      const source = partition === undefined ? new ChunkSource(deps, NO_BLOCK_MEMORY) : new ChunkSource(deps, memory, partition)
+      const node = startNode(options.beforeMount, signal)
+      const fromDisk = newTally()
+      if (options.holdMounts === true) await node.ready(signal, fromDisk)
+      const sourceOf = (tally: Tally, waitingOn: NodeStart): ChunkSource => {
+        const ready = async (reader: AbortSignal): Promise<void> => { await waitingOn.ready(reader, tally) }
+        const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
+        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready) : new ChunkSource(checking, counted(memory, tally), partition, ready)
+      }
+      const source = sourceOf(fromDisk, node)
       const refusals: Refusal[] = []
       const onRefusal = (refusal: Refusal): void => { refusals.push(refusal) }
       const nodes = new Map<string, ManifestNode>()
 
       /** Nodes are read under whichever request asked, and kept only once whole. */
-      const loaderFor = (forSignal: AbortSignal) => async (reference: string): Promise<ManifestNode> => {
+      const loaderFor = (forSignal: AbortSignal, from: ChunkSource = source) => async (reference: string): Promise<ManifestNode> => {
         const kept = nodes.get(reference)
         if (kept !== undefined) return kept
-        const file = await openFile(async (address) => await source.get(address, forSignal, onRefusal), reference, { maxBytes: limits.maxManifestNodeBytes, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => source.leaves(parent, leaves, forSignal, onRefusal))
+        const file = await openFile(async (address) => await from.get(address, forSignal, onRefusal), reference, { maxBytes: limits.maxManifestNodeBytes, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => from.leaves(parent, leaves, forSignal, onRefusal))
         const node = decodeNode(await readWhole(file, limits.maxManifestNodeBytes))
         if (nodes.size < NODES_KEPT) nodes.set(reference, node)
         return node
+      }
+
+      let newerKept = false
+      let fromKept = 0
+      /** Follows `feed` to its newest update: the one kept for this partition when it still checks out, otherwise the network's, which is then kept. */
+      const followFeed = async (feed: FeedId): Promise<ResolvedFeed> => {
+        if (keeping !== undefined && partition !== undefined) {
+          const kept = await keeping.follow(feed, partition)
+          if (kept !== undefined) {
+            fromKept++
+            void keeping.newest(feed, partition, kept.index, async (reader) => { await node.again().ready(reader) }).then((found) => { if (found !== undefined && found > kept.index) newerKept = true })
+            return kept
+          }
+        }
+        // Nothing usable is kept, so the answer is the network's, and the node has to be there to give it.
+        await node.ready(signal, fromDisk)
+        const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
+        if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
+        return resolved
       }
 
       let root = rootOf(record)
@@ -105,11 +200,11 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           break
         }
         if (hops >= limits.maxPointerHops) throw new ResolutionError('unverifiable', `more than ${String(limits.maxPointerHops)} feeds between a name and its content`)
-        const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
+        const resolved = await followFeed(feed)
         pointers.push(resolved.step)
         root = resolved.root
       }
-      options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (the node ready after ${String(nodeReadyAt - startedAt)} ms, ${String(pointers.length - 1)} feeds followed)`)
+      options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (${nodeNote(fromDisk)}, ${String(pointers.length - 1)} feeds followed${keptNote(fromKept)}${fromDisk.checks.describe()}${diskNote(fromDisk.chunks)})`)
       let failedResource: string | undefined
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
@@ -118,10 +213,10 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         throw error
       }
 
-      async function openUnchecked (path: string, range: GatherRange | undefined, openSignal: AbortSignal): Promise<GatheredFile> {
+      async function openUnchecked (path: string, range: GatherRange | undefined, openSignal: AbortSignal, fileSource: ChunkSource, manifestSource: ChunkSource): Promise<GatheredFile> {
         const segments = pathSegments(path)
         if (segments === undefined) throw new ResolutionError('not-found', `${path} is not a path this site can hold`)
-        const load = loaderFor(openSignal)
+        const load = loaderFor(openSignal, manifestSource)
         const directory = segments.length === 0 || path.endsWith('/')
         const base = segments.join('/')
         const asIndex = `${base === '' ? '' : `${base}/`}${indexDocument}`
@@ -132,7 +227,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           found = await lookup(root, served, load, limits.maxNodesPerLookup)
         }
         if (found?.entry === undefined) throw new ResolutionError('not-found', `${path} is not in this site`)
-        const file = await openFile(async (address) => await source.get(address, openSignal, onRefusal), found.entry, { maxBytes: limits.maxBytesPerOpen, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => source.leaves(parent, leaves, openSignal, onRefusal))
+        const file = await openFile(async (address) => await fileSource.get(address, openSignal, onRefusal), found.entry, { maxBytes: limits.maxBytesPerOpen, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => fileSource.leaves(parent, leaves, openSignal, onRefusal))
         const declared = found.metadata?.['Content-Type']
         const contentType = declared !== undefined && CONTENT_TYPE.test(declared) && !HAS_EXTENSION.test(served) ? declared : undefined
         return {
@@ -147,10 +242,14 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         gatherer: 'swarm',
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
+        hasNewer: () => newerKept,
         async open (path, range, openSignal = signal) {
           let file: GatheredFile
+          const fileDisk = newTally()
+          // The node's answer to the mount's ask is not its answer now, and every read of this file waits on one ask.
+          const waitingOn = node.again()
           try {
-            file = await openUnchecked(path, range, openSignal)
+            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn), sourceOf(fromDisk, waitingOn))
           } catch (error) {
             return noteFailure(error, path)
           }
@@ -165,7 +264,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
                   read += part.length
                   yield part
                 }
-                if (read >= LOGGED_FILE_BYTES) options.log?.(`swarm: a file read, ${String(read)} bytes in ${String(Date.now() - openedAt)} ms`)
+                if (read >= LOGGED_FILE_BYTES) options.log?.(`swarm: a file read, ${String(read)} bytes in ${String(Date.now() - openedAt)} ms${fileDisk.waitedMs === undefined ? '' : `, ${nodeNote(fileDisk)}`}${fileDisk.checks.describe()}${diskNote(fileDisk.chunks)}`)
               } catch (error) {
                 noteFailure(error, path)
               }

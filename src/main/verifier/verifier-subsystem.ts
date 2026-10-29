@@ -61,6 +61,7 @@ import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
+import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
@@ -184,6 +185,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   changed()
 }
 
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
+}
+
 /**
  * The person switched the light client on or off: applied at once. The host builds its config when it starts, so it sleeps
  * and its next request rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it
@@ -215,13 +222,11 @@ export function swarmSettingChanged (): void {
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition
- * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for.
+ * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for. The Swarm
+ * chunks the host keeps are keyed by the same salt: the host exits, and its files go (`forget-node-data.ts`).
  */
-export async function forgetIpfsNodeData (): Promise<void> {
-  await ipfsNode.forget()
-  verifierStore().rotatePartitionSalt()
-  // The host holds the old salt from its start; its next request rebuilds its config with the new one.
-  idleHost()
+export async function forgetNodeData (): Promise<void> {
+  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, directory: () => verifierStore().directory, currentSalt: () => verifierStore().partitionSalt() })
 }
 
 /** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */

@@ -24,6 +24,7 @@ import type { OverlayHostHandle } from '../overlays/overlay-host.js'
 import { extensionPopupPanel } from '../extensions/extension-popup-host.js'
 import type { ShellServices } from './shell-services.js'
 import type { TabManager } from './tabs.js'
+import { openFromActiveTab } from './open-from-browser.js'
 import { reloadFromCard } from './reload-from-card.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
@@ -58,7 +59,9 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },
     // The proxy's address is set from the tunnel menu as Settings sets it: through the same store, so it is checked, saved and followed the same way.
-    proxySetup(ctx, services.settings))
+    proxySetup(ctx, services.settings),
+    // The tunnel popover opened for a tab reads and sets the tab's own choice: the same call a test seam makes, so nothing else decides it.
+    { choiceOf: (id) => { const record = tabs.record(id); return record === undefined ? undefined : { choice: record.tunnelChoice } }, set: (id, choice) => { tabs.setTunnelChoice(id, choice) } })
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents())
@@ -93,20 +96,20 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
       },
       isPrivate: services.isPrivate
     }),
-    // "Open <the home an app names>": a new tab at that name.
+    // "Open <the home an app names>": a new tab at that name, in the tunnel of the tab the popover is about.
     (domain) => {
       siteInfo.close()
-      tabs.createTab(`https://${domain}/`)
+      openFromActiveTab(tabs, `https://${domain}/`)
     },
     // A "?" on the Web3 Score page: the page that says what the levels mean, in a new tab.
     () => {
       siteInfo.close()
       openWeb3ScoreHelp(tabs)
     },
-    // "Report a problem with this site": a new tab at the address the app's manifest names.
+    // "Report a problem with this site": a new tab at the address the app's manifest names, in the tunnel of the tab the popover is about.
     (url) => {
       siteInfo.close()
-      tabs.createTab(url)
+      openFromActiveTab(tabs, url)
     },
     // The "Change the order for every site" link: a page of the shell, which the popover gives way to.
     (page, path) => {

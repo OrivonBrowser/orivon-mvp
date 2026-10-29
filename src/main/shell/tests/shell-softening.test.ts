@@ -7,7 +7,7 @@ import { badgeOf, createShellSoftening, shownScoreOf } from '../shell-softening.
 const SITE = 'https://site.eth'
 
 const SCORE: Web3Score = {
-  level: 4, overridden: false, judgedBy: 'Attila', pending: false, delivery: 3, deliveryOverridden: false, localDev: false,
+  level: 4, overridden: false, judgedBy: 'Attila', disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: false, localDev: false,
   unscored: false, noProvider: false, unreachable: false, unprotected: false, server: undefined
 }
 
@@ -31,7 +31,7 @@ function trust (shown: { level: number, judged: boolean, status?: string, pendin
 
 describe('shownScoreOf', () => {
   it('reads a level a provider judged as judged', () => {
-    expect(shownScoreOf(SCORE, UNLOCKS)).toEqual({ judged: true, level: 4, anyWarning: false, badge: { level: 4, by: 'Attila' } })
+    expect(shownScoreOf(SCORE, UNLOCKS)).toEqual({ judged: true, level: 4, anyWarning: false, warnings: [], badge: { level: 4, by: 'Attila' } })
   })
 
   it('does not read as judged a level a later provider gave while the first one could not be reached, though the shield names that provider', () => {
@@ -40,6 +40,11 @@ describe('shownScoreOf', () => {
 
   it('carries a warning from any provider', () => {
     expect(shownScoreOf(SCORE, { ...UNLOCKS, warnings: [{ by: 'Kann', kind: 'phishing' }] })?.anyWarning).toBe(true)
+  })
+
+  it('carries each warning, named by its provider, for a prompt to draw', () => {
+    const warnings = [{ by: 'Kann', kind: 'phishing' as const }, { by: 'Mira', kind: 'drainer' as const }]
+    expect(shownScoreOf(SCORE, { ...UNLOCKS, unlock: false, warnings })?.warnings).toEqual(warnings)
   })
 
   it('reads no score as none', () => {

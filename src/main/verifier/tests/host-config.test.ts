@@ -64,7 +64,8 @@ describe('swarmEndpoints', () => {
 })
 
 describe('buildHostConfig', () => {
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}) } as unknown as VerifierStore
+  let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
     installedSources: { forHost: () => [] },
@@ -79,6 +80,7 @@ describe('buildHostConfig', () => {
   })
 
   beforeEach(() => {
+    chunkPlace = undefined
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
     vi.mocked(tunnelFront).mockResolvedValue(undefined)
@@ -105,6 +107,12 @@ describe('buildHostConfig', () => {
     expect(config.lightClient?.executionRpcs).toEqual(['https://rpc.example.com/x'])
     expect(config.lightClient?.ownServers).toEqual({ execution: true, consensus: false })
     expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
+  })
+
+  it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
+    expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
+    chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
+    expect((await buildHostConfig(inputs('node'))).swarmChunks).toEqual({ dir: '/profile/verifier', salt: 'salt' })
   })
 
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {

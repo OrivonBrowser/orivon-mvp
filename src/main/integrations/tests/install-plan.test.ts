@@ -13,6 +13,8 @@ const score: Integration = { type: 'web3-score', id: 'score', name: 'Site score'
 const search: Integration = { type: 'search', id: 'search', name: 'Search', url: 'https://s.example/?q=%s' }
 const catalogue: Integration = { type: 'catalogue', id: 'cat', name: 'Catalogue', feed: 'https://feed.example/a.json' }
 const standard: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'TRADE_0_1@site.example', module: 'std.json', hash: SHA }
+const pageNode: Integration = { ...nodeDeclaration('page', ['BTC_NET_0_1']), entry: 'node.html' }
+const componentNode: Integration = { ...nodeDeclaration('wasm', ['BTC_NET_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA }
 
 async function planOf (integrations: readonly Integration[] | undefined, ids?: readonly string[]): Promise<InstallPlan> {
   const result = await buildInstallPlan(planDeps(manifestRead(integrations)).deps, { hintedUrl: ORIGIN, ids })
@@ -87,7 +89,8 @@ describe('the declarations that need files at run time', () => {
   it('asks for the bundle only when an item that can be installed needs a file', async () => {
     expect((await planOf([{ ...score, panel: 'panel.html' }])).needsBundle).toBe(true)
     expect((await planOf([score, search])).needsBundle).toBe(false)
-    expect((await planOf([{ ...nodeDeclaration('page', ['BTC_NET_0_1']), entry: 'node.html' }])).needsBundle).toBe(false)
+    expect((await planOf([componentNode])).needsBundle).toBe(false)
+    expect((await planOf([pageNode])).needsBundle).toBe(true)
   })
 })
 
@@ -114,6 +117,15 @@ describe('the uses a declaration lists', () => {
     service.providers.order('ETH_NET_0_1', ['helios', 'dallas'])
     const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'ETH_NET_0_1_READONLY')]), { standards: service }).deps, { hintedUrl: ORIGIN })
     expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios', 'dallas'])
+  })
+
+  it('names only the providers that answer a group of the use, so a node declared for sending is not named for a read', async () => {
+    const providers = providerTable(
+      { id: 'sender', name: 'Sender', where: 'a server', codes: ['ETH_NET_0_1'], groups: { ETH_NET_0_1: ['broadcast'] }, call: async () => null },
+      { id: 'helios', name: 'Helios', where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null }
+    )
+    const result = await buildInstallPlan(planDeps(manifestRead([withUses(search, 'ETH_NET_0_1_READONLY')]), { standards: standardsWith(undefined, providers) }).deps, { hintedUrl: ORIGIN })
+    expect(result.ok && result.plan.items[0]?.uses[0]?.answeredBy.map((answerer) => answerer.id)).toEqual(['helios'])
   })
 
   it('names the browser as the answerer of a code the browser answers itself', async () => {
@@ -146,12 +158,31 @@ describe('the uses a declaration lists', () => {
 
 describe('the refusals on an item', () => {
   it('sit on the item that earns them, and leave the others installable', async () => {
-    const plan = await planOf([score, nodeDeclaration('n', ['BTC_NET_0_1']), withUses(search, 'XMR_0_1')])
+    const plan = await planOf([score, componentNode, withUses(search, 'XMR_0_1')])
     expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
   })
 
+  it('lets a network node that runs as a page in, and keeps one that runs as a component out with the words of the gate', async () => {
+    const plan = await planOf([pageNode, componentNode, { ...pageNode, id: 'other', hosting: 'page' }])
+    expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
+    expect(plan.items[1]?.refusals[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('refuses a network node that runs as a page and names no page, whatever a test build skips', async () => {
+    const bare = nodeDeclaration('bare', ['BTC_NET_0_1'])
+    const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([bare]), over).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+    }
+    expect(await refusals({})).toEqual(['no-page'])
+    expect(await refusals({ skipRunnableGate: true })).toEqual(['no-page'])
+    const words = (await planOf([bare])).items[0]?.refusals[0]?.words
+    expect(words).toBe('BARE names no page to run, so it cannot be added.')
+  })
+
   it('leaves out the check that this build can run the hosting when a test build asks, and no other', async () => {
-    const page = { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
+    const page = componentNode
     const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
       const result = await buildInstallPlan(planDeps(manifestRead([page, withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')]), over).deps, { hintedUrl: ORIGIN })
       if (!result.ok) throw new Error(result.refusal.words)

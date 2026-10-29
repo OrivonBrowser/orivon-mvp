@@ -24,7 +24,7 @@ describe('RouteStore', () => {
     const path = fileIn()
     new RouteStore(path).setEntry(APP, 'nym')
     expect(new RouteStore(path).has(APP)).toBe(true)
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [APP], via: {}, off: [], apart: [], apartProxy: [], apartDirect: [] })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [APP], via: {}, off: [], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
   })
 
   it('turns a route off, says whether anything changed, and tells listeners only when something did', () => {
@@ -283,7 +283,7 @@ describe('website origins in the store', () => {
     store.setEntry('http://news.example', 'nym')
     store.keepApart('http://news.example', 'nym')
     expect(store.stateOf('http://news.example')).toBe('nym')
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ origins: [], via: {}, apart: [], apartProxy: [], apartDirect: [] })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ origins: [], via: {}, apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
   })
 
   it('does not write over an unreadable file when the record of storage changes', () => {
@@ -322,7 +322,7 @@ describe('each origin names its own tunnel', () => {
     store.setEntry(OTHER, 'socks5')
     store.setEntry(APP, 'off')
     const written = JSON.parse(readFileSync(path, 'utf8'))
-    expect(written).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, OTHER], via: { [OTHER]: 'socks5' }, off: [APP], apart: [], apartProxy: [], apartDirect: [] })
+    expect(written).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, OTHER], via: { [OTHER]: 'socks5' }, off: [APP], apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
     const again = new RouteStore(path)
     expect([again.stateOf(SITE), again.stateOf(OTHER), again.stateOf(APP)]).toEqual(['nym', 'socks5', 'off'])
     expect(again.has(OTHER)).toBe(true)
@@ -354,6 +354,27 @@ describe('each origin names its own tunnel', () => {
     const raw = `{ "version": 1, "profiles": 1, "kinds": 1, "origins": ["${SITE}", "${OTHER}"], "via": { "${OTHER}": "socks5", "${SITE}": "tor", "https://unlisted.example": "socks5", "__proto__": "socks5" } }`
     const parsed = parseRoutes(raw)
     expect([...(parsed?.entries ?? [])]).toEqual([[SITE, 'nym'], [OTHER, 'socks5']])
+  })
+
+  it('keeps a third-party tunnel entry across a restart and its storage in a profile of its own, and an older build reads the entry as Nym', () => {
+    const path = fileIn()
+    const first = new RouteStore(path)
+    first.setEntry(SITE, 'integration')
+    first.keepApart(SITE, 'integration')
+    const written = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+    expect(written).toMatchObject({ origins: [SITE], via: { [SITE]: 'integration' }, apartIntegration: [SITE], apart: [], apartProxy: [] })
+    const again = new RouteStore(path)
+    expect(again.stateOf(SITE)).toBe('integration')
+    expect(again.apart('integration')).toEqual([SITE])
+    expect(again.isApartAnywhere(SITE)).toBe(true)
+    // An older build does not know the kind: the origin stays listed as routed and is read as Nym, never as direct.
+    expect(parseRoutes(JSON.stringify({ ...written, via: {} }))?.entries.get(SITE)).toBe('nym')
+  })
+
+  it('refuses the third-party tunnel in a private window held to Nym', () => {
+    const held = new RouteStore(null, { onlyKind: 'nym' })
+    expect(() => held.setEntry(SITE, 'integration')).toThrow(RouteStoreError)
+    expect(held.stateOf(SITE)).toBeUndefined()
   })
 
   it('gives an origin an unmarked file lists the tunnel that was the choice, and an origin off stays off', () => {
@@ -391,7 +412,7 @@ describe('migrating a file written before each origin named its own tunnel', () 
     const store = new RouteStore(path, { legacyKind: 'nym' })
     expect(store.stateOf(SITE)).toBe('nym')
     store.migrateToKinds(true)
-    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: {}, off: [KEPT], apart: [SITE], apartProxy: [], apartDirect: [KEPT] })
+    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: {}, off: [KEPT], apart: [SITE], apartProxy: [], apartIntegration: [], apartDirect: [KEPT] })
   })
 
   it('puts every origin on the proxy and moves the record of storage with its folder when the choice was the proxy', () => {
@@ -400,7 +421,7 @@ describe('migrating a file written before each origin named its own tunnel', () 
     const store = new RouteStore(path, { legacyKind: 'socks5' })
     expect(store.stateOf(SITE)).toBe('socks5')
     store.migrateToKinds(true)
-    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: { [SITE]: 'socks5', [APP]: 'socks5' }, off: [KEPT], apart: [], apartProxy: [SITE], apartDirect: [KEPT] })
+    expect(written(path)).toEqual({ version: 1, profiles: 1, kinds: 1, origins: [SITE, APP], via: { [SITE]: 'socks5', [APP]: 'socks5' }, off: [KEPT], apart: [], apartProxy: [SITE], apartIntegration: [], apartDirect: [KEPT] })
     const again = new RouteStore(path, { legacyKind: 'nym' })
     expect([again.stateOf(SITE), again.stateOf(APP)]).toEqual(['socks5', 'socks5'])
     expect(again.apart('socks5')).toEqual([SITE])

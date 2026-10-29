@@ -2,11 +2,16 @@ import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
 import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
+import { isScoreLevel } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
+import type { MixProvider } from '../../trust/score-mix.js'
+import { paintShield, web3Shield } from '../web3-shield.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
 import { developerModeNote, hasListedNames, judgedElsewhereNote, unusableNamesNote } from '../../trust/name-binding.js'
 import { shortVersion } from '../pages/shared/version-words.js'
+import { securityLine, warningLine } from '../../trust/warning-words.js'
+import type { MixWarning } from '../../trust/score-mix.js'
 
 // The Web3 Score page. It leads with the Website level of the canonical Web3
 // scores page: Level 1 or 2 as this browser observes it, decided by whether
@@ -193,6 +198,83 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   ]
 }
 
+/** What a provider that judged nothing says in the list of every provider. */
+const SAYS_WORDS = { 'not-judged': 'not judged', 'no-answer': 'did not answer', asking: 'still asking' } as const
+
+function providerRow (provider: MixProvider): HTMLLIElement {
+  const li = document.createElement('li')
+  li.className = 'provider-row'
+  const name = document.createElement('span')
+  name.className = 'provider-name'
+  name.textContent = provider.name
+  li.append(name)
+  if (provider.first) {
+    const first = document.createElement('span')
+    first.className = 'provider-first'
+    first.textContent = 'first'
+    li.append(first)
+  }
+  const says = document.createElement('span')
+  says.className = 'provider-says'
+  if (typeof provider.says === 'string') {
+    says.classList.add('silent')
+    says.textContent = SAYS_WORDS[provider.says]
+  } else {
+    const shield = web3Shield()
+    paintShield(shield, isScoreLevel(provider.says.level) ? provider.says.level : null)
+    const level = document.createElement('span')
+    level.textContent = `Level ${String(provider.says.level)}`
+    says.append(shield, level)
+  }
+  li.append(says)
+  return li
+}
+
+/** Every provider that was asked, in the person's order, with what each said: the level shown is the first one's that judged the page, and here is how the others stand. Left out when one provider was asked. */
+function providersSection (trust: SiteTrust): HTMLElement[] {
+  const { providers } = trust.mix
+  if (providers.length < 2) return []
+  const list = document.createElement('ul')
+  list.className = 'provider-list'
+  list.append(...providers.map(providerRow))
+  return [document.createElement('hr'), paragraph('section-heading', 'Every provider'), list]
+}
+
+/** The longest provider name the warnings spell out: the page wraps what is long, but a provider names itself. */
+const WARNING_NAME_CHARS = 80
+
+function warningRow (warning: MixWarning): HTMLLIElement {
+  const li = document.createElement('li')
+  li.className = 'warning-row'
+  li.append(paragraphSpan('warning-text', warningLine([warning], WARNING_NAME_CHARS) ?? ''))
+  if (warning.note !== undefined) li.append(paragraphSpan('warning-note', warning.note))
+  return li
+}
+
+function paragraphSpan (className: string, text: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = className
+  span.textContent = text
+  return span
+}
+
+/** Every warning any provider gave, named by the provider and in its order, above the level it does not change: a warning is never folded into a level. Nothing when none warns. */
+function warningsSection (trust: SiteTrust): HTMLElement[] {
+  const { warnings } = trust.mix
+  if (warnings.length === 0) return []
+  const list = document.createElement('ul')
+  list.className = 'warning-list'
+  list.append(...warnings.map(warningRow))
+  return [paragraph('section-heading', 'Warnings'), list, document.createElement('hr')]
+}
+
+/** The lowest Security level any provider gave, whose it is, and the note it gave with it. Nothing when none gave one. */
+function securitySection (trust: SiteTrust): HTMLElement[] {
+  const { security } = trust.mix
+  if (security === null) return []
+  return [document.createElement('hr'), paragraph('security-line', securityLine(security)), ...(security.note === undefined ? [] : [paragraph('security-note', security.note)])]
+}
+
 /** Operations run 1 to 5, Level 4 and up green; connections run 1 to 3, coloured as the Delivery scale is. */
 function partColour (level: number, scale: 'operation' | 'connection'): string {
   if (scale === 'operation') return `level-${String(Math.min(level, 4))}`
@@ -284,7 +366,10 @@ export function renderWeb3Page (container: HTMLElement, trust: SiteTrust | null,
     return
   }
 
+  container.append(...warningsSection(trust))
   container.append(...levelSection(trust, onHelp))
+  container.append(...securitySection(trust))
+  container.append(...providersSection(trust))
 
   if (trust.name !== undefined) {
     container.append(document.createElement('hr'), paragraph('section-heading', 'Name'))

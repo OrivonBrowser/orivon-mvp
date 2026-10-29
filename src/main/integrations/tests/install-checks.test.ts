@@ -28,17 +28,17 @@ describe('the runnable gate', () => {
       score(),
       { type: 'catalogue', id: 'c', name: 'C', feed: 'https://feed.example/a.json' },
       { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
-      standard('TRADE_0_1@site.example')
+      standard('TRADE_0_1@site.example'),
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      nodeDeclaration('n', ['BTC_NET_0_1']),
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       resolverDeclaration('r', ['.sol']),
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
@@ -51,11 +51,39 @@ describe('the runnable gate', () => {
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
-    expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+    expect(checkDeclaration({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
   })
 
-  it('refuses a component-hosted node, and a runnable type hosted another way', () => {
+  it('lets in a tunnel that a page hosts and carries TCP', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], entry: 'tunnel.html' }
+
+    expect(checkDeclaration(tunnel, CTX)).toEqual([])
+    expect(checkDeclaration({ ...tunnel, kinds: ['tcp', 'udp'] }, CTX)).toEqual([])
+    expect(checkDeclaration({ ...tunnel, hosting: 'page' }, CTX)).toEqual([])
+  })
+
+  it('still refuses a tunnel a component hosts, with the words of a build that cannot run it yet', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA }
+
+    expect(codesOf(tunnel)).toEqual(['not-runnable'])
+    expect(checkDeclaration(tunnel, CTX)[0]?.words).toBe('This version of Orivon cannot run tunnel integrations yet.')
+  })
+
+  it('refuses a tunnel that carries only datagrams, because no opener for them exists', () => {
+    const tunnel: Integration = { type: 'tunnel', id: 't', name: 'T', kinds: ['udp'], entry: 'tunnel.html' }
+
+    expect(codesOf(tunnel)).toEqual(['not-runnable'])
+    expect(checkDeclaration(tunnel, CTX)[0]?.words).toContain('only datagrams')
+  })
+
+  it('refuses a component-hosted network node, data gathering and tunnel until their conformance runs through the component runner', () => {
     expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).toContain('not-runnable')
+    expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
+  })
+
+  it('refuses a runnable type hosted another way', () => {
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'data' })).toContain('not-runnable')
     expect(codesOf({ ...score(), hosting: 'page', entry: 'score.html' })).toContain('not-runnable')
   })
 })
@@ -181,7 +209,7 @@ describe('who may define a code', () => {
 
 describe('an integration that has the network', () => {
   const node = (...uses: string[]): Integration => withUses(nodeDeclaration('n', ['BTC_NET_0_1']), ...uses)
-  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable')
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
 
   it('cannot use a crypto code, an address code, an Account or a payment', () => {
     for (const code of ['XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) {

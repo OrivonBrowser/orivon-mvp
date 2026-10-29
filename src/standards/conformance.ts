@@ -16,6 +16,8 @@ export type ConformanceTimer = (fire: () => void, ms: number) => () => void
 export interface ConformanceOptions {
   /** Also run vectors marked `live`, which need the real network. */
   readonly includeLive?: boolean
+  /** Only the vectors of functions in these groups (the groups a profile covers); a vector of any other group is neither run nor counted. Absent, every group. */
+  readonly groups?: readonly string[]
   /** The clock the per-function deadline runs on; tests pass one they drive by hand. */
   readonly timer?: ConformanceTimer
 }
@@ -49,6 +51,9 @@ const HEX_BYTES = /^(?:[0-9a-f]{2})*$/
  * group (or of a core-answered module) is skipped: the core answers it, so an
  * integration's run does not include it.
  *
+ * A profile's implementation is held to the vectors of the groups the profile covers (`options.groups`), never to those of a
+ * group it did not claim.
+ *
  * A vector whose arguments break the declared shape is never handed to
  * `invoke`: the core refuses such a call 'invalid' first, so the vector passes
  * only when it expects that refusal. Each call is held to the function's
@@ -73,6 +78,7 @@ export async function runConformance (
       ran += 1
       continue
     }
+    if (options.groups !== undefined && !options.groups.includes(fn.group)) continue
     if (isCoreAnswered(module, fn) || (vector.live === true && options.includeLive !== true)) {
       skipped += 1
       continue

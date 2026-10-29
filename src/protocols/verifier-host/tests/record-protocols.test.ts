@@ -32,7 +32,7 @@ interface Spied extends HostDeps {
 
 /** A host whose three ways out each serve every server with the same page and say what they were asked for. */
 function deps (overrides: Partial<HostDeps> = {}, resolve: (host: string) => readonly string[] = () => [PUBLIC]): Spied {
-  const via: Spied['via'] = { fetch: [], record: [], routed: { nym: [], socks5: [] }, resolved: [] }
+  const via: Spied['via'] = { fetch: [], record: [], routed: { nym: [], socks5: [], integration: [] }, resolved: [] }
   const posted: FromHost[] = []
   return {
     via,
