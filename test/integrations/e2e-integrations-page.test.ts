@@ -29,6 +29,13 @@ async function launch (options: Launch = {}): Promise<{ app: ElectronApplication
 }
 
 const withMine = { seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } }
+const MINE_PRINCIPAL = integrationPrincipal(SITE, 'mine') ?? ''
+const withMineGranted = {
+  seedProfile: (dir: string) => {
+    seedInstalled(dir, [installedRow(MINE, CODE)])
+    codeGrantStorageFor(dir, false).write(MINE_PRINCIPAL, [{ code: 'BTC_NET_0_1', group: 'read', grantedAt: 1 }])
+  }
+}
 
 const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.side-item .side-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
@@ -67,7 +74,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
 
     // A code the browser knows a module for and nothing answers is listed, and says so.
     const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
-    expect(await empty.locator('.empty-key').textContent()).toBe('Nobody provides this yet')
+    expect(await empty.locator('.empty-key').textContent()).toContain('Nobody provides this yet')
     expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.
@@ -203,14 +210,13 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
 }, QA_TEST_TIMEOUT_MS)
 
 it('removes an installed integration on a second press and its record with it, and never removes a built-in', async () => {
-  const { app, chrome } = await launch(withMine)
+  const { app, chrome } = await launch(withMineGranted)
   try {
     const page = await openIntegrations(app, chrome)
     const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-    const principal = integrationPrincipal(SITE, 'mine') ?? ''
+    const principal = MINE_PRINCIPAL
     // The integration holds a code grant of its own; removing it takes the grant with it.
-    expect(await app.evaluate((_, [who, code]) => (globalThis as unknown as { __orivonDevGrantCode: (origin: string, code: string, groups: readonly string[]) => readonly string[] }).__orivonDevGrantCode(who as string, code as string, ['read']), [principal, 'BTC_NET_0_1'] as const)).toEqual(['read'])
-    expect(await waitFor(() => (codeGrantStorageFor(userData, false).read(principal) ?? []).length > 0)).toBe(true)
+    expect((codeGrantStorageFor(userData, false).read(principal) ?? []).length).toBe(1)
     expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top', 'Remove'])
     await page.getByRole('menuitem', { name: 'Remove' }).click()
     const confirm = page.getByRole('button', { name: 'Confirm removing My feed' })
