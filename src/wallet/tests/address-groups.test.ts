@@ -4,6 +4,7 @@ import {
   isValidLabel, renameGroup, setSiteChoice
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
+import { parseTriageState } from '../triage-state.js'
 import { HARDENED } from '../key-list.js'
 import { BTC, ETH, NOSTR } from './fixtures.js'
 
@@ -169,6 +170,13 @@ describe('setSiteChoice', () => {
     expect(choiceFor(state, SITE, ETH)).toEqual({ principal: SITE, code: ETH, groupId: MAIN_GROUP_ID, listId: 'builtin:eth-metamask' })
     expect(choiceFor(state, `integration:${SITE}#pay`, ETH)?.groupId).toBe('a')
     expect(choiceFor(state, SITE, BTC)).toBeUndefined()
+  })
+
+  it('stores only the six known fields of a choice, so the saved file reads back', () => {
+    const wide = { principal: SITE, code: ETH, groupId: MAIN_GROUP_ID, listId: 'l', accountEntryId: 'x', accountId: 'y', extra: 1 }
+    const state = ok(setSiteChoice(emptyTriageState(), wide))
+    expect(Object.keys(state.choices[0] as object).sort()).toEqual(['accountEntryId', 'accountId', 'code', 'groupId', 'listId', 'principal'])
+    expect(parseTriageState(JSON.parse(JSON.stringify(state)), { acceptPrincipal: () => true }).ok).toBe(true)
   })
 
   it('keeps the group, and so its index, when the list or the account changes', () => {

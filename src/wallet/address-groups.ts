@@ -156,7 +156,9 @@ export function setSiteChoice (state: TriageState, choice: SiteChoice): TriageEd
   if (!indexed.ok) return indexed
   const others = indexed.state.choices.filter((existing) => existing.principal !== choice.principal || existing.code !== choice.code)
   if (others.length >= MAX_CHOICES) return refuse('too-many')
-  return done({ ...indexed.state, choices: [...others, choice] })
+  const { principal, code, groupId, listId, accountEntryId, accountId } = choice
+  const stored: SiteChoice = { principal, code, groupId, ...(listId === undefined ? {} : { listId }), ...(accountEntryId === undefined || accountId === undefined ? {} : { accountEntryId, accountId }) }
+  return done({ ...indexed.state, choices: [...others, stored] })
 }
 
 /** Whether the optional names of a choice are bounded strings, and the account is named by both parts or neither. */

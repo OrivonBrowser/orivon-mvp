@@ -2,7 +2,7 @@
 // contract's `AccountDescriptor`; there is no second one here.
 
 import type { AccountDescriptor } from '../contracts/index.js'
-import { parseStandardCode } from '../broker/policy/standard-code.js'
+import type { ModuleKind } from '../standards/module-format.js'
 import { CIPHER_SCHEME } from './account.js'
 import { parseKeyPattern } from './key-list.js'
 
@@ -23,18 +23,16 @@ export type DescriptorProblem =
   | 'transport-not-network'
   | 'bad-payload-size'
 
-/** Whether a standard code is a network code: its name ends in the `NET` segment (`BTC_NET_0_1`, `NOSTR_NET_0_1`). */
-export function isNetworkCode (code: string): boolean {
-  const parsed = parseStandardCode(code)
-  const segments = parsed?.name.split('_') ?? []
-  return segments.length > 1 && segments[segments.length - 1] === 'NET'
-}
+/** The module kind of a standard code, as the standards registry knows it; undefined for a code it does not hold. */
+export type KindOf = (code: string) => ModuleKind | undefined
 
 /**
  * The first thing wrong with a descriptor, or null. A key held somewhere else names the one network code it reaches
  * the key through; a key held here or on a device names none, because an Account that holds keys has no network.
+ * A code is a network code when its module is of kind `network-node`, whatever its name says; a code `kindOf` does
+ * not know is refused.
  */
-export function descriptorProblem (descriptor: AccountDescriptor): DescriptorProblem | null {
+export function descriptorProblem (descriptor: AccountDescriptor, kindOf: KindOf): DescriptorProblem | null {
   const { algorithm, key, context } = descriptor
   if (!WORD.test(algorithm.mode) || !WORD.test(algorithm.scheme) || algorithm.capabilities.length > MAX_CAPABILITIES ||
     !algorithm.capabilities.every((capability) => WORD.test(capability))) return 'bad-algorithm'
@@ -42,7 +40,7 @@ export function descriptorProblem (descriptor: AccountDescriptor): DescriptorPro
   if (!HOLDERS.includes(key.held)) return 'bad-holder'
   if (key.transport !== undefined && key.held !== 'elsewhere') return 'transport-without-elsewhere'
   if (key.transport === undefined && key.held === 'elsewhere') return 'elsewhere-without-transport'
-  if (key.transport !== undefined && !isNetworkCode(key.transport)) return 'transport-not-network'
+  if (key.transport !== undefined && kindOf(key.transport) !== 'network-node') return 'transport-not-network'
   if (!Number.isInteger(context.maxPayloadSize) || context.maxPayloadSize < 1 || context.maxPayloadSize > MAX_PAYLOAD) return 'bad-payload-size'
   return null
 }

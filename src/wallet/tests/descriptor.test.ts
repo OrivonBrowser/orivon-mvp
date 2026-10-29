@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountDescriptor } from '../descriptor.js'
-import { descriptorProblem, isNetworkCode, offersCipher } from '../descriptor.js'
+import { descriptorProblem as problemOf, offersCipher } from '../descriptor.js'
 import { descriptorServes } from '../compatibility.js'
-import { BTC_REQUIRES, ECDSA, ETH_REQUIRES, MNEMONIC, NOSTR_REQUIRES, SCHNORR, VAULT, descriptor } from './fixtures.js'
+import { BTC_REQUIRES, ECDSA, ETH_REQUIRES, MNEMONIC, NOSTR_REQUIRES, SCHNORR, VAULT, descriptor, kindOf } from './fixtures.js'
+
+const descriptorProblem = (value: AccountDescriptor): ReturnType<typeof problemOf> => problemOf(value, kindOf)
 
 const withKey = (key: Partial<AccountDescriptor['key']>): AccountDescriptor => ({ ...descriptor(ECDSA, ['m/{*}']), key: { keyList: ['m/{*}'], held: 'here', ...key } })
 
@@ -11,8 +13,11 @@ describe('descriptorProblem', () => {
     expect(descriptorProblem(withKey({}))).toBeNull()
     expect(descriptorProblem(withKey({ held: 'device' }))).toBeNull()
     expect(descriptorProblem(withKey({ held: 'elsewhere', transport: 'NOSTR_NET_0_1' }))).toBeNull()
-    expect(descriptorProblem(withKey({ held: 'elsewhere', transport: 'CUSTODY_NET_0_1@custody.example' }))).toBeNull()
     expect(descriptorProblem(withKey({ held: 'elsewhere', transport: 'BTC_NET_0_1_READONLY' }))).toBeNull()
+  })
+
+  it.each(['IPFS_0_1', 'BTC_PRICE_0_1', 'CUSTODY_0_1@custody.example'])('accepts %j as the transport, because its module is a network node', (transport) => {
+    expect(descriptorProblem(withKey({ held: 'elsewhere', transport }))).toBeNull()
   })
 
   it('takes a transport only with a key held elsewhere', () => {
@@ -21,7 +26,7 @@ describe('descriptorProblem', () => {
     expect(descriptorProblem(withKey({ held: 'elsewhere' }))).toBe('elsewhere-without-transport')
   })
 
-  it.each(['ETH_0_1', 'IPFS_0_1', 'BTC_PRICE_0_1', 'NET_0_1', 'nostr_net_0_1', 'NOSTR_NET', '', 'NOSTR_NET_0_1@', 'NOSTR_NETWORK_0_1'])('refuses %j as the one transport', (transport) => {
+  it.each(['ETH_0_1', 'X_NET_0_1@x.example', 'UNKNOWN_0_1', 'constructor', 'NET_0_1', 'nostr_net_0_1', 'NOSTR_NET', '', 'NOSTR_NET_0_1@', 'NOSTR_NETWORK_0_1'])('refuses %j as the one transport, whatever its name', (transport) => {
     expect(descriptorProblem(withKey({ held: 'elsewhere', transport }))).toBe('transport-not-network')
   })
 
@@ -44,17 +49,6 @@ describe('descriptorProblem', () => {
   })
 })
 
-describe('isNetworkCode', () => {
-  it('reads the NET segment of the name, not any occurrence of the letters', () => {
-    expect(isNetworkCode('ETH_NET_0_1')).toBe(true)
-    expect(isNetworkCode('ETH_NET_0_1_READONLY')).toBe(true)
-    expect(isNetworkCode('ETH_0_1')).toBe(false)
-    expect(isNetworkCode('NETWORK_0_1')).toBe(false)
-    expect(isNetworkCode('NET_ETH_0_1')).toBe(false)
-    expect(isNetworkCode('not a code')).toBe(false)
-  })
-})
-
 describe('offersCipher', () => {
   it('is true only for a descriptor that lists nip44-v2', () => {
     expect(MNEMONIC.map(offersCipher)).toEqual([false, true])
@@ -66,23 +60,23 @@ describe('offersCipher', () => {
 describe('descriptorServes', () => {
   it('serves each built-in Crypto from the matching descriptor of the mnemonic Account', () => {
     const [ecdsa, schnorr] = MNEMONIC as [AccountDescriptor, AccountDescriptor]
-    expect(descriptorServes(ecdsa, ETH_REQUIRES)).toBeNull()
-    expect(descriptorServes(ecdsa, BTC_REQUIRES)).toBeNull()
-    expect(descriptorServes(schnorr, NOSTR_REQUIRES)).toBeNull()
-    expect(descriptorServes(ecdsa, NOSTR_REQUIRES)).toBe('scheme')
-    expect(descriptorServes(schnorr, ETH_REQUIRES)).toBe('scheme')
+    expect(descriptorServes(ecdsa, ETH_REQUIRES, kindOf)).toBeNull()
+    expect(descriptorServes(ecdsa, BTC_REQUIRES, kindOf)).toBeNull()
+    expect(descriptorServes(schnorr, NOSTR_REQUIRES, kindOf)).toBeNull()
+    expect(descriptorServes(ecdsa, NOSTR_REQUIRES, kindOf)).toBe('scheme')
+    expect(descriptorServes(schnorr, ETH_REQUIRES, kindOf)).toBe('scheme')
   })
 
   it('does not serve a Crypto whose subtree the key list never reaches', () => {
-    expect(descriptorServes(descriptor(ECDSA, ['m/84\'/{*}']), ETH_REQUIRES)).toBe('no-key-path')
-    expect(descriptorServes(descriptor(ECDSA, ['m/44\'/60\'/{0-*}\'/0/0']), ETH_REQUIRES)).toBeNull()
+    expect(descriptorServes(descriptor(ECDSA, ['m/84\'/{*}']), ETH_REQUIRES, kindOf)).toBe('no-key-path')
+    expect(descriptorServes(descriptor(ECDSA, ['m/44\'/60\'/{0-*}\'/0/0']), ETH_REQUIRES, kindOf)).toBeNull()
   })
 
   it('names a capability the descriptor lacks', () => {
-    expect(descriptorServes(descriptor(SCHNORR, ['m/{*}'], {}, ['sign']), NOSTR_REQUIRES)).toBe('capability')
+    expect(descriptorServes(descriptor(SCHNORR, ['m/{*}'], {}, ['sign']), NOSTR_REQUIRES, kindOf)).toBe('capability')
   })
 
   it('refuses a descriptor that is itself not well-formed before reading anything else', () => {
-    expect(descriptorServes(withKey({ held: 'elsewhere' }), ETH_REQUIRES)).toBe('invalid-descriptor')
+    expect(descriptorServes(withKey({ held: 'elsewhere' }), ETH_REQUIRES, kindOf)).toBe('invalid-descriptor')
   })
 })

@@ -5,6 +5,7 @@ import type { AccountDescriptor } from '../contracts/index.js'
 import type { AddressListInfo } from './address-list.js'
 import type { CryptoRequires } from './crypto.js'
 import { descriptorProblem } from './descriptor.js'
+import type { KindOf } from './descriptor.js'
 import { keyListCovers, keyListsOverlap, parseTemplate } from './key-list.js'
 import type { PathTemplate } from './key-list.js'
 
@@ -24,8 +25,8 @@ export type ServeRefusal =
  * network) that the descriptor leaves out is a refusal of its own: absent is not a match. An Account with no key path,
  * such as the password vault, overlaps nothing, so no coin's Crypto is ever served by it.
  */
-export function descriptorServes (descriptor: AccountDescriptor, requires: CryptoRequires): ServeRefusal | null {
-  if (descriptorProblem(descriptor) !== null) return 'invalid-descriptor'
+export function descriptorServes (descriptor: AccountDescriptor, requires: CryptoRequires, kindOf: KindOf): ServeRefusal | null {
+  if (descriptorProblem(descriptor, kindOf) !== null) return 'invalid-descriptor'
   if (descriptor.algorithm.scheme !== requires.scheme) return 'scheme'
   if (!requires.capabilities.every((capability) => descriptor.algorithm.capabilities.includes(capability))) return 'capability'
   const { chain, network } = descriptor.context

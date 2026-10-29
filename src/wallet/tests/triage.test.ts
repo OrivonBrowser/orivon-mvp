@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backToBuiltIn, makeDefault, remove, replaceActive, setState } from '../../integrations/registry-edit.js'
+import { add, backToBuiltIn, makeDefault, remove, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { MAIN_GROUP_ID, allocateGroup, emptyTriageState, ensureIndex, forgetSite, groupOf, indexOf, setSiteChoice } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
@@ -195,6 +195,17 @@ describe('listsFor', () => {
     expect(listVerdicts(sources, ETH, ledger)[0]).toMatchObject({ ok: false, reason: 'account-cannot-derive' })
   })
 
+  it('derives a list from any descriptor of the account that serves the Crypto, and takes the scheme from it', () => {
+    const two = [descriptor('secp256k1-ecdsa', ['m/44\'/60\'/0\'/0/{0-*}']), descriptor('secp256k1-ecdsa', ['m/44\'/60\'/{0-*}\'/0/0'])]
+    const both: TriageSources = { ...sources, accounts: [accountOffer('multi', two)] }
+    const account = compatibleAccounts(both, ETH)[0]
+    expect(account?.descriptor).toBe(two[0])
+    expect(ids(listsFor(both, ETH, account))).toEqual(['eth-metamask', 'eth-ledger-live'])
+    expect(listVerdicts(both, ETH, account)[1]).toMatchObject({ ok: true, descriptor: two[1] })
+    const at = state(ensureIndex(state(setSiteChoice(emptyTriageState(), { principal: SHOP, code: ETH, groupId: MAIN_GROUP_ID, listId: 'builtin:eth-ledger-live' })), MAIN_GROUP_ID, ETH))
+    expect(address(both, at, SHOP).path).toBe('m/44\'/60\'/0\'/0/0')
+  })
+
   it('ignores a list with no registry row and a row with no list', () => {
     const extra = list('eth-orphan', ETH, 'm/44\'/60\'/0\'/1/{i}')
     expect(ids(listsFor({ ...sources, lists: [...sources.lists, extra] }, ETH))).toEqual(['eth-metamask', 'eth-ledger-live'])
@@ -286,7 +297,7 @@ describe('no two groups share an address, through every change the registry and 
     let sources = freshSources({ accounts: [accountOffer('main', MNEMONIC), accountOffer('second', MNEMONIC, 'builtin:mnemonic', { createdAt: 2 })] })
     const rows = [builtInRow('mnemonic', 'account', 'account'), builtInRow('eth', 'crypto', ETH), installedRow({ type: 'address-list', id: 'extra', name: 'Extra', codes: [ETH] }, ETH)]
     sources = { ...sources, entries: registryOf(...rows, builtInRow('eth-metamask', 'address-list', ETH), builtInRow('eth-ledger-live', 'address-list', ETH), builtInRow('eth-legacy', 'address-list', ETH)), lists: [METAMASK, LEDGER_LIVE, LEGACY, list('extra', ETH, 'm/44\'/60\'/0\'/2/{i}', { id: 'https://site.example#extra' })] }
-    const origins = ['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example', 'https://e.example']
+    const origins = ['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example', 'https://e.example', 'https://f.example']
     let at = emptyTriageState()
     const connect = (origin: string, groupId: string, extra: { listId?: string, accountId?: string } = {}): void => {
       at = state(setSiteChoice(at, { principal: origin, code: ETH, groupId, ...extra, ...(extra.accountId === undefined ? {} : { accountEntryId: 'builtin:mnemonic' }) }))
@@ -323,7 +334,13 @@ describe('no two groups share an address, through every change the registry and 
     sources = withEntries(sources, makeDefault(sources.entries, rowOf('eth-legacy', ETH)))
     expect(sharedByDifferentGroups()).toEqual([])
 
-    sources = withEntries(sources, remove(sources.entries, { id: 'https://site.example#extra', key: ETH }))
+    const EXTRA = 'https://site.example#extra'
+    const extraRow = installedRow({ type: 'address-list', id: 'extra', name: 'Extra', codes: [ETH] }, ETH)
+    connect(origins[4] as string, separate('gx'), { listId: EXTRA })
+    expect(sharedByDifferentGroups()).toEqual([])
+    sources = withEntries(sources, remove(sources.entries, { id: EXTRA, key: ETH }))
+    sources = withEntries(sources, add(sources.entries, extraRow))
+    connect(origins[5] as string, separate('gy'), { listId: EXTRA })
     connect(origins[4] as string, separate('g3'))
     at = forgetSite(at, origins[1] as string)
     connect(origins[1] as string, separate('g4'))
@@ -334,8 +351,8 @@ describe('no two groups share an address, through every change the registry and 
     expect(sharedByDifferentGroups()).toEqual([])
     const held = at.groups.map((group) => indexOf(group, ETH))
     expect(new Set(held).size).toBe(held.length)
-    expect(held).toEqual([0, 1, 2, 3, 4, 5])
-    expect(at.next[ETH]).toBe(6)
+    expect(held).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(at.next[ETH]).toBe(8)
     for (const origin of origins) expect(siteAddressFor(sources, at, origin, ETH).ok).toBe(true)
   })
 })

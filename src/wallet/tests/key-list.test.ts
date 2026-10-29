@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { keyListCovers, keyListMatches, keyListsOverlap, parseKeyPattern, parsePath, parseTemplate, pathForIndex } from '../key-list.js'
 import { READ_PATH_SPELLINGS, REFUSED_PATH_SPELLINGS } from './path-spellings.js'
 
-/** [key list, path, matches]. Written before the grammar: S5-04's `m/{*}` must reach every coin's subtree. */
+/** [key list, path, matches]. The mnemonic Account's `m/{*}` must reach every coin's subtree. */
 const MATCHES: ReadonlyArray<readonly [readonly string[], string, boolean]> = [
   // {*} spans one or more trailing segments, hardened ones included
   [['m/{*}'], 'm/44\'/60\'/0\'/0/5', true],

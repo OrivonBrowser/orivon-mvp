@@ -2,6 +2,7 @@ import type { AccountDescriptor, Integration, IntegrationType } from '../../cont
 import { add } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { ModuleKind } from '../../standards/module-format.js'
 import type { AccountSummary } from '../account.js'
 import type { AddressListInfo } from '../address-list.js'
 import type { CryptoRequires } from '../crypto.js'
@@ -23,6 +24,9 @@ export const descriptor = (scheme: string, keyList: readonly string[], extra: Pa
   key: { keyList, held: 'here', ...extra },
   context: { maxPayloadSize: 65536 }
 })
+
+export const KINDS: TriageSources['kinds'] = { NOSTR_NET_0_1: 'network-node', IPFS_0_1: 'network-node', BTC_PRICE_0_1: 'network-node', 'CUSTODY_0_1@custody.example': 'network-node', BTC_NET_0_1_READONLY: 'network-node', ETH_0_1: 'crypto', 'X_NET_0_1@x.example': 'crypto' }
+export const kindOf = (code: string): ModuleKind | undefined => Object.hasOwn(KINDS, code) ? KINDS[code] : undefined
 
 export const MNEMONIC = [descriptor(ECDSA, ['m/{*}']), descriptor(SCHNORR, ['m/{*}'], {}, ['sign', 'nip44-v2'])]
 export const LEDGER = [descriptor(ECDSA, ['m/44\'/60\'/{0-*}\'/0/0'], { held: 'device' })]
@@ -76,6 +80,7 @@ export function freshSources (overrides: Partial<TriageSources> = {}): TriageSou
     cryptos,
     lists: [METAMASK, LEDGER_LIVE, BIP84, BIP86, NIP06],
     accounts: [accountOffer('main', MNEMONIC)],
+    kinds: KINDS,
     ...overrides
   }
 }

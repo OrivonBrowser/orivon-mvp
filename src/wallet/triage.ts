@@ -9,9 +9,11 @@ import type { AccountSummary } from './account.js'
 import { choiceFor, groupOf, indexOf, MAIN_GROUP_ID } from './address-groups.js'
 import type { TriageState } from './address-groups.js'
 import type { AddressListInfo, DerivationListInfo } from './address-list.js'
+import type { ModuleKind } from '../standards/module-format.js'
 import { descriptorServes, listFits } from './compatibility.js'
 import type { ListRefusal, ServeRefusal } from './compatibility.js'
 import type { CryptoRequires } from './crypto.js'
+import type { KindOf } from './descriptor.js'
 import { pathForIndex } from './key-list.js'
 import type { PathTemplate } from './key-list.js'
 
@@ -36,7 +38,11 @@ export interface TriageSources {
   /** Matched to registry rows by `id` and `code`; a list with no row, or a row with no list, is not offered. */
   readonly lists: readonly AddressListInfo[]
   readonly accounts: readonly AccountOffer[]
+  /** The module kind of each code a descriptor may name as its transport, from the standards registry. A code missing here is not a network code. */
+  readonly kinds: Readonly<Record<string, ModuleKind>>
 }
+
+const kindOfIn = (sources: TriageSources): KindOf => (code) => Object.hasOwn(sources.kinds, code) ? sources.kinds[code] : undefined
 
 export interface CompatibleAccount {
   readonly offer: AccountOffer
@@ -49,7 +55,7 @@ export type AccountVerdict =
   | { readonly ok: false, readonly offer: AccountOffer, readonly reason: ServeRefusal | 'no-crypto' | 'provider-off' }
 
 export type ListVerdict =
-  | { readonly ok: true, readonly list: DerivationListInfo, readonly template: PathTemplate, readonly isDefault: boolean }
+  | { readonly ok: true, readonly list: DerivationListInfo, readonly template: PathTemplate, readonly isDefault: boolean, readonly descriptor?: AccountDescriptor }
   | { readonly ok: false, readonly list: AddressListInfo, readonly reason: ListRefusal, readonly isDefault: boolean }
 
 export type SiteAddressRefusal = 'no-crypto' | 'no-account' | 'account-unavailable' | 'no-list' | 'list-unavailable' | 'no-index'
@@ -91,7 +97,7 @@ export function accountVerdicts (sources: TriageSources, code: string): AccountV
     if (requires === undefined) return { ok: false, offer, reason: 'no-crypto' }
     let first: ServeRefusal = 'no-descriptor'
     for (const [at, descriptor] of offer.descriptors.entries()) {
-      const refusal = descriptorServes(descriptor, requires)
+      const refusal = descriptorServes(descriptor, requires, kindOfIn(sources))
       if (refusal === null) return { ok: true, offer, descriptor }
       if (at === 0) first = refusal
     }
@@ -107,20 +113,31 @@ export function compatibleAccounts (sources: TriageSources, code: string): Compa
 /**
  * Every address list that is on for `code`, with whether it may give a site an address and if not why. The registry's
  * default row comes first, then the others in the person's order. With an `account`, a list the account cannot derive
- * is refused. Fixed lists are in here so a view can show them, always refused as `view-only`.
+ * is refused; the account's descriptor that derives the list is carried on the verdict. Fixed lists are in here so a view can show them, always refused as `view-only`.
  */
 export function listVerdicts (sources: TriageSources, code: string, account?: CompatibleAccount): ListVerdict[] {
   const requires = requiresFor(sources, code)
+  const kind = kindOfIn(sources)
   const rows = entriesOf(sources.entries, 'address-list', code).filter((row) => row.state === 'on')
   const first = rows.find((row) => row.isDefault === true)
   const ordered = first === undefined ? rows : [first, ...rows.filter((row) => row !== first)]
   return ordered.flatMap((row): ListVerdict[] => {
     const list = sources.lists.find((info) => info.id === row.id && info.code === code)
     if (list === undefined) return []
-    const fit = listFits(list, requires, account?.descriptor)
     const isDefault = row.isDefault === true
-    if (fit.ok && list.kind === 'derivation') return [{ ok: true, list, template: fit.template, isDefault }]
-    return [{ ok: false, list, reason: fit.ok ? 'view-only' : fit.reason, isDefault }]
+    if (account === undefined) {
+      const fit = listFits(list, requires)
+      return fit.ok && list.kind === 'derivation' ? [{ ok: true, list, template: fit.template, isDefault }] : [{ ok: false, list, reason: fit.ok ? 'view-only' : fit.reason, isDefault }]
+    }
+    const candidates = requires === undefined ? [] : account.offer.descriptors.filter((candidate) => descriptorServes(candidate, requires, kind) === null)
+    let refusal: ListRefusal | undefined
+    for (const candidate of candidates.length === 0 ? [account.descriptor] : candidates) {
+      const fit = listFits(list, requires, candidate)
+      if (fit.ok && list.kind === 'derivation') return [{ ok: true, list, template: fit.template, isDefault, descriptor: candidate }]
+      refusal ??= fit.ok ? 'view-only' : fit.reason
+      if (refusal === 'view-only' || refusal === 'bad-template' || refusal === 'no-crypto' || refusal === 'outside-crypto') break
+    }
+    return [{ ok: false, list, reason: refusal ?? 'view-only', isDefault }]
   })
 }
 
@@ -172,7 +189,7 @@ export function siteAddressFor (sources: TriageSources, state: TriageState, prin
       groupId,
       index,
       path,
-      scheme: account.descriptor.algorithm.scheme,
+      scheme: (list.descriptor ?? account.descriptor).algorithm.scheme,
       ...(list.list.format === undefined ? {} : { format: list.list.format })
     }
   }

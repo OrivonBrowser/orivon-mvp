@@ -86,12 +86,12 @@ describe('what a type leaves out on purpose', () => {
   })
 
   it('a log line has no field for a payload, entropy or a text', () => {
-    const base: SigningLogEntry = { at: 1, principal: 'p', accountId: 'a', kind: 'sign', operation: 'o', scheme: 's', path: 'm', outcome: 'signed' }
+    const base: SigningLogEntry = { at: 1, principal: 'p', accountEntryId: 'builtin:mnemonic', accountId: 'a', kind: 'sign', operation: 'o', scheme: 's', path: 'm', outcome: 'signed' }
     // @ts-expect-error a log line never holds the bytes that were signed
     const withPayload: SigningLogEntry = { ...base, payload: bytes() }
     // @ts-expect-error nor the text of a cipher call
     const withText: SigningLogEntry = { ...base, plaintext: 'x' }
-    expect(Object.keys(base)).toEqual(['at', 'principal', 'accountId', 'kind', 'operation', 'scheme', 'path', 'outcome'])
+    expect(Object.keys(base)).toEqual(['at', 'principal', 'accountEntryId', 'accountId', 'kind', 'operation', 'scheme', 'path', 'outcome'])
     expect(Object.keys(withPayload)).toContain('payload')
     expect(Object.keys(withText)).toContain('plaintext')
   })

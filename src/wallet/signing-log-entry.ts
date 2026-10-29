@@ -9,6 +9,8 @@ export interface SigningLogEntry {
   readonly at: number
   /** The calling Principal, never the site an integration was called on behalf of. */
   readonly principal: string
+  /** The provider's registry id: two providers may use one account id, so an account is named by both. */
+  readonly accountEntryId: string
   readonly accountId: string
   /** `sign` for `accountOperate`, `cipher` for `accountCipher`. */
   readonly kind: 'sign' | 'cipher'
