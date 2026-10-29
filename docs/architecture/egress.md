@@ -155,4 +155,9 @@ passes the name on unresolved and a resolver that is asked for one learns which 
   the lookup about no origin of its row. So do the catalogue feeds (`main/integrations/catalogue-feeds.ts`, started by
   `catalogue-subsystem.ts`): a feed is fetched only as `ipfs://<cid>`, by the verifier, a while after start and when a
   catalogue row changes, and never when a need arises.
+- **A tunnel integration's streams.** The loopback server in `src/main/route/integration-tunnel-server.ts` accepts only a caller that
+  sends the secret made for each start and opens no connection itself: each stream is opened by the integration's sealed host,
+  whose only way out is the browser's sockets under its own principal (the row of `host-session.ts` above), so what leaves this
+  computer is what the integration dials. The integration is told an isolation token per identity; the browser cannot check whether
+  it isolates its circuits by it, and a Web3 Score judges that.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `node-net.ts`.

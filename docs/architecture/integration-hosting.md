@@ -119,12 +119,36 @@ request arrives on a channel of the host's web contents of its own and is answer
 ([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
 to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
 `net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
-a change that takes it away ends the sockets already open. A datagram socket and a listening server are refused.
+a change that takes it away ends the sockets already open. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
-`open({ host, port })` for each connection routed through it and takes back the stream: `readable` and
-`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target is all the integration is told
-of a connection. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape).
+`open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
+`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told
+of a connection. The token is the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
+session, a node) and differs between identities, and it names no origin: a tunnel that isolates its circuits by it, as Tor does by a
+SOCKS sign-in, gives each identity circuits of its own. The browser cannot check that a tunnel does; a Web3 Score judges that. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape), so an entry whose `kinds` lack `tcp` is not installed.
+
+The browser serves a tunnel integration on a SOCKS5 server of its own
+([`src/main/route/integration-tunnel-server.ts`](../../src/main/route/integration-tunnel-server.ts)), one per integration, so the
+route providers and fronts that carry a tunnel carry this one. It listens on loopback only and takes one password, a secret made for
+each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
+route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
+token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
+never see the same one. A stream asked for a destination on the local network is refused by the broker when the integration dials it.
+
+A stream does not travel on the host's channel. The browser asks for one with `tunnel-open { id, host, port, isolation }` and the
+document answers `tunnel-opened { id, ok }`; the stream's bytes travel on a port made for it, which only the host's main frame
+receives, behind the credit windows a socket has (256 KiB each way, frames of at most 64 KiB). The page's `readable` and `writable`
+cannot cross the bridge between the host's two worlds, so the main world pipes them to the socket the isolated world built over that
+port, with the stream code `net` uses; only bytes cross. A chunk the page writes that is not bytes is refused, and the rest is copied
+and cut to frames before it is sent. The browser trusts nothing the document sends on that port
+([`src/main/integration-host/tunnel-bridge.ts`](../../src/main/integration-host/tunnel-bridge.ts)): it counts each stream's bytes
+against the credit it gave and errors the stream on an overrun, an oversize frame or a frame that is not one a stream may send, and it
+gives credit back only once the client of the loopback server has taken what the document sent. A host carries 64 streams at once,
+apart from the 32 calls of its channel. An open the document does not answer ends after 50 s; a stream with bytes owed to it that the
+document does not take ends after 120 s; a quiet stream with nothing owed never ends. When the host exits, is replaced or is removed,
+every stream ends and the client socket of each is destroyed in the same turn, and a stream the document opens after its client left is
+closed at once.
 
 ## The channel
 
@@ -139,10 +163,10 @@ is dropped and its ports are closed. The types and their validators are in
 | `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
 | `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
-| `ready { provides }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. |
+| `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
-| `tunnel-open`, `tunnel-opened` | both | A connection routed through a tunnel integration. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.
