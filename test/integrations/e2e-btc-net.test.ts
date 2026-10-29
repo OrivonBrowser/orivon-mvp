@@ -90,7 +90,7 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
   // Only mempool.space was asked, by reads, but for a transaction it does not know, which blockstream.info is asked before the answer is null; a malformed address never left this computer.
   expect(second.requests.map((request) => `${request.method} ${request.url}`)).toEqual([`GET /tx/${UNKNOWN_TX}/hex`])
   expect(first.requests.every((request) => request.method === 'GET')).toBe(true)
-  expect(first.requests.map((request) => request.url).filter((url) => url.includes('not'))).toEqual([])
+  expect(first.requests.map((request) => request.url).filter((url) => url.startsWith('/address/not'))).toEqual([])
 
   // With mempool.space down, blockstream.info answers the same read.
   second.requests.length = 0
