@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../main/channels.js'
+import { installHostApi } from '../integration-host-world.js'
 
 const electron = vi.hoisted(() => ({
-  exposed: [] as Array<[string, unknown]>,
+  installed: [] as Array<{ func: unknown, args: unknown[] }>,
+  failInstall: false,
   sent: [] as string[],
   listeners: new Map<string, (event: { ports: unknown[] }) => void>()
 }))
 vi.mock('electron', () => ({
-  contextBridge: { exposeInMainWorld: (name: string, value: unknown) => { electron.exposed.push([name, value]) } },
+  contextBridge: {
+    executeInMainWorld: (script: { func: unknown, args: unknown[] }) => {
+      if (electron.failInstall) throw new Error('no main world')
+      electron.installed.push(script)
+    }
+  },
   ipcRenderer: {
     send: (channel: string) => { electron.sent.push(channel) },
     on: (channel: string, listener: (event: { ports: unknown[] }) => void) => { electron.listeners.set(channel, listener) }
@@ -26,7 +33,8 @@ async function load (options: { href: string, mainFrame: boolean, argument?: str
 }
 
 beforeEach(() => {
-  electron.exposed.length = 0
+  electron.installed.length = 0
+  electron.failInstall = false
   electron.sent.length = 0
   electron.listeners.clear()
 })
@@ -38,40 +46,49 @@ afterEach(() => {
 })
 
 describe('the integration host preload checks the document before it exposes anything', () => {
-  it('exposes orivonIntegration and reports ready in the declared entry\'s main frame', async () => {
+  it('stands orivonIntegration in the main world and reports ready in the declared entry\'s main frame', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    expect(electron.exposed.map(([name]) => name)).toEqual(['orivonIntegration'])
+    expect(electron.installed).toHaveLength(1)
+    expect(String(electron.installed[0]?.func)).toBe(String(installHostApi))
     expect(electron.sent).toEqual([INTEGRATION_HOST_READY_CHANNEL])
     expect(electron.listeners.has(INTEGRATION_HOST_PORT_CHANNEL)).toBe(true)
   })
 
   it('exposes nothing in another document of the same origin', async () => {
     await load({ href: 'https://offer.example/other.html', mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    expect(electron.exposed).toEqual([])
+    expect(electron.installed).toEqual([])
     expect(electron.sent).toEqual([])
   })
 
   it('exposes nothing in a subframe', async () => {
     await load({ href: ENTRY, mainFrame: false, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    expect(electron.exposed).toEqual([])
+    expect(electron.installed).toEqual([])
   })
 
   it('exposes nothing when no entry was declared', async () => {
     await load({ href: ENTRY, mainFrame: true })
-    expect(electron.exposed).toEqual([])
+    expect(electron.installed).toEqual([])
+    expect(electron.sent).toEqual([])
+  })
+
+  it('is not reported ready when the surface could not be stood in the main world', async () => {
+    electron.failInstall = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await load({ href: ENTRY, mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
     expect(electron.sent).toEqual([])
   })
 
   it('keeps the port the browser delivers and reports nothing of it to the page', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}` })
-    const port = { start: vi.fn(), close: vi.fn() }
+    const port = { start: vi.fn(), close: vi.fn(), postMessage: vi.fn(), onmessage: null }
     electron.listeners.get(INTEGRATION_HOST_PORT_CHANNEL)?.({ ports: [port] })
     expect(port.start).toHaveBeenCalledOnce()
     electron.listeners.get(INTEGRATION_HOST_PORT_CHANNEL)?.({ ports: [] })
-    const second = { start: vi.fn(), close: vi.fn() }
+    const second = { start: vi.fn(), close: vi.fn(), postMessage: vi.fn(), onmessage: null }
     electron.listeners.get(INTEGRATION_HOST_PORT_CHANNEL)?.({ ports: [second] })
     expect(second.close).toHaveBeenCalledOnce()
-    const surface = electron.exposed[0]?.[1] as Record<string, unknown>
-    expect(Object.keys(surface).sort()).toEqual(['provide', 'use', 'version'])
+    // The main world is handed closures over the isolated world's state, never the port.
+    const [bridge] = electron.installed[0]?.args as [Record<string, unknown>]
+    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'provide', 'use'])
   })
 })

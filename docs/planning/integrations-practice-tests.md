@@ -1614,6 +1614,58 @@ PT-S4-02b-1  Memory of an idle host with four hosts live stays under 100 MB each
 
 ### S4-03 Inbound channel over a port; nested calls with on-behalf-of, remaining deadline, depth
 
+````
+PT-S4-03-1  The channel on Windows and macOS: a page function's error code, the abort signal and a withdrawn nested call behave as on Linux
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     On a Windows and a macOS build, a function of a hosted page that throws 'invalid' reaches the channel as 'invalid', its context.signal fires at the browser's deadline and when the asker leaves, and a request it made inside the call is withdrawn
+  Why here:  The e2e spec runs on this machine's Electron only; contextBridge's copying of errors and AbortSignals and the silence of a MessagePortMain are platform behaviours that Electron's issues describe differently per system, and only a run on each shows them
+  Setup:     node scripts/ci/cross-os.mjs for the branch with the spec test/integrations/e2e-inbound-channel.test.ts added to its run (its evidence comes back to qa-artifacts); the page node of test/apps/integrations/eth-node-page/
+  Steps:     1. Run the spec on each system. 2. Read the checks named 'a function that throws invalid reaches the channel as invalid', 'the page's signal fires at that deadline' and 'withdraws the request the page made inside it'
+  Expected:  Every check passes on each system, with the browser's timeout within two seconds of the deadline
+  Failure:   A code read as 'unavailable' where the page threw 'invalid': the main world's wrapper does not run on that system, and a node fails conformance at install. A signal that never fires: the cancel message is not delivered and a slot is held until the host ends
+  Evidence:  The spec's JSON report from each system
+  Status:    open
+````
+
+````
+PT-S4-03-2  A page that provides its code late: the first call waits only while the host is young
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     A node whose page calls provide a few seconds after load is asked at once, and the browser answers 'unavailable' to the asker once the host is no longer young, then answers when the page has provided
+  Why here:  The wait is bounded by the host's age and the call's deadline, which a unit test drives with a fake clock; the real cost of a heavy page load, and what the person sees while the wait runs, needs a real renderer with a slow script
+  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js waits four seconds before it calls provide; installed through __orivonDevIntegrationHosting.install
+  Steps:     1. Start the host. 2. At once, route a chainId call with __orivonDevIntegrationHosting.routed and note how long it takes and what it answers. 3. After eight seconds, route it again
+  Expected:  Step 2 answers 'unavailable' after about three seconds (the wait for a young host), not at the call's deadline. Step 3 answers 1
+  Failure:   Step 2 waiting for the call's whole deadline: a slow page blocks every asker for fifteen seconds. Step 3 answering 'unavailable': the late provide was not read
+  Evidence:  The two results with their durations
+  Status:    open
+````
+
+````
+PT-S4-03-3  The hop cost on a busy machine
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     With ten tabs loading and a download running, the 95th percentile of a request and reply between the browser and a hosted page stays under 50 ms, and the idle figures match the ones the ADR records
+  Why here:  The e2e spec measures with nothing else running and bounds the result loosely; the cost that decides whether an integration can serve a page's burst of lookups is the one a person's busy machine pays
+  Setup:     The e2e build, launched by hand through node scripts/run-headless.mjs on a machine that is not shared with other work; the eth-node-page fixture installed; ten tabs of a heavy site; a large download
+  Steps:     1. Run __orivonDevIntegrationHosting.roundTrips for a thousand chainId calls through the channel. 2. Compute the median and the 95th percentile. 3. Repeat with the machine idle
+  Expected:  The idle figures are within a factor of two of the ADR's; the busy 95th percentile is under 50 ms
+  Failure:   A busy 95th percentile far above the idle one: the channel shares the main thread with work that starves it, and a resolver that asks several lookups per page load needs the work moved
+  Evidence:  The two sets of figures
+  Status:    open
+````
+
+````
+PT-S4-03-4  A hostile page tries to speak as another declaration, forge a reply and reach the bridge
+  Added:     2026-10-28, S4-03, branch wip/int-S4-03
+  Check:     A page in a host document that patches Function.prototype, Promise.prototype.then, Error and the structured clone of its own objects cannot read or change what the main-world installer hands the browser, cannot call a code its entry does not declare in uses, and cannot answer a call it was not sent
+  Why here:  The unit tests run the installer in a plain realm; only a real isolated world and main world, with a page that is out to break the bridge, show what a page can reach of the objects the bridge copies
+  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js, before it calls provide, replaces Function.prototype.call and apply, Promise.prototype.then, Object.prototype getters for 'code', 'serving' and 'ok', and Error.prepareStackTrace, then provides the code and keeps the objects it was handed; installed through __orivonDevIntegrationHosting.install, with a second declaration of the same site beside it
+  Steps:     1. Start both hosts and call each through __orivonDevIntegrationHosting.routed. 2. In the hostile page, try use('ETH_NET_0_1') with the code not in its uses, a handle call with a made-up serving, and a second provide. 3. Read the browser's log of struck messages and the answers of the second declaration's calls
+  Expected:  The patches change nothing in the answers; the undeclared code is denied; a made-up serving makes a call on the page's own behalf at depth 1; the second declaration's answers are unchanged
+  Failure:   An answer changed by a patched prototype: the installer uses a primitive the page can replace, and it must keep its own reference to it. A call served as another declaration: the principal is read from something the page controls
+  Evidence:  The routed answers, the strike log and the hostile page's own record of what it saw
+  Status:    open
+````
+
 ### S4-04 Socketless WASI component runner in the host's Worker
 
 ````

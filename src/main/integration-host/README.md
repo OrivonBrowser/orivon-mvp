@@ -14,12 +14,14 @@ them, and ends one for good when its integration is removed.
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
+| `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
+| `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
 | `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `host-process.ts`, `host-pool.ts` and `installed-host-spec.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -28,14 +30,18 @@ is a page, a message channel and a session policy, which an engine without Elect
 [`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` only),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/own-proxy.ts`](../route/own-proxy.ts) and the
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
+`channel.ts` and `channel-hub.ts` also use [`../../integrations/host-protocol.ts`](../../integrations/host-protocol.ts) (the messages and their validators),
+[`../../standards/call-context.ts`](../../standards/call-context.ts) (depth and deadline arithmetic), and from the broker the error and principal
+helpers, `untilEnded` and the result checks of the use transport ([`../../broker/transport/`](../../broker/transport/)), and the types of its use methods.
 
-**What it must never import.** The broker, a grant, a reach or the app's own session: a host is handed nothing of the site
+**What it must never import.** The broker's capabilities, a grant, a reach or the app's own session (`channel.ts` takes the broker's two doors for an integration as functions and imports its helpers and types only): a host is handed nothing of the site
 it works for, and no arm of [`../sessions/session-attribution.ts`](../sessions/session-attribution.ts) may ever name a host's
 session, because attribution is what hands a page its site's grants (a unit test pins that none is). `liveCspHeaderFor`, `reachOnlyHandlerFor` and `appSession.fetch`, which
 [`../children/child-host.ts`](../children/child-host.ts) uses, would give a host the site's grants, so a unit test fails on
 them. No file here calls `session.webRequest`: a second listener on an event replaces the first, and the route guard and the
 local-node port gate are registered on this session too. Nothing here reaches `partiesOf` or the standard router, so what a
-hosted integration is told of a call stays what `ProviderContext` carries.
+hosted integration is told of a call stays what `ProviderContext` carries; only `channel.ts` names `onBehalfOf`, to keep the root of a chain
+for the slots and the status line, and a unit test pins that it sends the document none of it.
 
 **Owner stream.** `shell`.
 
@@ -111,8 +117,18 @@ host (`web3site-data-runner.ts`), so a site whose integration runs in the backgr
 **The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
 the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
 world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
-is closed. The channel's own protocol is not here: until it is, `use` answers `unavailable` and a provided function is held,
-not called.
+is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
+main world, where the page's functions run and where the code they throw is read.
+
+**The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
+them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish
+while calls are in flight. The set the subsystem keeps is the only reference.
+
+**A channel is made when the pool forks the host, not when a call asks for it.** `IntegrationHost.onFork` hands each observer the principal
+the pool forked the host for and the adapter, before the document runs, so the first `ready` it sends is read. `channel-hub.ts` keeps the
+channel of an adapter in a `WeakMap` and drops it with the adapter; `channelFor` starts the host when none runs, then checks that the
+pool's record of the adapter's port still names the principal asked for. A message that carries a port is dropped by the adapter and its
+ports are closed, so the channel only ever reads plain data.
 
 **In a private window the pool hosts what the person allowed there.** A private session runs in a process with its own profile
 directory that holds only the copies of the integrations the person allowed in private windows, and the pool refuses an

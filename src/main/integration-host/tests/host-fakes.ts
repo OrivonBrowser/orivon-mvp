@@ -7,19 +7,19 @@ import type { HostChannel, HostPort, HostProcessAdapter, OpenedHost } from '../h
 
 export interface FakePort extends HostPort {
   readonly sent: unknown[]
-  /** Delivers a message from the document. */
-  arrive: (data: unknown) => void
+  /** Delivers a message from the document, with the ports it brought. */
+  arrive: (data: unknown, ports?: ReadonlyArray<{ readonly close: () => void }>) => void
   closed: boolean
   started: boolean
 }
 
 export function fakePort (): FakePort {
-  let listener: ((event: { readonly data: unknown }) => void) | undefined
+  let listener: Parameters<HostPort['on']>[1] | undefined
   const port: FakePort = {
     sent: [],
     closed: false,
     started: false,
-    arrive: (data) => { listener?.({ data }) },
+    arrive: (data, ports) => { listener?.(ports === undefined ? { data } : { data, ports }) },
     postMessage: (message) => { port.sent.push(message) },
     on: (_event, next) => { listener = next },
     start: () => { port.started = true },

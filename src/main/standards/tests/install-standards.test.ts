@@ -178,18 +178,21 @@ describe('installing the standards', () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     const ens = { id: 'builtin:ens', key: '.eth' }
     const mine = { id: `${ORIGIN}#mine`, key: '.eth' }
+    const hosted = `integration:${ORIGIN}#mine`
     expect(integrations.install(installed(resolverDeclaration('mine', ['.eth']), '.eth')).ok).toBe(true)
     const answering = (): string[] => standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)
-    expect(answering()).toEqual(['builtin-ens'])
+    expect(answering()).toEqual(['builtin-ens', hosted])
     integrations.change((entries) => move(entries, ens, 1))
-    expect(answering()).toEqual(['builtin-ens'])
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
     integrations.change((entries) => move(entries, ens, 0))
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
 
     integrations.change((entries) => setState(entries, mine, 'on'))
     integrations.change((entries) => move(entries, mine, 0))
-    expect(answering()).toEqual(['builtin-ens'])
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
     integrations.change((entries) => setState(entries, ens, 'off'))
+    expect(answering()).toEqual([hosted])
+    integrations.change((entries) => setState(entries, mine, 'off'))
     expect(answering()).toEqual([])
   })
 
