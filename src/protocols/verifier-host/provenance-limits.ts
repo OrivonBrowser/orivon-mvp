@@ -1,8 +1,10 @@
 // The caps main checks a mount reply against (`protocol.ts`), applied to what the host puts in one:
 // a producer that sends more has the whole reply refused.
 
-import type { SiteProvenance } from './protocol.js'
-import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from './protocol.js'
+import type { SiteProvenance, SiteSource } from './protocol.js'
+import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from './protocol.js'
+import { BUILTIN_ROW_IDS, rowNameOf } from '../resolution/load-order.js'
+import type { InstalledRows } from '../resolution/load-order.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import type { SourceFailure } from '../resolution/records.js'
 
@@ -25,4 +27,10 @@ type Rows = NonNullable<SiteProvenance['rows']>
 /** `rows` cut to the caps. */
 export function clampRows (rows: Rows): Rows {
   return rows.slice(0, MAX_LOAD_ROWS).map((entry) => entry.row.length <= MAX_SOURCE_ID ? entry : { ...entry, row: entry.row.slice(0, MAX_SOURCE_ID) })
+}
+
+/** The source of the row `row` as a mount's provenance names it: the row, whether Orivon ships it, and its name cut to the cap. */
+export function sourceOf (row: string, installed: InstalledRows): SiteSource {
+  const name = rowNameOf(row, installed)
+  return { id: row.slice(0, MAX_SOURCE_ID), builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(row), name: name.slice(0, MAX_SOURCE_NAME) }
 }

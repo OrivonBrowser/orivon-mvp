@@ -6,10 +6,12 @@ import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '
 import type { DataGatherer, MountHints, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
+import { referenceCid } from '../swarm/reference.js'
 import type { WalkRequest } from '../registry.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+const SWARM_CID = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e')
 const TOTAL_MS = 10_000
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -32,7 +34,13 @@ interface Source extends DataGatherer { readonly calls: { readonly records: read
 
 const events: string[] = []
 
-function source (row: string, behaviour: Behaviour = async () => mounted(row)): Source {
+/** What a source loading `record` reports by default: the identity the record names, as an honest source does. */
+function reportOf (record: NameRecord | undefined): MountedSite['root'] {
+  const pointer = record?.pointer
+  return pointer?.kind === 'ipfs' || pointer?.kind === 'swarm' ? { kind: pointer.kind, cid: pointer.cid } : { kind: 'ipfs', cid: CID }
+}
+
+function source (row: string, behaviour: Behaviour = async (records) => mounted(row, reportOf(records[0]))): Source {
   const calls: Source['calls'] = []
   return {
     id: row,
@@ -309,9 +317,9 @@ describe('ProtocolRegistry.walk', () => {
       return (await registryOf({ [row]: source(row, async () => mounted(row, root)) }).walk('a.eth', [record], request({ order }))).site.servedFrom?.checks
     }
     expect(await checksOf('ipfs-node', ipfsRecord(), { kind: 'ipfs', cid: CID })).toBe('verified')
-    expect(await checksOf('swarm-node', typed('bzz', { kind: 'swarm', cid: CID }), { kind: 'swarm', cid: CID })).toBe('verified')
+    expect(await checksOf('swarm-node', typed('bzz', { kind: 'swarm', cid: SWARM_CID }), { kind: 'swarm', cid: SWARM_CID })).toBe('verified')
     expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
-    expect(await checksOf('https', server('https'), { identity: `btih:${'0a'.repeat(20)}` })).toBe('unchecked')
+    expect(await checksOf('https', server('https'), { identity: `sha256:${'0a'.repeat(32)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
     expect(await checksOf('http', server('http'), null)).toBe('unprotected')
   })
@@ -330,7 +338,7 @@ describe('ProtocolRegistry.walk', () => {
   })
 
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
-    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: CID }, provenance: chain }
+    const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: chain }
     const records = [ipfsRecord(OTHER_CID), swarmContenthash]
     const swarm = source('swarm-node')
     const node = source('ipfs-node')

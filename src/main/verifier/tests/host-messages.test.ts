@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
-import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../../protocols/verifier-host/protocol.js'
+import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 
 describe('isFromHost name-scheme', () => {
@@ -89,6 +89,26 @@ describe('isHostReplyValue, for where a site was served from', () => {
 
   it.each([{ source: 5 }, { source: 'ipfs-node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
+  })
+})
+
+describe('isHostReplyValue, for the source a site was loaded through', () => {
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+
+  it.each([undefined, { id: 'ipfs-node', builtIn: true, name: 'IPFS node' }, { id: 'pinning@ipfs', builtIn: false, name: 'Pinning gateway' }])('accepts %j', (source) => {
+    expect(isHostReplyValue('mount', { ...provenance, ...(source === undefined ? {} : { source }) })).toBe(true)
+  })
+
+  it.each([
+    ['an installed row that claims to be built in', { id: 'pinning@ipfs', builtIn: true, name: 'Pinning gateway' }],
+    ['a built-in row that claims to be installed', { id: 'https', builtIn: false, name: 'Web servers' }],
+    ['a name past the cap', { id: 'ipfs-node', builtIn: true, name: 'n'.repeat(MAX_SOURCE_NAME + 1) }],
+    ['a name with a control character', { id: 'ipfs-node', builtIn: true, name: 'IPFS\u202e node' }],
+    ['a name that is not text', { id: 'ipfs-node', builtIn: true, name: 5 }],
+    ['no id', { builtIn: true, name: 'IPFS node' }],
+    ['a bare string', 'ipfs-node']
+  ])('refuses %s', (_what, source) => {
+    expect(isHostReplyValue('mount', { ...provenance, source })).toBe(false)
   })
 })
 

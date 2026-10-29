@@ -8,7 +8,7 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
-import { RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
@@ -213,6 +213,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, routeOf(req), isNavigation(req), choice)
       : await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req), choice))
+    // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
+    if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
