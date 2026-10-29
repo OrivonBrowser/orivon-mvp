@@ -45,6 +45,8 @@ export interface HostPoolDeps {
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
   /** Takes everything the declaration's session holds, of every kind. */
+  /** Whether the host of `principal` is carrying work that sleeping it would cut off; such a host is never the one put to sleep. */
+  readonly busy?: (principal: Principal) => boolean
   readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
   readonly log?: (message: string) => void
@@ -183,7 +185,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   /** Puts the least recently used host that may sleep to sleep. False when every live host is a background one. */
   const sleepOne = async (except: Principal): Promise<boolean> => {
-    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except)
+    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return false
     victim.supervisor.idle()

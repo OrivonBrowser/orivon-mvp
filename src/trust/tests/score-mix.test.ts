@@ -104,6 +104,35 @@ describe('mixVerdicts: the first provider still being asked', () => {
   })
 })
 
+describe('mixVerdicts: every provider, in the person\'s order', () => {
+  it('lists each provider with what it said, the first marked', () => {
+    const mix = mixVerdicts([judged('Attila', 4), noScore('Kann'), unreachable('Mira'), pending('Zed'), judged('Ola', 2)], true)
+    expect(mix.providers).toEqual([
+      { name: 'Attila', first: true, says: { level: 4 } },
+      { name: 'Kann', first: false, says: 'not-judged' },
+      { name: 'https://Mira.example/score', first: false, says: 'no-answer' },
+      { name: 'https://Zed.example/score', first: false, says: 'asking' },
+      { name: 'Ola', first: false, says: { level: 2 } }
+    ])
+  })
+
+  it('names a provider that has not told its name by the name the registry gives it, and by its address when that is not given', () => {
+    const mix = mixVerdicts([judged('Attila', 4), unreachable('Mira'), pending('Zed')], true, ['Attila', 'Mira the second'])
+    expect(mix.providers.map((row) => row.name)).toEqual(['Attila', 'Mira the second', 'https://Zed.example/score'])
+  })
+
+  it('reads a page no provider could assess as not judged', () => {
+    const mix = mixVerdicts([{ status: 'not-assessable', address: 'https://a.example/score' }], true, ['Attila'])
+    expect(mix.providers).toEqual([{ name: 'Attila', first: true, says: 'not-judged' }])
+  })
+
+  it('lists only the first provider with mixing off, and none when there is none', () => {
+    expect(mixVerdicts([judged('Attila', 4), judged('Kann', 2)], false).providers).toEqual([{ name: 'Attila', first: true, says: { level: 4 } }])
+    expect(mixVerdicts([], true).providers).toEqual([])
+    expect(mixVerdicts([{ status: 'off' }], true).providers).toEqual([])
+  })
+})
+
 describe('mixedVerdict: the one verdict a surface shows', () => {
   it('is the verdict of the provider shown, with the first provider\'s verdict beside it', () => {
     const first = unreachable('Attila')

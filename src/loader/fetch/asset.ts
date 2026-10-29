@@ -1,4 +1,4 @@
-// One declared asset, fetched straight into the origin's staging area and
+// One declared asset, fetched straight into its fetch's staging area and
 // hashed from there -- never held whole in memory -- plus the bounded pool
 // fetch/bundle.ts runs every asset through. Split out of fetch/bundle.ts
 // (Rule 2): that file owns the bundle, this one owns a single leaf.
@@ -15,7 +15,7 @@ import type { LoaderStorage } from '../cache/storage.js'
 export const FETCH_CONCURRENCY = 4
 
 /**
- * One leaf of a fetched bundle, waiting in the origin's staging area:
+ * One leaf of a fetched bundle, waiting in its fetch's staging area:
  * `staged` names its bytes to `LoaderStorage.readStaged`/`commitStaged`.
  * The bytes themselves are never carried in memory.
  */
@@ -30,6 +30,8 @@ export interface StagedAsset {
 export interface AssetFetchContext {
   readonly fetchFn: Fetch
   readonly canonicalOrigin: string
+  /** The fetch's own staging area (`LoaderStorage.beginStaging`). */
+  readonly area: string
   readonly pinnedAddresses: readonly string[]
   readonly storage: LoaderStorage
   readonly budget: ByteBudget
@@ -57,8 +59,8 @@ export function resolveUrl (path: string, base: string): string | null {
  * and returns it as a StagedAsset -- the one place a leaf digest is paired
  * with a staged file, whichever way its bytes arrived.
  */
-export async function stageBytes (storage: LoaderStorage, origin: string, path: string, bytes: Uint8Array): Promise<StagedAsset> {
-  const writer = await storage.openStaged(origin)
+export async function stageBytes (storage: LoaderStorage, origin: string, area: string, path: string, bytes: Uint8Array): Promise<StagedAsset> {
+  const writer = await storage.openStaged(origin, area)
   await writer.write(bytes)
   await writer.close()
   return { path, byteLength: bytes.length, leaf: await leafOf(path, bytes.length, [bytes]), staged: writer.id }
@@ -107,7 +109,7 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
 
   let writer
   try {
-    writer = await ctx.storage.openStaged(ctx.canonicalOrigin)
+    writer = await ctx.storage.openStaged(ctx.canonicalOrigin, ctx.area)
   } catch (error) {
     console.error('[loader] could not open a staging file', ctx.canonicalOrigin, error)
     return rejected(`asset ${assetPath} could not be written to local storage`)

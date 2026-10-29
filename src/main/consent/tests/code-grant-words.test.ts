@@ -17,7 +17,7 @@ const NET: CodeFacts = {
     broadcast: { name: 'dRPC', where: 'a hosted service', connection: 'not rated' }
   }
 }
-const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the provider you chose', connection: { level: 3, by: 'Attila' } } } }
+const SCORE: CodeFacts = { title: 'Web3 Score', icon: 'code-score', learns: { read: 'the sites you ask about' }, answeredBy: { read: { name: 'Attila', where: 'the Web3 Score providers you have on', connection: { level: 3, by: 'Attila' } } } }
 const STORAGE: CodeFacts = { title: 'IPFS', icon: 'code-storage', learns: { read: 'the content you ask for' }, answeredBy: {} }
 const known: Record<string, CodeFacts> = { ETH_NET_0_1: NET, ETH_NET_0_1_READONLY: NET, WEB3_SCORE_0_1: SCORE, IPFS_0_1: STORAGE }
 const factsOf: FactsOf = (name) => known[name]

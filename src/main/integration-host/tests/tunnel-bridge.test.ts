@@ -58,6 +58,7 @@ describe('opening a stream', () => {
   it('waits for the document to register its opener, and answers unavailable when it never does', async () => {
     const rig = tunnelRig()
     const bridge = createTunnelBridge({ principal: PRINCIPAL, ...rig.deps })
+    bridge.hostOpened()
     const pending = bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
     const refused = expect(pending).rejects.toMatchObject({ code: 'unavailable' })
     await vi.advanceTimersByTimeAsync(TUNNEL_LIMITS.provideWaitMs + 1)
@@ -66,6 +67,7 @@ describe('opening a stream', () => {
     expect(rig.sent).toEqual([])
 
     const early = createTunnelBridge({ principal: PRINCIPAL, ...rig.deps })
+    early.hostOpened()
     const waiting = early.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
     await vi.advanceTimersByTimeAsync(500)
     early.receive({ type: 'ready', provides: [], tunnel: true })
@@ -73,6 +75,20 @@ describe('opening a stream', () => {
     expect(rig.sent.at(-1)).toMatchObject({ type: 'tunnel-open' })
     early.close()
     await expect(waiting).rejects.toBeDefined()
+  })
+
+  it('counts the wait for the opener from when the host opened, not from when the bridge was made', async () => {
+    const rig = tunnelRig()
+    const bridge = createTunnelBridge({ principal: PRINCIPAL, ...rig.deps })
+    await vi.advanceTimersByTimeAsync(4000)
+    bridge.hostOpened()
+    const pending = bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(10)
+    bridge.receive({ type: 'ready', provides: [], tunnel: true })
+    await settle()
+    expect(rig.sent.at(-1)).toMatchObject({ type: 'tunnel-open' })
+    bridge.close()
+    await expect(pending).rejects.toBeDefined()
   })
 
   it('is refused when the host has no frame to take the port', async () => {

@@ -6,10 +6,9 @@
 // `code/`, never inside it -- ADR-0009's own consequence: the pin record
 // must not itself become a hashed leaf.
 
-import { randomUUID } from 'node:crypto'
 import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { decodePercentEscapes, foldForIdentity } from '../../broker/policy/canonical-path.js'
@@ -17,8 +16,9 @@ import { confinePath } from '../../broker/policy/paths.js'
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { ddocToJson } from '../ddoc-declaration.js'
-import type { AssetStream, LoaderStorage, OpenedAsset, StagingWriter } from './storage.js'
+import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
+import { beginArea, clearArea, openStagedFile, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
 import { listOriginsWithRecord } from './list-records.js'
 import { parsePending } from '../pending-consent.js'
 
@@ -85,38 +85,21 @@ function codeRoot (appsDir: string, origin: string): string {
 }
 
 /**
- * The origin's staging area, a sibling of `code/` -- never inside it, so a
+ * The origin's staging folder, a sibling of `code/` -- never inside it, so a
  * staged or temporary file can never be mistaken for, or collide with, a
- * pinned asset. Same real-directory checks as `codeRoot`, same reason.
+ * pinned asset. Same real-directory checks as `codeRoot`, same reason; it is
+ * named, not created: node-staging.ts creates what it writes into.
  */
-function stagingRoot (appsDir: string, origin: string): string {
+function stagingFolder (appsDir: string, origin: string): string {
   const appDirectory = appRoot(appsDir, origin)
-  const root = join(appDirectory, 'staging')
+  const folder = join(appDirectory, 'staging')
   requireRealDirectory(appDirectory)
-  requireRealDirectory(root)
-  mkdirSync(root, { recursive: true })
-  return root
+  requireRealDirectory(folder)
+  return folder
 }
 
-/** Staged file names are ours alone (`randomUUID`); anything else is refused rather than joined into a path. */
-const STAGED_ID = /^[0-9a-f-]{36}$/
-
-function stagedPath (appsDir: string, origin: string, id: string): string {
-  if (!STAGED_ID.test(id)) throw new Error('not a staged file id this storage issued')
-  return join(stagingRoot(appsDir, origin), id)
-}
-
-/**
- * Writes `content` to `target` as one atomic step: into a fresh staged file,
- * then renamed over `target`. A crash leaves the old file or the new one,
- * never a truncated mix -- the half of open-questions.md A62 that
- * serialising loads (src/main/install/origin-queue.ts) could not close.
- */
 async function writeAtomically (appsDir: string, origin: string, target: string, content: Uint8Array): Promise<void> {
-  const temporary = join(stagingRoot(appsDir, origin), randomUUID())
-  await writeFile(temporary, content)
-  await mkdir(dirname(target), { recursive: true })
-  await rename(temporary, target)
+  await writeThroughStaging(stagingFolder(appsDir, origin), target, content)
 }
 
 /** A regular file's size and a chunked read of it, or undefined for anything else. */
@@ -176,16 +159,6 @@ async function openFile (path: string): Promise<OpenedAsset | undefined> {
       closed = true
       await handle.close().catch(() => {})
     }
-  }
-}
-
-async function openStagedWriter (appsDir: string, origin: string): Promise<StagingWriter> {
-  const id = randomUUID()
-  const handle = await open(stagedPath(appsDir, origin, id), 'wx')
-  return {
-    id,
-    write: async (chunk) => { await handle.write(chunk) },
-    close: async () => { await handle.close() }
   }
 }
 
@@ -353,16 +326,11 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       await writeAtomically(appsDir, origin, resolved, content)
     },
-    clearStaging: async (origin) => {
-      const appDirectory = appRoot(appsDir, origin)
-      requireRealDirectory(appDirectory)
-      requireRealDirectory(join(appDirectory, 'staging'))
-      await rm(join(appDirectory, 'staging'), { recursive: true, force: true })
-    },
-    openStaged: async (origin) => await openStagedWriter(appsDir, origin),
+    beginStaging: async (origin) => await beginArea(stagingFolder(appsDir, origin)),
+    openStaged: async (origin, area) => await openStagedFile(stagingFolder(appsDir, origin), area),
     readStaged: async (origin, id) => {
       try {
-        return await fileStream(stagedPath(appsDir, origin, id))
+        return await fileStream(stagedFilePath(stagingFolder(appsDir, origin), id))
       } catch {
         return undefined
       }
@@ -370,8 +338,10 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
     commitStaged: async (origin, id, path) => {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       await mkdir(dirname(resolved), { recursive: true })
-      await rename(stagedPath(appsDir, origin, id), resolved)
+      await rename(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
     },
+    clearStaging: async (origin, area) => { await clearArea(stagingFolder(appsDir, origin), area) },
+    sweepStaging: async (origin) => { await sweepAreas(stagingFolder(appsDir, origin)) },
     readAssetStream: async (origin, path) => {
       try {
         return await fileStream(resolveAssetPath(codeRoot(appsDir, origin), path))
