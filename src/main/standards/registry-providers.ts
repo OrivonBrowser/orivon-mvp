@@ -29,6 +29,12 @@ export interface RegistryProvidersOptions {
    * the person's order the row is passed over; in a group with one active row the built-in beside it answers instead, or nothing does.
    */
   readonly skip?: (principal: Principal) => boolean
+  /**
+   * The providers a caller is given for a module code that no row or provider of the browser answers, such as the integration a site
+   * runs for itself alone. `wide` says whether the browser has a provider for the key (a namespace or record type) or, with none, for
+   * the code, in any state of health. Asked at every read; a caller outside an entry's scope is given none.
+   */
+  readonly scoped?: (code: string, caller: Principal | undefined, wide: (key: string | undefined) => boolean) => readonly CodeProvider[]
 }
 
 /** A row that serves one namespace or record type answers only for it, whatever else its provider serves. */
@@ -37,7 +43,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
   return { id: provider.id, name: provider.name, where: provider.where, codes: provider.codes, keys: [entry.key], call: (code, fn, args, context) => provider.call(code, fn, args, context) }
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor, hosted, skip }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted, skip, scoped }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
 
@@ -68,6 +74,20 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
     return integrations.entries().find((row) =>
       row.builtIn && row.state !== 'off' && row.type === entry.type && row.key === entry.key && bound.has(row.id) && integrations.revocationOf(row) === undefined &&
       entryProvides(row).some((provided) => moduleOf(provided) === code))
+  }
+
+  /**
+   * Whether the browser has a provider for the module code (and the key, for a code that is keyed): a provider no row governs, the
+   * core's, or a row that is on and not turned off by Orivon. A row passed over because it keeps failing still counts, so a provider
+   * driven to failing never hands its key to a site's own copy.
+   */
+  function answeredBrowserWide (code: string, key: string | undefined): boolean {
+    const serves = (keys: readonly string[] | undefined): boolean => key === undefined || keys === undefined || keys.some((served) => served.toLowerCase() === key.toLowerCase())
+    const governed = new Set(bound.values())
+    if (held(code).some((provider) => !governed.has(provider.id) && serves(provider.keys)) || coreFor(code).length > 0) return true
+    return integrations.entries().some((entry) =>
+      entry.state === 'on' && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code) &&
+      serves(entry.type === 'name-resolution' || entry.type === 'data-gathering' ? [entry.key] : undefined))
   }
 
   function overrideFor (caller: Principal | undefined, code: string): string | undefined {
@@ -103,7 +123,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
       const own = chosen === undefined ? undefined : answering.find(({ entry }) => entry.id === chosen)
       if (own !== undefined) return [own.provider]
       const governed = new Set(bound.values())
-      return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id))]
+      return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id)), ...scoped?.(code, caller, (key) => answeredBrowserWide(code, key)) ?? []]
     },
     coreFor
   }

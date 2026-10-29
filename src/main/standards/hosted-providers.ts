@@ -38,7 +38,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     router: () => standards.useRouter,
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
-      return declaration === undefined ? undefined : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
+      // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.
+      return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
     strike: (principal, reason) => { strike(principal, reason) },
