@@ -10,7 +10,8 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { seeded } from './support.js'
+import { installed, nodeDeclaration, seeded } from './support.js'
+import type { HostedCondition } from '../../../integrations/lifetime.js'
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
@@ -22,6 +23,7 @@ interface World {
   providers: ReadonlySet<string>
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
+  hosted: Map<string, HostedCondition>
 }
 
 const READY: LocalNodeState = { state: 'ready', peers: 3 }
@@ -36,7 +38,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     entries: seeded(...describeBuiltins({ modules: [] })),
-    revoked: new Map()
+    revoked: new Map(),
+    hosted: new Map()
   }
 }
 
@@ -50,6 +53,7 @@ function healthOver (w: World, now = () => 1000) {
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
+    hosted: (principal) => w.hosted.get(principal),
     onChange: () => () => {},
     now
   }
@@ -216,5 +220,50 @@ describe('what a row uses', () => {
     expect(nounFor('BTC_NET_0_1')).toBe('Bitcoin node')
     expect(nounFor('NAMES_0_1')).toBe('name resolver')
     expect(nounFor('XMR_0_1')).toBe('provider of XMR_0_1')
+  })
+})
+
+describe('the health of an installed integration with a host', () => {
+  const entryOf = (w: World): IntegrationEntry => w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+  const withNode = (): World => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['ETH_NET_0_1']), 'ETH_NET_0_1'))
+    return w
+  }
+
+  it('works while its host says nothing, and is starting while the host is being made', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    const principal = entryOf(w).principal as string
+    expect(of(entryOf(w).id)).toEqual({ status: 'working' })
+    w.hosted.set(principal, { status: 'starting' })
+    expect(of(entryOf(w).id)).toEqual({ status: 'starting' })
+  })
+
+  it('is failing with the strikes and the moment the host reports, not a count of one', () => {
+    const w = withNode()
+    const of = healthOver(w, () => 9_999)
+    w.hosted.set(entryOf(w).principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
+    expect(of(entryOf(w).id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
+  })
+
+  it('needs setup for the reason the host gives', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    w.hosted.set(entryOf(w).principal as string, { status: 'needs-setup', reason: 'no Bitcoin node' })
+    expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node' })
+  })
+
+  it('still needs setup for a use nothing answers when its host says nothing', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed({ type: 'crypto', id: 'coin', name: 'COIN', codes: ['XMR_0_1'], uses: [{ code: 'XMR_NET_0_1' }] } as never, 'XMR_0_1'))
+    const of = healthOver(w)
+    expect(of(entryOf(w).id)).toMatchObject({ status: 'needs-setup', code: 'XMR_NET_0_1' })
+  })
+
+  it('never asks the host about a built-in row', () => {
+    const w = withNode()
+    w.hosted.set(HELIOS_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(HELIOS_ID)).toEqual({ status: 'working' })
   })
 })

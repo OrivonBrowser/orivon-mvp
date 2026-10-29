@@ -2,14 +2,14 @@
 
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
-one sentence on what the node does for the person, and the figures known of it. Six files, from the facts to the window:
+one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration that is failing or waits for the person, with a button into the Integrations page. Six files, from the facts to the window:
 
 | File | What it is |
 |---|---|
-| `networks-view.ts` | pure: the facts of the four nodes in, the cards and the toolbar dot out (statuses, notes, figures, the colour of the dot) |
+| `networks-view.ts` | pure: the facts of the four nodes and of the installed integrations in, the cards and the toolbar dot out (statuses, notes, figures, the colour of the dot) |
 | `networks-source.ts` | gathers the facts from injected sources, builds the view, and moves a card's switch by the setting Settings uses for the same thing; Electron-free |
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; Electron-free |
-| `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym and `app.getAppMetrics()` |
+| `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()` |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
 
@@ -47,3 +47,9 @@ push never measures a process.
 **Nothing polls while the popup is closed.** The popup's IPC subscribes to the source and starts a two-second timer for the
 figures when it is built, and stops both when the popup is destroyed. Memory and CPU come from `app.getAppMetrics()`, matched
 by the process id the supervisor holds, or by service name when it has none; CPU is absent until a second reading.
+
+**An integration that does not work is a card, never a notice.** `integrationCards` keeps the installed rows that are on and whose health is
+failing or needs setup, one card for a declaration however many codes it answers, in words (`Failing: did not answer 3 times`, `Needs
+setup: no Bitcoin node`). A built-in row is not here: the four cards above are the built-ins that run. The card's button asks main to
+close the popup and open the Integrations page at its Health view; the popup says only that it was pressed, and the address is fixed in
+the main process. The dot goes amber while any card shows and stays red for a node that failed.
