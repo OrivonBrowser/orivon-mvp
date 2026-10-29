@@ -181,6 +181,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   /** `kind` as it is carried now: the third-party tunnel is the integration while one is active, else the built-in tunnel. */
   const present = (kind: TunnelKind | undefined, fallback: TunnelKind = defaultKind()): TunnelKind | undefined => kind === 'integration' && !integrationActive() ? builtInKind(fallback) : kind
   const kindWith = (origin: string, fallback: TunnelKind, onEverywhere: boolean): TunnelKind | undefined => present(chosenKind(origin, fallback, onEverywhere), fallback)
+  /** The third-party profile's origin while something uses it: a front of its own, or a site whose entry is the third-party tunnel. */
+  const thirdPartyProfile = (): string[] => fronts.has(THIRD_PARTY_PROFILE_ORIGIN) || store.entries().some(([, entry]) => entry === 'integration') ? [THIRD_PARTY_PROFILE_ORIGIN] : []
   const kindOf = (origin: string): TunnelKind | undefined => kindWith(origin, defaultKind(), everywhere())
   const routed = (origin: string): boolean => kindOf(origin) !== undefined
   /** Where `origin`'s traffic leaves now, or undefined when it is not routed or its tunnel has no address. */
@@ -293,7 +295,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     addressChanged: () => {
       health.clear()
       // With the list unreadable, setting or clearing the address changes which origins are routed at all.
-      const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), THIRD_PARTY_PROFILE_ORIGIN, ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
+      const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...thirdPartyProfile(), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
         // An unreadable list sends every origin by the default tunnel while it has an address and by Nym while it has none, so the address appearing or going changes the tunnel they go through.
         const bound = kindOf(origin) === 'socks5' || (store.unreadable() && origin !== SHARED_ORIGIN && defaultKind() === 'socks5') || (!integrationActive() && defaultKind() === 'socks5' && chosenKind(origin, defaultKind(), everywhere()) === 'integration')
@@ -307,7 +309,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     defaultKindChanged: (previous) => {
       health.clear()
       // The shared identity and every installed app that follows the default; an origin with an entry of its own, a website or an app, is where it was.
-      const candidates = new Set([SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, ...fronts.keys(), ...(options.installed?.() ?? []), ...store.entries().filter(([, entry]) => entry === 'integration').map(([origin]) => origin)])
+      const candidates = new Set([SHARED_ORIGIN, ...thirdPartyProfile(), ...fronts.keys(), ...(options.installed?.() ?? []), ...store.entries().filter(([, entry]) => entry === 'integration').map(([origin]) => origin)])
       for (const origin of candidates) {
         const was = kindWith(origin, previous, everywhere())
         const now = kindOf(origin)
