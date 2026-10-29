@@ -63,6 +63,11 @@ describe('the look of the page in a tab', () => {
     expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'socks5' })
   })
 
+  it('keeps the installed tunnel a website was sent through in a direct tab', () => {
+    const r = routes({ kindOf: () => 'integration', profileFor: () => 'integration', sessionTunnel: 'integration' })
+    expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'integration' })
+  })
+
   it('is its own origin\'s for an installed app, a temporary session and this computer, which a tab\'s choice does not decide', () => {
     expect(pageTunnelLook(routes({ app: true, kindOf: () => 'socks5', sessionTunnel: 'socks5' }), page({ choice: 'nym' }))).toEqual({ mark: 'on', via: 'socks5' })
     expect(pageTunnelLook(routes({ kindOf: () => undefined, sessionTunnel: 'socks5' }), page({ choice: 'nym', temporary: true }))).toEqual({ mark: 'on', via: 'socks5' })
