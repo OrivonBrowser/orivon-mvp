@@ -39,6 +39,7 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -717,9 +718,10 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await runPhase('visual state of the Brings its own section', async (check) => {
         const site = underName(served)
+        const feed = `ipfs://${await feedCid(feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))}`
         await registerBareSite(app, site.origin, 'visual-brings', [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed: 'https://atlas.example/catalogue.json' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed },
           { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
         ])
         const view = await visit(app, chrome, `${site.origin}/`)
