@@ -18,7 +18,7 @@ import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, instal
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from './code-support.js'
-import { registerBareSite } from './use-support.js'
+import { leaveBitcoinUnprovided, registerBareSite } from './use-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -53,6 +53,7 @@ type Launch = Parameters<typeof launchShell>[0]
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const shell = await launchShell(options)
   await describeBuiltIns(shell.app, BUILT_INS)
+  await leaveBitcoinUnprovided(shell.app)
   return shell
 }
 
