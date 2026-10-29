@@ -106,7 +106,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
   })
   // Its own tracker over the same event the shell's is fed from, so a host that counted as a page would show here.
   const pages = createPageTracker()
-  watchPages(app, pages)
+  watchPages(app, pages, isIntegrationHost)
   globalThis.__orivonDevIntegrationHosting = {
     ...createHostCallSeam({ router: standards.router, providers: standards.providers, tracker: standards.tracker, channels: () => hostedChannelsOf(standards) }),
     ...createLifetimeSeam(host.lifetime),

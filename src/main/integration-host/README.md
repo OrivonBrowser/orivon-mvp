@@ -124,7 +124,9 @@ the storage partition, the discard proxy, the seal and the handler that answers 
 panel and the host document of one declaration reach each other with a `BroadcastChannel` and nothing new. It checks the session is confined
 before its first load, takes no preload (the panel's page has no `orivonIntegration`), locks navigation and popups before the load, refuses
 dialogs, and records its contents with `markIntegrationHost`, so a site that offers it is no more open for the Web3sites panel's Delete than the
-hidden host is. Where it goes is the caller's `placement`, read at every `reposition` and refused (the panel is hidden) unless it is four
+hidden host is. Unlike the offscreen host, a panel is a window-type view that the page tracker would count as a page of the site, which would
+keep the site's children alive; `watchPages` is given `isIntegrationHost` and asks it at each commit, because a view exists before its
+owner can mark it. Where it goes is the caller's `placement`, read at every `reposition` and refused (the panel is hidden) unless it is four
 whole numbers inside the window's content with 64 pixels on each side, so a caller's arithmetic can never lay a page over the chrome. The
 overlay host puts its own views back on top of the window with each state push, so `window-panels.ts` adopts one restack that calls
 `restackPanelViews` for the window; a panel that did not lift would be drawn under a sheet that was just redrawn. A caller owns the rest: the
