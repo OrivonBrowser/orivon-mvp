@@ -61,6 +61,13 @@ export function formatStandardCode (code: ParsedStandardCode): string {
   return `${code.name}_${code.major}_${code.minor}${profile}${definer}`
 }
 
+/** The module a code belongs to: the code without the profile a row may list, or undefined when it is not a code. */
+export function moduleCodeOf (code: string): string | undefined {
+  const parsed = parseStandardCode(code)
+  if (parsed === null) return undefined
+  return formatStandardCode({ name: parsed.name, major: parsed.major, minor: parsed.minor, ...(parsed.definer === undefined ? {} : { definer: parsed.definer }) })
+}
+
 /** True for the shape of a group name; a module may still not use a reserved one (`validate-module.ts`). */
 export function isGroupId (text: string): boolean {
   return typeof text === 'string' && GROUP_ID.test(text)

@@ -29,7 +29,11 @@ function open (userData = profile(), privateSession = false): IntegrationsServic
 }
 
 function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDomainDeps> = {}) {
-  const domain = integrationsDomain({ service, modules: MODULES, ...extra })
+  const remove: IntegrationsDomainDeps['remove'] = async (id) => {
+    const result = service.uninstall(id)
+    return result.ok ? { ok: true, bundleReleased: false } : { ok: false, reason: result.reason === 'unknown-entry' ? 'unknown' : result.reason as 'built-in' }
+  }
+  const domain = integrationsDomain({ service, modules: MODULES, remove, ...extra })
   return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
 }
 
@@ -157,6 +161,15 @@ describe('the integrations domain: a row Orivon turned off', () => {
     const ask = domainOver(withMine(), turnedOff)
     expect(await ask({ type: 'remove', id: MINE_ID })).toEqual({ ok: true })
     expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE'])
+  })
+
+  it('removes through the install\'s removal, so grants, host and standards go too, and says why it refused', async () => {
+    const remove = vi.fn(async () => ({ ok: false as const, reason: 'host-running' as const }))
+    const ask = domainOver(withMine(), { remove })
+    expect(await ask({ type: 'remove', id: MINE_ID })).toEqual({ ok: false, reason: 'host-running' })
+    expect(remove).toHaveBeenCalledWith(MINE_ID)
+    const bare = integrationsDomain({ service: withMine(), modules: MODULES })
+    expect(await bare.handle({ type: 'remove', id: MINE_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
   it('never removes a built-in it turned off', async () => {

@@ -19,6 +19,7 @@ export type RefusalCode =
   | 'official-code'
   | 'bare-code'
   | 'foreign-definer'
+  | 'revoked'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -73,6 +74,9 @@ export const unsafeOrigin = (origin: string): Refusal =>
 export const notRunnable = (type: IntegrationType): Refusal =>
   refusal('not-runnable', `This version of Orivon cannot run ${TYPE_WORDS[type]} integrations yet.`)
 
+export const onlyDatagrams = (): Refusal =>
+  refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
+
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
 
@@ -103,3 +107,6 @@ export const bareCode = (code: StandardCode, host: string): Refusal =>
 
 export const foreignDefiner = (code: StandardCode, definer: string, host: string): Refusal =>
   refusal('foreign-definer', `${code} can be defined only by ${definer}, and this site is ${host}.`)
+
+export const revoked = (reason: string): Refusal =>
+  refusal('revoked', `Orivon has turned this integration off: ${reason}`)

@@ -9,13 +9,14 @@ import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
+import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
+import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
+import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
-import { checkpointProblem } from './status-view.js'
-import { swarmNodeEndpoint } from './swarm-node-subsystem.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -26,16 +27,13 @@ export interface HostConfigInputs {
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   readonly renewal: CheckpointRenewal
+  /** The Ethereum servers the light client asks, read once for each host built. */
+  readonly ethServers: Pick<EthServersSource, 'forHost'>
   readonly store: () => VerifierStore
   readonly listeningGate: ListeningGate
   readonly lightClientSwitchedOff: () => boolean
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
   readonly throughTunnel: (through: boolean) => void
-}
-
-/** The Bee-API origins Swarm reads from: the node Orivon runs, unless a test build names its own. */
-export function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[] {
-  return seam === undefined ? [swarmNodeEndpoint()] : seam.swarmEndpoints ?? []
 }
 
 /**
@@ -60,16 +58,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  let lightClient: Pick<HostConfig, 'lightClient' | 'lightClientOff'>
-  if (inputs.lightClientSwitchedOff()) {
-    lightClient = { lightClient: undefined, lightClientOff: 'the Ethereum light client is switched off, so no .eth name can be verified' }
-  } else {
-    await renewing
-    const choice = renewal.chooseForStart()
-    lightClient = choice.ok
-      ? { lightClient: { executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: choice.checkpoint.root } }
-      : { lightClient: undefined, lightClientOff: `the Ethereum light client cannot start: ${checkpointProblem(choice, renewal.problem())}` }
-  }
+  const swarmChunks = stored.swarmChunks()
+  const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   return {
@@ -88,9 +78,10 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ipnsSequences: stored.ipnsSequences(),
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
+    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
+    ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc })

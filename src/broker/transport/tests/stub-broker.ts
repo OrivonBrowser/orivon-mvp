@@ -31,6 +31,7 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
   return {
     plan: member('plan'), grant: member('grant'), revoke: member('revoke'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
     declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
+    handleForPrincipal: member('handleForPrincipal'), authorizePrincipal: member('authorizePrincipal'),
     grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), forgetCodeEverywhere: member('forgetCodeEverywhere'),
     checkResult: ((code: string, fn: string, value: unknown) => {
       calls.push({ method: 'use.checkResult', origin: '', args: [code, fn, value] })
@@ -150,6 +151,7 @@ export function stubBroker (
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })
         return overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets
       },
+      socketUsageSync: (origin) => ({ open: 0, inFlight: 0, allowance: overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets }),
       reachBypassesProxy: async () => false,
       registeredOriginsSync: () => [],
       persistedAppsSync: () => [],

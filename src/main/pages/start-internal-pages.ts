@@ -7,6 +7,7 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
+import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
 import { listNote } from '../../trust/filter-words.js'
@@ -30,15 +31,14 @@ import { routeDomain } from '../route/route-domain.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetIpfsNodeData, forgetNameSchemes, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
-import { checkUpdateNow } from '../self-update/update-check-runner.js'
-import { updatesDomain } from '../self-update/updates-domain.js'
+import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
 import { isStoreInstall } from '../os/windows-store.js'
 import { onTelemetryChanged } from '../../telemetry/runner.js'
 import { profilesDomain } from '../launch/profiles-domain.js'
@@ -75,6 +75,7 @@ import { createDeviceRows } from '../devices/hid-rows.js'
 import { forgetDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
+import { shownAsBuiltIn } from '../route/route-state.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
@@ -133,7 +134,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
-    kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
+    kindOf: (origin) => { const kind = routes.hub.kindOf(origin); return kind === undefined ? null : shownAsBuiltIn(kind) },
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
@@ -193,7 +194,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     integrations: integrationsDomain({
       service: integrations,
       modules: OFFICIAL_MODULES,
-      revocationOf: devTurnedOffOf,
+      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
@@ -203,6 +204,17 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         },
         noteOf: (id) => listNote(services.scoreFilters.status(id))
       },
+      // Read at call time: the install and the catalogue are published in afterReady, after this runs.
+      remove: async (id) => {
+        const install = ctx.integrationInstall
+        return install === undefined ? { ok: false, reason: 'unavailable' } : await install.remove(id)
+      },
+      installFrom: async (address, caller) => {
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf })
     }),
     pages: pagesDomain(services.windows),
@@ -238,7 +250,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
-      forgetNodeData: forgetIpfsNodeData,
+      forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
     }),
@@ -251,7 +263,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
+    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
@@ -266,11 +278,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     telemetry: telemetryDomain(services.profiles.isPrivate),
     updates: updatesDomain(
-      async () => await checkUpdateNow(app),
+      async () => await services.browserUpdate.checkNow(),
       services.profiles.isPrivate,
       (answer) => { services.internalPages.publish('updates.changed', answer, ['settings']) },
       (caller, url) => { services.windows.findOwner(caller.contents)?.tabs.createTab(url) },
-      isStoreInstall()
+      isStoreInstall(),
+      () => services.browserUpdate.offer()
     ),
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
@@ -295,6 +308,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     services.internalPages.publish('apps.changed', undefined, ['settings'])
   })
   services.searchEngines.onChange(() => { services.internalPages.publish('searchEngines.changed', undefined, ['settings']) })
+  // A release found by the background look reaches an open Settings too, not only the one its own Check now found.
+  services.browserUpdate.onChange((offer) => { services.internalPages.publish('updates.changed', answerOfOffer(offer), ['settings']) })
   services.shortcuts.onChange(() => { services.internalPages.publish('shortcuts.changed', services.shortcuts.rows(), ['settings']) })
   // Every grant/revoke, from every surface (install, the site-info popover, a
   // dev-grant test seam, the Apps list's own revoke), lands through the

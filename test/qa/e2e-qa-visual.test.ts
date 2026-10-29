@@ -162,7 +162,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -347,13 +347,16 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => app.windows().some((w) => w.url().includes('/intro/index.html')))).toBe(true)
         const intro = app.windows().find((w) => w.url().includes('/intro/index.html')) as Page
         await intro.waitForLoadState('load')
+        // Settled before Enter, so the capture runs on an idle page. The capture still has its own time budget, and a picture it drops is reported by the check below, not by the pixel diff.
+        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 }, 30_000)).toBe(true)
         await intro.click('#enter')
         await intro.waitForSelector('#consent:not([hidden])')
         // The card rises in, the welcome scene softens out of focus and the browser's picture fades in over it: wait until all three have finished.
         expect(await waitFor(async () => Number(await intro.locator('.consent-card').evaluate((el) => getComputedStyle(el).opacity)) === 1 && await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).filter) === 'blur(18px)' && Number(await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).opacity)) === 0.4)).toBe(true)
         expect(await waitFor(async () => Number(await intro.locator('#behind').evaluate((el) => getComputedStyle(el).opacity)) === 1, 10_000)).toBe(true)
-        // What shows blurred behind is the new tab. The popup's picture of it is taken once the page says every row is drawn (`data-settled`), so wait for that and for the rows it names.
-        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 })).toBe(true)
+        // What shows blurred behind is the browser as two pictures, its toolbar and the new tab: a state with one of them missing is a different page, so it is named here and not left to the pixels.
+        const pictures = await intro.locator('#behind img').count()
+        check('the toolbar and the new tab are both pictured behind the popup', pictures >= 2, `${String(pictures)} pictures`)
         check('neither of the two buttons has the focus', await intro.evaluate(() => document.activeElement?.tagName) === 'BODY')
         await state(check, app, `welcome-telemetry-popup-${scheme}`, {
           expected: 'Behind, the browser (its toolbar and the new-tab page) blurred past reading and dimmed, filling the whole window. In the middle, a rounded dark-indigo card: the round Orivon logo with a soft glow, the title "Support us for free through telemetry", a short paragraph that starts "Orivon is free, has no ads, and keeps your history on your computer", a panel of four short promises in two columns each with a small green check, a "See exactly what is sent" link with a chevron, and two pill buttons of the same size and look side by side, "Accept" and "Deny", neither filled more than the other. All text is readable and the card stays inside the window.',
@@ -395,6 +398,35 @@ for (const scheme of SCHEMES) {
         await state(check, app, `default-browser-ask-${scheme}`, {
           expected: 'A question panel floats over the page, directly under the address pill: the title "Make Orivon your default browser?", the message "Links you click in other programs will open in Orivon.", and three readable buttons in a row, Not now, Make default (the filled one) and Don\'t ask again. Text and buttons are fully inside the panel, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Seeded a profile first seen 20 days ago and last asked 9 days ago, focused a fixture page and ran the weekly check.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Not now')
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it.skipIf(!underVirtualDisplay())(`the update question offers both downloads and a way out inside its panel (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_UPDATE_RELEASE: 'v99.0.0' } })
+    try {
+      await runPhase('visual state of the update question', async (check) => {
+        expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
+        await stubNativeDialogs(app)
+        await prepareWindow(app)
+        await visit(app, chrome, `${server.origin}/`)
+        await focusWebContents(app, `${server.origin}/`)
+        await app.evaluate(() => { void (globalThis as unknown as { __orivonDevUpdateCheckNow?: () => Promise<void> }).__orivonDevUpdateCheckNow?.() })
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the question names the release and lists the way out first, then both downloads', said.title === 'Orivon 99.0.0 is available' && said.buttons.join('|') === 'Not now|Download from GitHub|Download from latest.orivonstack.eth', JSON.stringify(said))
+        const fit = await panelFits(panel)
+        check('the question card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `update-question-${scheme}`, {
+          expected: 'A question panel floats over the page, directly under the address pill: the title "Orivon 99.0.0 is available", the message "You have" followed by the running version, and three buttons, Not now as plain text on the left, then Download from GitHub (the filled one) and Download from latest.orivonstack.eth, wrapping onto a second row if they do not fit in one. Every label is whole and readable, nothing is cut, and the page and toolbar stay visible around it.',
+          action: 'Pointed the update check at a release newer than the running one, focused a fixture page and ran the check.',
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'Not now')
@@ -663,7 +695,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         check('Settings > Web3: the light-client switch is off and disabled while this run forces it off, and its state line is a sentence', await toggle.isDisabled() && !(await toggle.isChecked()) && /^[A-Z]/.test(stateLine) && !/^[a-z]+: /.test(stateLine), stateLine)
         check('the key, the tunnel button and the Web2 pill stay away from a Settings page', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#tunnel-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()))
         await state(check, app, `settings-web3-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
+          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
           action: 'Opened orivon://settings/web3 in a run that forces the light client off.',
           ignore: [CHECKPOINT_AGE]
         })

@@ -1,18 +1,26 @@
-import type { CodeUseRow, ExclusiveRow } from '../../main/permissions/site-uses.js'
+import type { BringsRow, CodeUseRow, ExclusiveRow } from '../../main/permissions/site-uses.js'
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import { grantIcon } from '../grant-icons.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
-import { CHANGE_LABEL, CHOSEN_HEADING, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { ADD_LABEL, addLabel, BRINGS_HEADING, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, and below them what the
-// browser chose for the site that is not a switch, each with the page that changes it. A switch applies at once; a row switched
+// browser chose for the site that is not a switch, each with the page that changes it, and the integrations the site brings
+// that the browser does not have, each with a button that starts the install. A switch applies at once; a row switched
 // off stays listed, off, until the popup closes. The words are `uses-model.ts`'s and the rows are main's.
 
 export interface UsesPageCallbacks {
   readonly onBack: () => void
   readonly onToggle: (row: CodeUseRow, next: boolean) => void
   readonly onChange: (page: ExclusiveRow['page']) => void
+  readonly onAdd: (row: BringsRow) => void
+}
+
+/** Why the last Add to browser did not add, for the row it was pressed on. */
+export interface AddNotice {
+  readonly id: string
+  readonly words: string
 }
 
 const rowKey = (row: CodeUseRow): string => `use:${row.code}:${row.group}`
@@ -69,8 +77,34 @@ function renderChosenRow (row: ExclusiveRow, onChange: UsesPageCallbacks['onChan
   return li
 }
 
+function renderBringsRow (row: BringsRow, onAdd: UsesPageCallbacks['onAdd']): HTMLElement {
+  const li = document.createElement('li')
+  li.className = 'row brings-row'
+  li.dataset['integration'] = row.id
+  const text = document.createElement('span')
+  text.className = 'brings-text'
+  const head = document.createElement('span')
+  head.className = 'brings-head'
+  head.append(span('brings-name', row.name), span('brings-type', ` · ${row.typeWords}`))
+  text.append(head)
+  li.append(text)
+  if (row.addable) {
+    const add = document.createElement('button')
+    add.type = 'button'
+    add.className = 'btn-secondary brings-add'
+    add.dataset['focusKey'] = `brings:${row.id}`
+    add.textContent = ADD_LABEL
+    add.setAttribute('aria-label', addLabel(row))
+    add.addEventListener('click', () => { onAdd(row) })
+    li.append(add)
+  } else {
+    li.append(span('brings-private', NOT_IN_PRIVATE))
+  }
+  return li
+}
+
 /** Draws the page. The element that held the keyboard is given it again after the redraw. */
-export function renderUsesPage (container: HTMLElement, info: SiteInfo, callbacks: UsesPageCallbacks): void {
+export function renderUsesPage (container: HTMLElement, info: SiteInfo, callbacks: UsesPageCallbacks, notice?: AddNotice): void {
   const held = document.activeElement instanceof HTMLElement && container.contains(document.activeElement) ? document.activeElement.dataset['focusKey'] : undefined
   container.replaceChildren()
 
@@ -108,6 +142,25 @@ export function renderUsesPage (container: HTMLElement, info: SiteInfo, callback
     list.id = 'chosen-list'
     list.append(...info.chosen.map((row) => renderChosenRow(row, callbacks.onChange)))
     container.append(document.createElement('hr'), heading, list)
+  }
+
+  if (info.brings !== undefined && info.brings.length > 0) {
+    const heading = document.createElement('p')
+    heading.className = 'section-heading'
+    heading.textContent = BRINGS_HEADING
+    const list = document.createElement('ul')
+    list.className = 'row-list'
+    list.id = 'brings-list'
+    list.append(...info.brings.map((row) => renderBringsRow(row, callbacks.onAdd)))
+    container.append(document.createElement('hr'), heading, list)
+    if (notice !== undefined) {
+      const failed = document.createElement('p')
+      failed.className = 'brings-notice'
+      failed.id = 'brings-notice'
+      failed.setAttribute('role', 'alert')
+      failed.textContent = notice.words
+      container.append(failed)
+    }
   }
 
   const target = [...container.querySelectorAll<HTMLElement>('[data-focus-key]')].find((el) => el.dataset['focusKey'] === held)

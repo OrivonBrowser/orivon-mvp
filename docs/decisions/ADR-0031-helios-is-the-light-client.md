@@ -1,6 +1,6 @@
 # ADR-0031: Helios is the light client, admitted as a WebAssembly dependency
 
-- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-pages-read-ethereum-through-the-verifier.md): the light client also answers the reads a page asks for.
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-pages-read-ethereum-through-the-verifier.md): the light client also answers the reads a page asks for. [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for a light client proving `.eth` names and starting at launch

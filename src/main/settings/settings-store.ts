@@ -6,10 +6,15 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
+import { SETTINGS, isChoosable, isSettingKey, validateSetting } from './schema.js'
 import { SETTINGS_FILE_VERSION, isSettingsFile, retiredFromFile, settingsFromFile } from './settings-file.js'
 import type { KeptRetiredKey } from './settings-file.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
+
+/** Why the file could not be read, without its text: a parse error quotes the start of the file, which may hold a key that secret-scrub.ts has not been told of yet. */
+function readFailure (error: unknown): string {
+  return error instanceof SyntaxError ? 'it is not valid JSON' : (error as NodeJS.ErrnoException).code ?? 'it could not be read'
+}
 
 export type SetResult = { readonly ok: true } | { readonly ok: false, readonly reason: 'unknown-key' | 'invalid-value' | 'locked' }
 
@@ -56,7 +61,7 @@ export class SettingsStore {
       parsed = JSON.parse(await readFile(this.filePath, 'utf8'))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.warn('[orivon] settings file unreadable, using defaults:', error)
+        console.warn(`[orivon] settings file unreadable, using defaults: ${readFailure(error)}`)
         await this.holdTunnelOn()
       }
       return
@@ -126,7 +131,7 @@ export class SettingsStore {
   set (key: string, value: unknown): SetResult {
     if (!isSettingKey(key)) return { ok: false, reason: 'unknown-key' }
     const accepted = validateSetting(SETTINGS[key], value)
-    if (accepted === undefined) return { ok: false, reason: 'invalid-value' }
+    if (accepted === undefined || !isChoosable(key, accepted)) return { ok: false, reason: 'invalid-value' }
     if (this.held.has(key)) return { ok: false, reason: 'locked' }
     this.apply(key, accepted)
     return { ok: true }

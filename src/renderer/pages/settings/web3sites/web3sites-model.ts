@@ -55,6 +55,8 @@ export interface SiteDataStatus {
   readonly busy: 'open' | 'copying' | 'background' | null
   readonly filesFolder: 'exists' | 'none'
   readonly private: boolean
+  /** What the site added to the browser, by name: its Delete takes these away with it. Absent from an older answer. */
+  readonly providedIntegrations?: ReadonlyArray<{ readonly id: string, readonly name: string, readonly typeWords: string }>
 }
 
 /** What main answers to an export. */
@@ -219,6 +221,13 @@ export function capabilityFailure (on: boolean): string {
 export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined {
   if (busy === 'open') return 'Close this site\'s tabs to import or delete its data.'
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
+}
+
+/** The line under an armed Delete of a site that added integrations to the browser, or undefined when it added none. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
+  const provided = status?.providedIntegrations ?? []
+  if (provided.length === 0) return undefined
+  return `Press again to delete. This also removes what ${domainOf(site)} added to your browser: ${provided.map((entry) => entry.name).join(', ')}.`
 }
 
 /** The line at the top of a list after a site's data was deleted. */

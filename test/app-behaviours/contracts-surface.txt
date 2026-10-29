@@ -382,6 +382,7 @@ export type IntegrationImplementation = Readonly<Record<string, IntegrationFunct
 export interface TunnelTarget {
   readonly host: string
   readonly port: number
+  readonly isolation: string
 }
 export interface TunnelStream {
   readonly readable: ReadableStream<Uint8Array>

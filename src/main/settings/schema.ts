@@ -4,6 +4,8 @@
 // edited by hand cannot make one up.
 import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address-checks.js'
 import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTED_IDS } from './list-checks.js'
+import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
+import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
@@ -61,7 +63,8 @@ const SPECS = {
   // Quad9 with this computer's own DNS as the fallback is the default: names are looked up over HTTPS, and a network that blocks Quad9 (a captive portal, say) still works. Cloudflare and Quad9 alone have no fallback.
   'privacy.secureDns': { kind: 'enum', options: ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'], default: 'quad9Fallback' },
   // Where a routed app's traffic leaves: Nym, built in, or the SOCKS5 address below. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
-  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address' } },
+  // 'integration' is the active tunnel integration. It is in the table so that a saved choice is kept whatever the registry says when the file is read; it is offered, and accepted when set, only while one is active (`useChoiceCheck`), and is read as Nym when none is (`../route/route-service.ts`).
+  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } },
   // How much decoy traffic Nym's tunnels send. Balanced is the default: it costs a fraction of the processor time per open tunnel that strongest does (the host's README.md has the figures), and shows an observer of the connection roughly when the person is active (docs/architecture/security-model.md T85). Applied to tunnels started after a change.
   'network.nym.privacy': { kind: 'enum', options: ['balanced', 'strongest'], default: 'balanced', labels: { balanced: 'Balanced', strongest: 'Strongest' } },
   // Whether the Nym tunnel built into Orivon may run. Off stops it and refuses every app, website and browser-wide route that uses it (they are stopped, never sent direct); it matters only while the tunnel kind above is Nym. Applied at once.
@@ -95,6 +98,12 @@ const SPECS = {
   'updates.check': { kind: 'bool', default: true },
   // Whether `.eth` names are proven by a light client that runs on this computer. Applied at once.
   'web3.lightClient': { kind: 'bool', default: true },
+  // Whether the light client asks Orivon's servers, or the ones named below: those replace Orivon's for the field they fill and are never added to them, and Orivon's are not asked when they fail. Applied at once.
+  'web3.ethServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
+  // The person's Ethereum servers, one address a line, asked in order, read only while the choice above is 'custom'; empty keeps Orivon's. An address may hold a key: the value is never logged or reported, and is shown masked.
+  'web3.ethRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
+  // The person's beacon server, read only while the choice above is 'custom'; empty keeps Orivon's. Same care as above.
+  'web3.ethBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
   // The sources a name's content loads from, in the person's order, and what each does (on, ask, off): `web3.loadOrder` in the load-order module spells it. Applied at once.
   'web3.loadOrder': { kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512, check: isLoadOrderText },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
@@ -178,6 +187,25 @@ export function validateSetting (spec: SettingSpec, value: unknown): SettingValu
   }
 }
 
+const choiceChecks = new Map<SettingKey, (value: string) => boolean>()
+
+/**
+ * Registers the check of a choice that holds only while something is there: the active tunnel integration for `network.route.kind`.
+ * It is asked when the person changes the setting and when the page is told the options, never when a saved file is read, because
+ * before the registry is up nothing is active and a saved choice would be dropped, and the next save would lose it. A choice that
+ * fails it at read time is read as the default by whoever uses it. Returns the removal.
+ */
+export function useChoiceCheck (key: SettingKey, check: (value: string) => boolean): () => void {
+  choiceChecks.set(key, check)
+  return () => { if (choiceChecks.get(key) === check) choiceChecks.delete(key) }
+}
+
+/** Whether `value` may be chosen for `key` now. Options with no registered check may always be; `network.route.kind`'s third-party tunnel may not until one is registered and answers yes. */
+export function isChoosable (key: SettingKey, value: unknown): boolean {
+  if (key === 'network.route.kind' && value === 'integration') return choiceChecks.get(key)?.(value) === true
+  return typeof value !== 'string' || choiceChecks.get(key)?.(value) !== false
+}
+
 /** What the Settings page is told about one setting: no functions, so it can cross IPC. */
 export type SettingDescription =
   | { readonly key: SettingKey, readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels: Readonly<Record<string, string>> }
@@ -189,7 +217,7 @@ export function describeSettings (): SettingDescription[] {
   return (Object.keys(SPECS) as SettingKey[]).map((key): SettingDescription => {
     const spec = SETTINGS[key]
     switch (spec.kind) {
-      case 'enum': return { key, kind: 'enum', options: spec.options, default: spec.default, labels: spec.labels ?? {} }
+      case 'enum': return { key, kind: 'enum', options: spec.options.filter((option) => isChoosable(key, option)), default: spec.default, labels: spec.labels ?? {} }
       case 'bool': return { key, kind: 'bool', default: spec.default }
       case 'int': return { key, kind: 'int', default: spec.default, min: spec.min, max: spec.max }
       case 'text': return { key, kind: 'text', default: spec.default, maxLength: spec.maxLength }

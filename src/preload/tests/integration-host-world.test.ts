@@ -1,0 +1,184 @@
+import { describe, expect, it, vi } from 'vitest'
+import { installHostApi } from '../integration-host-world.js'
+import type { HostBridge, HostDispatch } from '../integration-host-surface.js'
+
+const CODE = 'ETH_NET_0_1_READONLY'
+
+interface Api {
+  readonly version: number
+  readonly provide: (code: unknown, implementation: unknown) => void
+  readonly use: (codes: unknown, options?: unknown) => Promise<any>
+}
+
+interface Provided { code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void }
+
+type Writable<T> = { -readonly [K in keyof T]: T[K] }
+
+function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][] } {
+  const provided: Provided[] = []
+  const used: unknown[][] = []
+  const called: unknown[][] = []
+  return {
+    provided,
+    used,
+    called,
+    provide: (code, names, dispatch, abort) => { provided.push({ code, names, dispatch, abort }) },
+    use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
+    callCode: async (code, fn, args, serving) => { called.push([code, fn, args, serving]); return await Promise.resolve(42) }
+  }
+}
+
+/** The installer as the main world gets it: its source text, evaluated afresh with nothing of this module around it. */
+const serialised = new Function(`return (${installHostApi.toString()})`)() as typeof installHostApi
+
+function stand (bridge: HostBridge = fakeBridge(), install: typeof installHostApi = serialised): { target: { orivonIntegration?: unknown }, api: Api } {
+  const target: { orivonIntegration?: unknown } = {}
+  install(bridge, target)
+  return { target, api: target.orivonIntegration as Api }
+}
+
+const thrown = (run: () => unknown): unknown => { try { run() } catch (error) { return error } return undefined }
+
+describe('the surface standing in the main world', () => {
+  it('is version 0 with provide and use and nothing else, frozen, and cannot be replaced', () => {
+    const { target, api } = stand()
+    expect(Object.keys(api).sort()).toEqual(['provide', 'use', 'version'])
+    expect(api.version).toBe(0)
+    expect(Object.isFrozen(api)).toBe(true)
+    expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
+  })
+
+  it('needs nothing outside its own body: the source evaluated alone works the same as the module', () => {
+    const bridge = fakeBridge()
+    stand(bridge, serialised).api.provide(CODE, { chainId: () => 1 })
+    expect(bridge.provided.map((entry) => entry.code)).toEqual([CODE])
+  })
+})
+
+describe('provide', () => {
+  it('hands the bridge the names of the functions and a dispatcher, and keeps the functions in the main world', () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    api.provide(CODE, { chainId: () => 1, getBalance: () => '0x0' })
+    expect(bridge.provided[0]?.names).toEqual(['chainId', 'getBalance'])
+    expect(typeof bridge.provided[0]?.dispatch).toBe('function')
+  })
+
+  it('throws a real Error carrying the code for what is malformed, and for what the browser refuses', () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    for (const bad of [[5, {}], [CODE, null], [CODE, []], [CODE, { f: 'x' }]] as const) {
+      const error = thrown(() => { api.provide(bad[0], bad[1]) })
+      expect(error instanceof Error, JSON.stringify(bad)).toBe(true)
+      expect(error).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    }
+    bridge.provide = () => { throw { name: 'OrivonError', message: 'provided already', code: 'invalid' } }
+    expect(thrown(() => { api.provide(CODE, { chainId: () => 1 }) })).toMatchObject({ code: 'invalid', message: 'provided already' })
+  })
+})
+
+describe('a call dispatched to a provided function', () => {
+  function provideOne (implementation: Record<string, unknown>): { bridge: ReturnType<typeof fakeBridge>, run: (fn: string, ...args: unknown[]) => Promise<unknown>, abort: (id: number) => void } {
+    const bridge = fakeBridge()
+    stand(bridge).api.provide(CODE, implementation)
+    const entry = bridge.provided[0] as Provided
+    return { bridge, run: async (fn, ...args) => await entry.dispatch(7, fn, 2, 5000, args), abort: entry.abort }
+  }
+
+  it('runs it with a context of the depth, the deadline, a signal and a use bound to the call, then the arguments, and answers its value', async () => {
+    const seen: unknown[] = []
+    const { run } = provideOne({ getBalance: (context: Record<string, unknown>, address: string) => { seen.push(Object.keys(context).sort(), context.depth, context.deadlineAt, context.signal instanceof AbortSignal, Object.isFrozen(context), address); return '0x1' } })
+    await expect(run('getBalance', '0xabc')).resolves.toEqual({ ok: true, value: '0x1' })
+    expect(seen).toEqual([['deadlineAt', 'depth', 'signal', 'use'], 2, 5000, true, true, '0xabc'])
+  })
+
+  it('answers the code of an error it threw, read here before the bridge can drop it, whether it threw or rejected', async () => {
+    const { run } = provideOne({
+      chainId: () => { throw Object.assign(new Error('bad address'), { code: 'invalid' }) },
+      getBalance: async () => await Promise.reject(Object.assign(new Error('slow'), { code: 'limit' }))
+    })
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'invalid' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'limit' })
+  })
+
+  it('answers unavailable for anything else it threw, including a getter that throws', async () => {
+    const hostile = { get code (): string { throw new Error('getter') } }
+    const { run } = provideOne({ chainId: () => { throw 'text' }, getBalance: () => { throw hostile } })
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'unavailable' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('fires the signal of the call a cancel names, and of no other', async () => {
+    let signal: AbortSignal | undefined
+    const { run, abort } = provideOne({ chainId: (context: { signal: AbortSignal }) => { signal = context.signal; return new Promise(() => {}) } })
+    void run('chainId')
+    await Promise.resolve()
+    abort(8)
+    expect(signal?.aborted).toBe(false)
+    abort(7)
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('makes the use in its context a call inside this one: its handles carry the call\'s id', async () => {
+    const { bridge, run } = provideOne({
+      chainId: async (context: { use: Api['use'] }) => {
+        const handle = await context.use(CODE)
+        return await handle.chainId()
+      }
+    })
+    await expect(run('chainId')).resolves.toEqual({ ok: true, value: 42 })
+    expect(bridge.called).toEqual([[CODE, 'chainId', [], 7]])
+  })
+})
+
+describe('use', () => {
+  it('answers one handle for one code and a frozen list for a list, null for a code nothing granted', async () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    const handle = await api.use(CODE)
+    expect(handle.code).toBe(CODE)
+    expect(Object.isFrozen(handle)).toBe(true)
+    expect(Object.keys(handle).sort()).toEqual(['chainId', 'code', 'getBalance'])
+    const list = await api.use([CODE, 'BTC_NET_0_1'], { groups: ['read'] })
+    expect(Object.isFrozen(list)).toBe(true)
+    expect(list[1]).toBeNull()
+    expect(bridge.used.at(-1)).toEqual([[CODE, 'BTC_NET_0_1'], ['read']])
+    await handle.getBalance('0xabc')
+    expect(bridge.called).toEqual([[CODE, 'getBalance', ['0xabc'], undefined]])
+  })
+
+  it('rejects a malformed request as invalid before it asks, and a refusal of the browser as a real Error carrying its code', async () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    await expect(api.use(5)).rejects.toMatchObject({ code: 'invalid' })
+    await expect(api.use([CODE, 5])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(api.use(CODE, 'x')).rejects.toMatchObject({ code: 'invalid' })
+    await expect(api.use(CODE, { groups: 'read' })).rejects.toMatchObject({ code: 'invalid' })
+    expect(bridge.used).toEqual([])
+    bridge.use = async () => await Promise.reject({ name: 'OrivonError', message: 'no', code: 'denied' })
+    const error = await api.use(CODE).catch((caught: unknown) => caught)
+    expect(error instanceof Error).toBe(true)
+    expect(error).toMatchObject({ name: 'OrivonError', code: 'denied' })
+  })
+
+  it('rejects a handle call the browser refused with a real Error carrying the code', async () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    const handle = await api.use(CODE)
+    bridge.callCode = async () => await Promise.reject({ name: 'OrivonError', message: 'too many', code: 'limit' })
+    const error = await handle.chainId().catch((caught: unknown) => caught)
+    expect(error instanceof Error).toBe(true)
+    expect(error).toMatchObject({ code: 'limit' })
+  })
+
+  it('refuses an answer that does not fit what was asked, and a function name that could shadow the handle', async () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    bridge.use = async () => await Promise.resolve([] as never)
+    await expect(api.use(CODE)).rejects.toMatchObject({ code: 'unavailable' })
+    bridge.use = vi.fn(async () => await Promise.resolve([{ code: CODE, functions: ['code', '__proto__', 'bad name', 'chainId'] }]))
+    const handle = await api.use(CODE)
+    expect(Object.keys(handle).sort()).toEqual(['chainId', 'code'])
+    expect(handle.code).toBe(CODE)
+  })
+})

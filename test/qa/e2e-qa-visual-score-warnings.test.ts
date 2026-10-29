@@ -96,7 +96,7 @@ for (const scheme of SCHEMES) {
         check('the rows read Low and High: a warned site\'s request is never softened', said.risks.join('|') === 'Low|High', said.risks.join('|'))
         check('the warning is drawn in red', await isRed(panel, '.q .q-fact-warning'))
         await state(check, app, `use-prompt-warned-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its header names "bisq.eth" with a small green shield and "L4 · Attila". Under the title and message a line of bold red-brown text (pale red text in the dark scheme) reads "Warning from Kann: phishing (+1 more)", and below it two rows: the first with a grey "Low" chip, the second with a red "High" chip, and a bold red line above the buttons saying to press Only this time or Allow on this site twice. Nothing says a row was shown as Medium. Nothing overlaps or is cut.',
+          expected: 'A question panel floats under the address pill. Its header names "bisq.eth" with a small green shield and "L4 · Attila". Under the title and message a line of bold red-brown text (pale red text in the dark scheme) reads "Warning from Kann: phishing (+1 more)", and below it two rows: the first with a grey "Low" chip, the second with a red "High" chip, and a bold red line above the buttons saying to press Only this time or Allow on this site twice. The two rows scroll inside the panel (a thin scrollbar at their right), so the last line of the second row is cut by the lower edge of the list; the buttons are whole. Nothing says a row was shown as Medium and nothing overlaps.',
           action: 'Asked the panel the question orivon.use draws for a site two providers warn about, with a high-risk row, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -139,7 +139,7 @@ for (const scheme of SCHEMES) {
         check('and is drawn in red', await isRed(popup, '#main-page .connection-warning'))
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-score-warning-${scheme}`, {
-          expected: 'The key popup over a page rated Level 4 by two providers. The connection row has its glance line under "Connection is secure" and, under that, a small chip of pale red with dark red bold text (light red text on dark red in the dark scheme) reading "Warning from Orion: phishing (+1 more)", left-aligned and not stretched across the row. The shield is green and the glance does not mention a disagreement. At the right end of the address pill the Web3 mark still reads Web3 and is followed by a small red round sign with a white exclamation mark.',
+          expected: 'The key popup over a page rated Level 4 by two providers. The connection row has its glance line under "Connection is not secure" (the page is plain http) and, under that, a small chip of pale red with dark red bold text (light red text on dark red in the dark scheme) reading "Warning from Orion: phishing (+1 more)", left-aligned and not stretched across the row. The shield is green and the glance does not mention a disagreement. At the right end of the address pill the Web3 mark still reads Web3 and is followed by a small red round sign with a white exclamation mark.',
           action: 'Installed two Web3 Score providers that both rate one page Level 4 and warn about it, visited the page in developer mode and opened the key.',
           ignore: [FIXTURE_ADDRESS, POPUP_ORIGIN]
         })
@@ -150,9 +150,16 @@ for (const scheme of SCHEMES) {
         check('the page lists both warnings, each named', (await popup.locator('.warning-text').allTextContents()).join('|') === 'Warning from Orion: phishing|Warning from Kann: wallet drainer')
         check('and names the lowest Security level and who gave it', security === 'Security: Level 2 (lowest, from Kann)', security ?? '')
         await state(check, app, `site-info-score-warning-page-${scheme}`, {
-          expected: 'The Web3 Score page opens with the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then "Website level 4" with its four rungs, then a rule and the line "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." in small grey type under it, then the "Every provider" list of Orion (first) and Kann, both Level 4. Nothing overlaps or is cut, and nothing scrolls sideways.',
+          expected: 'The Web3 Score page opens with the back arrow and the title "Web3 Score", the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then the heading "WEBSITE LEVEL 4" with its four rungs L1 to L4, and the start of the indigo Developer mode note, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
           action: 'Pressed the connection row to open the Web3 Score page.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
+        })
+        await popup.locator('.security-line').evaluate((line) => { line.scrollIntoView({ block: 'start' }) })
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-score-warning-security-${scheme}`, {
+          expected: 'The Web3 Score page scrolled so its Security line is at the top: "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, a rule, the small grey heading "EVERY PROVIDER" and two rounded rows, Orion with a small "first" tag and Kann, each saying Level 4 with a green shield, then a rule and the Delivery level D1 section: the D1 row marked in red, D2 and D3 in grey, the line that D3 needs fetching peer-to-peer, and the start of the DDOC row, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
+          action: 'Scrolled the Web3 Score page to its Security line.',
+          ignore: [FIXTURE_ADDRESS]
         })
         await closeSiteInfo(app, popup)
       })

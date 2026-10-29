@@ -29,7 +29,7 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
-at `b2240f6` (its fetching side is a circuit relay client) with the add and pin routes on top (commit `6ac10ba`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
@@ -64,6 +64,15 @@ against its CID in any case. A transfer through a relay is as fast as the relay 
 fetched from a moment ago for the next block, it waits 2 seconds for the answer, and 8 when every address of that peer
 is a relay address: a provider whose idle connection has closed needs about 2.5 seconds to be reached again.
 
+**How a provider is found.** The network side of a lookup (`light-dht`, and `auto` beside its services) walks the public
+DHT on a swarm built for that one lookup and dropped after it. It asks 10 peers at a time and holds at most 64
+connections and 32 dials in progress; a dial gets 5 seconds and a connection closes 5 seconds after its last request,
+because most peers a walk meets never answer, and a walk that kept the ones that did would reach its own limits before
+the peers nearest the key. A provider behind a relay is in no peer's routing table, so the only address of it is the one in
+the record a peer returned for it: the walk keeps that address, which is what lets the node reach the provider through its
+relay. The walk ends 250 milliseconds after the first provider it has an address for. These numbers are the node's own
+defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and Orivon sets none of them.
+
 **Ready means the health endpoint answers.** The node reports `listening` and `ready` together when
 `GET /health` first answers (as soon as its listener is up; lookups happen on first use): it holds no peer set
 to count, so there is nothing to wait for beyond that.
@@ -71,8 +80,10 @@ to count, so there is nothing to wait for beyond that.
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
 one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise). The rules in
-[`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
+`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise). Its own bounds on connections: at most 64
+connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
+HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
+are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
 `blocks.db.lock` beside it, and a node killed in the middle of a write leaves that directory, after which every start fails with
 "database is locked"; `prepareDataDir` takes it away at each start, which is safe because the supervisor starts the next
 process only after the last has exited.
@@ -82,7 +93,8 @@ process only after the last has exited.
 holds. The node keeps its blocks, hot cache and in-flight fetches by (partition, CID), so its database holds no
 origin in plain text, and one site's reads are never another's hits. A read with no header is served from the
 network and kept nowhere. Clearing cached data or all history stops the node, deletes `blocks.db`, its journal,
-`-wal` and `-shm`, and replaces the salt.
+`-wal` and `-shm`, and replaces the salt. The verifier host keys the Swarm chunks it keeps on disk by the same salt
+([`../verifier-host/swarm-chunk-database.ts`](../verifier-host/swarm-chunk-database.ts)), so replacing it forgets those too.
 
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page to its port
 ([`../../main/sessions/local-node-port-gate.ts`](../../main/sessions/local-node-port-gate.ts)), so no page can time

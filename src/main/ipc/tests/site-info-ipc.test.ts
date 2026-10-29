@@ -49,6 +49,7 @@ const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedNam
 function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
+    addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     siteInfoFor: vi.fn(async () => EMPTY_INFO),
     inSession: vi.fn((info: SiteInfo) => info),
     siteTrustFor: vi.fn(async () => null),
