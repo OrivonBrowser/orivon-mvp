@@ -750,4 +750,3 @@ describe('ProtocolRegistry.walk, through a source an installed integration broug
     expect(site.gatherer).toBe(FAST)
   })
 })
-
