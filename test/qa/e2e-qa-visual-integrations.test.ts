@@ -509,7 +509,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`the missing-provider sheet offers Explore beside a selected Not now, and in a private window says nothing can be added (${scheme})`, async () => {
+  it(`the missing-provider sheet offers Explore beside a selected Not now, lists a catalogue's candidates with their shields above them, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
       await stubNativeDialogs(app)
@@ -538,6 +538,29 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Continue answers with the entry picked', (await devQuestionResults(app))[0]?.option === 'not-now')
 
+        const candidate = (id: string, name: string, detail: string, score: 1 | 2 | 3 | 4 | null): { option: { id: string, message: string, detail: string, score: 1 | 2 | 3 | 4 | null }, choose: () => void } =>
+          ({ option: { id, message: `Add ${name} to the browser`, detail, score }, choose: () => {} })
+        await askDevQuestion(app, missingProviderQuestion(request, [
+          candidate('catalogue-0', 'Bitcoin node', 'from Orivon Featured · Score L4', 4),
+          candidate('catalogue-1', 'Second node', 'from Orivon Featured · Score L2', 2),
+          candidate('catalogue-2', 'Unrated node', 'from Orivon Featured · Not rated', null)
+        ]))
+        const listed = await waitQuestion(app)
+        await listed.waitForSelector('.q:not(.arming)')
+        const offered = await readQuestion(listed)
+        check('three candidates come first, then Explore and Not now', offered.options.join('|') === 'Add Bitcoin node to the browser|Add Second node to the browser|Add Unrated node to the browser|Look for one in Explore|Not now', JSON.stringify(offered.options))
+        check('each candidate carries a shield', await listed.locator('.q-option[data-option^="catalogue-"] .q-badge').count() === 3)
+        const listedFit = await panelFits(listed)
+        check('the longer list sits inside its view, uncut and unscrolled', listedFit.fits, listedFit.detail)
+        await state(check, app, `missing-provider-sheet-candidates-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its heading reads "https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it five radio rows: three "Add ... to the browser" rows each with a dim line "from Orivon Featured" and the score, and a small shield at the right in the colour of its level (L4 green, L2 amber, not rated grey), then "Look for one in Explore" and "Not now" with Not now selected. Cancel and Continue sit at the bottom. Nothing is cut or scrolled.',
+          action: 'Asked the panel the question the missing-provider sheet draws when three catalogue entries provide the code, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Continue')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+
         await askDevQuestion(app, missingProviderQuestion({ ...request, isPrivate: true }, []))
         const notice = await waitQuestion(app)
         await notice.waitForSelector('.q:not(.arming)')
@@ -550,7 +573,7 @@ for (const scheme of SCHEMES) {
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'OK')
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 3)).toBe(true)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
@@ -589,7 +612,7 @@ for (const scheme of SCHEMES) {
         await popup.mouse.move(1, 1)
         check('three rows, the two Bitcoin ones for this visit only', (await readUses(popup)).map((row) => `${row.code} ${row.once ? 'once' : 'kept'}`).join('|') === 'BTC_NET_0_1 once|BTC_NET_0_1 once|WEB3_SCORE_0_1 kept')
         await state(check, app, `site-info-uses-${scheme}`, {
-          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the provider you chose)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then three rounded rows with an icon, two lines of text and a switch that is on at the right. 1 "Bitcoin network (broadcast)" with a small indigo "Only this time" tag, which sits under the words when it does not fit beside them, and under it in grey "BTC_NET_0_1 · No provider yet". 2 "Bitcoin network (read)" with the same tag beside it and the same grey line. 3 "Web3 Score (read)" with no tag, and under it in grey "WEB3_SCORE_0_1 · Your Web3 Score provider (the Web3 Score providers you have on)", which wraps onto a second line. Under the list a rule, the small grey heading "CHOSEN FOR THIS SITE" and one row "Tunnel: None (browser default)" with the underlined link "Change" at its right end. Nothing overlaps, nothing is cut at the popup edge, there is no Revoke button, and the page does not scroll sideways.',
           action: 'Visited a website on a mapped name, allowed Web3 Score on the site and the Bitcoin network for this time only, opened the key and pressed the Uses row.',
           ignore: [NAMED_ADDRESS]
         })

@@ -25,6 +25,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { feedCid, feedText } from './catalogue-support.js'
 
 const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
@@ -97,12 +98,14 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
     module.code = TRADE
     const body = JSON.stringify(module)
     const standard = { code: TRADE, file: 'trade.json', body, hash: sha256(body) }
+    const feed = feedText('Fixture feed', [{ address: 'fixture.eth', name: 'Fixture entry' }])
+    const feedUrl = `ipfs://${await feedCid(feed)}`
     const site = (version: string, scoreName?: string): Promise<Record<string, string>> =>
-      withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl: `https://${PROVIDER}/catalogue.json`, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
+      withDeclaredTree(scoreSiteFiles({ version, scoreAddress: PROVIDER, feedUrl, standard, ...(scoreName === undefined ? {} : { scoreName }) }))
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await site('1.0.0'), v2: await site('2.0.0', 'Renamed score'), provider: providerFiles() }, {})
+      rig = await startRig({ v1: await site('1.0.0'), v2: await site('2.0.0', 'Renamed score'), provider: providerFiles(), feed }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
       await stubNativeDialogs(app)
       const userData = profileOf(app)

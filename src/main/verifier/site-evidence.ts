@@ -8,12 +8,10 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { HostSupervisor } from './host-supervisor.js'
-import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import { lastProvenance } from './kept-provenance.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import type { NameEvidence } from './name-evidence.js'
-import { swarmNodeEndpoint } from './swarm-node-subsystem.js'
-import { ethTestSeam } from './test-seam.js'
+import { nodeEndpointNames } from './node-endpoints.js'
 
 /** What the evidence reads from the subsystem. */
 export interface SiteEvidenceInputs {
@@ -31,12 +29,6 @@ export interface SiteEvidence {
   readonly siteProvenance: (origin: string, route?: { readonly route?: TunnelRoute }) => Promise<SiteProvenance | null>
   /** How a `.eth` name or an address led to the content this tab shows; undefined for any other origin. */
   readonly verifierNameEvidence: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
-}
-
-/** The nodes' own endpoints, by the name the popover gives them: only an ordinary build runs them (a test build's endpoints are fixtures and keep their own address). */
-function nodeEndpointNames (): Readonly<Record<string, string>> {
-  if (ethTestSeam() !== undefined) return {}
-  return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", [swarmNodeEndpoint()]: "Orivon's Swarm node" }
 }
 
 export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {

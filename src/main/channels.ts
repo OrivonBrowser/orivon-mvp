@@ -246,3 +246,6 @@ export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
 
 /** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
 export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
+
+/** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
+export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='

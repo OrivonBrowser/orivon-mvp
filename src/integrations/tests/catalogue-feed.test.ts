@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CATALOGUE_FORMAT, MAX_FEED_BYTES, MAX_FEED_ENTRIES, addableUrl, contentAddress, matchCatalogues, parseCatalogueFeed, parseCatalogueFeedText, rankCandidates, serializeCatalogueFeed
+} from '../catalogue-feed.js'
+import type { Catalogue, CatalogueEntry, CatalogueFeed } from '../catalogue-feed.js'
+
+const CID = `bafy${'a'.repeat(50)}`
+const CID_B = `bafy${'b'.repeat(50)}`
+const CID_C = `bafy${'c'.repeat(50)}`
+const NOTHING = { codes: [], recordTypes: [], namespaces: [], types: [] }
+
+const feedOf = (...entries: unknown[]): unknown => ({ format: CATALOGUE_FORMAT, name: 'Fixture', entries })
+const entry = (address: string, provides: Partial<CatalogueEntry['provides']>, name = 'A node'): CatalogueEntry => ({ address, name, summary: '', provides: { ...NOTHING, ...provides } })
+const catalogue = (id: string, ...entries: CatalogueEntry[]): Catalogue => ({ id, name: `Catalogue ${id}`, feed: { name: 'x', entries } })
+
+describe('the address a feed is read by', () => {
+  it('is the content identifier of the file, as ipfs://', () => {
+    expect(contentAddress(`ipfs://${CID}`)).toEqual({ ok: true, cid: CID })
+    expect(contentAddress(`ipfs://Qm${'1'.repeat(44)}`)).toEqual({ ok: true, cid: `Qm${'1'.repeat(44)}` })
+  })
+
+  it.each([
+    ['an IPNS key', 'ipns://k51qzi5uqu5dh', 'ipns'],
+    ['a web address', 'https://feed.example/list.json', 'web'],
+    ['a plain http address', 'http://feed.example/list.json', 'web'],
+    ['an ENS name', 'catalogue.eth', 'name'],
+    ['an ipfs:// name', 'ipfs://catalogue.orivonstack.eth', 'name'],
+    ['a CID with a path', `ipfs://${CID}/list.json`, 'invalid'],
+    ['a short CID', 'ipfs://bafy', 'invalid'],
+    ['nothing', '', 'invalid']
+  ])('is refused for %s', (_what, address, why) => {
+    expect(contentAddress(address)).toEqual({ ok: false, why })
+  })
+})
+
+describe('the address a site is added from', () => {
+  it('is the https origin of a name, and none for a content address', () => {
+    expect(addableUrl('node.orivonstack.eth')).toBe('https://node.orivonstack.eth/')
+    expect(addableUrl(`ipfs://${CID}`)).toBeUndefined()
+    expect(addableUrl('https://node.example')).toBeUndefined()
+  })
+})
+
+describe('parsing a feed', () => {
+  it('reads the entries it knows, bounded and cleaned', () => {
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: '  Bitcoin\n node ', summary: 'Reads the chain.', provides: { codes: ['BTC_NET_0_1'], recordTypes: ['arw'], namespaces: ['.sol'], types: ['network-node'] } }))
+    expect(parsed).toEqual({ ok: true, feed: { name: 'Fixture', entries: [{ address: `ipfs://${CID}`, name: 'Bitcoin node', summary: 'Reads the chain.', provides: { codes: ['BTC_NET_0_1'], recordTypes: ['arw'], namespaces: ['.sol'], types: ['network-node'] } }] } })
+  })
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['another format', { format: 'orivon-catalogue/2', name: 'x', entries: [] }],
+    ['no name', { format: CATALOGUE_FORMAT, entries: [] }],
+    ['a name that is only spaces', { format: CATALOGUE_FORMAT, name: '   ', entries: [] }],
+    ['a name over 80 characters', { format: CATALOGUE_FORMAT, name: 'n'.repeat(81), entries: [] }],
+    ['no entries', { format: CATALOGUE_FORMAT, name: 'x' }],
+    ['entries that are not a list', { format: CATALOGUE_FORMAT, name: 'x', entries: {} }]
+  ])('refuses %s', (_what, value) => {
+    expect(parseCatalogueFeed(value)).toMatchObject({ ok: false })
+  })
+
+  it('takes 2000 entries and refuses 2001', () => {
+    const many = (count: number): unknown => feedOf(...Array.from({ length: count }, (_, index) => ({ address: `node${String(index)}.eth`, name: 'N' })))
+    const accepted = parseCatalogueFeed(many(MAX_FEED_ENTRIES))
+    expect(accepted.ok && accepted.feed.entries.length).toBe(MAX_FEED_ENTRIES)
+    expect(parseCatalogueFeed(many(MAX_FEED_ENTRIES + 1))).toMatchObject({ ok: false })
+  })
+
+  it('refuses text over 1 MiB and text that is not JSON', () => {
+    expect(parseCatalogueFeedText(' '.repeat(MAX_FEED_BYTES + 1))).toMatchObject({ ok: false, reason: 'the feed is larger than 1 MiB' })
+    expect(parseCatalogueFeedText('{')).toMatchObject({ ok: false, reason: 'the feed is not JSON' })
+  })
+
+  it('leaves out an entry it cannot read and keeps the rest', () => {
+    const parsed = parseCatalogueFeed(feedOf(
+      { address: 'https://node.example/', name: 'A web address' },
+      { address: `ipfs://${CID}/path`, name: 'A path' },
+      { address: `ipfs://${CID}` },
+      { address: `ipfs://${CID}`, name: 'x'.repeat(81) },
+      { address: `ipfs://${CID}`, name: 'Too much', summary: 's'.repeat(281) },
+      'text',
+      { address: `ipfs://${CID_B}`, name: 'Kept' }
+    ))
+    expect(parsed.ok && parsed.feed.entries.map((item) => item.name)).toEqual(['Kept'])
+  })
+
+  it('reads a name written as ipfs://, https:// or bare as the name', () => {
+    const parsed = parseCatalogueFeed(feedOf(
+      { address: 'ipfs://node.orivonstack.eth', name: 'One' },
+      { address: 'https://other.eth/', name: 'Two' },
+      { address: 'third.eth', name: 'Three' },
+      { address: 'THIRD.eth', name: 'Upper case' },
+      { address: 'node.orivonstack.eth', name: 'Again' }
+    ))
+    expect(parsed.ok && parsed.feed.entries.map((item) => item.address)).toEqual(['node.orivonstack.eth', 'other.eth', 'third.eth'])
+  })
+
+  it('keeps the first of two entries at one address', () => {
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: 'First' }, { address: `ipfs://${CID}`, name: 'Second' }))
+    expect(parsed.ok && parsed.feed.entries.map((item) => item.name)).toEqual(['First'])
+  })
+
+  it('drops values that are not codes, record types, namespaces or integration types, and bounds each list at 16', () => {
+    const parsed = parseCatalogueFeed(feedOf({
+      address: `ipfs://${CID}`,
+      name: 'N',
+      provides: {
+        codes: ['btc_net', 'BTC_NET_0_1', 'BTC_NET_0_1', ...Array.from({ length: 20 }, (_, index) => `C${String(index)}_0_1`)],
+        recordTypes: ['Arw', 'arw', 7],
+        namespaces: ['sol', '.sol', '..x'],
+        types: ['network-node', 'sponsored']
+      }
+    }))
+    const provides = parsed.ok ? parsed.feed.entries[0]?.provides : undefined
+    expect(provides?.codes).toHaveLength(16)
+    expect(provides?.codes[0]).toBe('BTC_NET_0_1')
+    expect(provides?.recordTypes).toEqual(['arw'])
+    expect(provides?.namespaces).toEqual(['.sol'])
+    expect(provides?.types).toEqual(['network-node'])
+  })
+
+  it('copies no field the format does not define, so a feed cannot carry a payment or a ranking into a match', () => {
+    const parsed = parseCatalogueFeed({ ...(feedOf({ address: `ipfs://${CID}`, name: 'N', sponsored: true, paid: 100, rank: 1, boost: 9, provides: { codes: ['BTC_NET_0_1'], weight: 5 } }) as object), sponsor: 'x' })
+    expect(parsed.ok && JSON.stringify(parsed.feed)).not.toMatch(/sponsor|paid|rank|boost|weight/)
+    expect(parsed.ok && Object.keys(parsed.feed.entries[0]!).sort()).toEqual(['address', 'name', 'provides', 'summary'])
+  })
+
+  it('parses what it serialised to the same feed', () => {
+    const feed: CatalogueFeed = { name: 'Round', entries: [entry(`ipfs://${CID}`, { codes: ['BTC_NET_0_1'] }), entry('node.eth', { recordTypes: ['arw'] })] }
+    expect(parseCatalogueFeedText(serializeCatalogueFeed(feed))).toEqual({ ok: true, feed })
+  })
+})
+
+describe('matching a need', () => {
+  const nodes = catalogue('a', entry(`ipfs://${CID}`, { codes: ['BTC_NET_0_1'] }, 'Bitcoin node'), entry('arweave.eth', { recordTypes: ['arw'], types: ['data-gathering'] }, 'Arweave'), entry('sol.eth', { namespaces: ['.sol'] }, 'Solana names'))
+
+  it('finds an entry by the code it provides, by the rules of standard codes', () => {
+    expect(matchCatalogues([nodes], { code: 'BTC_NET_0_1' }).map((c) => c.entry.name)).toEqual(['Bitcoin node'])
+    expect(matchCatalogues([nodes], { code: 'BTC_NET_0_2' })).toEqual([])
+    expect(matchCatalogues([catalogue('b', entry('n.eth', { codes: ['ETH_NET_0_1_READONLY'] }))], { code: 'ETH_NET_0_1_READONLY' })).toHaveLength(1)
+  })
+
+  it('finds an entry by record type, namespace and integration type', () => {
+    expect(matchCatalogues([nodes], { recordType: 'arw' }).map((c) => c.entry.name)).toEqual(['Arweave'])
+    expect(matchCatalogues([nodes], { namespace: '.sol' }).map((c) => c.entry.name)).toEqual(['Solana names'])
+    expect(matchCatalogues([nodes], { type: 'data-gathering' }).map((c) => c.entry.name)).toEqual(['Arweave'])
+    expect(matchCatalogues([nodes], { recordType: 'magnet' })).toEqual([])
+  })
+
+  it('lists the catalogues in the order given, then each feed in its own order, and an address once', () => {
+    const first = catalogue('first', entry('one.eth', { codes: ['BTC_NET_0_1'] }, 'One'), entry('two.eth', { codes: ['BTC_NET_0_1'] }, 'Two'))
+    const second = catalogue('second', entry('two.eth', { codes: ['BTC_NET_0_1'] }, 'Two again'), entry('three.eth', { codes: ['BTC_NET_0_1'] }, 'Three'))
+    const found = matchCatalogues([second, first], { code: 'BTC_NET_0_1' })
+    expect(found.map((c) => [c.catalogue.id, c.entry.name])).toEqual([['second', 'Two again'], ['second', 'Three'], ['first', 'One']])
+  })
+
+  it('names the catalogue by the row, not by what the feed calls itself', () => {
+    const row: Catalogue = { id: 'row', name: 'Row name', feed: { name: 'Orivon Featured', entries: [entry('one.eth', { codes: ['BTC_NET_0_1'] })] } }
+    expect(matchCatalogues([row], { code: 'BTC_NET_0_1' })[0]?.catalogue).toEqual({ id: 'row', name: 'Row name' })
+  })
+})
+
+describe('ranking the candidates', () => {
+  const first = catalogue('first', entry(`ipfs://${CID}`, { codes: ['X_0_1'] }, 'Low'), entry(`ipfs://${CID_B}`, { codes: ['X_0_1'] }, 'High'), entry(`ipfs://${CID_C}`, { codes: ['X_0_1'] }, 'Unrated'))
+  const second = catalogue('second', entry('later.eth', { codes: ['X_0_1'] }, 'Later'))
+  const levels: Record<string, number> = { [`ipfs://${CID}`]: 1, [`ipfs://${CID_B}`]: 4, 'later.eth': 4 }
+
+  it('puts the person\'s first catalogue first, and the better score first inside it', () => {
+    const ranked = rankCandidates(matchCatalogues([first, second], { code: 'X_0_1' }), (address) => levels[address])
+    expect(ranked.map((c) => c.entry.name)).toEqual(['High', 'Low', 'Unrated', 'Later'])
+  })
+
+  it('keeps the feed\'s order for equal scores', () => {
+    const ranked = rankCandidates(matchCatalogues([first], { code: 'X_0_1' }), () => 2)
+    expect(ranked.map((c) => c.entry.name)).toEqual(['Low', 'High', 'Unrated'])
+  })
+
+  it('does not reorder a better score of a later catalogue ahead of an earlier one', () => {
+    const ranked = rankCandidates(matchCatalogues([second, first], { code: 'X_0_1' }), (address) => levels[address])
+    expect(ranked[0]?.entry.name).toBe('Later')
+  })
+})
