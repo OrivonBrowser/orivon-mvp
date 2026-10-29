@@ -718,6 +718,23 @@ describe('ProtocolRegistry.walk, through a source an installed integration broug
     expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ source: FAST, failure: 'unverifiable', sourceFault: true })
   })
 
+  it('is cut at its share of the time when its server does not answer, and the next row loads before the overall deadline', async () => {
+    const stalled = source(FAST, hangs)
+    const https = source('https', async () => mounted('https', null))
+    const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+      sources: [{ row: FAST, gatherer: stalled, installed }, { row: 'https', gatherer: https }]
+    })])
+    const walking = registry.walk('a.eth', [contenthash(), server('https')], request({ order: order.filter((row) => row.id !== 'ipfs-node') }))
+    await vi.advanceTimersByTimeAsync(TOTAL_MS / 2 - 1)
+    expect(https.calls).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    const walked = await walking
+    expect(walked.site.servedFrom?.source).toBe('https')
+    expect(walked.site.servedFrom?.failed?.[0]).toMatchObject({ source: FAST, failure: 'unavailable', message: 'did not answer within 5 s' })
+    expect(stalled.calls[0]?.signal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('stops to ask at the row when it is set to Ask, offering that row', async () => {
     const fast = source(FAST)
     const asked = order.map((row) => row.id === FAST ? { id: FAST, mode: 'ask' as const } : row)
