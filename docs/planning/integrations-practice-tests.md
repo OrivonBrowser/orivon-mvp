@@ -1700,6 +1700,19 @@ PT-S4-05a-3  Real names that answer with this machine's or the local network's a
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
+````
+PT-S4-06-1  Closing the last window ends every host within five seconds and leaves no renderer behind
+  Added:     2026-10-29, S4-06, branch wip/int-S4-06
+  Check:     On Linux, with hosts running (one that asked for Background execution and one started by a call), closing the last window quits the browser, every host's renderer is gone within five seconds, and no zombie or orphaned renderer is left
+  Why here:  The e2e spec reads the main process and the pids it recorded; only the person's own process list, on a desktop session, shows a renderer that is left or a defunct child that no parent collected
+  Setup:     The e2e build or a packaged build on Linux; a profile with an integration given Background execution and one that is not, installed through __orivonDevIntegrationHosting.install; ps, or a system monitor
+  Steps:     1. Start the browser; the background host starts by itself. 2. Start the other host with __orivonDevIntegrationHosting.start. 3. List the browser's processes with ps -ef --forest and note the two hosts' renderers. 4. Close the only window with its close button. 5. List the processes again after five seconds
+  Expected:  Step 5 shows no process of the browser, no renderer of a host, and no process marked defunct
+  Failure:   A renderer or a process of the browser left after five seconds: a host kept the process alive, or the quit did not wait for the hosts. A defunct process: a host's exit was not collected
+  Evidence:  The ps output of steps 3 and 5
+  Status:    open
+````
+
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
 
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
