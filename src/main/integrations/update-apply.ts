@@ -158,7 +158,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       return edit
     })
     if (!changed.ok) return failed('Orivon could not save the change, so the integrations were not updated.')
-    void deps.relaunch()
+    deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
     return { ok: true, bundleHash }
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)

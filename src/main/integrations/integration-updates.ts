@@ -209,7 +209,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (judgePublisher(read.publisher, again) !== 'same') return { outcome: 'changed' }
     const { stopped: _stopped, ...rest } = grant
     deps.integrations.grants.put({ ...rest, publisher: again.publisher })
-    void deps.relaunch()
+    deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
     return { outcome: 'accepted' }
   }
 
