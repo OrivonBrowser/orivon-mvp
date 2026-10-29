@@ -13,6 +13,7 @@ import { watchPages } from '../children/watch-pages.js'
 import type { HistoryService } from '../history/history-service.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
+import { move } from '../../integrations/registry-edit.js'
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
@@ -37,6 +38,8 @@ export interface HostFacts {
 export interface IntegrationHostSeam extends HostCallSeam {
   /** Installs what the site at `url` offers, the question answered Add to browser. */
   install: (url: string, ids?: readonly string[]) => Promise<InstallRunResult>
+  /** Puts the row of integration `id` under `key` at place `index` among the rows of that key, as dragging it on the Integrations page does. */
+  place: (id: string, key: string, index: number) => { readonly ok: boolean, readonly reason?: string }
   /** Starts the host of `principal` and resolves once its document is up. */
   start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
@@ -124,6 +127,10 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
   globalThis.__orivonDevIntegrationHosting = {
     ...createHostCallSeam({ router: standards.router, providers: standards.providers, tracker: standards.tracker, channels: () => hostedChannelsOf(standards) }),
     install: async (url, ids) => await runner.install({ hintedUrl: url, ...(ids === undefined ? {} : { ids }) }),
+    place: (id, key, index) => {
+      const result = install.integrations.change((entries) => move(entries, { id, key }, index))
+      return result.ok ? { ok: true } : { ok: false, reason: result.reason }
+    },
     start: async (principal) => {
       const result = await host.start(principal)
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
