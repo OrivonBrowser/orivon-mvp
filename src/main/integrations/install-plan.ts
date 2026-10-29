@@ -16,7 +16,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { noIntegrations, notRunnable, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { noIntegrations, notRunnable, onlyDatagrams, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -34,7 +34,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
-  standard: ['data']
+  standard: ['data'],
+  tunnel: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -55,7 +56,10 @@ export interface DeclarationContext {
 /** Why this build cannot run the declaration's type in its hosting, or null. */
 export function runnableRefusal (declaration: Integration): Refusal | null {
   const hosting = effectiveHosting(declaration) ?? 'none'
-  return RUNNABLE[declaration.type]?.includes(hosting) === true ? null : notRunnable(declaration.type)
+  if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
+  // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
+  if (declaration.type === 'tunnel' && !declaration.kinds.includes('tcp')) return onlyDatagrams()
+  return null
 }
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {

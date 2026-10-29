@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
@@ -32,6 +33,7 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
@@ -82,6 +84,15 @@ describe('installedHostSpec', () => {
     expect(specOf([{ ...row!, privateWindows: true }, { ...second, state: 'off' }])?.allowedInPrivate).toBe(true)
   })
 
+  it('marks a tunnel that holds its reach, and no other type, so only its host is given provideTunnel and opens streams', () => {
+    const relay: Integration = { type: 'tunnel', id: 'node', name: 'Relay', kinds: ['tcp'], entry: 'relay.html' }
+    const tunnelRows = seeded(installed(relay, BROWSER_SCOPE))
+    expect(specOf(tunnelRows, grantFor(relay, ORIGIN, { bundleHash: HASH }))).toMatchObject({ egress: true, tunnel: true })
+    const withheld = grantFor(relay, ORIGIN, { bundleHash: HASH, grants: [{ id: 'tunnel', risk: 8, optional: false, on: false }] })
+    expect(specOf(tunnelRows, withheld)).toMatchObject({ egress: false, tunnel: false })
+    expect(specOf(rows())).toMatchObject({ egress: true, tunnel: false })
+  })
+
   it('runs in the background only when the declaration asks to and the person left that switch on', () => {
     const asking: Integration = { ...node, background: true }
     const on = (value: boolean): IntegrationGrant => grantOf({ grants: [{ id: 'network-node', risk: 8, optional: false, on: true }, { id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on: value }] })
@@ -112,6 +123,7 @@ describe('installedHostSpec for a component', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
       component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, background: false, codes: { [CODE]: ['add', 'multiply'] } }
