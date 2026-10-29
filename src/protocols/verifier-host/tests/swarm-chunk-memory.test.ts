@@ -6,6 +6,7 @@ import { bytesToHex, concat } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { GatewayPool } from '../../gateways/gateways.js'
+import { rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { ChunkSource } from '../../swarm/chunk-fetch.js'
 import type { SubtreeLeaf } from '../../swarm/chunk-fetch.js'
@@ -432,7 +433,7 @@ describe('a Swarm feed site over the chunk database', () => {
     const second = over(chunks, database(), '', never)
     const site = await second.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
     expect(text(await read(site, '/'))).toBe('update 2')
-    expect(site.root.cid).toBe(referenceCid(roots[2]!))
+    expect(rootId(site.root!)).toBe(referenceCid(roots[2]!))
     expect(second.swarm.requests).toEqual([])
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
   })
@@ -452,13 +453,13 @@ describe('a Swarm feed site over the chunk database', () => {
 
     const second = over(chunks, database())
     const site = await second.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(site.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(site.root!)).toBe(referenceCid(roots[1]!))
     expect(second.swarm.requests.some((url) => url.includes('/chunks/'))).toBe(true)
     databases[1]!.close()
 
     const third = over(chunks, database(), '', never)
     const again = await third.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(again.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(again.root!)).toBe(referenceCid(roots[1]!))
     expect(third.swarm.requests).toEqual([])
   })
 
@@ -492,7 +493,7 @@ describe('a Swarm feed site over the chunk database', () => {
 
     const third = over(chunks, database(), '', never)
     const next = await third.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(next.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(next.root!)).toBe(referenceCid(roots[1]!))
     expect(text(await read(next, '/'))).toBe('update 1')
     expect(third.swarm.requests).toEqual([])
   })

@@ -36,7 +36,7 @@ describe('Sites', () => {
         return made
       }
     }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]))
+    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]))
     const first = (await sites.get('a.eth', P)).site
     newer = true
     expect((await sites.get('a.eth', P)).site).toBe(first)

@@ -4,7 +4,9 @@
 
 import { tabWebsitesTunnel } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
-import type { SiteTunnel, SiteTunnelKind } from './site-info.js'
+import { shownAsBuiltIn } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
+import type { SiteTunnel } from './site-info.js'
 
 /** What the popover calls the subject of a tab's tunnel, where it names a site's origin for a website. */
 export const THIS_TAB = 'This tab'
@@ -23,10 +25,10 @@ export interface TabTunnelFacts {
   readonly choice: TabTunnelChoice | undefined
   /** The whole browser is on the default tunnel unless an origin says otherwise. */
   readonly everywhere: boolean
-  readonly defaultKind: SiteTunnelKind
+  readonly defaultKind: TunnelKind
   readonly unreadable: boolean
   /** The tunnel every website takes while the settings cannot be read (`unreadableTunnel`); undefined while they can be. */
-  readonly unreadableKind?: SiteTunnelKind
+  readonly unreadableKind?: TunnelKind
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
 }
@@ -36,21 +38,22 @@ export interface TabTunnelFacts {
  * cannot be read (which a direct choice yields to), else none for a direct choice, else the default tunnel while the whole browser
  * is on one, else none (`tabWebsitesTunnel`).
  */
-export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean, defaultKind: SiteTunnelKind, unreadableKind?: SiteTunnelKind): SiteTunnelKind | null {
+export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean, defaultKind: TunnelKind, unreadableKind?: TunnelKind): TunnelKind | null {
   return tabWebsitesTunnel(choice, everywhere ? defaultKind : undefined, unreadableKind) ?? null
 }
 
 /** The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first. */
 export function tabTunnel (facts: TabTunnelFacts): SiteTunnel {
+  const via = tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind)
   return {
-    via: tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind),
+    via: via === null ? null : shownAsBuiltIn(via),
     following: facts.choice === undefined,
     subject: 'tab',
     blocked: facts.blocked,
     notices: {},
     swarm: false,
     unreadable: facts.unreadable,
-    defaultKind: facts.defaultKind,
+    defaultKind: shownAsBuiltIn(facts.defaultKind),
     proxy: facts.proxy,
     ...(facts.choice === undefined ? {} : { tabChoice: facts.choice })
   }

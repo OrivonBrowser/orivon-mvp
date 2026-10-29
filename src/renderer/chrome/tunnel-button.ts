@@ -29,7 +29,7 @@ export const TAB_TUNNEL_NOTES = {
 
 const TAB_NOTES_NYM = { on: 'Sites you open in this tab go through Nym', down: 'Nym is not answering, so this tab\'s traffic is stopped' } as const
 
-export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | null): string {
+export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | 'integration' | null): string {
   return via === 'nym' ? TAB_NOTES_NYM[state] : TAB_TUNNEL_NOTES[state]
 }
 

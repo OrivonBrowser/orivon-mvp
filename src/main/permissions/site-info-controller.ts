@@ -269,7 +269,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return {
       ...EMPTY_SITE_INFO('', []),
       displayOrigin: THIS_TAB,
-      tunnelKind: via ?? defaultKind,
+      tunnelKind: shownAsBuiltIn(via ?? defaultKind),
       everywhere,
       tunnel,
       ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}),

@@ -10,7 +10,7 @@ export const TAB_TUNNEL_PROFILE_NOTE = 'They keep their sign-ins in your tunnel 
 export const TAB_DIRECT_PROFILE_NOTE = 'A site that has a tunnel of its own keeps it. The others keep their sign-ins in your direct profile, apart from your normal browsing.'
 
 /** The name of the tunnel in a sentence about the tab. */
-function tunnelWords (kind: 'nym' | 'socks5'): string {
+function tunnelWords (kind: 'nym' | 'socks5' | 'integration'): string {
   return kind === 'nym' ? 'Nym' : 'your tunnel'
 }
 

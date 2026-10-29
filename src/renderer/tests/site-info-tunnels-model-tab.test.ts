@@ -8,7 +8,7 @@ import { HELD_LINE, NYM_OFF_LINE, tunnelListModel } from '../site-info/tunnels-m
 const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, everything: false } } }
 const base: SiteInfo = {
   origin: '', displayOrigin: 'This tab', claimedName: undefined, homeDomain: undefined, update: undefined, asked: false,
-  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], tunnel, tunnelKind: 'nym', everywhere: false
+  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
 }
 const tab = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => ({ ...base, tunnel: { ...tunnel, ...patch }, ...rest })
 const noView = { pending: undefined }

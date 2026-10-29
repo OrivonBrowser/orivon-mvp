@@ -7,6 +7,7 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import type { TabTunnels } from '../site-info-tab.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 
 const NO_TRUST: SiteTrustSources = {
   isOriginServedFromCacheSync: () => false,
@@ -15,7 +16,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 const ctxWith = (): SubsystemContext => ({ broker: createBroker(baseDeps()) }) as unknown as SubsystemContext
 
