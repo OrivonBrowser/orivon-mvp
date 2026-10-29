@@ -137,7 +137,7 @@ describe('an integration host that reaches the network', () => {
   })
 
   it('gets no network and no surface when it is a component\'s document, even launched with the argument', async () => {
-    const launch = { glue: 'https://offer.example/logic/c.p2/c.js', base: 'https://offer.example/logic/c.p2/', egress: false, codes: { 'CALC_0_1@offer.example': ['add'] } }
+    const launch = { glue: 'https://offer.example/logic/c.p2/c.js', base: 'https://offer.example/logic/c.p2/', egress: false, background: false, codes: { 'CALC_0_1@offer.example': ['add'] } }
     vi.stubGlobal('Worker', class { postMessage (): void {} terminate (): void {} })
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, extra: [componentLaunchArgument(launch)] })
 
