@@ -288,14 +288,14 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
+const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, choiceOf: choiceFieldsOf, summary: () => verifierView().summary })
 export { siteProvenance, verifierNameEvidence }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
-  routeOf: (origin) => routeOf(origin),
+  barredOf: (origin) => barredOf(origin),
   choiceOf: choiceFieldsOf,
   profileOf: (origin) => profileOf(origin),
   pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),

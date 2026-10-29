@@ -7,7 +7,7 @@ const SITE = 'https://news.example'
 afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the profile a tab with a tunnel choice puts a website in', () => {
-  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', 'nym', 'socks5']
+  const owns: ReadonlyArray<Profile | undefined> = [undefined, 'direct', 'nym', 'socks5', 'integration']
 
   it('is the website\'s own when the tab has no choice', () => {
     for (const own of owns) expect(profileForTab(undefined, SITE, own)).toBe(own)
@@ -24,6 +24,7 @@ describe('the profile a tab with a tunnel choice puts a website in', () => {
     expect(profileForTab('direct', SITE, 'direct')).toBe('direct')
     expect(profileForTab('direct', SITE, 'nym')).toBe('nym')
     expect(profileForTab('direct', SITE, 'socks5')).toBe('socks5')
+    expect(profileForTab('direct', SITE, 'integration')).toBe('integration')
   })
 
   it('is none for this computer and for anything that is not a web origin, whatever the choice', () => {

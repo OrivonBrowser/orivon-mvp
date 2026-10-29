@@ -14,12 +14,17 @@ import type { ListeningGate } from './listening-gate.js'
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
 
+/** The route of a profile: the tunnel it is the profile of, none for the direct one. */
+function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
+  return profile === undefined || profile === 'direct' ? {} : { route: profile }
+}
+
 export interface VerifierRequestInputs {
   readonly startHost: () => void
   readonly listeningGate: ListeningGate
   readonly supervisor: () => HostSupervisor | undefined
-  /** The route a request made for the website at `origin` leaves by: the tunnel of `profileOf(origin)`, none for the direct profile. */
-  readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
+  /** Whether a tab's tunnel choice covers the page at `origin` but cannot carry it (this computer's own pages): its reads fail as a stopped tunnel's do, and are never sent direct. */
+  readonly barredOf?: (origin: string) => boolean
   /** What the person chose for the site at `origin` about where it loads from: a mount follows it, so an install or an update check reads the source the tab does. */
   readonly choiceOf: (origin: string) => HostLoadChoice
   /** The profile (session) the website at `origin` runs in, its tab's tunnel choice first and its own entry after, or undefined for one that follows the default session. */
@@ -96,7 +101,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     if (!servedByVerifier(origin)) return undefined
     // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
     const supervisor = await readySupervisor()
-    const routed = inputs.routeOf(origin)
+    const routed = routeForProfile(inputs.profileOf(origin))
     const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
     return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }) }, ceilingMs))
@@ -111,6 +116,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     }
   }
 
+  /** The profile a read made for `origin` leaves in; it throws when the tab's tunnel choice cannot carry the page, so nothing is sent direct. */
+  function profileFor (origin: string): Profile | undefined {
+    if (inputs.barredOf?.(origin) === true) throw new Error('unavailable: the tab\'s tunnel cannot carry this page')
+    return inputs.profileOf(origin)
+  }
+
   /**
    * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
    * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
@@ -119,7 +130,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+    return await supervisor.request({ kind: 'eth-rpc', method, params, ...routeForProfile(profileFor(origin)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
   /**
@@ -129,14 +140,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['name-records']> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-records', name, ...inputs.routeOf(origin) }, deadlineMs, signal)
+    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
   }
 
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
-    const profile = origin === undefined ? undefined : inputs.profileOf(origin)
-    const route = origin === undefined ? {} : inputs.routeOf(origin)
+    const profile = origin === undefined ? undefined : profileFor(origin)
+    const route = routeForProfile(profile)
     const partition = codePartition(principal, inputs.generationOf(principal, profile), profile)
     const supervisor = await readySupervisor()
     return { supervisor, partition, route }

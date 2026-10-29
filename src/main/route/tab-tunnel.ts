@@ -1,4 +1,4 @@
-// What a tab's own tunnel choice means for the websites it shows. Pure, apart from the two answers the shell supplies once.
+// What a tab's own tunnel choice means for the websites it shows. Pure, apart from the three answers the shell supplies once.
 //
 // A tab can carry a choice (a tunnel or `direct`) that holds for every website opened in it until it closes, and is never
 // written as a website's entry. It decides which profile each website runs in, ahead of the website's own entry:
@@ -41,7 +41,7 @@ export function profileForTab (choice: TabTunnelChoice | undefined, origin: stri
   if (choice === undefined) return ownProfile
   if (!canTunnel(origin)) return undefined
   if (choice !== 'direct') return choice
-  return ownProfile === 'nym' || ownProfile === 'socks5' ? ownProfile : 'direct'
+  return ownProfile !== undefined && ownProfile !== 'direct' ? ownProfile : 'direct'
 }
 
 /** What the shell knows of its tabs, for the parts of the routes that decide per request. */

@@ -22,7 +22,7 @@ function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (ori
     startHost: () => {},
     listeningGate: gate,
     supervisor: () => ({ request }) as unknown as HostSupervisor,
-    routeOf: evidence.routeOf,
+    barredOf: evidence.barredOf,
     choiceOf: () => ({}),
     profileOf: evidence.profileOf,
     throughTunnel: () => false,
@@ -97,11 +97,27 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     expect(request).toHaveBeenNthCalledWith(2, { kind: 'ipfs-pins', partition: `code:${APP}` }, 1_000, undefined)
   })
 
-  it('are never asked of this computer\'s own pages by a tunnel choice, which cannot carry them', async () => {
+  it('fail for this computer\'s own pages in a tab with a tunnel choice, which cannot carry them, and are never sent direct', async () => {
     const local = 'http://localhost:3000'
-    for (const sent of await sentFor(local, {}, 'nym')) {
+    const { request, requests } = wired({}, { choice: (origin) => origin === local ? 'nym' : undefined })
+    await expect(requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, local)).rejects.toThrow(/unavailable/)
+    await expect(requests.verifierIpfsAdd(APP, new Uint8Array([1]), 1_000, local)).rejects.toThrow(/unavailable/)
+    await expect(requests.verifierEthRpc(local, 'eth_chainId', [], 1_000)).rejects.toThrow(/unavailable/)
+    await expect(requests.verifierNameRecords(local, 'vitalik.eth', 1_000)).rejects.toThrow(/unavailable/)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('read under this computer\'s own pages\' default partition when no tab has a tunnel choice', async () => {
+    for (const sent of await sentFor('http://localhost:3000', {}, undefined)) {
       expect(sent.route, sent.kind).toBeUndefined()
       if (sent.partition !== undefined) expect(sent.partition, sent.kind).toBe(`code:${APP}`)
+    }
+  })
+
+  it('keep a website whose entry is the installed tunnel on it, under a direct choice', async () => {
+    for (const sent of await sentFor(SITE, { [SITE]: 'integration' }, 'direct')) {
+      expect(sent.route, sent.kind).toBe('integration')
+      if (sent.partition !== undefined) expect(sent.partition, sent.kind).toBe(`code:integration:${APP}`)
     }
   })
 
