@@ -4,7 +4,10 @@ import type { Integration, IntegrationHosting, IntegrationType } from '../../con
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
+import { gluePathOf } from '../../integrations/component-files.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { subjectOfDeclaration } from '../../integrations/revocations.js'
+import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
@@ -13,7 +16,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { noIntegrations, notRunnable, privateWindow, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { noIntegrations, notRunnable, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -43,6 +46,10 @@ export interface DeclarationContext {
   readonly standards: StandardsRead
   /** The other declarations installed in the same step, which count beside the registry's rows. */
   readonly alongside?: readonly Integration[]
+  /** Leaves out the check that this build can run the declaration's hosting. Only a test build's install seam sets it. */
+  readonly skipRunnableGate?: boolean
+  /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
+  readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
 
 function runnableRefusal (declaration: Integration): Refusal | null {
@@ -53,7 +60,9 @@ function runnableRefusal (declaration: Integration): Refusal | null {
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
-  const gate = runnableRefusal(declaration)
+  const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
+  if (turnedOff !== undefined) return [revoked(turnedOff)]
+  const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
   return [
     ...(gate === null ? [] : [gate]),
@@ -117,10 +126,12 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor'>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
+  /** See `DeclarationContext.skipRunnableGate`. */
+  readonly skipRunnableGate?: boolean
 }
 
 export interface InstallPlanRequest {
@@ -142,6 +153,7 @@ function filesOf (declaration: Integration): readonly string[] {
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
     hosting === 'component' ? declaration.module : undefined,
+    hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,
     declaration.type === 'standard' ? declaration.module : undefined,
     declaration.panel
@@ -162,7 +174,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
-  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others }, uses)
+  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses)
   return {
     id: registryIdOf(origin, declaration),
     principal,

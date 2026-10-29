@@ -9,7 +9,7 @@ import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
-const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith() }
+const CTX: DeclarationContext = { origin: ORIGIN, entries: [], standards: standardsWith(), revocationFor: () => undefined }
 const codesOf = (declaration: Integration, context: Partial<DeclarationContext> = {}): RefusalCode[] =>
   checkDeclaration(declaration, { ...CTX, ...context }).map((refusal) => refusal.code)
 const score = (id = 'score'): Integration => ({ type: 'web3-score', id, name: id, address: 'ipfs://bafy' })
