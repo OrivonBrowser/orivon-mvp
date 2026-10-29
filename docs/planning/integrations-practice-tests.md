@@ -1807,6 +1807,32 @@ PT-S4-06-2  A component that exports background.run keeps working between calls,
 
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
 
+````
+PT-S4-07-1  A site's own integration answers while any tab of the site is open and its host exits within two seconds of the last one
+  Added:     2026-10-29, S4-07, branch wip/int-S4-07
+  Check:     With the site's own integration chosen, closing one of two tabs of the site leaves the integration answering, and closing the last tab ends its host within two seconds
+  Why here:  The e2e spec asserts the end within eight seconds so a loaded machine does not fail it; the two-second bound is a statement about a person's own computer and a real tab strip, which only a run on an idle machine shows
+  Setup:     The e2e build on Linux with a fresh profile; the fixture site of test/apps/integrations/onthefly-site/ served as a .eth name by the rig of test/web3/app-update-support.ts; ps, or a system monitor
+  Steps:     1. Open the site in two tabs and allow it the price code; choose "Use the site's own Site price feed" in the sheet. 2. Ask the site for a price in both tabs. 3. Close one tab and ask in the other. 4. List the browser's processes with ps -ef --forest and note the host's renderer. 5. Close the last tab of the site and list the processes again after two seconds
+  Expected:  Step 3 still answers with the feed's price. Step 5 shows no renderer of the host, and the profile's integrations folder holds no on-the-fly-bundles folder for the site
+  Failure:   An answer in step 3 that fails: the first tab's close ended the host, so the page count is read per tab and not per site. A renderer left after two seconds in step 5: the host outlives the site; read the log for the page count of the origin
+  Evidence:  The ps output of steps 4 and 5 and the answers of steps 2 and 3
+  Status:    open
+````
+
+````
+PT-S4-07-2  In a real private window a site's own integration answers while the site is open, is gone with the window, and leaves nothing in the profile
+  Added:     2026-10-29, S4-07, branch wip/int-S4-07
+  Check:     A site's own integration is offered in a private window, answers while the site is open there, and after the window closes neither the remembered choice nor the files it ran from nor a session of the host is anywhere in the profile
+  Why here:  The e2e spec starts a whole run as a private session; a person opens a private window from a normal one, with the normal window's profile beside it, and only a real run shows that nothing of the private window reaches that profile's files
+  Setup:     The e2e build on Linux with a fresh profile; the fixture site of test/apps/integrations/onthefly-site/ served as a .eth name; a file listing tool (find, with -newer)
+  Steps:     1. Start the browser and note the time. 2. Open a private window from the menu and open the site there. 3. Allow the price code, choose the site's own feed in the sheet and ask for a price. 4. Close the private window. 5. List every file in the profile modified after step 1 and read integrations/on-the-fly.json if it exists. 6. Open the site in the normal window and ask for the price
+  Expected:  Step 3 shows the site's own feed first and selected in the sheet and the price answers. Step 5 lists no on-the-fly.json, no on-the-fly-bundles folder and no folder or file named for an integration host's session. Step 6 gets null and the sheet again, with the choice not remembered
+  Failure:   An on-the-fly.json with the site in it: the choice was written from the private window, which a later private window or a copy of the profile would read. A host session folder: the host's partition has a persist: prefix
+  Evidence:  The file listing of step 5 and the sheet of step 6
+  Status:    open
+````
+
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
 
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
