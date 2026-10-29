@@ -180,6 +180,14 @@ The verifier host builds the order it walks from the registry, the Load from pag
 rows, and the second source of a cross-check is the next row in the registry that is On on a different row. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
 
+A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
+as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
+'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
+'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
+question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
+can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+
 ### Built-ins
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
@@ -282,7 +290,7 @@ order. A row shows its place, name, who offered it (or 'Built in'), how it is do
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
-Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
 only, and offers no add, no remove and no change to the private-windows switch.
