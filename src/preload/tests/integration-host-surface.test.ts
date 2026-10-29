@@ -93,6 +93,16 @@ describe('provide', () => {
     expect(runtime.provided().has('A_0_1')).toBe(false)
   })
 
+  it('refuses a code that is not a standard code, so a later provide still reaches the browser', () => {
+    const runtime = createHostRuntime()
+    const port = end()
+    runtime.accept(port)
+    const dispatch = async (): Promise<unknown> => await Promise.resolve(null)
+    expect(refused(() => { runtime.bridge.provide(`${CODE} `, ['chainId'], dispatch, () => {}) })).toMatchObject({ code: 'invalid' })
+    provideOne(runtime.bridge)
+    expect(port.sent).toEqual([{ type: 'ready', provides: [CODE] }])
+  })
+
   it('throws plain objects, never an Error, so a thrown code survives the bridge', () => {
     const thrown = refused(() => { createHostRuntime().bridge.provide('', [], (async () => await Promise.resolve(null)) as never, () => {}) })
     expect(thrown instanceof Error).toBe(false)

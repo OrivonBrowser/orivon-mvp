@@ -85,6 +85,9 @@ function isArgs (value: unknown): value is readonly unknown[] {
 }
 
 /** A message from the integration, or why it is refused. Nothing in it is trusted until this has read it. */
+/** Whether `code` is a standard code the browser accepts in a message. */
+export const isStandardCode = (code: unknown): boolean => typeof code === 'string' && parseStandardCode(code) !== null
+
 export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   if (!isRecord(data)) return refuse(undefined, 'not a message')
   const { type, id } = data

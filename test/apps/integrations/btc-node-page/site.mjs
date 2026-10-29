@@ -35,7 +35,7 @@ export function btcNodeSiteFiles ({ esplora, version = '1.0.0' }) {
       capabilities: {},
       integrations: [
         { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: ['BTC_NET_0_1_READONLY'], entry: 'index.html' },
-        { type: 'name-resolution', id: 'resolver', name: 'Resolver', namespaces: ['btcnode'], entry: 'logic.html' }
+        { type: 'name-resolution', id: 'resolver', name: 'Resolver', namespaces: ['.btcnode'], entry: 'logic.html' }
       ]
     })
   }

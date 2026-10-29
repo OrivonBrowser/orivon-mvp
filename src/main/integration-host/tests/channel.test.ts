@@ -130,6 +130,19 @@ describe('a call to the integration', () => {
     expect(PROVIDE_WAIT_MS).toBeGreaterThan(0)
   })
 
+  it('starts the provide window when the port is connected, so a slow open does not refuse the first call', async () => {
+    let connect: () => void = () => {}
+    const r = rig({ provide: false, provideWaitMs: 1_000, connected: new Promise<void>((resolve) => { connect = resolve }) })
+    const first = r.channel.call(inbound({ deadlineAt: Date.now() + 60_000 }))
+    first.catch(() => {})
+    await settle(5_000)
+    connect()
+    await settle(50)
+    r.channel.receive({ type: 'ready', provides: [NET] })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(1)
+  })
+
   it('narrows what it provides to the declaration: a code the declaration does not name is never called, and is struck', async () => {
     const r = rig({ provide: false })
     r.channel.receive({ type: 'ready', provides: [NET, 'ETH_NET_0_1'] })

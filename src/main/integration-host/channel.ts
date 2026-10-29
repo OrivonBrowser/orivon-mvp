@@ -18,7 +18,7 @@ import type { CallContext } from '../../standards/call-context.js'
 export const MAX_IN_FLIGHT = 32
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
-/** How long a call waits, after the host came up, for the document to provide the code. */
+/** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
 export const PROVIDE_WAIT_MS = 3_000
 
 /** The broker's doors for this host's principal, already bound to it. */
@@ -44,6 +44,8 @@ export interface ChannelDeps {
   readonly strike: (reason: string) => void
   readonly now?: () => number
   readonly provideWaitMs?: number
+  /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
+  readonly connected?: Promise<unknown>
 }
 
 /** A call the browser asks the integration to answer. */
@@ -100,6 +102,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const outbound = new Set<number>()
   const closing = new AbortController()
   const waiters = new Set<() => void>()
+  // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
+  let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
   let nextId = 1
   let closed = false
@@ -132,11 +136,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
 
   /** Waits for the document to provide the code, only while the host is young: a later call finds it provided or answers `unavailable`. */
   async function awaitProvided (code: string, fn: string, deadlineAt: number): Promise<string | undefined> {
-    const until = Math.min(deadlineAt, opened + provideWaitMs)
-    while (!closed && providedFor(code, fn) === undefined && now() < until) {
+    while (!closed && providedFor(code, fn) === undefined && now() < Math.min(deadlineAt, youngUntil)) {
+      const until = Math.min(deadlineAt, youngUntil)
       await new Promise<void>((resolve) => {
         const wake = (): void => { clearTimeout(timer); waiters.delete(wake); resolve() }
-        const timer = setTimeout(wake, until - now())
+        const timer = setTimeout(wake, Math.min(until - now(), 2 ** 31 - 1))
         timer.unref?.()
         waiters.add(wake)
       })
@@ -296,6 +300,12 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       }
     }
   }
+
+  const wakeAll = (): void => { for (const wake of [...waiters]) wake() }
+  deps.connected?.then(
+    () => { youngUntil = now() + provideWaitMs; wakeAll() },
+    () => { youngUntil = 0; wakeAll() }
+  )
 
   return {
     call,

@@ -11,6 +11,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import { integrationIdentityKey, integrationOf } from '../../src/main/route/integration-identity.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase, signInOf } from '../support/e2e-helpers.js'
 import { KNOWN_ADDRESS, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
@@ -26,6 +27,12 @@ const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 const RESOLVER = integrationPrincipal(ORIGIN, 'resolver') ?? ''
 const EXPLORER = 'esplora.node.test'
 const BTC = 'BTC_NET_0_1'
+/** The key the tunnel's sign-in of an integration is made from. */
+const identityOf = (principal: string): string => {
+  const parsed = integrationOf(principal)
+  if (parsed === undefined) throw new Error(`not an integration principal: ${principal}`)
+  return integrationIdentityKey(parsed)
+}
 /** Reached by no one in CI: the broker refuses each before it dials, whatever answers there. */
 const LAN_TARGETS = ['10.0.0.1', '169.254.169.254', '[::ffff:192.168.1.1]']
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -56,7 +63,8 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       let app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.egress', 'Bitcoin node site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
-      check(`the node and the resolver are installed in one prompt (${JSON.stringify(installed)})`, installed.outcome === 'installed')
+      if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
+      check(`the node and the resolver are installed in one prompt (${JSON.stringify(installed)})`, true)
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
@@ -64,7 +72,8 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', RESOLVER)
-      check(`both hosts start (${JSON.stringify([started, sibling])})`, started.ok && sibling.ok)
+      if (!started.ok || !sibling.ok) throw new Error(`a host did not start: ${JSON.stringify([started, sibling])}`)
+      check(`both hosts start (${JSON.stringify([started, sibling])})`, true)
 
       const nodeSurface = await hostCall<Surface>(app, NODE, 'probeSurface')
       const siblingSurface = await hostCall<Surface>(app, RESOLVER, 'probeSurface')
@@ -84,12 +93,12 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       check(`the explorer was asked under the name the node used (${JSON.stringify(explorer.requests)})`,
         explorer.requests.some((request) => request.url === `/address/${KNOWN_ADDRESS}/utxo` && request.host === `${EXPLORER}:${String(explorer.port)}`))
 
-      const own = signInOf(app, NODE).userId
+      const own = signInOf(app, identityOf(NODE)).userId
       const reached = socks.requests.filter((request) => request.destination === EXPLORER && request.port === explorer.port)
       check(`the tunnel was asked for the explorer by name, unresolved (${JSON.stringify(reached.slice(0, 2))})`, reached.length > 0 && reached.every((request) => request.addressType === 'domain'))
       check('every one of those requests signed in as the node, and as nothing else', reached.length > 0 && reached.every((request) => request.userId === own))
       check('which is not the name of the site\'s own tabs, nor of its resolver',
-        own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, RESOLVER).userId && socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId))
+        own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, identityOf(RESOLVER)).userId && socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId))
 
       const viaFetch = await hostCall<Fetched>(app, NODE, 'probeFetch', `${explorerUrl}/blocks/tip/height`)
       check(`the page's own fetch reaches the explorer the same way (${JSON.stringify(viaFetch)})`, viaFetch.ok && viaFetch.status === 200 && viaFetch.text === String(TIP_HEIGHT))
