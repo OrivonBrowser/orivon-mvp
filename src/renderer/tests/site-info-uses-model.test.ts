@@ -35,6 +35,10 @@ describe('the words of what a site brings', () => {
     expect(addLabel({ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true })).toBe('Add to browser: Site score, Web3 Score')
   })
 
+  it('names the code and where it runs on the button of a row that runs on the site alone', () => {
+    expect(addLabel({ id: 'price', name: 'Price feed', typeWords: 'network node', addable: true, onTheFly: { code: 'BTC_PRICE_0_1' } })).toBe('Add to browser: Price feed, BTC_PRICE_0_1, runs only on this site')
+  })
+
   it('says why an integration was not added in the install\'s words, or the browser\'s own', () => {
     expect(notAddedWords('Site score', 'This score provider did not answer.')).toBe('Site score was not added. This score provider did not answer.')
     expect(notAddedWords('Site score', undefined)).toBe('Site score was not added. Orivon could not add it.')
