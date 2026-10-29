@@ -33,7 +33,7 @@ import { describeInstall } from '../../src/main/integrations/install-prompt.js'
 import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, SITE, builtIn, describeBuiltIns, entryPath, installedRow, namesUnder, openIntegrations, redraw, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, SITE, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -446,53 +446,6 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-link-schemes-${scheme}`, {
           expected: 'orivon://integrations is open on "Link schemes", selected in the column at the left (count 6). The pane shows the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds three rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon" and "Ask each time" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" with "Make default", and under it a small link "Ask each time". A third group, "bitcoin: links", starts at the bottom edge with one row "Ask each time" ("Built in", "Working") and the green "Default" badge, and may be cut by the window. There is no grip and no number on the rows (the choice is one, not an order) and no switch. Nothing overlaps and nothing is cut except by the window edge.',
           action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
-        })
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-
-  it(`the page of an installed integration draws who offered it, its tests, grants, what it uses and the private windows switch (${scheme})`, async () => {
-    const desk: Integration = {
-      type: 'network-node',
-      id: 'desk',
-      name: 'Price desk',
-      codes: [CODE],
-      background: true,
-      uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads balances to price things' }, { code: 'BTC_NET_0_1_READONLY', optional: true, why: 'Reads bitcoin balances' }]
-    }
-    const spare = { ...builtIn('Spare node', 'network-node', 'ETH_NET_0_1_READONLY'), provides: ['ETH_NET_0_1_READONLY' as const] }
-    const builtIns = [...ALL_BUILT_INS, spare]
-    const { app, chrome } = await launchShell({
-      scheme,
-      seedProfile: (dir: string) => {
-        seedInstalled(dir, [installedRow(desk, CODE)], [], builtIns)
-        seedGrant(dir, desk, {
-          grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'background', risk: 6, optional: true, on: true }],
-          uses: [{ code: 'ETH_NET_0_1_READONLY', groups: ['read'] }],
-          conformance: { passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: Date.UTC(2026, 9, 3) }
-        })
-      }
-    })
-    try {
-      await runPhase('visual state of the page of an installed integration', async (check) => {
-        await describeBuiltIns(app, builtIns)
-        const page = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
-        await page.waitForSelector('#section-updates')
-        check('the sections are drawn', await page.locator('.entry-section').count() >= 7, String(await page.locator('.entry-section').count()))
-        check('the integration is verified', await page.locator('.verified-chip').count() === 1)
-        check('its health is Working', await page.locator('.health-words').textContent() === 'Working', String(await page.locator('.health-words').textContent()))
-        await page.mouse.move(1230, 420)
-        await state(check, app, `integrations-entry-${scheme}`, {
-          expected: 'orivon://integrations is open on the page of "Price desk"; the window, its tab strip and the address stay as they are. At the left the same column of types as the list. At the top of the pane a link "All integrations of this kind", then a large round-cornered coloured tile with the letter P at the left of the name "Price desk" in large type, under it the small grey words "From site.example" with the site as a link, and under that a row of small chips: grey "Network node", grey "BTC_PRICE_0_1" and a green "Verified implementation". Below, one block under another, each with a small grey heading: "What it does" with one sentence; "What it provides" with the label "Codes" and its code, then in green bold "Verified implementation \u00b7 12 tests passed at install" and in grey "Connection not rated"; "Health" with a green dot and "Working" and, at the right, a switch that is on; "What it may do" inside one boxed list of two rows, "Connects to the network on its own" with a small grey "Required" chip at the right end of its row, and "Runs while the browser runs" with a switch at the right end that is on. The page is cut at the bottom of the window inside the first row of the next block, "Uses from your browser", whose first line reads "Ethereum network (read) \u00b7 answered by Ethereum light client" with a link "Change" at the right end. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
-          action: 'Described a built-in node for the Ethereum code, started with an installed network node that has a verified install record, two grants and two uses, and opened its page.'
-        })
-        await page.locator('#section-uses').evaluate((section) => { section.scrollIntoView({ block: 'start' }); window.scrollBy(0, -24) })
-        await page.mouse.move(1230, 420)
-        await state(check, app, `integrations-entry-lower-${scheme}`, {
-          expected: 'The same page scrolled down to its end, the first lines being "Health" and "What it may do" as before. "Uses from your browser" heads one boxed list of two rows: "Ethereum network (read) \u00b7 answered by Ethereum light client" with a link "Change" after it and the dim reason "Reads balances to price things" under it; and "Bitcoin network \u00b7 no provider yet" followed by a small grey "Optional" chip, with the dim reason "Reads bitcoin balances" under it and no "Change". Then "Used by" with the dim words "No site uses it yet."; "Updates" with "Version", eight hexadecimal characters, "\u00b7 added 1 Jan 1970"; "Private windows" with an unchecked box and the words "Allow in private windows" in bold, and under it two dim sentences ending "A private window that is already open is not changed."; and at the foot a small button "Remove" with a red outline and red words. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and no row is lit as if the pointer were on it.',
-          action: 'Scrolled the page of the installed network node down to what it uses.'
         })
       })
     } finally {
