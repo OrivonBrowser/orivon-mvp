@@ -3,7 +3,7 @@
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
 import { USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
-import { parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import { toOrivonError } from './orivon-error.js'
 
@@ -174,6 +174,7 @@ export function createHostRuntime (): HostRuntime {
   const bridge: HostBridge = {
     provide: (code, names, dispatch, abort) => {
       if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE_LENGTH) throw refusal('invalid', 'provide takes a standard code')
+      if (!isStandardCode(code)) throw refusal('invalid', 'provide takes a standard code')
       if (!Array.isArray(names) || names.length === 0 || names.length > MAX_FUNCTIONS || !names.every((name) => typeof name === 'string')) throw refusal('invalid', 'provide takes between one and 64 functions')
       if (typeof dispatch !== 'function' || typeof abort !== 'function') throw refusal('invalid', 'provide takes an object of functions')
       if (provided.has(code)) throw refusal('invalid', `${code} was provided already`)

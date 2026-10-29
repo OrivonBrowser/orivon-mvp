@@ -1,7 +1,7 @@
 // Test builds only: the calls an end-to-end run makes to prove what the channel of a page-hosted integration does. A routed call
 // asks one installed integration through the standards router, as the browser would, with a depth, a deadline and a moment the
 // asker leaves chosen by the run; a recording provider of WEB3_SCORE_0_1 stands where a nested call lands and tells what it was
-// handed; and a stand-in for the conformance that S4-08a runs through the channel answers the vectors of an installed node.
+// handed; and a stand-in for the install-time conformance, which runs a node's vectors through its channel, answers them.
 // Gated like dev-integration-install.ts, which hands these in: an ordinary build carries none of it.
 import { performance } from 'node:perf_hooks'
 import type { Integration } from '../../contracts/index.js'
@@ -161,7 +161,7 @@ export function createHostCallSeam (deps: {
 }
 
 /**
- * Stands in for the conformance of S4-08a, which runs an installed node's vectors through its channel: answers each vector that
+ * Stands in for the install-time conformance, which runs an installed node's vectors through its channel: answers each vector that
  * expects a refusal with that refusal, and reaches nothing for a vector that expects an answer, which a run with no network
  * leaves out anyway.
  */
