@@ -154,12 +154,12 @@ for (const scheme of SCHEMES) {
           action: 'Pressed the connection row to open the Web3 Score page.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
-        await popup.locator('.security-line').scrollIntoViewIfNeeded()
+        await popup.locator('.security-line').evaluate((line) => { line.scrollIntoView({ block: 'start' }) })
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-score-warning-security-${scheme}`, {
-          expected: 'The Web3 Score page scrolled down to its Security line: "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, then the "Every provider" list with Orion marked first and Kann, each saying Level 4 with its own shield. Nothing overlaps or is cut and nothing scrolls sideways.',
+          expected: 'The Web3 Score page scrolled so its Security line is at the top: "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, a rule, the small grey heading "EVERY PROVIDER" and two rounded rows, Orion with a small "first" tag and Kann, each saying Level 4 with a green shield, then a rule and the Delivery level D1 section: the D1 row marked in red, D2 and D3 in grey, the line that D3 needs fetching peer-to-peer, and the start of the DDOC row, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
           action: 'Scrolled the Web3 Score page to its Security line.',
-          ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
+          ignore: [FIXTURE_ADDRESS]
         })
         await closeSiteInfo(app, popup)
       })
