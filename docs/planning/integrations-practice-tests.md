@@ -1948,6 +1948,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
 
+````
+PT-S5-08a-1  With the light client on, a send through the real execution RPC is seen by exactly one RPC host, and an RPC error is reported to the page and not retried elsewhere
+  Added:     2026-10-29, S5-08a, branch wip/int-S5-08a
+  Check:     A site holding the broadcast group of ETH_NET_0_1 sends a signed Ethereum transaction through the light client Orivon runs; the three default execution RPCs see the transaction at most once between them, and a refusal by the first RPC is the page's error with no second request
+  Why here:  The unit and e2e tests count the requests a fixture endpoint receives; only the real public RPCs show which of them the browser picks, that their error texts (insufficient funds, nonce too low, already known) are the ones the code reads, and that nothing else of Orivon's repeats the send
+  Setup:     A build on each system with the light client on and Orivon's own servers chosen in Settings > Web3, and the whole browser on a tunnel whose front keeps a request log (or a logging proxy in front of the three RPC hosts). A page, run from a loopback Web3site, that holds ETH_NET_0_1 with the broadcast group and sends the bytes it is given. Two mainnet transactions signed outside the browser: one from an account with no balance, and one small transfer from a funded account to itself
+  Steps:     1. Wait until the light client reports synced. 2. Send the transaction from the account with no balance and note the page's error and the front's log. 3. Send the small transfer, note the page's answer and the front's log. 4. Send the same small transfer again straight away. 5. Turn the light client off in Settings > Web3 and send once more
+  Expected:  Step 2: the page gets code invalid, and the log shows one eth_sendRawTransaction to one of the hosts and none to the other two. Step 3: the page gets the transaction hash, equal to the keccak-256 of the bytes, and the log shows one eth_sendRawTransaction to one host. Step 4: the page gets the same hash again (the RPC answers already known, or nonce too low with a receipt) and the log shows one more request to one host, or two to the same host when the nonce was too low. Step 5: the page gets code unavailable and the log shows none
+  Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A hash that differs from the bytes' hash: the answer is taken from the server. Code timeout in step 2: a refusal is being read as a send of unknown outcome. Any request in step 5: the switch does not stop a send
+  Evidence:  The front's log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, and the page's answer in each
+  Status:    open
+````
+
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
 
 ### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
