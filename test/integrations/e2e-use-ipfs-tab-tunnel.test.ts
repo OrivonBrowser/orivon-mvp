@@ -1,0 +1,162 @@
+// What a page reads from IPFS through orivon.use while its tab carries a tunnel choice leaves by that tunnel and by no other. Two
+// tabs are open at once, one set to Nym and one to the person's own proxy, each on its own website, and each website asks for a
+// file only one tunnel's gateway holds. The gateway has one name, which each tunnel maps to its own server and the shell's own
+// network maps to a decoy on the same port, so the file a page was handed says which tunnel carried the read, and a read that
+// skipped the tunnel lands on the decoy, which is never asked.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-tab-tunnel.test.ts
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { activeTabInfo, delay } from '../support/smoke-helpers.mjs'
+import { grantCode, runCode, textOf, verifierListening } from './code-support.js'
+import type { AppServer } from './code-support.js'
+import { registerBareSite } from './use-support.js'
+
+const CODE = 'IPFS_0_1'
+/** The read group alone: a page that asks for more than it holds is asked a question, and none is wanted here. */
+const READ = { groups: ['read'] } as const
+const GATEWAY = 'gw.tab.test'
+const SITE_NYM = 'nym-page.tab.test'
+const SITE_PROXY = 'proxy-page.tab.test'
+const VIA_NYM = 'a file only the gateway behind Nym holds'
+const VIA_PROXY = 'a file only the gateway behind the proxy holds'
+
+let dir: string
+let socks: Socks5Fixture
+let pages: Server
+let pageScript = ''
+let decoy: Awaited<ReturnType<typeof startFixtureGateway>>
+let viaNym: Awaited<ReturnType<typeof startFixtureGateway>>
+let viaProxy: Awaited<ReturnType<typeof startFixtureGateway>>
+let decoyPort: string
+let nymLog: string
+let app: ElectronApplication
+let chrome: Page
+
+/** What the websites are served by: one server for both, whatever the name it was reached by, and the script `asPage` runs. */
+async function startPages (): Promise<number> {
+  pages = createServer((request, response) => {
+    if ((request.url ?? '/').split('?')[0] === '/__as-page-script.js') {
+      response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(pageScript)
+      return
+    }
+    const name = (request.headers.host ?? '').split(':')[0] ?? ''
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(`<!doctype html><title>${name}</title><body>${name}</body>`)
+  })
+  await new Promise<void>((resolve) => { pages.listen(0, '127.0.0.1', resolve) })
+  return (pages.address() as AddressInfo).port
+}
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orivon-tab-tunnel-reads-e2e-'))
+  const moduleDir = join(dir, 'module')
+  mkdirSync(moduleDir)
+  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
+  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
+  decoy = await startFixtureGateway({})
+  viaNym = await startFixtureGateway({ nym: VIA_NYM })
+  viaProxy = await startFixtureGateway({ proxy: VIA_PROXY })
+  decoyPort = new URL(decoy.url).port
+  const pagesPort = await startPages()
+  nymLog = join(dir, 'fake.log')
+  writeFileSync(nymLog, '')
+  const configFile = join(dir, 'fake.json')
+  writeFileSync(configFile, JSON.stringify({
+    log: nymLog,
+    targets: {
+      [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaNym.url).port) },
+      [`${SITE_NYM}:${decoyPort}`]: { host: '127.0.0.1', port: pagesPort }
+    }
+  }))
+  socks = await startSocks5Fixture({
+    preferAuth: true,
+    names: {
+      [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaProxy.url).port) },
+      [`${SITE_PROXY}:${decoyPort}`]: { host: '127.0.0.1', port: pagesPort }
+    }
+  })
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_NYM_MODULE: moduleDir,
+      ORIVON_TEST_NYM_FAKE: configFile,
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`,
+      ORIVON_TEST_DOH: `http://${GATEWAY}:${decoyPort}/dns-query`
+    },
+    args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP ${SITE_NYM} 127.0.0.1, MAP ${SITE_PROXY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    seedProfile: async (userDataDir: string) => {
+      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  expect(await verifierListening(app)).toBe(true)
+}, 240_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  await decoy.close()
+  await viaNym.close()
+  await viaProxy.close()
+  await socks.close()
+  await new Promise<void>((resolve) => { pages.close(() => { resolve() }); pages.closeAllConnections() })
+  rmSync(dir, { recursive: true, force: true })
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** Gives the tab the choice through the test seam, the way the tunnel button will, before it navigates. */
+async function giveChoice (tabId: string, choice: 'nym' | 'socks5'): Promise<void> {
+  const done = await app.evaluate((_electron, [id, value]) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string | null) => boolean } }).__orivonDevTabTunnel?.set(id as string, value as string), [tabId, choice])
+  expect(done, 'the test seam found the tab').toBe(true)
+}
+
+/** The website at `name`, holding the read group of IPFS as an Allow would leave it, shown in the active tab. */
+async function openSite (name: string): Promise<{ server: AppServer, view: Page }> {
+  const origin = `http://${name}:${decoyPort}`
+  await registerBareSite(app, origin, name)
+  expect(await grantCode(app, origin, CODE, READ.groups)).toEqual(['read'])
+  const view = await visit(app, chrome, `${origin}/`)
+  const server: AppServer = { origin, setAsPageScript: (js) => { pageScript = js }, close: async () => {} }
+  return { server, view }
+}
+
+it('[app:tab-tunnel-page-reads-leave-through-the-tunnel] a page read from IPFS in a tab set to Nym, and one in a tab set to the proxy, are each served through that tunnel and never directly', async () => {
+  const nymTab = (await activeTabInfo(chrome)).activeId as string
+  await giveChoice(nymTab, 'nym')
+  const nym = await openSite(SITE_NYM)
+  expect((await activeTabInfo(chrome)).title, 'the website in the Nym tab arrived through Nym').toBe(SITE_NYM)
+  const fromNym = await runCode(nym.server, nym.view, CODE, [{ fn: 'get', args: [viaNym.roots['nym']!] }, { fn: 'get', args: [viaProxy.roots['proxy']!] }], READ)
+  const [nymFile, notThere] = fromNym.steps
+  expect(nymFile?.ok && textOf(nymFile.value), 'the file behind Nym was read').toBe(VIA_NYM)
+  expect(notThere, 'the file behind the proxy is not reachable from a Nym tab').toEqual({ ok: false, code: 'unavailable' })
+
+  await chrome.click('#new-tab')
+  const proxyTab = (await activeTabInfo(chrome)).activeId as string
+  expect(proxyTab).not.toBe(nymTab)
+  await giveChoice(proxyTab, 'socks5')
+  const proxied = await openSite(SITE_PROXY)
+  expect((await activeTabInfo(chrome)).title, 'the website in the proxy tab arrived through the proxy').toBe(SITE_PROXY)
+  const fromProxy = await runCode(proxied.server, proxied.view, CODE, [{ fn: 'get', args: [viaProxy.roots['proxy']!] }, { fn: 'get', args: [viaNym.roots['nym']!] }], READ)
+  const [proxyFile, notBehind] = fromProxy.steps
+  expect(proxyFile?.ok && textOf(proxyFile.value), 'the file behind the proxy was read').toBe(VIA_PROXY)
+  expect(notBehind, 'the file behind Nym is not reachable from a proxy tab').toEqual({ ok: false, code: 'unavailable' })
+
+  expect(viaNym.requests.some((request) => request.includes(viaNym.roots['nym']!)), 'the gateway behind Nym was asked').toBe(true)
+  expect(viaProxy.requests.some((request) => request.includes(viaProxy.roots['proxy']!)), 'the gateway behind the proxy was asked').toBe(true)
+  expect(readFileSync(nymLog, 'utf8'), 'Nym carried the gateway name').toContain(`${GATEWAY}:${decoyPort}`)
+  expect(socks.requests.find((request) => request.destination === GATEWAY)?.userId, 'the proxy carried it, signed in with credentials of its own').toBeDefined()
+  await delay(1000)
+  expect(decoy.requests, 'nothing was ever read directly').toEqual([])
+}, 6 * QA_TEST_TIMEOUT_MS)
