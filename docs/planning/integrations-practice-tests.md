@@ -1914,6 +1914,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
 
+````
+PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bitcoin network through broker sockets, under the whole-browser tunnel
+  Added:     2026-10-29, S4-14, branch wip/int-S4-14
+  Check:     A Bitcoin node built as a WebAssembly component, installed from a site and holding its network grant, connects to public peers from inside the host's Worker, downloads block headers and answers BTC_NET_0_1 getBlockHeight from them, with every connection signed in to the tunnel as the integration
+  Why here:  The unit tests and the fixture drive the binding against a loopback echo; only a real peer-to-peer protocol with many connections, long reads and a real tunnel shows the throughput of a read and a write that each cost a round trip between the Worker and the host document, and whether a node can keep up with a few thousand headers
+  Setup:     A light Bitcoin node as a WASI 0.2 component of the orivon:integration world with jco output beside it (for example a rust-bitcoin header-sync client built for wasm32-wasip2), offered by a site as a network-node integration with hosting component. The e2e build with Send everything through the tunnel on and a SOCKS5 proxy that logs the user name of each sign-in and the destination. Network access to Bitcoin mainnet peers
+  Steps:     1. Install the site, grant its network and start the host. 2. Call getBlockHeight and wait for the node to report a height. 3. Note the time it took to download the first 5,000 headers and the number of connections it opened. 4. Read the proxy's log. 5. Take the network grant back in Settings while it syncs, then call getBlockHeight again
+  Expected:  Step 2 reports a height above 0 and rising. Step 3 gives a headers-per-second figure to put in the hosting document, to compare with the same node run directly. Step 4 shows every connection under one user name, the integration's, and no destination on the local network. Step 5 ends the sockets with revoked, the node stops instead of retrying, and the next call starts a Worker with no sockets
+  Failure:   A figure so low that a sync takes days: a round trip per read and write is too slow and the Worker needs a transferred stream or a larger read. A connection under another user name: the sockets are not filed under the integration. A node that keeps connecting after step 5: the take-back did not reach the Worker
+  Evidence:  The proxy's log, the figures of steps 2 and 3, and the node's answer after step 5
+  Status:    open
+````
+
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
@@ -2626,5 +2639,20 @@ PT-FX-25-1  A Web3site opened twice while its first download runs is kept offlin
   Expected:  Step 4 lists the site. Step 5 shows no staging/ folder, or an empty one. Step 6 shows 41 files (40 and the manifest), each equal to its published bytes. The log has no line naming a staging area that could not be cleared, and none with ENOTEMPTY
   Failure:   A site never listed, with a log line "the bundle for ... could not be written to local storage": a fetch lost its staged files to the other one. A staging/ folder that still holds folders: an area nobody ended; read the log for the install that did not reach its clear. A file whose hash differs: the other fetch's bytes were committed under this one's tree
   Evidence:  The log lines for the origin, the listing of staging/ and the hash comparison
+  Status:    open
+````
+
+### FX-38 An installed component integration answers the codes it provides to a page, through the router
+
+````
+PT-FX-38-1  A page of a site calls a code that a component of its own site provides, on Windows and macOS, and a failure of the component reaches it as unavailable
+  Added:     2026-10-29, FX-38, branch wip/int-FX-38
+  Check:     A page of a Web3site that defines a code and offers a logic component that provides it gets a handle from orivon.use, calls a function on it and is answered by the component; a call the component fails rejects with unavailable
+  Why here:  The end-to-end spec runs on Linux; whether a hidden host's Worker starts a WebAssembly component at the first call that arrives through the router, with the page's tab open, on Windows and macOS, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ served as a fixture .eth name (the spec test/integrations/e2e-component-integration.test.ts shows how), installed with the test build's install seam
+  Steps:     1. Open the site in a tab and answer Grant all on the first visit; wait until the tab has reloaded as the app. 2. From the tab's page script call orivon.use for CALC_0_1@component-logic.eth and call add(2, 40) on the handle. 3. Call divide(1, 0) on the same handle. 4. End the integration's host with the seam and call add(20, 22) again
+  Expected:  Step 2 answers 42. Step 3 rejects with unavailable. Step 4 answers 42 from a host started again by the call
+  Failure:   A null handle in step 2: the router has no provider for the component's row. A call that never settles in step 2: the Worker did not start on this system. Step 4 answering unavailable: the host is not started by a call that finds none
+  Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
   Status:    open
 ````
