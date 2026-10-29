@@ -6,7 +6,7 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
+import { SETTINGS, isChoosable, isSettingKey, validateSetting } from './schema.js'
 import { SETTINGS_FILE_VERSION, isSettingsFile, retiredFromFile, settingsFromFile } from './settings-file.js'
 import type { KeptRetiredKey } from './settings-file.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
@@ -131,7 +131,7 @@ export class SettingsStore {
   set (key: string, value: unknown): SetResult {
     if (!isSettingKey(key)) return { ok: false, reason: 'unknown-key' }
     const accepted = validateSetting(SETTINGS[key], value)
-    if (accepted === undefined) return { ok: false, reason: 'invalid-value' }
+    if (accepted === undefined || !isChoosable(key, accepted)) return { ok: false, reason: 'invalid-value' }
     if (this.held.has(key)) return { ok: false, reason: 'locked' }
     this.apply(key, accepted)
     return { ok: true }

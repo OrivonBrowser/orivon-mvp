@@ -9,6 +9,7 @@ import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { mixWords, shortName } from '../../trust/mix-words.js'
+import { warningLine } from '../../trust/warning-words.js'
 import { renderUpdateCard } from './update-card.js'
 import { renderLoadedFrom } from './loaded-from.js'
 import { bringsWords, summaryWords, usesOn } from './uses-model.js'
@@ -89,6 +90,11 @@ export function trustGlance (trust: SiteTrust | null): readonly GlancePart[] {
   return words.differs
     ? [{ text: `${before} · ` }, { text: words.text, amber: true }, { text: after }]
     : [{ text: `${before} · ${words.text}${after}` }]
+}
+
+/** The red line under the glance when any provider warns about the page: the first warning, named by its provider, and how many more follow. Never softened by a level, a developer override or a mix that agrees. */
+export function warningGlance (trust: SiteTrust | null): string | undefined {
+  return trust === null ? undefined : warningLine(trust.mix.warnings)
 }
 
 /** `kind` is a sibling appended BEFORE `.row-message`, never inside it --
@@ -220,6 +226,13 @@ export function renderMainPage (
       return differs
     }))
     connectionText.append(connectionLabelEl, connectionGlanceEl)
+    const warned = warningGlance(trust)
+    if (warned !== undefined) {
+      const warning = document.createElement('span')
+      warning.className = 'connection-warning'
+      warning.textContent = warned
+      connectionText.append(warning)
+    }
     connectionRow.append(connectionText, chevronIcon())
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
     container.append(connectionRow)

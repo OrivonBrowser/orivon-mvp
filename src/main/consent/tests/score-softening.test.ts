@@ -57,6 +57,13 @@ describe('createScoreSoftening', () => {
     expect(asked).toBe(0)
   })
 
+  it('keeps a provider\'s warning under a developer override and softens nothing then', async () => {
+    const warned: ShownScore = { ...FIRST_L4, anyWarning: true, warnings: [{ by: 'Kann', kind: 'phishing' }] }
+    const lookup = createScoreSoftening(sources({ developerOverride: () => 4, shownScore: async () => warned }))
+    expect(await lookup(SITE, true)).toEqual({ level: undefined, badge: { level: 4 }, warnings: [{ by: 'Kann', kind: 'phishing' }] })
+    expect(await createScoreSoftening(sources({ developerOverride: () => 4 }))(SITE, true)).toEqual({ level: 4, badge: { level: 4 } })
+  })
+
   it('passes an override below 4 through, as the surfaces read only Level 4', async () => {
     expect(await levelOf(sources({ developerOverride: () => 2, enabled: () => false }))(SITE)).toBe(2)
   })
@@ -92,6 +99,17 @@ describe('the badge of the same read', () => {
     const lookup = createScoreSoftening(sources({ shownScore: async () => { asked += 1; return FIRST_L4 } }))
     expect(await lookup(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' } })
     expect(asked).toBe(1)
+  })
+
+  it('carries what the providers warn of beside the badge, with softening on or off, and never softens', async () => {
+    const warned: ShownScore = { ...FIRST_L4, anyWarning: true, warnings: [{ by: 'Kann', kind: 'phishing' }] }
+    const expected = { level: undefined, badge: { level: 4, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'phishing' }] }
+    expect(await createScoreSoftening(sources({ shownScore: async () => warned }))(SITE, true)).toEqual(expected)
+    expect(await createScoreSoftening(sources({ enabled: () => false, shownScore: async () => warned }))(SITE, true)).toEqual(expected)
+  })
+
+  it('carries no warnings when none was given', async () => {
+    expect(await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, warnings: [] }) }))(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' } })
   })
 
   it('reads the shield for a caller that draws the badge even with softening off, and still never softens', async () => {
