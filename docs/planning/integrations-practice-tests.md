@@ -1778,6 +1778,58 @@ PT-S4-06-2  A component that exports background.run keeps working between calls,
 
 ### S4-10 Integration updates and publisher change: re-ask and stop; the integration bundle moves
 
+```
+PT-S4-10-1  A real .eth name sold inside the NameWrapper stops the integrations added from it
+  Added:     2026-10-29, S4-10, branch wip/int-S4-10
+  Check:     Transferring a wrapped .eth name to another account stops the integrations of the site it names at the next look, although the registry's owner (the NameWrapper contract) did not change.
+  Why here:  The unit tests read a stubbed registry and wrapper at a stubbed block, and the specs name a fixture owner; only a real name on the real chain shows that the owner read of the wrapped name goes through the light client's proof and that the person is told the new account.
+  Setup:     A wrapped .eth name the tester owns, with a contenthash to a fixture site that declares one Search integration; a second account to receive it; the browser with the light client on and an Ethereum node that proves its answers.
+  Steps:     1. Add the integration from the name through Integrations > Add from a site. 2. Transfer the name to the second account in the ENS app and wait for the transaction to be final. 3. Wait for the next look (30 minutes, or restart the browser and wait one minute). 4. Open the Available networks popup. 5. Press Review. 6. Press Accept and open the Integrations page.
+  Expected:  After step 3 the integration is off and the popup of step 4 has a card 'Needs your OK: new publisher' with Review and Remove. The question of step 5 names the old account under Was and the new one under Now. After step 6 the integration is on again and no question is asked at the next look.
+  Failure:   Nothing happens after the transfer (the wrapper's owner was not read), the card appears with no way to answer it, Accept records an account other than the one shown, or the integration answers calls between steps 3 and 6.
+  Evidence:  A screenshot of the card and of the Review question, and the main process log of the look.
+  Status:    open
+```
+
+```
+PT-S4-10-2  A site routed through Nym is never looked at, and nothing is asked of the network for its name
+  Added:     2026-10-29, S4-10, branch wip/int-S4-10
+  Check:     While a site's route is Nym, the standing look at the integrations added from it makes no request for its name, and a look is made after the route is changed to direct.
+  Why here:  The unit tests hand the pause in as a function; only a real route shows that the verifier, the gateways and the light client's peers see no request for the name while the circuit is up, and that the look resumes by itself.
+  Setup:     A site added with an integration, the Nym tunnel set up, the site's route set to Nym in its site settings; a network capture or the verifier's log with requests by name.
+  Steps:     1. Wait through two intervals (an hour; the test build's ORIVON_TEST_UPDATE_WATCH_MS shortens them). 2. Read the log for the name. 3. Set the route to direct. 4. Wait one interval.
+  Expected:  Step 2 shows no request for the name from the look. After step 4 the log shows one.
+  Failure:   A request for the name appears while the route is Nym, or none appears after it is direct.
+  Evidence:  The log lines for the name with their times.
+  Status:    open
+```
+
+```
+PT-S4-10-3  A new version that asks for more is asked about once for the whole site, with no tab open
+  Added:     2026-10-29, S4-10, branch wip/int-S4-10
+  Check:     A site published on IPFS with two integrations, whose next version makes one of them ask for Background execution, raises one question 'Update <name>?' from the standing look with no tab of the site open; 'Keep the old version' changes nothing and does not ask again for that version; a later version asks again; 'Update' moves both integrations to the new files.
+  Why here:  The specs serve the sites from a fixture gateway; only a site published on a real network, with a real name that moves, shows the question appears without a visit, and that the integrations keep running from the files the person accepted until they press Update.
+  Setup:     A site with a Search engine and a Web3 Score provider published at an IPNS name or an ENS contenthash; both added; the browser with no tab of the site open.
+  Steps:     1. Publish a version in which the Search engine declares background: true. 2. Wait for the next look. 3. Press Keep the old version. 4. Wait another interval. 5. Publish a third version with a change to the site's text only. 6. Wait for the next look. 7. Publish a fourth version that adds a code the Search engine uses, wait for the next look and press Update.
+  Expected:  Step 2 shows one question that names the Search engine and lists only Background execution. Step 4 and 6 show no question. After step 7 the Integrations page shows the Search engine with Background execution, both integrations run from the new files and the site's own update question (if the site is an app) was not needed for it.
+  Failure:   A question per integration, a question for the Web3 Score provider, a question at step 4 or 6, or the Search engine running with Background execution after step 3.
+  Evidence:  A screenshot of the question at step 2 and of the Integrations page at the end.
+  Status:    open
+```
+
+```
+PT-S4-10-4  The update question and the stopped card read well in both themes and a narrow window
+  Added:     2026-10-29, S4-10, branch wip/int-S4-10
+  Check:     The question 'Update <name>?' with several integrations listed under their names, and the card 'Needs your OK: new publisher', are readable in the light and dark themes and at the narrowest window, with the two buttons of each visible and distinguishable.
+  Why here:  The visual baselines are taken at one size in one theme; only a person reading them at the edges shows whether a long name or origin pushes a button out of reach.
+  Setup:     A site whose integrations have long names (60 characters) and whose origin is a long .eth name; the browser at 400 pixels wide, then in the dark theme.
+  Steps:     1. Raise the update question for two integrations. 2. Raise the card by changing the name's owner in a test build. 3. Read both at each size and in each theme.
+  Expected:  Names wrap or are clipped with the full name available, every button is visible, and Keep the old version is not mistaken for Update.
+  Failure:   A button is clipped or covered, a name overlaps the risk chip, or the stopped card has no Review button.
+  Evidence:  Screenshots of both at both sizes.
+  Status:    open
+```
+
 ### S4-11 Step 4 close-out: seal re-run, cross-type journey, gate, adversarial review
 
 ### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture
