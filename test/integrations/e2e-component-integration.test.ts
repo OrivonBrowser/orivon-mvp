@@ -4,7 +4,7 @@
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
-// seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the provider's text comes back through the component.
+// seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the component fails an answer that is not a text.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -140,7 +140,7 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       check(`a call that suspends in a call of its own to a code it declares lands on the provider as the integration (${JSON.stringify([relayed, scored])})`,
         scored.length === 1 && scored[0]?.fn === 'websiteScore' && scored[0].address === 'example.test' && scored[0].caller === PRINCIPAL)
       // The component answers a text and nothing else, and the provider's answer is a record: the component reads it and fails.
-      check('and the answer came back into the component, which fails the call as it does for an answer that is not a text', !relayed.ok && relayed.code === 'unavailable')
+      check('and the component fails the call as unavailable, the way it does for an answer that is not a text', !relayed.ok && relayed.code === 'unavailable')
       // The entry declares no `uses` of this code, so the browser refuses it as one the integration does not declare.
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')

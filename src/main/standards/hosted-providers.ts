@@ -23,7 +23,7 @@ const hubs = new WeakMap<StandardsService, ChannelHub>()
 /** The channels of the hosts started for `standards`, for a test build that asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor'> | undefined => hubs.get(standards)
 
-/** What a page-hosted integration's provider is wired from: everything is read when used, so the order the subsystems start in does not matter. */
+/** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
 export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: (message: string) => void = (message) => { console.warn(message) }): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => !entry.builtIn && entry.principal === principal)
   const hub = createChannelHub({
@@ -57,7 +57,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return createIntegrationProvider({
         principal,
         name: entry.name,
-        where: `a hidden ${hosting === 'component' ? 'component host' : 'page'} of ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}`,
+        where: `${hosting === 'component' ? 'code of' : 'a hidden page of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}${hosting === 'component' ? ' run sealed on this computer' : ''}`,
         codes,
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),

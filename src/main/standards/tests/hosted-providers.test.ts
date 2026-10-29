@@ -60,7 +60,7 @@ function setup (options: { ownerOfPort?: Principal | undefined } = {}) {
   return { hosted, standards, doc, observers, started, log, row, service }
 }
 
-describe('the providers of integrations that run as a page', () => {
+describe('the providers of integrations that run in a host of their own', () => {
   it('make one for an installed page declaration, named by its principal and answering the module codes it provides', () => {
     const { hosted, row } = setup()
     const provider = hosted.providerFor(row('mine') ?? (() => { throw new Error('no row') })())
