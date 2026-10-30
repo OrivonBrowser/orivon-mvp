@@ -279,6 +279,7 @@ it('[third-party-tunnel] Settings > Tunnels lists the installed tunnel as the de
   expect(await waitFor(() => savedSetting('network.route.kind') === 'integration', 20_000), 'Use saves the choice').toBe(true)
   expect(await settings.locator('#row-route-kind select').inputValue()).toBe('integration')
   expect(await settings.locator('#row-route-kind .route-confirm').count()).toBe(0)
+  expect(await settings.locator('#route-everywhere-installed').textContent(), 'and the whole-browser switch says it again before it is turned on').toContain(`Orivon's own requests depend on ${NAME}`)
   await settings.close()
 }, 4 * QA_TEST_TIMEOUT_MS)
 
