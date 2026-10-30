@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
-import { MAX_FACTS_LINE } from '../eth-facts.js'
+import { factsLine, MAX_FACTS_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
 import { vectors } from './vector-rows.js'
 
@@ -83,12 +83,18 @@ describe('the facts of a transaction', () => {
     expect(facts).toContain(`Token: USDC (${USDC})`)
   })
 
-  it('names transferFrom and safeTransferFrom with who the tokens are taken from', () => {
-    for (const selector of ['23b872dd', '42842e0e']) {
-      const facts = line(call(USDC, selector, addressWord(OWNER), addressWord(SPENDER), word(2_000_000n)))
-      expect(facts, selector).toContain('Send 2 USDC to 0x1111...1111')
-      expect(facts, selector).toContain(`Taken from: ${OWNER}`)
-    }
+  it('names transferFrom with who the tokens are taken from', () => {
+    const facts = line(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(2_000_000n)))
+    expect(facts).toContain('Send 2 USDC to 0x1111...1111')
+    expect(facts).toContain(`Taken from: ${OWNER}`)
+  })
+
+  it('names safeTransferFrom as the move of one token of a collection, with no amount', () => {
+    const facts = line(call('0x5555555555555555555555555555555555555555', '42842e0e', addressWord(OWNER), addressWord(SPENDER), word(12345n)))
+    expect(facts).toContain('Send token #12345 of 0x5555...5555 to 0x1111...1111')
+    expect(facts).toContain('Token id: 12345')
+    expect(facts).toContain(`Taken from: ${OWNER}`)
+    expect(facts).not.toContain('smallest units')
   })
 
   it('says an amount of a token it does not know is in its smallest unit, and warns', () => {
@@ -98,7 +104,7 @@ describe('the facts of a transaction', () => {
   })
 
   it('treats an approval with no practical limit as the severe case', () => {
-    for (const amount of [UINT256_MAX, 1n << 255n]) {
+    for (const amount of [UINT256_MAX, 1n << 255n, (1n << 255n) - 1n, 1n << 200n, 1n << 128n]) {
       const facts = line(call(USDC, '095ea7b3', addressWord(SPENDER), word(amount)))
       expect(facts).toContain('Let 0x1111...1111 spend all your USDC, with no limit')
       expect(facts).toContain('Warning: Unlimited approval')
@@ -110,6 +116,29 @@ describe('the facts of a transaction', () => {
     expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(5_000_000n)))).toContain('Let 0x1111...1111 spend up to 5 USDC')
     expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(0n)))).toContain('Stop 0x1111...1111 from spending USDC')
     expect(line(call(USDC, '39509351', addressWord(SPENDER), word(UINT256_MAX)))).toContain('with no limit')
+  })
+
+  it('does not call an amount under 2^128 unlimited', () => {
+    const facts = line(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))
+    expect(facts).not.toContain('no limit')
+    expect(readEthPayload(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))).not.toHaveProperty('unlimited')
+  })
+
+  it('reads increaseAllowance by zero as an unknown call, and any other amount as an addition', () => {
+    expect(readEthPayload(call(USDC, '39509351', addressWord(SPENDER), word(0n)))?.kind).toBe('contract-call')
+    const facts = line(call(USDC, '39509351', addressWord(SPENDER), word(5_000_000n)))
+    expect(facts).toContain('Let 0x1111...1111 spend a further 5 USDC')
+    expect(facts).not.toContain('Stop')
+  })
+
+  it('says approve of zero at a contract it does not know may be an NFT, and not a revoke', () => {
+    const unknown = '0x5555555555555555555555555555555555555555'
+    const reading = readEthPayload(call(unknown, '095ea7b3', addressWord(SPENDER), word(0n)))
+    expect(reading?.kind).toBe('approval')
+    const facts = line(call(unknown, '095ea7b3', addressWord(SPENDER), word(0n)))
+    expect(facts).toContain('Set what 0x1111...1111 may spend of the token at 0x5555...5555 to 0')
+    expect(facts).toContain('hands 0x1111...1111 token number 0')
+    expect(facts).not.toContain('Stop')
   })
 
   it('names a grant over every token of a collection, and its revoke', () => {
@@ -171,6 +200,19 @@ describe('the facts of a message', () => {
     expect(facts).toContain('\\u{a}')
     expect(facts).toContain('\\u{202e}')
     expect(facts).toContain('\\u{200b}')
+  })
+
+  it('writes a new line as \\u{a} once, and a literal \\u{a} with its backslash escaped', () => {
+    expect(line(message('a\nb'))).toContain('Message: "a\\u{a}b"')
+    expect(line(message('a\\u{a}b'))).toContain('Message: "a\\\\u{a}b"')
+  })
+
+  it('keeps the start of the text on the sheet however much of it spells out longer', () => {
+    const facts = line(message(`Transfer my account to attacker${'\u200b'.repeat(150)}`))
+    expect(facts).toContain('Message: "Transfer my account to attacker')
+    const huge = line(message(`${'ab\n\u202e'.repeat(1250)}`))
+    expect(huge).toContain('Message: "ab')
+    expect(huge).toContain('Length: ')
   })
 
   it('cannot be made to look like another row or warning by a quote or a bar', () => {
@@ -243,7 +285,7 @@ describe('the facts of typed data', () => {
   it('names an unlimited EIP-2612 permit as what it does', () => {
     const facts = line(typed(permitRequest('USD Coin', USDC, UINT256_MAX.toString())))
     expect(facts).toContain('Let 0x1111...1111 spend all your USDC, with no limit')
-    expect(facts).toContain('Good until: 2030-01-01 00:00 UTC')
+    expect(facts).toContain('Signature good until: 2030-01-01 00:00 UTC')
   })
 
   it('names a limited permit with its amount in the token\'s units', () => {
@@ -269,7 +311,7 @@ describe('the facts of typed data', () => {
     }
     const facts = line(typed(request))
     expect(facts).toContain('spend all your DAI')
-    expect(facts).toContain('Good until: no deadline')
+    expect(facts).toContain('Signature good until: no deadline')
     expect(line(typed({ ...request, message: { ...request.message, allowed: false } }))).toContain('Stop')
   })
 
@@ -285,8 +327,46 @@ describe('the facts of typed data', () => {
       message: { details: { token: USDC, amount: ((1n << 160n) - 1n).toString(), expiration: 1_893_456_000, nonce: 0 }, spender: SPENDER, sigDeadline: 1_893_456_000 }
     })
     expect(line(typed(request(PERMIT2)))).toContain('with no limit')
+    expect(line(typed(request(PERMIT2)))).toContain('Allowed until: 2030-01-01 00:00 UTC')
     expect(line(typed(request(PERMIT2)))).not.toContain('not the Permit2 contract')
     expect(line(typed(request('0x8888888888888888888888888888888888888888')))).toContain('is not the Permit2 contract')
+  })
+
+  it('says how long a Permit2 allowance lasts, apart from how long the signature is good', () => {
+    const request = (expiration: number, amount = '1000000'): unknown => ({
+      types: {
+        EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+        PermitSingle: [{ name: 'details', type: 'PermitDetails' }, { name: 'spender', type: 'address' }, { name: 'sigDeadline', type: 'uint256' }],
+        PermitDetails: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }]
+      },
+      primaryType: 'PermitSingle',
+      domain: { name: 'Permit2', chainId: 1, verifyingContract: PERMIT2 },
+      message: { details: { token: USDC, amount, expiration, nonce: 0 }, spender: SPENDER, sigDeadline: 1_893_456_000 }
+    })
+    const forever = line(typed(request(2 ** 48 - 1)))
+    expect(forever).toContain('Allowed until: no end date')
+    expect(forever).toContain('Warning: 0x1111...1111 keeps this allowance with no end date')
+    expect(forever).toContain('Signature good until: 2030-01-01 00:00 UTC')
+    expect(line(typed(request(0)))).toContain('Allowed until: this block only')
+    const dated = line(typed(request(1_800_000_000)))
+    expect(dated).toContain('Allowed until: 2027-01-15 08:00 UTC')
+    expect(dated).not.toContain('no end date')
+    expect(line(typed(request(2 ** 48 - 1, (1n << 140n).toString())))).toContain('with no limit')
+  })
+
+  it('says how many signed fields it has no room to show, and does not promise the sheet holds them all', () => {
+    const fields = Array.from({ length: 11 }, (_, index) => ({ name: `field${index.toString()}`, type: 'uint256' }))
+    const request = {
+      types: { EIP712Domain: [{ name: 'name', type: 'string' }], Order: fields },
+      primaryType: 'Order',
+      domain: { name: 'Market' },
+      message: Object.fromEntries(fields.map((field, index) => [field.name, index]))
+    }
+    const facts = line(typed(request))
+    expect(facts).toContain('Order.field4: 4')
+    expect(facts).toContain('Warning: 6 signed fields are not shown here')
+    expect(facts).not.toContain('read every field')
+    expect(line(typed({ ...request, types: { ...request.types, Order: fields.slice(0, 3) }, message: { field0: 0, field1: 1, field2: 2 } }))).not.toContain('not shown here')
   })
 
   it('keeps a request that claims to be a permit but carries other fields as a plain summary', () => {
@@ -347,5 +427,15 @@ describe('the decoder as the browser registers it', () => {
       typed(vectors.typedData[2]?.typedData)
     ]
     for (const payload of payloads) expectSafe(line(payload))
+  })
+})
+
+describe('a line with more rows than it holds', () => {
+  it('says how many rows it dropped', () => {
+    const rows = Array.from({ length: 10 }, (_, index) => ({ label: `Row${index.toString()}`, value: 'x'.repeat(100) }))
+    const facts = factsLine({ headline: 'Sign it', rows, warnings: [] })
+    expect(facts.length).toBeLessThanOrEqual(MAX_FACTS_LINE)
+    expect(facts).toMatch(/Warning: \d+ more facts are not shown/)
+    expect(factsLine({ headline: 'Sign it', rows: rows.slice(0, 2), warnings: [] })).not.toContain('not shown')
   })
 })

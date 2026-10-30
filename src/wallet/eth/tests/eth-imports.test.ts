@@ -51,6 +51,13 @@ describe('where the Ethereum code may import a coin library from', () => {
     expect(external(reached).filter((specifier) => specifier === 'viem' || specifier.startsWith('node:'))).toEqual([])
   })
 
+  it('keeps the key layer out of everything the decoder and the Crypto of the main process reach', () => {
+    for (const entry of ['eth/eth-decoder.ts', 'eth/eth-crypto.ts']) {
+      const keyFiles = [...reach(join(WALLET, entry))].filter((file) => inside(file, 'keys')).map((file) => relative(WALLET, file))
+      expect(keyFiles, entry).toEqual([])
+    }
+  })
+
   it('keeps the decoder, which the main process loads, to noble and to files it reaches', () => {
     const reached = reach(join(WALLET, 'eth/eth-decoder.ts'))
     expect(reached.size).toBeGreaterThan(8)

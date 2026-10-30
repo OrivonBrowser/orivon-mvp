@@ -5,7 +5,8 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 import type { CryptoOperation, CryptoProvider, CryptoRefusal, PlainValue } from '../crypto.js'
-import { ETH_SCHEME, isEthPayloadType, signEthPayload } from '../sign-payloads/eth.js'
+import { ETH_SCHEME, isEthPayloadType } from '../sign-payloads/eth.js'
+import { signEthPayload } from '../sign-payloads/eth-sign.js'
 import type { EthNetCall } from './eth-crypto.js'
 
 /** The path of the one address the vectors sign with. */

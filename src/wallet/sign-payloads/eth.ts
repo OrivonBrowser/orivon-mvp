@@ -9,7 +9,6 @@
 // The reply to a signature is 65 bytes: r, s, then the recovery id, 0 or 1.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { concatBytes } from '@noble/hashes/utils.js'
-import { signEcdsa } from '../keys/secp256k1.js'
 import { parseUnsignedTransaction } from './eth-transaction.js'
 import { readTypedData } from './eth-typed-data.js'
 
@@ -63,12 +62,4 @@ export function ethDigest (type: string, payload: Uint8Array): Uint8Array | null
     case 'eth-typed-data':
       return readTypedData(body)?.digest ?? null
   }
-}
-
-/** The signature of a payload under `privateKey`, 65 bytes, or null when the payload is refused. */
-export function signEthPayload (type: string, payload: Uint8Array, privateKey: Uint8Array): Uint8Array | null {
-  const digest = ethDigest(type, payload)
-  if (digest === null) return null
-  const signature = signEcdsa(digest, privateKey)
-  return concatBytes(signature.compact, Uint8Array.of(signature.recovery))
 }

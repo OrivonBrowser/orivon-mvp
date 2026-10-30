@@ -35,21 +35,33 @@ function atomText (type: string, value: JsonValue | undefined): string {
   return integerValue(type, value)?.toString() ?? 'invalid'
 }
 
-/** The fields of a struct as rows named by their path; the request has been read whole already, so every value fits its type. */
-function describe (data: TypedData, type: string, value: JsonValue | undefined, path: string, depth: number, out: FactRow[]): void {
+/** Rows read so far, and how many values the sheet had no room for. */
+interface Described { readonly rows: FactRow[], skipped: number }
+
+function addRow (out: Described, row: FactRow): boolean {
+  if (out.rows.length >= MAX_ROWS) { out.skipped += 1; return false }
+  out.rows.push(row)
+  return true
+}
+
+/** The fields of a struct as rows named by their path; the request has been read whole already, so every value fits its type. Whatever does not fit the sheet is counted. */
+function describe (data: TypedData, type: string, value: JsonValue | undefined, path: string, depth: number, out: Described): void {
   const array = /^(.+)\[[0-9]*\]$/.exec(type)
   if (array !== null) {
     const items = Array.isArray(value) ? (value as readonly JsonValue[]) : []
-    items.slice(0, MAX_ITEMS_SHOWN).forEach((item, index) => { if (out.length < MAX_ROWS) describe(data, array[1] as string, item, `${path}[${index.toString()}]`, depth, out) })
-    if (items.length > MAX_ITEMS_SHOWN && out.length < MAX_ROWS) out.push({ label: path, value: `${items.length.toString()} entries in all` })
+    items.slice(0, MAX_ITEMS_SHOWN).forEach((item, index) => { describe(data, array[1] as string, item, `${path}[${index.toString()}]`, depth, out) })
+    if (items.length > MAX_ITEMS_SHOWN) {
+      out.skipped += items.length - MAX_ITEMS_SHOWN
+      if (out.rows.length < MAX_ROWS) out.rows.push({ label: path, value: `${items.length.toString()} entries in all` })
+    }
     return
   }
   if (data.types.has(type)) {
-    if (depth >= MAX_DEPTH || !isObject(value)) { if (out.length < MAX_ROWS) out.push({ label: path, value: '(nested)' }); return }
-    for (const field of fieldsOf(data, type)) if (out.length < MAX_ROWS) describe(data, field.type, value[field.name], `${path}.${field.name}`, depth + 1, out)
+    if (depth >= MAX_DEPTH || !isObject(value)) { if (addRow(out, { label: path, value: '(nested)' })) out.skipped += 1; return }
+    for (const field of fieldsOf(data, type)) describe(data, field.type, value[field.name], `${path}.${field.name}`, depth + 1, out)
     return
   }
-  if (out.length < MAX_ROWS) out.push({ label: path, value: atomText(type, value) })
+  addRow(out, { label: path, value: atomText(type, value) })
 }
 
 function domainRows (data: TypedData): { rows: FactRow[], chainId: bigint | null, contract: string | null, name: string | null, warnings: string[] } {
@@ -61,9 +73,13 @@ function domainRows (data: TypedData): { rows: FactRow[], chainId: bigint | null
   return { rows, chainId, contract, name, warnings: chainId === null ? ['It names no network, so it is good on every network'] : [] }
 }
 
-interface Grant { readonly token: string, readonly amount: bigint, readonly limit: bigint }
+/** `expiration` is how long a Permit2 allowance lasts, which is not the same as how long the signature is good. */
+interface Grant { readonly token: string, readonly amount: bigint, readonly limit: bigint, readonly expiration?: bigint }
 
 type Network = ReturnType<typeof domainRows>
+
+const LAST_DATE = 8_640_000_000_000n
+const allowedUntil = (expiration: bigint): string => expiration === 0n ? 'this block only' : expiration > LAST_DATE ? 'no end date' : utcTime(expiration)
 
 function permitReading (grants: readonly Grant[], spender: string, deadline: string, viaPermit2: boolean, network: Network): EthReading {
   const chain = network.chainId ?? 0n
@@ -75,8 +91,12 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
   const revoking = grants.every((grant) => grant.amount === 0n)
   const rows: FactRow[] = [...network.rows, { label: 'Spender', value: spender }]
   for (const grant of grants.slice(0, MAX_ITEMS_SHOWN)) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
-  rows.push({ label: 'Good until', value: deadline })
+  for (const grant of grants.slice(0, MAX_ITEMS_SHOWN)) {
+    if (grant.expiration !== undefined) rows.push({ label: grants.length > 1 ? `Allowed until (${shortAddress(grant.token)})` : 'Allowed until', value: allowedUntil(grant.expiration) })
+  }
+  rows.push({ label: 'Signature good until', value: deadline })
   const warnings = [...network.warnings]
+  if (grants.some((grant) => grant.amount > 0n && grant.expiration !== undefined && grant.expiration > LAST_DATE)) warnings.push(`${shortAddress(spender)} keeps this allowance with no end date`)
   if (viaPermit2 && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
   const first = grants[0] as Grant
   const what = grants.length > 1 ? `${grants.length.toString()} kinds of token` : knownToken(chain, first.token)?.symbol ?? shortAddress(first.token)
@@ -94,13 +114,14 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
 }
 
 /** The grants a list of `{ token, amount }` objects holds, or null when one is not that. */
-function grantsOf (list: readonly JsonValue[], amountType: string, limit: bigint): Grant[] | null {
+function grantsOf (list: readonly JsonValue[], amountType: string, limit: bigint, withExpiration = false): Grant[] | null {
   const grants: Grant[] = []
   for (const item of list) {
     const token = isObject(item) ? addressOf(item.token) : null
     const amount = isObject(item) ? integerValue(amountType, item.amount) : null
-    if (token === null || amount === null) return null
-    grants.push({ token, amount, limit })
+    const expiration = withExpiration && isObject(item) ? integerValue('uint48', item.expiration) : undefined
+    if (token === null || amount === null || expiration === null) return null
+    grants.push({ token, amount, limit, ...(expiration === undefined ? {} : { expiration }) })
   }
   return grants.length === 0 ? null : grants
 }
@@ -127,7 +148,7 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
   const take: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint']]
   for (const [name, single] of [['PermitSingle', true], ['PermitBatch', false]] as const) {
     if (primaryType !== name || !hasShape(data, 'PermitDetails', allowance) || !hasShape(data, name, [['details', single ? 'PermitDetails' : 'PermitDetails[]'], ...address('spender'), ['sigDeadline', 'uint']])) continue
-    const grants = grantsOf(asList(message.details, single), 'uint160', UNLIMITED_PERMIT2_AMOUNT)
+    const grants = grantsOf(asList(message.details, single), 'uint160', UNLIMITED_PERMIT2_AMOUNT, true)
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.sigDeadline)
     return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
@@ -148,13 +169,16 @@ export function typedDataReading (data: TypedData): EthReading {
   const permit = readPermit(data, network)
   if (permit !== null) return permit
   const rows = [...network.rows]
-  const fields: FactRow[] = []
+  const fields: Described = { rows: [], skipped: 0 }
   describe(data, data.primaryType, data.message, data.primaryType, 0, fields)
-  rows.push(...fields)
+  rows.push(...fields.rows)
   const app = network.name === null ? 'an app with no name' : quoted(network.name, 40)
   return {
     kind: 'typed-data', headline: `Sign ${quoted(data.primaryType, 40)} for ${app}`, rows,
-    warnings: [...network.warnings, 'The browser cannot say what this does: read every field before you sign'],
+    warnings: [
+      ...network.warnings, 'The browser cannot say what this does: read the fields shown before you sign',
+      ...fields.skipped > 0 ? [`${fields.skipped.toString()} signed fields are not shown here`] : []
+    ],
     ...(network.contract === null ? {} : { contract: network.contract }),
     ...(network.chainId === null || network.chainId > BigInt(Number.MAX_SAFE_INTEGER) ? {} : { chainId: Number(network.chainId) })
   }

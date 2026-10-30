@@ -44,15 +44,29 @@ export function visible (text: string): string {
   return text.replace(UNSAFE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`)
 }
 
-/** At most `max` characters of `text`, visible, with an ellipsis where it was cut. */
+/**
+ * The start of `text` as visible characters, stopping before the visible output would pass `max` characters: a control
+ * character takes the several characters of its \u{...} spelling, so the cut counts what is shown, not what was sent.
+ * With `escape`, a backslash and a double quote are written with a backslash first.
+ */
+export function clip (text: string, max: number, escape = false): { text: string, cut: boolean } {
+  let out = ''
+  for (const char of text) {
+    const piece = escape && (char === '\\' || char === '"') ? `\\${char}` : visible(char)
+    if (out.length + piece.length > max) return { text: `${out}...`, cut: true }
+    out += piece
+  }
+  return { text: out, cut: false }
+}
+
+/** At most `max` visible characters of `text`, with an ellipsis where it was cut. */
 export function shortened (text: string, max: number): string {
-  const chars = [...text]
-  return `${visible(chars.slice(0, max).join(''))}${chars.length > max ? '...' : ''}`
+  return clip(text, max).text
 }
 
 /** `text` in double quotes, shortened, with quotes and backslashes escaped. */
 export function quoted (text: string, max: number): string {
-  return `"${shortened(text, max).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+  return `"${clip(text, max, true).text}"`
 }
 
 /** An amount of `decimals` places as the digits a person reads: no trailing zeros, no exponent. */
@@ -82,8 +96,9 @@ export function factsLine (facts: Facts): string {
   const part = (text: string): string => text.replaceAll('|', '\\|')
   const lead = [facts.headline, ...facts.warnings.map((warning) => `Warning: ${warning}`)].map(part)
   const rows = facts.rows.map((row) => part(`${row.label}: ${row.value}`))
-  while (rows.length > 0 && [...lead, ...rows].join(SEPARATOR).length > MAX_FACTS_LINE) rows.pop()
-  const line = [...lead, ...rows].join(SEPARATOR)
+  const withNote = (): string[] => rows.length < facts.rows.length ? [...lead, part(`Warning: ${(facts.rows.length - rows.length).toString()} more facts are not shown`)] : lead
+  while (rows.length > 0 && [...withNote(), ...rows].join(SEPARATOR).length > MAX_FACTS_LINE) rows.pop()
+  const line = [...withNote(), ...rows].join(SEPARATOR)
   if (line.length <= MAX_FACTS_LINE) return line
   const cut = line.slice(0, MAX_FACTS_LINE - 3)
   return `${/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut}...`

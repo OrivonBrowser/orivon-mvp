@@ -52,9 +52,10 @@ signed. `finish` checks that the signature recovers to the address the request w
 `sign-payloads/eth*.ts` use `@noble/*` and each other. `eth-crypto.ts` runs in the main process and uses viem's
 `serializeTransaction` for the unsigned and the signed form, which the vectors cross-check against a second implementation.
 
-**An unlimited approval is one at or above 2^255.** No token has as many units, and a limit that large is the same as none for
-the person: the token's own `approve(spender, 2^256 - 1)` and a half-range value both read as "no limit". Permit2's amounts are 160
-bits, so its threshold is 2^159.
+**An unlimited approval is one at or above 2^128.** No ordinary token's supply reaches that many units, and an allowance that large
+is the same as none for the person, so a site cannot dodge the flag by asking for `2^256 - 1` less one: `type(int256).max` and
+`2^200` read as "no limit". A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
+A Permit2 allowance also has its own end date (`expiration`), shown apart from the date the signature stops being good.
 
 **Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
 argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call

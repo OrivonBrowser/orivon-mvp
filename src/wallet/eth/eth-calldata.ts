@@ -8,10 +8,10 @@ import { chainName, knownToken, PERMIT2 } from './eth-known.js'
 import { formatUnits, shortAddress, utcTime } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 
-/** An allowance this large is read as having no limit: no token has so many units to spend. */
-export const UNLIMITED_AMOUNT = 1n << 255n
-/** The same for an amount of 160 bits, which Permit2 uses. */
-export const UNLIMITED_PERMIT2_AMOUNT = 1n << 159n
+/** An allowance at or above this is read as having no limit: no ordinary token's supply reaches 2^128 units, and a false positive errs toward the warning. */
+export const UNLIMITED_AMOUNT = 1n << 128n
+/** The same threshold for the 160-bit amounts Permit2 uses. */
+export const UNLIMITED_PERMIT2_AMOUNT = UNLIMITED_AMOUNT
 
 const WORD = 32
 
@@ -48,11 +48,31 @@ function sendReading (context: CallContext, to: Word, amount: Word, from?: Word)
   return { kind: 'token-transfer', headline: `Send ${text} to ${shortAddress(address(to))}`, rows, warnings: unknownTokenWarning(context), contract: context.contract }
 }
 
-function approvalReading (context: CallContext, spender: Word, amount: Word, extra: readonly FactRow[] = []): EthReading | null {
+/** `set` replaces the allowance of a contract that may be an NFT collection (approve); `permit` is ERC-20 only; `add` adds to the allowance (increaseAllowance), so zero changes nothing. */
+type ApprovalMode = 'set' | 'add' | 'permit'
+
+function nftReading (context: CallContext, from: Word, to: Word, id: Word): EthReading | null {
+  if (!isAddress(to) || !isAddress(from)) return null
+  const rows: FactRow[] = [
+    { label: 'Network', value: chainName(context.chainId) }, { label: 'Collection', value: context.contract }, { label: 'To', value: address(to) },
+    { label: 'Token id', value: id.toString() }, { label: 'Taken from', value: address(from) }
+  ]
+  return { kind: 'token-transfer', headline: `Send token #${id.toString()} of ${shortAddress(context.contract)} to ${shortAddress(address(to))}`, rows, warnings: [], contract: context.contract }
+}
+
+function approvalReading (context: CallContext, mode: ApprovalMode, spender: Word, amount: Word, extra: readonly FactRow[] = []): EthReading | null {
   if (!isAddress(spender)) return null
   const who = address(spender)
   const rows: FactRow[] = [{ label: 'Network', value: chainName(context.chainId) }, ...tokenRows(context), { label: 'Spender', value: who }, ...extra]
-  if (amount === 0n) return { kind: 'revoke', headline: `Stop ${shortAddress(who)} from spending ${tokenName(context)}`, rows, warnings: [], spender: who, contract: context.contract }
+  if (mode === 'add' && amount === 0n) return null
+  if (amount === 0n) {
+    if (knownToken(context.chainId, context.contract) !== undefined || mode === 'permit') return { kind: 'revoke', headline: `Stop ${shortAddress(who)} from spending ${tokenName(context)}`, rows, warnings: [], spender: who, contract: context.contract }
+    return {
+      kind: 'approval', headline: `Set what ${shortAddress(who)} may spend of ${tokenName(context)} to 0`, rows, spender: who, contract: context.contract,
+      warnings: [`If this contract is an NFT collection, this hands ${shortAddress(who)} token number 0`]
+    }
+  }
+  const further = mode === 'add' ? 'a further ' : 'up to '
   if (amount >= UNLIMITED_AMOUNT) {
     return {
       kind: 'approval', unlimited: true, spender: who, contract: context.contract, rows: [...rows, { label: 'Limit', value: 'none' }],
@@ -61,7 +81,7 @@ function approvalReading (context: CallContext, spender: Word, amount: Word, ext
     }
   }
   const { text } = amountText(context, amount)
-  return { kind: 'approval', spender: who, contract: context.contract, headline: `Let ${shortAddress(who)} spend up to ${text}`, rows: [...rows, { label: 'Limit', value: text }], warnings: unknownTokenWarning(context) }
+  return { kind: 'approval', spender: who, contract: context.contract, headline: `Let ${shortAddress(who)} spend ${further}${text}`, rows: [...rows, { label: 'Limit', value: mode === 'add' ? `${text} more` : text }], warnings: unknownTokenWarning(context) }
 }
 
 function operatorReading (context: CallContext, operator: Word, approved: Word): EthReading | null {
@@ -95,13 +115,13 @@ interface Signature { readonly text: string, readonly words: number, readonly re
 const SIGNATURES: readonly Signature[] = [
   { text: 'transfer(address,uint256)', words: 2, read: ([to, amount], context) => to === undefined || amount === undefined ? null : sendReading(context, to, amount) },
   { text: 'transferFrom(address,address,uint256)', words: 3, read: ([from, to, amount], context) => from === undefined || to === undefined || amount === undefined ? null : sendReading(context, to, amount, from) },
-  { text: 'safeTransferFrom(address,address,uint256)', words: 3, read: ([from, to, amount], context) => from === undefined || to === undefined || amount === undefined ? null : sendReading(context, to, amount, from) },
-  { text: 'approve(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, spender, amount) },
-  { text: 'increaseAllowance(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, spender, amount) },
+  { text: 'safeTransferFrom(address,address,uint256)', words: 3, read: ([from, to, id], context) => from === undefined || to === undefined || id === undefined ? null : nftReading(context, from, to, id) },
+  { text: 'approve(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, 'set', spender, amount) },
+  { text: 'increaseAllowance(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, 'add', spender, amount) },
   { text: 'setApprovalForAll(address,bool)', words: 2, read: ([operator, approved], context) => operator === undefined || approved === undefined ? null : operatorReading(context, operator, approved) },
   {
     text: 'permit(address,address,uint256,uint256,uint8,bytes32,bytes32)', words: 7,
-    read: ([, spender, amount, deadline], context) => spender === undefined || amount === undefined || deadline === undefined ? null : approvalReading(context, spender, amount, [{ label: 'Deadline', value: utcTime(deadline) }])
+    read: ([, spender, amount, deadline], context) => spender === undefined || amount === undefined || deadline === undefined ? null : approvalReading(context, 'permit', spender, amount, [{ label: 'Deadline', value: utcTime(deadline) }])
   },
   { text: 'approve(address,address,uint160,uint48)', words: 4, onlyAt: PERMIT2, read: (words, context) => permit2Reading(context, words) }
 ]

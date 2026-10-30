@@ -7,7 +7,7 @@ import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
-import { factsLine, quoted, shortAddress } from './eth-facts.js'
+import { clip, factsLine, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount } from './eth-known.js'
 import { parseSignIn, signInReading } from './eth-siwe.js'
@@ -15,7 +15,7 @@ import { typedDataReading } from './eth-typed-facts.js'
 
 const MAX_TEXT_SHOWN = 200
 const MAX_BYTES_SHOWN = 32
-/** A network fee above this many whole coins is called out. */
+/** A network fee at or above this many wei (0.1 of the coin) is called out. */
 const HIGH_FEE = 10n ** 17n
 const UNREADABLE_CONTROL = /[\p{Cc}]/u
 
@@ -69,8 +69,9 @@ function messageReading (message: Uint8Array): EthReading | null {
   if (text !== null && !UNREADABLE_CONTROL.test(text.replaceAll('\n', '').replaceAll('\r', '').replaceAll('\t', ''))) {
     const signIn = parseSignIn(text)
     if (signIn !== null) return signInReading(signIn)
-    const rows: FactRow[] = [{ label: 'Message', value: quoted(text, MAX_TEXT_SHOWN) }]
-    if ([...text].length > MAX_TEXT_SHOWN) rows.push({ label: 'Length', value: `${message.length.toString()} bytes` })
+    const clipped = clip(text, MAX_TEXT_SHOWN, true)
+    const rows: FactRow[] = [{ label: 'Message', value: `"${clipped.text}"` }]
+    if (clipped.cut) rows.push({ label: 'Length', value: `${message.length.toString()} bytes` })
     return { kind: 'message', headline: 'Sign a message', rows, warnings: [] }
   }
   const shown = Array.from(message.subarray(0, MAX_BYTES_SHOWN), (byte) => byte.toString(16).padStart(2, '0')).join('')
