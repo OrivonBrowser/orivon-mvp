@@ -31,8 +31,8 @@ registry and never a setting.
 
 ## Design notes
 
-**A card's switch writes the setting Settings uses, and nothing else.** The light client is `web3.lightClient`, the IPFS node
-`web3.loadOrder` (its switch moves the two IPFS rows, node On and gateways Ask, or node Off and gateways On, and leaves the other rows alone), the Swarm node `web3.swarmNode` and Nym `network.nym.enabled`. The node itself
+**A card's switch writes what Settings or Integrations uses for the same thing, and nothing else.** The light client is `web3.lightClient`, the IPFS node
+the IPFS rows of the load order in the registry of integrations (its switch moves the two rows, node On and gateways Ask, or node Off and gateways On, and leaves the other rows and the order alone), the Swarm node `web3.swarmNode` and Nym `network.nym.enabled`. The node itself
 follows the setting through the same listener whichever door the change came from, so the popup and Settings never disagree.
 A switch that cannot move is disabled with its reason on the card: the light client while the run was started with it forced
 off, and Nym while the tunnel is the person's own SOCKS5 address.

@@ -489,4 +489,10 @@ export interface Broker {
    * an app, such as a local file.
    */
   forgetCodeGrants(origin: string): Promise<void>
+  /**
+   * Takes away the standard-code grants of every site, remembered ones and the stored files included, and never an
+   * integration's: Clear browsing data's site settings call this. Every site is tried; rejects `internal` after the last
+   * when a stored file could not be removed, and the sites whose file was refused keep their grants.
+   */
+  forgetAllSiteCodeGrants(): Promise<void>
 }

@@ -119,8 +119,18 @@ describe('the light client a read goes through', () => {
     const { deps, clients } = world()
     const host = await startHost(config(), deps)
     running.push(host)
-    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x00'] })).toMatchObject({ ok: false, failure: 'refused' })
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendTransaction', params: [{ to: ACCOUNT }] })).toMatchObject({ ok: false, failure: 'refused' })
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x'] })).toMatchObject({ ok: false, failure: 'refused' })
     expect(clients.asked).toEqual({})
+  })
+
+  it('sends a signed transaction through the client of the route the website travels, to that client once', async () => {
+    const { deps, clients } = world()
+    const host = await startHost(config(), deps)
+    running.push(host)
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x02ab'], route: 'nym' })).toMatchObject({ ok: true, result: '0x2' })
+    expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x02ab'] })).toMatchObject({ ok: true, result: '0x1' })
+    expect(clients.asked).toEqual({ nym: 1, direct: 1 })
   })
 })
 

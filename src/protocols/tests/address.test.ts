@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses, labelFor } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
+import { installedNamesDescriptor } from '../installed-names.js'
 import { describeProtocol } from '../protocol.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -207,5 +208,55 @@ describe('loadingScreenFor', () => {
       'https://example.com/', `http://${CID}.ipfs.orivon/`, `https://${CID}.ipfs.orivon:8443/`, `https://${CID}.nope.orivon/`,
       'https://ipfs.orivon/', 'https://ipfs.orivon', 'ipfs://' + CID, 'not a url', '', 'https://a..eth/'
     ]) expect(addresses.loadingScreenFor(url)).toBeUndefined()
+  })
+})
+
+describe('learnNamespaces', () => {
+  const learned = (namespaces: readonly string[]): ProtocolAddresses => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.learnNamespaces(installedNamesDescriptor(namespaces))
+    return mine
+  }
+
+  it('routes a learned namespace to the verifier and serves its names as it does a .eth name', () => {
+    const mine = learned(['.fixturens', '.sol'])
+    expect(mine.routedSuffixes()).toEqual(['eth', 'fixturens', 'sol', 'orivon'])
+    expect(mine.routesToVerifier('site.fixturens')).toBe(true)
+    expect(mine.servedName('Site.FixtureNS')).toEqual({ namespace: '.fixturens', name: 'site.fixturens' })
+    expect(mine.nameOrigin('site.fixturens')).toBe('https://site.fixturens')
+    expect(mine.servedUrl('ipfs://site.fixturens/a')).toBe('https://site.fixturens/a')
+    expect(mine.displayUrl('https://site.fixturens/a')).toBe('https://site.fixturens/a')
+    expect(mine.learnedNamespaces()).toEqual(['.fixturens', '.sol'])
+  })
+
+  it('leaves a namespace unrouted until it is learned, and routes no host that only ends in digits', () => {
+    expect(addresses.routesToVerifier('site.fixturens')).toBe(false)
+    expect(learned(['.123']).routesToVerifier('10.0.0.123')).toBe(false)
+    expect(learned(['.fixturens']).routesToVerifier('fixturens')).toBe(false)
+  })
+
+  it('learns nothing from an empty list, and says so', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.learnNamespaces(undefined)
+    expect(mine.routedSuffixes()).toEqual(['eth', 'orivon'])
+    expect(mine.learnedNamespaces()).toEqual([])
+  })
+
+  it('is refused a second time, so a namespace installed during this run is not routed until the next start', () => {
+    const mine = learned(['.fixturens'])
+    expect(() => { mine.learnNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
+    expect(mine.routesToVerifier('name.sol')).toBe(false)
+    expect(mine.learnedNamespaces()).toEqual(['.fixturens'])
+    const unlearned = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    unlearned.learnNamespaces(undefined)
+    expect(() => { unlearned.learnNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
+  })
+
+  it('does not take a scheme from the descriptor, nor a domain a protocol already serves', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.learnNamespaces(describeProtocol({ id: 'installed-names', schemes: ['sneaky'], topLevelDomains: ['eth', 'sol'] }))
+    expect(mine.routedSuffixes()).toEqual(['eth', 'sol', 'orivon'])
+    expect(mine.servesScheme('sneaky')).toBe(false)
+    expect(mine.learnedNamespaces()).toEqual(['.sol'])
   })
 })

@@ -17,6 +17,7 @@ const ASKER_LEFT_MS = 500
 /** The page learns of a withdrawn call within this, however busy the machine is. */
 const PAGE_HEARS_MS = 4_000
 const ASKER = 'internal:browser'
+const READONLY = 'ETH_NET_0_1_READONLY'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -50,8 +51,14 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       check(`a function that throws invalid reaches the channel as invalid (${JSON.stringify([refused, notAnAddress])})`, !refused.ok && refused.code === 'invalid' && !notAnAddress.ok && notAnAddress.code === 'invalid')
       const asked = await run.routed(balance(NODE_ADDRESSES.refuse))
       check(`and the asker is told unavailable (${JSON.stringify(asked)})`, !asked.ok && asked.code === 'unavailable')
-      const absent = await run.viaChannel({ code: ETH, fn: 'getLogs', args: [{ fromBlock: '0x0', toBlock: '0x1' }] })
-      check(`a function the page does not hold answers unavailable (${JSON.stringify(absent)})`, !absent.ok && absent.code === 'unavailable')
+      const READ = ['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'getStorageAt', 'call', 'estimateGas', 'gasPrice', 'maxPriorityFeePerGas', 'feeHistory', 'getBlock', 'getTransaction', 'getTransactionReceipt', 'getLogs', 'getProof']
+      const attempts = await Promise.all([
+        ['a code its declaration does not provide', { code: 'BTC_NET_0_1', names: ['getUTXOs'] }],
+        ['a function the module does not define', { code: READONLY, names: [...READ, 'notAFunction'] }],
+        ['a function of the code the implementation lacks', { code: READONLY, names: READ.filter((name) => name !== 'getLogs') }],
+        ['a function of a group the browser answers itself', { code: READONLY, names: [...READ, 'sendRawTransaction'] }]
+      ].map(async ([name, request]) => [name, await run.tryProvide(request as { code: string, names: string[] })] as const))
+      check(`provide refuses invalid for each of: ${attempts.map(([name]) => name).join('; ')} (${JSON.stringify(attempts)})`, attempts.every(([, code]) => code === 'invalid'))
 
       const startedAt = Date.now()
       const slow = await run.routed({ ...balance(NODE_ADDRESSES.slow), timeoutMs: BROWSER_DEADLINE_MS })

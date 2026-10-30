@@ -36,8 +36,6 @@ export function createNetworksPanel (
     preloadRelPath: '../preload/networks.js',
     urlArgName: 'orivon-networks-url',
     align: 'right',
-    // The four node cards and any integration cards: shown whole, so only the window's own height makes the popup scroll.
-    maxHeight: Number.POSITIVE_INFINITY,
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
     registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() }, integrationAction)

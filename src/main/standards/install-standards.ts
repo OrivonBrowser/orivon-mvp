@@ -3,21 +3,22 @@
 // Score lookup exists.
 
 import type { WebsiteScore } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
+import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
-import { ENS_ID } from '../integrations/builtins/name-resolution.js'
-import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../integrations/builtins/network-nodes.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
-import { rateBuiltins } from './builtin-providers/builtin-connection.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
+import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
+import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
-import { ETH_NET_PROVIDER_ID, createEthNetProvider } from './builtin-providers/eth-net.js'
-import { IPFS_PROVIDER_ID, createIpfsProvider } from './builtin-providers/ipfs.js'
-import { ENS_PROVIDER_ID, createEnsNamesProvider } from './builtin-providers/names.js'
-import { SWARM_PROVIDER_ID, createSwarmProvider } from './builtin-providers/swarm.js'
+import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
+import { createEthNetProvider } from './builtin-providers/eth-net.js'
+import { createIpfsProvider } from './builtin-providers/ipfs.js'
+import { createEnsNamesProvider } from './builtin-providers/names.js'
+import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders } from './hosted-providers.js'
@@ -48,13 +49,19 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
-    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin)
+    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    noteServed: (caller, code, group, name) => {
+      const origin = originOf(caller)
+      if (origin !== undefined) standards.served.note(origin, code, group, name)
+    }
   }
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
+  // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
+  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 
@@ -63,13 +70,15 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     const hosted = createHostedProviders(ctx, standards)
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
-    standards.observe({ answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id) => { lifetime()?.outcomes.missed(id) } })
+    standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
-    table.bind(HELIOS_ID, ETH_NET_PROVIDER_ID)
-    table.bind(ENS_ID, ENS_PROVIDER_ID)
-    table.bind(IPFS_NODE_ID, IPFS_PROVIDER_ID)
-    table.bind(SWARM_NODE_ID, SWARM_PROVIDER_ID)
+    for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     standards.providers.govern(table)
+    exposeRoutingForTests({
+      addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },
+      bind: (rowId, providerId) => { table.bind(rowId, providerId) },
+      answering: (code, caller) => standards.providers.providersFor(code, caller as Principal | undefined).map((provider) => provider.id)
+    })
   }
 
   // The grant is the broker's check (`trust.score`); this is the same path a page's `use` reaches, so a score is one answer however it is asked.

@@ -2,7 +2,9 @@
 // installed integrations a profile starts with, the page opened and drawn, and the rows read back.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
+import type { IntegrationGrant } from '../../src/integrations/grant-record.js'
 import type { NewBuiltIn, NewInstalled } from '../../src/integrations/registry-edit.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
@@ -45,6 +47,21 @@ export function seedInstalled (dir: string, rows: readonly NewInstalled[], priva
   for (const id of privateWindows) expect(service.setPrivateWindows(id, true).ok).toBe(true)
 }
 
+/** The record of what the person accepted for an installed integration, as the install would have left it. */
+export function seedGrant (dir: string, declaration: Integration, extra: Partial<IntegrationGrant> = {}, origin = SITE): void {
+  const principal = integrationPrincipal(origin, declaration.id)
+  if (principal === null) throw new Error('no principal')
+  const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+  service.grants.put({
+    principal, origin, declarationId: declaration.id, type: declaration.type, scope: 'browser',
+    grants: [{ id: declaration.type, risk: 5, optional: false, on: true }], uses: [], providerOverrides: {},
+    declarationHash: declarationHashOf(declaration), grantedAt: Date.UTC(2026, 9, 3), ...extra
+  })
+}
+
+/** The address of an integration's page. */
+export const entryPath = (id: string): string => `/entry/${encodeURIComponent(id)}`
+
 /** Describes built-ins to the running browser, as it does at start, and waits until the registry holds them. */
 export async function describeBuiltIns (app: ElectronApplication, builtIns: readonly NewBuiltIn[]): Promise<void> {
   await app.evaluate((_, list) => {
@@ -52,6 +69,16 @@ export async function describeBuiltIns (app: ElectronApplication, builtIns: read
     if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
     hook.seedBuiltIns(list)
   }, builtIns)
+}
+
+/** Installs a row into the running browser as the last step of an install does, which is what puts it in the registry's order. */
+export async function installRow (app: ElectronApplication, row: NewInstalled): Promise<void> {
+  const took = await app.evaluate((_, input) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { install: (row: unknown) => boolean } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    return hook.install(input)
+  }, row)
+  expect(took, 'the registry took the row').toBe(true)
 }
 
 /** Marks rows as turned off by Orivon, by id with the reason, as a revocation list would; the page shows it when it draws again. */

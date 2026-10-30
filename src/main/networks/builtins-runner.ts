@@ -16,7 +16,7 @@ import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { nymSourceFor } from './nym-watch.js'
 
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.loadOrder', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting or an extension and publishes the health every row reports. The session's loaded

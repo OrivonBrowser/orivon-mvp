@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText, withIpfsSource } from '../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -32,25 +32,12 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
 const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
 
 /**
- * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as two rows of `web3.loadOrder`. A file that chose the gateways and holds
- * no order reads as the default order with the gateways On and the node Off; the node was the default, so any other file
- * changes nothing. The retired key is read here and not written again: kept, it would read as the gateways again once the
- * person had moved the order back to the default, which is never written.
- */
-function fromRetiredKeys (values: Readonly<Record<string, unknown>>, overrides: Map<SettingKey, SettingValue>): void {
-  if (values['web3.ipfsSource'] !== 'gateways') return
-  // An order the file holds wins, even one that spells the default and so is not kept as an override.
-  if (validateSetting(SETTINGS['web3.loadOrder'], values['web3.loadOrder']) !== undefined) return
-  overrides.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
-}
-
-/**
  * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
  * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
  * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
  * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back.
  */
-export const KEPT_RETIRED_KEYS = ['web3.scoreProvider'] as const
+export const KEPT_RETIRED_KEYS = ['web3.scoreProvider', 'web3.loadOrder'] as const
 export type KeptRetiredKey = (typeof KEPT_RETIRED_KEYS)[number]
 
 const isKeptRetiredKey = (key: string): key is KeptRetiredKey => (KEPT_RETIRED_KEYS as readonly string[]).includes(key)
@@ -77,17 +64,23 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
   }
   if (version === 1) fromVersion1(overrides)
-  fromRetiredKeys(values as Record<string, unknown>, overrides)
   return { overrides, dropped }
 }
 
-/** The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads. */
+/**
+ * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.
+ * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as the load order it meant: a file that chose the gateways and holds no
+ * order holds the default order with the gateways On and the node Off as its `web3.loadOrder`; the node was the default, so any other file changes nothing. The
+ * order is written back in its place and `web3.ipfsSource` is not, because kept, it would read as the gateways again once the person had moved the order back to the default.
+ */
 export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
   const kept = new Map<KeptRetiredKey, unknown>()
   if (!isSettingsFile(parsed)) return kept
-  for (const [key, value] of Object.entries((parsed as { values: object }).values)) {
+  const values = (parsed as { values: Record<string, unknown> }).values
+  for (const [key, value] of Object.entries(values)) {
     if (isKeptRetiredKey(key)) kept.set(key, value)
   }
+  if (values['web3.ipfsSource'] === 'gateways' && !isLoadOrderText(values['web3.loadOrder'])) kept.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
   return kept
 }
 

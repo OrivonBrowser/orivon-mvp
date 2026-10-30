@@ -78,7 +78,7 @@ describe('installFromFolder', () => {
     })
   })
 
-  it('refuses a manifest carrying the orivon key before ever showing the prompt', async () => {
+  it('refuses a manifest whose orivon key asks for more than codes before ever showing the prompt', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')
       const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { permissions: ['self'] } })
@@ -88,8 +88,54 @@ describe('installFromFolder', () => {
         { userDataPath, session, prompt: async () => { promptCalled = true; return true } },
         source
       )
-      expect(outcome).toEqual({ installed: false, reason: 'manifest refused: Orivon permissions are not supported yet' })
+      expect(outcome).toEqual({ installed: false, reason: 'manifest refused: Orivon permissions other than codes are not supported' })
       expect(promptCalled).toBe(false)
+    })
+  })
+
+  it('words the codes an extension asks for in the prompt and records them once the install has succeeded', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const { session } = fakeSession()
+      const events: string[] = []
+      const codeGrants = {
+        wordsFor: (codes: readonly string[]) => { events.push(`words ${codes.join(',')}`); return ['Read the chain'] },
+        record: (id: string, codes: readonly string[]) => { events.push(`record ${id} ${codes.join(',')}`) },
+        forget: () => { events.push('forget') }
+      }
+      let said = ''
+      const outcome = await installFromFolder({ userDataPath, session, codeGrants, prompt: async (description) => { events.push('prompt'); said = description.detail; return true } }, source)
+      expect(outcome.installed).toBe(true)
+      if (!outcome.installed) return
+      expect(said).toContain('It uses these from Orivon:\n- Read the chain')
+      expect(events).toEqual(['words ETH_NET_0_1_READONLY', 'prompt', `record ${outcome.entry.id} ETH_NET_0_1_READONLY`])
+    })
+  })
+
+  it('forgets the codes an extension held when it is removed', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const forgotten: string[] = []
+      const codeGrants = { wordsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) } }
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
+      if (!installed.installed) throw new Error('install failed')
+      await uninstall({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, installed.entry.id)
+      expect(forgotten).toEqual([installed.entry.id])
+    })
+  })
+
+  it('records no code grant when the person declines the prompt', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const recorded: string[] = []
+      const codeGrants = { wordsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {} }
+      const asking = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const declined = await installFromFolder({ userDataPath: join(root, 'userData'), session, codeGrants, prompt: ALWAYS_DENY }, asking)
+      expect(declined.installed).toBe(false)
+      expect(recorded).toEqual([])
     })
   })
 

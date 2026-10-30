@@ -21,15 +21,20 @@ How long a hosted integration's host lives, and when the browser stops asking it
   process alive; there is no tray icon and no resident process, and every host exits with the browser. On macOS the process stays
   resident when the last window closes outside a private session, as it already does for every other part of the browser, and a
   host stays up with it.
+- **Switching Background execution off ends the host that runs under it**, and switching it on starts the host as a background one at
+  once, so the Worker count follows the switch without a restart of the browser. A host is never kept alive by a grant that is gone.
 - **A host that stops is started again on the supervisor's backoff** (one second, doubling to a minute, back to one after a
   minute of running).
 - **Three strikes inside ten minutes make an integration failing.** A strike is a call that missed its deadline (a deadline under
-  a second says nothing against the provider, so it counts for nothing), a reply that is not the shape the standard defines, or a
+  a second says nothing against the provider, so it counts for nothing; neither does a refusal that came well before the deadline, even one
+  coded `timeout`, and calls that were in flight together when the node stalled count as one miss), a reply that is not the shape the standard defines, or a
   stop that the supervisor had to undo. A call answered in the shape the standard defines clears every strike; strikes older than ten
   minutes are forgotten.
 - **A failing integration is skipped, then tried.** The router leaves it out of the order for a minute after its last strike, and
-  then lets one call through to find out: a clean answer recovers it without the person doing anything. A host that has struck out
-  by crashing is put to sleep so the supervisor stops starting it, and the same trial call starts it again.
+  then lets one call through to find out, and leaves it out for every other call while that one is out: a clean answer recovers it without
+  the person doing anything. A host that has struck out by crashing is put to sleep so the supervisor stops starting it. When the strikes
+  age out, an integration with Background execution is started again by the browser; any other waits for its next call. A background
+  host that did not start is tried again every minute and shows as needing setup meanwhile.
 - **The fallback follows the group.** In an ordered group (network nodes, name resolution, data gathering, Web3 Score) the skipped row
   is simply not asked and the next row answers. In an exclusive group (crypto, tunnel, dashboard, link scheme) the built-in answers in its
   place; with no built-in the call ends as `unavailable`.
@@ -43,8 +48,11 @@ How long a hosted integration's host lives, and when the browser stops asking it
   each time it ends, waiting one second, then doubling up to a minute, and starting over after a run that lasted a minute. Every ending
   is reported to the browser, which counts it like a host that stopped: three in ten minutes make the integration failing and put its
   host to sleep, which ends both instances. A component without the export runs only inside calls. The two instances are Workers of
-  one host document, so they are one host to the pool's cap and share its process; the browser keeps no memory accounting of its
-  own for the second. *Provisional:* that last point, until a measured case shows a component whose background run needs one.
+  one host document, so they are one host to the pool's cap and share its process.
+- **Not met yet: the memory budget for the two instances.** The owner required that both instances count against the host's memory
+  budget. The browser keeps no memory budget for a host, so nothing here limits either instance beyond the renderer process's own
+  limits. *Provisional:* a per-host budget from the process metrics (a host over it strikes and sleeps) is the call that settles it, and
+  it waits for the owner's word on the figure.
 
 ## Context
 
@@ -97,5 +105,5 @@ clean answer that recovers it means nobody has to do anything.
 - **Cost to reverse:** low for the numbers (the window, the wait, the idle time are constants in `src/integrations/`), moderate for
   the grant (an app that depends on a background node would stop working).
 - **What would make us revisit:** a measured case where the minute's wait skips a node that recovered sooner, a macOS release that
-  stops an offscreen view from keeping a resident process quiet, or a component runner that cannot give the background instance its own
-  memory accounting.
+  stops an offscreen view from keeping a resident process quiet, or the per-host memory budget above being asked for by a
+  measured case.

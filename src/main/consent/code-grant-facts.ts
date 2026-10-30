@@ -2,6 +2,7 @@
 // teaches the answering side, and which provider would answer it now. Read from the standards at each ask, so a provider
 // the person added a moment ago is the one named. The page never sees any of it: it is drawn to the person, and the answer
 // the page gets is the same whatever this says.
+import { answersGroup } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { CodeFacts, CodeIcon, FactsOf, ProviderLine } from './code-grant-words.js'
 
@@ -25,7 +26,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
       learns[group.id] = group.learns
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
       const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
-      const first = table[0]
+      const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
       if (first !== undefined) answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
     }
     const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy }
@@ -45,7 +46,7 @@ export function connectionsRefresherOf (standards: Pick<StandardsService, 'view'
       if (described === null) continue
       for (const group of described.groups) {
         const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
-        const first = table[0]
+        const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
         if (first !== undefined) ids.add(first.id)
       }
     }

@@ -1,4 +1,5 @@
-import { CHECK_WORDS, LOAD_ORDER_PLACE, rowNameOf, rowWordsOf } from '../../protocols/resolution/load-order.js'
+import { CHECK_WORDS, LOAD_ORDER_PLACE, badgeOfType, rowNameOf, rowWordsOf } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { LoadingCandidate, SiteLoading } from '../../main/browsing/site-loading.js'
@@ -38,9 +39,9 @@ export function failedLines (loaded: LoadedFrom): FailedLines {
 }
 
 /** What the block says of the person's own choice for the site, or undefined when the site follows their order. */
-export function choiceNote (loaded: LoadedFrom, choice: string | null): string | undefined {
+export function choiceNote (loaded: LoadedFrom, choice: string | null, installed?: InstalledRows): string | undefined {
   if (choice === null) return undefined
-  return choice === loaded.row ? 'You chose this source for this site' : `You chose ${rowNameOf(choice)} for this site`
+  return choice === loaded.row ? 'You chose this source for this site' : `You chose ${rowNameOf(choice, installed)} for this site`
 }
 
 export interface RadioModel {
@@ -58,9 +59,10 @@ function recordWordsOf (record: LoadingCandidate['record']): string {
   return key === undefined ? 'Site Owner Default record' : `its ${key} record`
 }
 
-function candidateRadio (candidate: LoadingCandidate, choice: string | null): RadioModel {
+function candidateRadio (candidate: LoadingCandidate, choice: string | null, installed: InstalledRows | undefined): RadioModel {
   const words = rowWordsOf(candidate.row)
-  const label = words === undefined ? candidate.row : `${words.badge} · ${words.source}`
+  const brought = installed !== undefined && Object.hasOwn(installed, candidate.row) ? installed[candidate.row] : undefined
+  const label = words !== undefined ? `${words.badge} · ${words.source}` : brought !== undefined ? `${badgeOfType(brought.type)} · ${brought.name}` : candidate.row
   const checks = CHECK_WORDS[candidate.checks]
   return {
     row: candidate.row,
@@ -74,7 +76,7 @@ function candidateRadio (candidate: LoadingCandidate, choice: string | null): Ra
 export function loadFromRadios (loading: SiteLoading): RadioModel[] {
   return [
     { row: null, label: ORDER_RADIO, detail: undefined, checked: loading.choice === null },
-    ...loading.candidates.map((candidate) => candidateRadio(candidate, loading.choice))
+    ...loading.candidates.map((candidate) => candidateRadio(candidate, loading.choice, loading.installed))
   ]
 }
 

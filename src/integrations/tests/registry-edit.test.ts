@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { add, backToBuiltIn, makeDefault, move, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
-import { activeFor, defaultFor, entriesOf } from '../registry-model.js'
+import { add, backToBuiltIn, makeDefault, move, moveInList, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
+import { activeFor, defaultFor, entriesOf, entriesOfType } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { HASH, ORIGIN, accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, orElse, seeded } from './fixtures.js'
 
@@ -428,3 +428,105 @@ describe('setPrivateWindows', () => {
     expect(accepted(setPrivateWindows(entries, 'builtin:orivon-mnemonic', true))[0]?.privateWindows).toBe(true)
   })
 })
+
+describe('a one-list type (data gathering)', () => {
+  const source = (name: string, key: string, extra = {}) => builtIn(name, 'data-gathering', key, extra)
+  /** The type's rows as 'name' in the one list. */
+  const listOf = (entries: readonly IntegrationEntry[]): string[] => entriesOfType(entries, 'data-gathering').map((entry) => entry.name)
+  const gathering = (id: string, records: readonly string[]): Integration => ({ type: 'data-gathering', id, name: id.toUpperCase(), records })
+  const start = (): readonly IntegrationEntry[] => seeded(
+    source('owner', 'contenthash', { position: 0 }),
+    source('node', 'ipfs', { position: 1 }),
+    source('swarm', 'bzz', { position: 2 }),
+    source('gateways', 'ipfs', { position: 3, state: 'ask' }),
+    source('https', 'https', { position: 4 }),
+    source('http', 'http', { position: 5, state: 'off' })
+  )
+
+  it('starts a built-in in the place and the state it names, whatever its key, and numbers the whole list', () => {
+    const entries = start()
+    expect(listOf(entries)).toEqual(['OWNER', 'NODE', 'SWARM', 'GATEWAYS', 'HTTPS', 'HTTP'])
+    expect(entriesOfType(entries, 'data-gathering').map((entry) => `${entry.order}:${entry.state}`)).toEqual(['0:on', '1:on', '2:on', '3:ask', '4:on', '5:off'])
+    expect(entriesOf(entries, 'data-gathering', 'ipfs').map((entry) => entry.name)).toEqual(['NODE', 'GATEWAYS'])
+  })
+
+  it('lands a row with no place below the last row of its key, and a row of a new key at the end', () => {
+    const entries = accepted(add(start(), installed(gathering('second', ['ipfs', 'arw']), 'ipfs')))
+    expect(listOf(entries)).toEqual(['OWNER', 'NODE', 'SWARM', 'GATEWAYS', 'SECOND', 'HTTPS', 'HTTP'])
+    const withArweave = accepted(add(entries, installed(gathering('second', ['ipfs', 'arw']), 'arw')))
+    expect(listOf(withArweave).at(-1)).toBe('SECOND')
+    expect(entriesOfType(withArweave, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+
+  it('moves a row among the rows of its key without moving any row of another key', () => {
+    const entries = accepted(move(start(), { id: 'builtin:gateways', key: 'ipfs' }, 0))
+    expect(listOf(entries)).toEqual(['OWNER', 'GATEWAYS', 'SWARM', 'NODE', 'HTTPS', 'HTTP'])
+    expect(entriesOf(entries, 'data-gathering', 'ipfs').map((entry) => entry.name)).toEqual(['GATEWAYS', 'NODE'])
+  })
+
+  it('moves a row to any place of the list, across keys', () => {
+    const entries = accepted(moveInList(start(), { id: 'builtin:https', key: 'https' }, 2))
+    expect(listOf(entries)).toEqual(['OWNER', 'NODE', 'HTTPS', 'SWARM', 'GATEWAYS', 'HTTP'])
+    expect(listOf(accepted(moveInList(entries, { id: 'builtin:owner', key: 'contenthash' }, 99)))).toEqual(['NODE', 'HTTPS', 'SWARM', 'GATEWAYS', 'HTTP', 'OWNER'])
+    expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
+  })
+
+  it('refuses a position that is not a place, a row that is not there, and a type that is ordered key by key', () => {
+    const entries = start()
+    expect(moveInList(entries, { id: 'builtin:https', key: 'https' }, -1)).toEqual({ ok: false, reason: 'invalid-position' })
+    expect(moveInList(entries, { id: 'builtin:nope', key: 'https' }, 0)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(moveInList(seeded(builtIn('helios', 'network-node', ETH)), { id: 'builtin:helios', key: ETH }, 0)).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+
+  it('keeps the other rows where they are when one is switched or removed', () => {
+    const entries = accepted(add(start(), installed(gathering('second', ['ipfs']), 'ipfs')))
+    const switched = accepted(setState(entries, { id: 'builtin:node', key: 'ipfs' }, 'off'))
+    expect(listOf(switched)).toEqual(listOf(entries))
+    const removed = accepted(removeIntegration(entries, installedId('second')))
+    expect(listOf(removed)).toEqual(['OWNER', 'NODE', 'SWARM', 'GATEWAYS', 'HTTPS', 'HTTP'])
+    expect(entriesOfType(removed, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
+  })
+})
+
+describe('a placeholder (the place of a record type no source gathers yet)', () => {
+  const place = (key: string) => builtIn(`no-source-${key}`, 'data-gathering', key, { state: 'off', placeholder: true })
+  const listOf = (entries: readonly IntegrationEntry[]): string[] => entriesOfType(entries, 'data-gathering').map((entry) => entry.name)
+  const gathering = (id: string, records: readonly string[]): Integration => ({ type: 'data-gathering', id, name: id.toUpperCase(), records })
+  const start = (): readonly IntegrationEntry[] => seeded(
+    builtIn('node', 'data-gathering', 'ipfs', { position: 0 }),
+    builtIn('https', 'data-gathering', 'https', { position: 1 }),
+    place('arw'),
+    place('magnet')
+  )
+
+  it('is a built-in row of its key that starts Off, after the other rows, and carries its mark', () => {
+    expect(listOf(start())).toEqual(['NODE', 'HTTPS', 'NO-SOURCE-ARW', 'NO-SOURCE-MAGNET'])
+    expect(entriesOf(start(), 'data-gathering', 'arw')[0]).toMatchObject({ builtIn: true, state: 'off', placeholder: true })
+  })
+
+  it('moves like any row of the list, and keeps its place when other rows move', () => {
+    const moved = accepted(moveInList(start(), { id: 'builtin:no-source-arw', key: 'arw' }, 1))
+    expect(listOf(moved)).toEqual(['NODE', 'NO-SOURCE-ARW', 'HTTPS', 'NO-SOURCE-MAGNET'])
+    expect(listOf(accepted(moveInList(moved, { id: 'builtin:node', key: 'ipfs' }, 3)))).toEqual(['NO-SOURCE-ARW', 'HTTPS', 'NO-SOURCE-MAGNET', 'NODE'])
+  })
+
+  it('cannot be switched, so nothing can make it a source', () => {
+    for (const state of ['on', 'ask', 'off'] as const) {
+      expect(setState(start(), { id: 'builtin:no-source-arw', key: 'arw' }, state)).toEqual({ ok: false, reason: 'not-switchable' })
+    }
+  })
+
+  it('stays Off when a key goes back to its built-ins', () => {
+    const entries = accepted(add(start(), installed(gathering('mine', ['arw']), 'arw')))
+    const back = accepted(backToBuiltIn(entries, 'data-gathering', 'arw'))
+    expect(entriesOf(back, 'data-gathering', 'arw').map((entry) => `${entry.name}:${entry.state}`)).toEqual(['NO-SOURCE-ARW:off', 'MINE:on'])
+  })
+
+  it('is followed by the first source of its type, which lands right after it and leaves the other rows alone', () => {
+    const moved = accepted(moveInList(start(), { id: 'builtin:no-source-arw', key: 'arw' }, 1))
+    const after = accepted(add(moved, installed(gathering('mine', ['arw']), 'arw')))
+    expect(listOf(after)).toEqual(['NODE', 'NO-SOURCE-ARW', 'MINE', 'HTTPS', 'NO-SOURCE-MAGNET'])
+    expect(listOf(accepted(removeIntegration(after, installedId('mine'))))).toEqual(listOf(moved))
+  })
+})
+

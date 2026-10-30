@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Orivon E2E Codes Extension",
+  "version": "1.0.0",
+  "description": "Fixture extension for test/extensions/e2e-extension-codes.test.ts: asks for one standard code in its orivon key, and reports what its own page, its service worker and its content scripts are handed.",
+  "orivon": { "codes": ["ETH_NET_0_1_READONLY"] },
+  "action": { "default_popup": "page.html", "default_icon": "icon.png" },
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["main-world.js"], "world": "MAIN", "run_at": "document_start" },
+    { "matches": ["<all_urls>"], "js": ["isolated.js"], "run_at": "document_idle" }
+  ]
+}

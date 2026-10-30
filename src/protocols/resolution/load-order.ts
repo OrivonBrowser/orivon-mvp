@@ -1,5 +1,5 @@
-// The order a person sets for loading a name: the rows, their text form and the edits a setting makes.
-// Plain strings and data, so any surface (Settings, site info, main, the verifier host) can read it.
+// The order a person sets for loading a name: the rows, their text form and the edits made to them.
+// Plain strings and data, so any surface (Integrations, site info, main, the verifier host) can read it.
 // Rationale for the strict codec, and for the one place that names the table: README.md's Design notes.
 
 import type { RecordType, SourceChecks } from './records.js'
@@ -41,27 +41,39 @@ export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'http', mode: 'off' }
 ]
 
-const MAX_LOAD_ORDER_TEXT = 512
-const ROW_TEXT = /^([a-z][a-z0-9-]*):(on|ask|off)$/
+const MAX_LOAD_ORDER_TEXT = 8192
+const MAX_ROW_ID = 512
+
+/**
+ * The id of a row an installed integration brings: the registry's id for it, `<origin>#<declarationId>`, and `@<record type>`
+ * when the integration gathers several record types, since each of them is a row of its own in the table.
+ */
+const INSTALLED_ROW_ID = /^[a-z][a-z0-9+.-]*:\/\/[^\s#]+#[a-z0-9][a-z0-9._-]{0,63}(@[a-z][a-z0-9-]*)?$/
+
+/** Whether `id` names a row the table can hold: one of the built-in rows, or a row an installed integration brings. */
+export function isRowId (id: unknown): id is string {
+  if (typeof id !== 'string') return false
+  return (BUILTIN_ROW_IDS as readonly string[]).includes(id) || (id.length <= MAX_ROW_ID && INSTALLED_ROW_ID.test(id))
+}
 
 export function encodeLoadOrder (rows: readonly LoadRow[]): string {
   return rows.map((row) => `${row.id}:${row.mode}`).join(' ')
 }
 
-/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows. */
+/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows, and names no installed row twice. */
 export function parseLoadOrder (text: string): LoadRow[] | undefined {
   if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
   const rows: LoadRow[] = []
   for (const part of text.split(' ')) {
-    const match = ROW_TEXT.exec(part)
-    if (match === null) return undefined
-    const id = match[1] as string
-    const mode = match[2] as LoadMode
+    const colon = part.lastIndexOf(':')
+    const id = part.slice(0, colon)
+    const mode = part.slice(colon + 1)
+    if (colon < 1 || (mode !== 'on' && mode !== 'ask' && mode !== 'off') || !isRowId(id) || rows.some((row) => row.id === id)) return undefined
     const builtin = BUILTIN_ROWS.find((row) => row.id === id)
-    if (builtin === undefined || !builtin.modes.includes(mode) || rows.some((row) => row.id === id)) return undefined
+    if (builtin !== undefined && !builtin.modes.includes(mode)) return undefined
     rows.push({ id, mode })
   }
-  return rows.length === BUILTIN_ROWS.length ? rows : undefined
+  return rows.filter((row) => BUILTIN_ROWS.some((builtin) => builtin.id === row.id)).length === BUILTIN_ROWS.length ? rows : undefined
 }
 
 export function isLoadOrderText (text: unknown): text is string {
@@ -107,15 +119,92 @@ export function setMode (rows: readonly LoadRow[], id: string, mode: LoadMode): 
   return rows.map((row) => row.id === id ? { id, mode } : row)
 }
 
+/** What a row of the registry has that the table reads: the registry's entries and the Integrations page's rows both do. */
+export interface TableSource {
+  readonly id: string
+  readonly key: string
+  readonly type: string
+  readonly state: string
+  readonly order: number
+  readonly builtIn: boolean
+  /** A row that holds a place and gathers nothing: it is no source, so the table the walk follows has no row for it. */
+  readonly placeholder?: boolean
+}
+
+/** One row of the table, with the registry row it stands for. */
+export interface TableRow<T extends TableSource = TableSource> {
+  readonly row: LoadRow
+  readonly source: T
+}
+
+const BUILTIN_ENTRY_PREFIX = 'builtin:load-'
+
+/** The id the registry gives the built-in row `rowId`. */
+export const loadEntryId = (rowId: string): string => `${BUILTIN_ENTRY_PREFIX}${rowId}`
+
+/**
+ * The table the registry holds: its data-gathering rows in the person's order, each as the row id this module uses and the
+ * mode the row is in. A built-in that is not one of the rows this module defines is left out, and so is a mode its row does
+ * not allow (it reads as Off), so what the table says is always something the walk can follow.
+ */
+export function loadTableOf<T extends TableSource> (sources: readonly T[]): TableRow<T>[] {
+  const gathering = sources.filter((source) => source.type === 'data-gathering' && source.placeholder !== true).sort((a, b) => a.order - b.order)
+  const perId = new Map<string, number>()
+  for (const source of gathering) perId.set(source.id, (perId.get(source.id) ?? 0) + 1)
+  const table: TableRow<T>[] = []
+  for (const source of gathering) {
+    const id = source.builtIn
+      ? (source.id.startsWith(BUILTIN_ENTRY_PREFIX) ? source.id.slice(BUILTIN_ENTRY_PREFIX.length) : '')
+      : (perId.get(source.id) === 1 ? source.id : `${source.id}@${source.key}`)
+    if (!isRowId(id)) continue
+    const wanted: LoadMode = source.state === 'on' || source.state === 'ask' ? source.state : 'off'
+    const builtin = BUILTIN_ROWS.find((row) => row.id === id)
+    table.push({ row: { id, mode: builtin !== undefined && !builtin.modes.includes(wanted) ? 'off' : wanted }, source })
+  }
+  return table
+}
+
+/** One place of the list the person orders: a source, or the stand-in for a record type no source gathers yet. */
+export interface TableSlot<T extends TableSource = TableSource> extends TableRow<T> {
+  /** The record type a stand-in holds the place of; absent for a source. Its row is Off and is never one the walk follows. */
+  readonly gap?: string
+}
+
+/**
+ * The places a surface draws, in the person's order: the table's rows, and a stand-in for each record type that has no
+ * source in `sources` (an Off source still gathers its type). A stand-in whose type has a source is not drawn, yet it keeps its
+ * place in the registry's list, so a place the person gave a type is there for it again once its last source goes.
+ */
+export function loadSlotsOf<T extends TableSource> (sources: readonly T[]): TableSlot<T>[] {
+  const gathering = sources.filter((source) => source.type === 'data-gathering')
+  const gathered = new Set(gathering.filter((source) => source.placeholder !== true).map((source) => source.key))
+  const rows = new Map(loadTableOf(sources).map((each) => [each.source, each]))
+  return gathering.sort((a, b) => a.order - b.order).flatMap((source): TableSlot<T>[] => {
+    if (source.placeholder === true) return gathered.has(source.key) ? [] : [{ row: { id: source.id, mode: 'off' }, source, gap: source.key }]
+    const row = rows.get(source)
+    return row === undefined ? [] : [row]
+  })
+}
+
+/**
+ * Where `moved` goes in the registry's whole list of data-gathering rows when a surface puts it at `toIndex` of the places it
+ * draws, counted without it. The two lists differ by the stand-ins a surface does not draw, which keep their places.
+ */
+export function listIndexFor<T extends TableSource> (sources: readonly T[], moved: T, toIndex: number): number {
+  const others = sources.filter((source) => source.type === 'data-gathering' && source !== moved).sort((a, b) => a.order - b.order)
+  const before = loadSlotsOf(sources).map((slot) => slot.source).filter((source) => source !== moved)[Math.max(0, Math.trunc(toIndex))]
+  return before === undefined ? others.length : others.indexOf(before)
+}
+
 /**
  * The one name of the table, for every hint and link that points a person at it. `words` goes in sentences
- * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `settingsPath` is
- * the path the site info command opens, anchored on the table's row list.
+ * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `url` is the address
+ * a link opens: the Loading view of the Integrations page.
  */
 export const LOAD_ORDER_PLACE = {
-  words: 'Settings under Web3 (Load sites from)',
-  short: 'Settings',
-  settingsPath: '/web3#web3-load-order'
+  words: 'Integrations, under Loading',
+  short: 'Integrations',
+  url: 'orivon://integrations/loading'
 } as const
 
 /** The words every surface uses for a row, so Settings, site info and the error pages never word one differently. */
@@ -157,9 +246,35 @@ export function rowWordsOf (id: string): RowWords | undefined {
   return Object.hasOwn(ROW_WORDS, id) ? ROW_WORDS[id as keyof typeof ROW_WORDS] : undefined
 }
 
-/** How a person is told about a row: the name the Settings table gives it, or the id itself for what is not a row. */
-export function rowNameOf (id: string): string {
-  return rowWordsOf(id)?.name ?? id
+/** What a surface knows of a row an installed integration brought: the type of record it loads and the name its declaration gave it. */
+export interface InstalledRow {
+  readonly type: RecordType
+  readonly name: string
+}
+
+/** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
+export type InstalledRows = Readonly<Record<string, InstalledRow>>
+
+const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', https: 'HTTPS', http: 'HTTP' }
+
+/** The type of record row `id` loads: a built-in row's, or the installed row's; undefined for an id that is neither. */
+export function rowTypeOf (id: string, installed?: InstalledRows): RecordType | undefined {
+  return BUILTIN_ROWS.find((row) => row.id === id)?.type ?? (installed !== undefined && Object.hasOwn(installed, id) ? installed[id]?.type : undefined)
+}
+
+/** The badge the table puts before a row that loads records of `type`. */
+export const badgeOfType = (type: string): string => BADGES[type as RecordType] ?? type.toUpperCase()
+
+/** The name every surface gives a row an installed integration brought: its record type's badge and the declaration's name, as `rowWords` makes a built-in row's. */
+export function installedRowName (row: InstalledRow): string {
+  const badge = badgeOfType(row.type)
+  return row.name.includes(badge) ? row.name : `${badge} ${row.name}`
+}
+
+/** How a person is told about a row: the name the Settings table gives it, the name an installed integration's row goes by, or the id itself for what is not a row. */
+export function rowNameOf (id: string, installed?: InstalledRows): string {
+  const own = installed !== undefined && Object.hasOwn(installed, id) ? installed[id] : undefined
+  return own === undefined ? rowWordsOf(id)?.name ?? id : installedRowName(own)
 }
 
 /** What stands behind a source's bytes, in the words every surface uses, and how loudly: `ok` every byte was checked, `warn` nothing vouches for them, `danger` they travelled in the clear. */

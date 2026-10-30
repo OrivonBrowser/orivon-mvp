@@ -13,6 +13,10 @@ export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'needs-ok' |
 export interface RowHealth {
   readonly status: HealthStatus
   readonly reason?: string
+  /** The code a row that needs setup is missing a provider of. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
 }
 
 export interface IntegrationRow {
@@ -22,6 +26,7 @@ export interface IntegrationRow {
   readonly name: string
   readonly builtIn: boolean
   readonly site?: string
+  readonly endpoint?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean
@@ -29,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
+  readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
 
 export interface IntegrationGroup {
@@ -42,9 +49,18 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
 
+/** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
+export interface IntegrationGap {
+  readonly id: string
+  readonly key: string
+  /** Its place among the data-gathering rows, counted as their `order` is. */
+  readonly order: number
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
+  readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
 }
@@ -62,6 +78,8 @@ export interface PageContext {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  /** Whether this build can look for a source of a record type nobody gathers. */
+  readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
   /** A path of this page, such as `/type/network-node`. */
@@ -105,7 +123,7 @@ export interface EntrySection {
   readonly title: string
   /** Sections run top to bottom by this number; the first is 10. */
   readonly order: number
-  render: (rows: readonly IntegrationRow[], ctx: PageContext) => HTMLElement | null
+  render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
 }
 
 /** A line of the sidebar. */
@@ -117,4 +135,54 @@ export interface SidebarItem {
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */
   attention?: (snapshot: Snapshot) => boolean
+}
+
+/** The detail main sends for one integration; a copy of `EntryDetail` in `src/main/integrations/entry-detail.ts`, so a change to one is made in both. */
+export interface LevelFact {
+  readonly level: number
+  readonly by: string
+}
+
+export interface DetailUse {
+  readonly code: string
+  readonly words: string
+  readonly optional: boolean
+  readonly why?: string
+  readonly answeredBy?: string
+  readonly chosen?: string
+  readonly browserDefault?: string
+  readonly options: ReadonlyArray<{ readonly id: string, readonly name: string }>
+  readonly changeable: boolean
+}
+
+export interface DetailGrant {
+  readonly id: string
+  readonly words: string
+  readonly risk: number
+  readonly optional: boolean
+  readonly on: boolean
+}
+
+export interface EntryDetail {
+  readonly id: string
+  readonly name: string
+  readonly type: IntegrationType
+  readonly builtIn: boolean
+  readonly origin?: string
+  readonly site?: string
+  readonly chips: readonly string[]
+  readonly score?: LevelFact
+  readonly about: string
+  readonly provides: ReadonlyArray<{ readonly label: string, readonly values: readonly string[] }>
+  readonly verification?: { readonly verified: boolean, readonly words: string }
+  readonly connection?: string
+  readonly health: { readonly status: HealthStatus, readonly reason?: string, readonly since?: number }
+  readonly canRestart: boolean
+  readonly grants: readonly DetailGrant[]
+  readonly uses: readonly DetailUse[]
+  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
+  readonly update: { readonly hash?: string, readonly installedAt: number }
+  readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
+  readonly turnedOffByOrivon?: string
+  readonly removable: boolean
 }

@@ -1,19 +1,33 @@
-// Lets an end-to-end spec describe the built-ins a build ships, mark rows as turned off by Orivon, and read the registry
+// Lets an end-to-end spec describe the built-ins a build ships, install a row, mark rows as turned off by Orivon, and read the registry
 // back, from Node code already in the process (Playwright's `evaluate()`). A spec needs a controlled set of built-ins to
 // prove what the Integrations page does with them; the ones a build ships are the browser's own. Never wired to a page, an IPC channel or a preload, and compiled
 // out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for
 // `__orivonDevIntegrations`.
-import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import type { NewBuiltIn, NewInstalled } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** The providers of the standards, added to and read, so a spec can see who answers a code for a caller. */
+export interface DevRoutingHook {
+  /** Adds a provider of a module code that answers with its own id. */
+  addProvider: (id: string, code: string) => void
+  /** Makes the provider the one that answers for the row. */
+  bind: (rowId: string, providerId: string) => void
+  /** The ids of the providers that answer `code` for `caller`, in order. */
+  answering: (code: string, caller?: string) => string[]
+}
+
 export interface DevIntegrationsHook {
   /** Describes built-ins as the browser does at start: a row already there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
   entries: () => readonly IntegrationEntry[]
+  /** Installs a row as the last step of an install does, and answers whether the registry took it. */
+  install: (row: NewInstalled) => boolean
+  /** Present once the standards have started. */
+  routing?: DevRoutingHook
   /** Marks rows as Orivon turned them off, by id with the reason, as a revocation list would; replaces the earlier marks. */
   turnOff: (reasons: Readonly<Record<string, string>>) => void
 }
@@ -33,6 +47,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
   return {
     seedBuiltIns: (builtIns) => { service.seedBuiltIns(builtIns) },
     entries: () => service.entries(),
+    install: (row) => service.install(row).ok,
     turnOff: (reasons) => {
       turnedOff.clear()
       for (const [id, reason] of Object.entries(reasons)) turnedOff.set(id, reason)
@@ -44,4 +59,10 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
 export function exposeIntegrationsForTests (service: IntegrationsService): void {
   if (!SEAM_ENABLED) return
   globalThis.__orivonDevIntegrations = devIntegrationsHook(service)
+}
+
+/** Gives the hook the providers of the standards, once they exist. Nothing happens in a build without the seam. */
+export function exposeRoutingForTests (routing: DevRoutingHook): void {
+  if (!SEAM_ENABLED || globalThis.__orivonDevIntegrations === undefined) return
+  globalThis.__orivonDevIntegrations.routing = routing
 }

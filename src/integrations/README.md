@@ -12,7 +12,7 @@ minutes, who starts with the browser), and what counts against an integration th
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
 A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or one that cannot be observed), how a read of it is compared with the one recorded when an integration was added, and why an integration was stopped.
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
 [`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains), the type rules of
 [`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
@@ -47,6 +47,11 @@ refusal is a reason a page can say in words.
 
 **A built-in is turned off, never removed.** `remove` and `removeIntegration` refuse a built-in whatever asks, so a
 person cannot lock themselves out of what the browser ships. The model has no `removed` state to hide one behind.
+
+**A placeholder holds a place and gathers nothing.** A one-list type can list a built-in row with `placeholder` set: the
+stand-in for a record type no source gathers yet. It starts Off and `setState` refuses it, a key going back to its built-ins
+leaves it Off, and it moves like any row. A source of its key lands right after it, so it takes the place the placeholder held;
+the placeholder is never removed, so that place is there again once the last source goes.
 
 **Default rows.** An address list keeps one default per code, and search keeps one. The first row of a key becomes
 the default, `makeDefault` moves it and turns the row on, and a default that is turned off or removed passes to the
@@ -84,7 +89,7 @@ every later list look older.
 
 **Lifetime and strikes are rules over a clock that comes in.** [`lifetime.ts`](lifetime.ts) steps a host between `idle`, `starting`,
 `running`, `sleeping` and `failed` and says which on-demand host is due to sleep; [`strikes.ts`](strikes.ts) keeps three strikes inside
-ten minutes as the line between working and failing, lets a call through a minute after the last strike, and clears the strikes on a
+ten minutes as the line between working and failing, lets one call through a minute after the last strike and no other while it is out, counts calls in flight together as one miss, and clears the strikes on a
 clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
 clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
 predecessor was leaving finds the state `idle`.
