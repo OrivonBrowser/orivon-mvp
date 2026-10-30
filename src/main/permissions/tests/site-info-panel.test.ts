@@ -1,6 +1,6 @@
-// The site-info popup is sized to its page, not capped at the fixed height a popup gets by default: the main
-// page of a verifier-served Web3site (Loaded from, Uses, permissions, Site settings) is taller than that cap,
-// and a cap cut its last row off with the window empty below it.
+// The site-info popup is sized to its page, with no fixed cap: the main page of a verifier-served Web3site (Loaded from,
+// Uses, permissions, Site settings) is taller than a 460 px cap, which would cut its last row off while the window still
+// has room below it.
 import { describe, expect, it, vi } from 'vitest'
 import type { PopoverSpec } from '../popover-view.js'
 
@@ -30,14 +30,13 @@ function siteInfoSpec (): PopoverSpec {
 
 describe('the site-info popup height', () => {
   it('shows a main page of 620 px whole when the window has room for it', () => {
-    const { maxHeight } = siteInfoSpec()
-    expect(maxHeight).toBeGreaterThanOrEqual(620)
-    expect(popoverBounds(WINDOW as never, KEY_BUTTON, 'left', 620, maxHeight!).height).toBe(620)
+    const spec = siteInfoSpec()
+    expect(spec.maxHeight ?? Number.POSITIVE_INFINITY).toBeGreaterThanOrEqual(620)
+    expect(popoverBounds(WINDOW as never, KEY_BUTTON, 'left', 620, spec.maxHeight ?? Number.POSITIVE_INFINITY).height).toBe(620)
   })
 
   it('still stops at the window\'s lower edge and scrolls inside, for a page taller than the window', () => {
-    const { maxHeight } = siteInfoSpec()
-    const bounds = popoverBounds(WINDOW as never, KEY_BUTTON, 'left', 2000, maxHeight!)
+    const bounds = popoverBounds(WINDOW as never, KEY_BUTTON, 'left', 2000, siteInfoSpec().maxHeight ?? Number.POSITIVE_INFINITY)
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(800 - 8)
     expect(bounds.height).toBeGreaterThan(460)
   })

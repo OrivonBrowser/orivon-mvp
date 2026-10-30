@@ -66,8 +66,6 @@ export function createSiteInfoPanel (
     preloadRelPath: '../preload/site-info.js',
     urlArgName: 'orivon-site-info-url',
     align: 'left',
-    // A page is shown whole, so only the window's own height makes the popup scroll.
-    maxHeight: Number.POSITIVE_INFINITY,
     background: PANEL_POPOVER_BACKGROUND,
     activeContents: activeWebContents,
     registerIpc: (webContents, url, onContentHeight) => {
