@@ -1,10 +1,10 @@
-// Lets an end-to-end spec describe the built-ins a build ships, mark rows as turned off by Orivon, and read the registry
+// Lets an end-to-end spec describe the built-ins a build ships, install a row, mark rows as turned off by Orivon, and read the registry
 // back, from Node code already in the process (Playwright's `evaluate()`). A spec needs a controlled set of built-ins to
 // prove what the Integrations page does with them; the ones a build ships are the browser's own. Never wired to a page, an IPC channel or a preload, and compiled
 // out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for
 // `__orivonDevIntegrations`.
 import { setState } from '../../integrations/registry-edit.js'
-import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import type { NewBuiltIn, NewInstalled } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 
@@ -25,6 +25,8 @@ export interface DevIntegrationsHook {
   /** Describes built-ins as the browser does at start: a row already there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
   entries: () => readonly IntegrationEntry[]
+  /** Installs a row as the last step of an install does, and answers whether the registry took it. */
+  install: (row: NewInstalled) => boolean
   /** Present once the standards have started. */
   routing?: DevRoutingHook
   /** Switches a row off as the person's own switch does, so nothing it provides is answered from it; true when it was done. */
@@ -49,6 +51,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
     seedBuiltIns: (builtIns) => { service.seedBuiltIns(builtIns) },
     entries: () => service.entries(),
     switchOff: (id, key) => service.change((entries) => setState(entries, { id, key }, 'off')).ok,
+    install: (row) => service.install(row).ok,
     turnOff: (reasons) => {
       turnedOff.clear()
       for (const [id, reason] of Object.entries(reasons)) turnedOff.set(id, reason)

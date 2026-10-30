@@ -88,6 +88,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const limiter = createControlLimiter(() => Date.now())
       /** Whether each live host was started with the network, so a grant switched on later ends a host that started without it. */
       const netAtFork = new Map<Principal, boolean>()
+      /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
+      const backgroundAtFork = new Map<Principal, boolean>()
       // A socket that is open is not asked again: when a change takes an integration's network grant away, its sockets end.
       const revokeUnheld = (): void => {
         ctx.broker?.revokeIntegrations((principal) => !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
@@ -110,6 +112,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         fork: (spec) => {
           let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
+          backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
               const host = await openHostView({
@@ -139,6 +142,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
                 netAtFork.delete(spec.principal)
+                backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)
             },
@@ -186,12 +190,24 @@ export function createIntegrationHostSubsystem (): Subsystem {
         pool: made,
         specOf,
         busy: carriesConnections,
+        live: (principal) => made.live().includes(principal),
         installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
       lifetime = manager
       const kept = manager
+      // The person switched Background execution on or off for an integration whose host is up: the host leaves, and starts again if it still has the grant.
+      const settleBackground = (): void => {
+        for (const principal of made.live()) {
+          const forked = backgroundAtFork.get(principal)
+          const current = specOf(principal)?.background
+          if (forked === undefined || current === undefined || forked === current) continue
+          kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
+        }
+      }
+      integrations.onChange(settleBackground)
+      integrations.grants.onChange(settleBackground)
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,

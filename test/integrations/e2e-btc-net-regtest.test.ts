@@ -1,26 +1,29 @@
-// The Esplora client against a real chain: a Bitcoin regtest node with its explorer, in Docker. Opt-in (ORIVON_DEVNETS=1); it drives the
-// durable client over Node's own fetch, so it needs no Electron build.
+// The Esplora client against a real chain: a Bitcoin regtest node with its explorer, in Docker. Opt-in and skipped, with the reason
+// printed, unless ORIVON_DEVNETS=1 is set and Docker answers (test/support/devnets/README.md); it drives the durable client over Node's
+// own fetch, so it needs no Electron build.
 //
 //   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net-regtest.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createEsploraClient } from '../../src/protocols/esplora/client.js'
 import type { EsploraClient } from '../../src/protocols/esplora/client.js'
-import { bitcoindEsploraAvailable, startBitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
+import { skipReason } from '../support/devnets/anvil.js'
+import { startBitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
 import type { BitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
 
-const available = await bitcoindEsploraAvailable()
+const SKIP = skipReason()
+if (SKIP !== undefined) console.log(`[devnets] e2e-btc-net-regtest is skipped: ${SKIP}`)
 let net: BitcoindEsplora
 let esplora: EsploraClient
 
 beforeAll(async () => {
-  if (available !== true) return
+  if (SKIP !== undefined) return
   net = await startBitcoindEsplora()
   esplora = createEsploraClient({ fetch: async (url, init) => await fetch(url, init), endpoints: [net.api] })
 }, 240_000)
 
 afterAll(async () => { await net?.stop() })
 
-it.skipIf(available !== true)(`reads the coins, history, fees and height of a real chain and sends a transaction once (${available === true ? 'regtest' : available})`, async () => {
+it.skipIf(SKIP !== undefined)('reads the coins, history, fees and height of a real chain and sends a transaction once', async () => {
   await net.mine(101)
   const address = await net.cli('getnewaddress', '', 'bech32')
   const txid = await net.fund(address, 50_000)

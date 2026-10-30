@@ -62,9 +62,9 @@ export interface StandardsService {
   readonly tracker: CallTracker
   readonly connectionLevels: ConnectionLevels
   readonly providers: ProviderBook
+  readonly served: ServedNotes
   /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
   observe (outcomes: ProviderOutcomes | undefined): void
-  readonly served: ServedNotes
 }
 
 export interface StandardsServiceOptions {
@@ -136,7 +136,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     tracker,
     connectionLevels: createConnectionLevels(),
     providers,
-    observe: (outcomes) => { watching = outcomes },
-    served: createServedNotes()
+    served: createServedNotes(),
+    observe: (outcomes) => { watching = outcomes }
   }
 }

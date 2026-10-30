@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, mixDetail, movedWords, needsAttention, noSourceTypes, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -12,7 +12,8 @@ function group (key: string, extra: Partial<IntegrationGroup> = {}): Integration
 
 const SNAPSHOT: Snapshot = {
   rows: [row('b', 'IPFS_0_1', 1), row('a', 'IPFS_0_1', 0), row('a', 'SWARM_0_1', 0), row('c', 'x', 0, { type: 'tunnel' })],
-  groups: [group('IPFS_0_1'), group('SWARM_0_1'), group('x', { type: 'tunnel' })]
+  groups: [group('IPFS_0_1'), group('SWARM_0_1'), group('x', { type: 'tunnel' })],
+  gaps: []
 }
 
 describe('the sidebar counts and the groups of a type', () => {
@@ -32,27 +33,29 @@ describe('the sidebar counts and the groups of a type', () => {
   })
 })
 
-describe('the record types no source gathers', () => {
-  const gathering = (key: string, extra: Partial<IntegrationGroup> = {}): IntegrationGroup => group(key, { type: 'data-gathering', heading: `Records of type ${key}`, ...extra })
+describe('the places of the load order the page holds', () => {
+  const gathering = (id: string, key: string, order: number): IntegrationRow => row(id, key, order, { type: 'data-gathering' })
 
-  it('are the empty groups of the load order, in the order main listed them', () => {
-    const snapshot: Snapshot = { rows: [], groups: [gathering('ipfs'), gathering('arw', { empty: true }), gathering('bzz'), gathering('magnet', { empty: true })] }
-    expect(noSourceTypes(snapshot)).toEqual(['arw', 'magnet'])
+  it('are the rows, and each gap main keeps as an Off placeholder named for its record type', () => {
+    const snapshot: Snapshot = {
+      rows: [gathering('builtin:load-owner', 'contenthash', 0), gathering('builtin:load-https', 'https', 2)],
+      groups: [],
+      gaps: [{ id: 'builtin:no-source-arw', key: 'arw', order: 1 }, { id: 'builtin:no-source-magnet', key: 'magnet', order: 3 }]
+    }
+    const sources = loadSources(snapshot)
+    expect(sources.map((each) => `${each.id}:${each.order}`)).toEqual(['builtin:load-owner:0', 'builtin:load-https:2', 'builtin:no-source-arw:1', 'builtin:no-source-magnet:3'])
+    expect(sources.slice(2)).toMatchObject([{ name: 'Arweave', type: 'data-gathering', state: 'off', placeholder: true }, { name: 'Torrent', state: 'off', placeholder: true }])
+    expect(sources[0]?.placeholder).toBeUndefined()
   })
 
-  it('leave out a type a source gathers, and an empty group of any other type', () => {
-    const snapshot: Snapshot = { rows: [], groups: [gathering('arw'), group('XMR_0_1', { empty: true }), group('.sol', { type: 'name-resolution', empty: true })] }
-    expect(noSourceTypes(snapshot)).toEqual([])
-  })
-
-  it('are none before the page has the registry', () => {
-    expect(noSourceTypes({ rows: [], groups: [] })).toEqual([])
+  it('are only the rows before the page has any gap', () => {
+    expect(loadSources({ rows: [], groups: [], gaps: [] })).toEqual([])
   })
 })
 
 describe('needsAttention', () => {
   it('is true for a row that needs setup or fails, and false for one that is off, starting or working', () => {
-    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [] })
+    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ health: { status: 'needs-setup', reason: 'no node' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'failing', reason: 'x' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'starting' } }))).toBe(false)
@@ -61,14 +64,14 @@ describe('needsAttention', () => {
   })
 
   it('is true for a row Orivon turned off, off or not, since the Health view has a card for it', () => {
-    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [] })
+    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
     expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
   })
 })
 
 describe('the cards of the Health view', () => {
-  const snapshot = (rows: IntegrationRow[], groups: IntegrationGroup[] = []): Snapshot => ({ rows, groups })
+  const snapshot = (rows: IntegrationRow[], groups: IntegrationGroup[] = []): Snapshot => ({ rows, groups, gaps: [] })
 
   it('has one card for each integration that is not working, whatever number of keys it answers', () => {
     const rows = [
