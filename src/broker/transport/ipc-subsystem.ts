@@ -2,7 +2,7 @@
 // it on ipcMain (`registerBrokerIpc`, ./ipc.ts). The only file of the control channel's core that imports an `electron` value (./picker-dialog.ts
 // is the OS picker's own); ./ipc.ts and the rest import types from it only, so their tests run under plain Node.
 
-import { ipcMain, MessageChannelMain, net } from 'electron'
+import { ipcMain, MessageChannelMain, net, session } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { holdsEgress } from '../../main/integrations/egress-grant.js'
@@ -173,7 +173,8 @@ export const brokerIpcSubsystem: Subsystem = {
     // `ctx` itself, not a captured `ctx.requestGrant` -- see RequestGrantCtx's own doc (control-ctx.ts) for why.
     // A lazy read of `ctx.windowForSender`, same reason `webContextHost` above is a thunk:
     // it publishes only once the shell exists, well after this runs.
-    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents))
+    // An extension is a caller of `use.*` while it is loaded: installed and on (an extension turned off or removed is unloaded).
+    registerBrokerIpc(ipcMain, broker, transport, limiter, ctx, fsTransport, ctx.senderAttributed, (sender) => ctx.windowForSender?.(sender as WebContents), (id) => session.defaultSession.extensions.getExtension(id) != null)
 
     // ./sync-fs-policy.ts's createSyncFsPolicy calls straight through to
     // broker.fs.confineSync -- ADR-0016's synchronous grant-check/

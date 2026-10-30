@@ -52,4 +52,18 @@ describe('buildSiteLoading', () => {
     const httpOnly = buildSiteLoading({ crossCheck: false }, DEFAULT_LOAD_ORDER, { ...evidence([]), recordTypes: ['http'] })
     expect(httpOnly.candidates).toEqual([{ row: 'http', record: 'http', checks: 'unprotected', off: true }])
   })
+
+  it('offers a row an installed integration brought with its name and type, the Off one by what it loads', () => {
+    const MIRROR = 'https://source.example#mirror'
+    const installed = { [MIRROR]: { type: 'ipfs' as const, name: 'Example mirror' }, 'https://source.example#other': { type: 'arw' as const, name: 'Other' } }
+    const order = [...DEFAULT_LOAD_ORDER.slice(0, 4), { id: MIRROR, mode: 'off' as const }, ...DEFAULT_LOAD_ORDER.slice(4)]
+    const loading = buildSiteLoading({ from: MIRROR, crossCheck: false }, order, evidence([{ row: 'ipfs-gateways', record: 'ipfs' }]), installed)
+    expect(loading.candidates.map(({ row, off }) => ({ row, off }))).toEqual([{ row: 'ipfs-gateways', off: false }, { row: 'ipfs-node', off: false }, { row: MIRROR, off: true }])
+    expect(loading.installed).toEqual({ [MIRROR]: installed[MIRROR] })
+  })
+
+  it('names no installed row when none is among the candidates or the choice', () => {
+    const loading = buildSiteLoading({ crossCheck: false }, DEFAULT_LOAD_ORDER, evidence([{ row: 'ipfs-node', record: 'ipfs' }]), { 'https://source.example#mirror': { type: 'ipfs', name: 'Example mirror' } })
+    expect(loading.installed).toBeUndefined()
+  })
 })

@@ -75,6 +75,13 @@ describe('secondCandidateOf', () => {
   it('has none when the site has one candidate', () => {
     expect(secondCandidateOf('ipfs-node', candidates.slice(0, 1), DEFAULT_LOAD_ORDER)).toBeUndefined()
   })
+
+  it('chooses among the rows the order holds whatever installed rows stand in it, which no candidate is made from', () => {
+    const installed = [{ id: 'https://site.example#mine', mode: 'on' as const }]
+    const order = [...installed, ...DEFAULT_LOAD_ORDER, ...installed.map((row) => ({ ...row, id: `${row.id}-after` }))]
+    expect(secondCandidateOf('ipfs-node', candidates, order)?.row).toBe('swarm-node')
+    expect(secondCandidateOf('ipfs-node', candidates, setMode(order, 'swarm-node', 'off'))).toBeUndefined()
+  })
 })
 
 describe('CrossCheck', () => {

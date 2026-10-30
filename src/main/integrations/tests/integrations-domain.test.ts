@@ -2,14 +2,17 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
@@ -47,9 +50,9 @@ const withMine = (): IntegrationsService => {
 describe('the integrations domain: what it lists', () => {
   it('says whether this is a private window and which controls the build has', async () => {
     const ask = domainOver(open())
-    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false })
-    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {} })
-    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true })
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true })
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
@@ -281,6 +284,26 @@ describe('the integrations domain: adding from a site', () => {
     expect(findOne).toHaveBeenCalledWith('XMR_0_1', caller)
     expect(await domainOver(open())({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: false, reason: 'unavailable' })
   })
+
+  it('asks the build to find a source for a record type a site can be loaded from, when it can', async () => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: true })
+    expect(findSource).toHaveBeenCalledWith('arw', caller)
+    expect(await domainOver(open())({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([
+    ['a record type that is not one a site loads from', { recordType: 'ddoc' }],
+    ['a made-up record type', { recordType: 'nothing' }],
+    ['a name off the prototype', { recordType: 'constructor' }],
+    ['no record type', {}],
+    ['a record type that is not text', { recordType: 7 }],
+    ['an empty record type', { recordType: '' }]
+  ])('refuses to find a source for %s, and asks the build nothing', async (_, body) => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(findSource).not.toHaveBeenCalled()
+  })
 })
 
 describe('the integrations domain: mixing several Web3 Score providers', () => {
@@ -318,6 +341,72 @@ describe('the integrations domain: mixing several Web3 Score providers', () => {
   })
 })
 
+describe('the integrations domain: the block list of each Web3 Score provider', () => {
+  const ATTILA = builtIn('attila', 'web3-score', 'web3-score')
+  const KANN: Integration = { type: 'web3-score', id: 'kann', name: 'Kann', address: 'https://kann.example/score' }
+  const KANN_ID = 'https://site.example#kann'
+
+  /** A registry with two providers, and the switch state a settings key would hold. */
+  function providers () {
+    const service = open()
+    service.seedBuiltIns([ATTILA])
+    expect(service.install(installed(KANN, 'web3-score')).ok).toBe(true)
+    const off = new Set<string>()
+    const notes = new Map<string, string>([['builtin:attila', '1,203 rules']])
+    const scoreFilters = {
+      isOn: (id: string) => !off.has(id),
+      noteOf: (id: string) => notes.get(id),
+      set: vi.fn((id: string, on: boolean) => { if (on) off.delete(id); else off.add(id); return true })
+    }
+    return { service, scoreFilters, off }
+  }
+  const rowOf = (list: PageList, id: string) => list.rows.find((row) => row.id === id)
+
+  it('lists whether each provider\'s block list is used, with what the browser holds of it, and nothing on any other row', async () => {
+    const { service, scoreFilters, off } = providers()
+    off.add(KANN_ID)
+    const list = await listOf(domainOver(service, { scoreFilters }))
+    expect(rowOf(list, 'builtin:attila')).toMatchObject({ blockList: { on: true, note: '1,203 rules' } })
+    expect(rowOf(list, KANN_ID)?.blockList).toEqual({ on: false })
+    expect(list.rows.filter((row) => row.type !== 'web3-score').some((row) => 'blockList' in row)).toBe(false)
+  })
+
+  it('lists no switch in a build without it', async () => {
+    const { service } = providers()
+    const row = rowOf(await listOf(domainOver(service)), 'builtin:attila')
+    expect(row).toBeDefined()
+    expect('blockList' in row!).toBe(false)
+  })
+
+  it('turns a provider\'s block list off and on, and lists it as it was set', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: true })
+    expect(scoreFilters.set).toHaveBeenCalledWith(KANN_ID, false)
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(false)
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: true })).toEqual({ ok: true })
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(true)
+  })
+
+  it('refuses a request that names no provider\'s row, or a value that is not true or false, and changes nothing', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    for (const body of [{ id: KANN_ID }, { id: KANN_ID, on: 'false' }, { id: '', on: false }, { id: 7, on: false }, { on: false }]) {
+      expect(await ask({ type: 'setScoreFilter', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    }
+    expect(await ask({ type: 'setScoreFilter', id: 'builtin:ipfs-node', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'setScoreFilter', id: 'https://nobody.example#gone', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(scoreFilters.set).not.toHaveBeenCalled()
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    const { service, scoreFilters } = providers()
+    expect(await domainOver(service)({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'unavailable' })
+    scoreFilters.set.mockReturnValue(false)
+    expect(await domainOver(service, { scoreFilters })({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
 describe('the integrations domain: in a private window', () => {
   /** A profile with the built-ins and one installed integration the person allowed there, opened as a private session over a copy. */
   function privateOver (): { ask: (command: unknown) => Promise<unknown>, userData: string } {
@@ -343,5 +432,74 @@ describe('the integrations domain: in a private window', () => {
     expect(namesIn(list, 'IPFS_0_1')).toEqual(['MINE', 'IPFS-NODE', 'SWARM-NODE'])
     expect(list.rows.find((row) => row.id === 'builtin:ipfs-node')?.state).toBe('off')
     expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe(before)
+  })
+})
+
+describe('the integrations domain: the load order', () => {
+  const seededLoading = (): IntegrationsService => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: quiet })
+    service.seedBuiltIns(loadingSource())
+    return service
+  }
+  const idsOf = (service: IntegrationsService): string[] => loadOrderOf(service.entries()).map((row) => row.id)
+
+  it('moves a row to a place among all the rows, whatever their record types', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+  })
+
+  it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: -1 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1.5 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-nope', key: 'https', toIndex: 0 })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'moveInList', id: 7, key: 'https', toIndex: 0 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(idsOf(service)).toEqual(DEFAULT_LOAD_ORDER.map((row) => row.id))
+  })
+
+  it('refuses a place among the rows of a type that is ordered key by key', async () => {
+    const service = open()
+    expect(await domainOver(service)({ type: 'moveInList', id: 'builtin:ipfs-node', key: 'IPFS_0_1', toIndex: 1 })).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+
+  it('arranges the rows it names in the modes it gives them, and puts them in the places the named rows held, and leaves the others where they are', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
+    expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+  })
+
+  it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'arrangeLoading', rows: [{ id: 'torrent', mode: 'on' }] })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'arrangeLoading', rows: [{ id: 'owner', mode: 'ask' }] })).toEqual({ ok: false, reason: 'wrong-state' })
+    for (const rows of [undefined, [], 'owner:on', [{ id: 'owner' }], [{ id: 'owner', mode: 'maybe' }], [{ id: 'owner', mode: 'on' }, { id: 'owner', mode: 'off' }]]) {
+      expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: false, reason: 'invalid-request' })
+    }
+    expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('does not let the owner row be asked about, and lets every other row be', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'setState', id: 'builtin:load-owner', key: 'contenthash', state: 'ask' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'setState', id: 'builtin:load-https', key: 'https', state: 'ask' })).toEqual({ ok: true })
+    expect(loadOrderOf(service.entries()).find((row) => row.id === 'https')?.mode).toBe('ask')
+  })
+
+  it('changes the order of a private window for that window alone', async () => {
+    const dir = profile()
+    const normal = createIntegrationsService({ userData: dir, privateSession: false, log: quiet })
+    normal.seedBuiltIns(loadingSource())
+    const privateWindow = createIntegrationsService({ userData: dir, privateSession: true, log: quiet })
+    privateWindow.seedBuiltIns(loadingSource())
+    expect(await domainOver(privateWindow)({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 0 })).toEqual({ ok: true })
+    expect(loadOrderOf(privateWindow.entries())[0]?.id).toBe('https')
+    expect(loadOrderOf(normal.entries())).toEqual(DEFAULT_LOAD_ORDER)
   })
 })

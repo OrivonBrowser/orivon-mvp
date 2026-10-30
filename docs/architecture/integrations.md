@@ -150,8 +150,74 @@ risk table by type. An integration reports `working`, `starting`, `needs setup`,
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
-codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
-list and a standard provide none.
+codes they list, a resolver provides `NAMES_0_1`, a score provider `WEB3_SCORE_0_1` and a data
+gatherer that runs a page `DATA_GATHERING_0_1`; an address list, a standard and a data gatherer that
+asks a server provide none.
+
+### Data gathering
+
+The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
+are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
+`bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
+table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+is the registry's order. The order inside one record type is the relative order of its rows.
+
+| Edit | What it does to the list |
+|---|---|
+| Switch a row (`setState`) | Puts the row in the mode: On, Ask or Off. The owner record has no Ask |
+| Move a row (`moveInList`) | Takes a place among all the rows, whatever their record types |
+| Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
+| A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
+
+The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
+browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
+
+A profile whose `settings.json` still holds the earlier setting `web3.loadOrder`, or `web3.ipfsSource` before it, has it
+written into the registry at the start; the key is dropped once the registry kept the result, and a private window never
+writes it. A private window reads the order from its copy of `builtins.json`, and changes it for that window alone.
+
+The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
+rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
+re-reads the order when a mode or a place changes, and for no other change of the registry.
+
+A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
+as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
+'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
+'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
+question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
+can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+
+### A data source that runs as a page
+
+A data-gathering integration with an `entry` and no `endpoint` is a page the browser hosts, and it provides the gather group
+of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares. The group is
+browser-only: no site reaches it.
+
+| Call | What the source answers |
+|---|---|
+| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash, a content identifier) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), up to four hops it followed through a mutable pointer, and what it checked of the site's declared files |
+| `read(mountId, path, offset, length)` | One range, at most 1 MiB, of one file, with the size of the file and the path it was served under |
+| `report(mountId)` | What it has checked of the site's declared files so far, asked again after each body |
+
+The verifier host is the party that asks and does not believe the answer. It builds the first step of the pointer chain itself
+from the record, so the source never names where a load started; it keeps only the hops a record of that type allows (a record
+that names its content by hash allows none, because the hash already fixes the identity) and files each as the source's word,
+which the chain never counts as verified; it takes the source's identity as a claim and runs the identity check of the record
+type on it, so a source that says it loaded another site's content is refused with a source fault; and it checks the files
+against the declared tree itself when a site anchors one, so the source's report can lower the result and never raise it.
+Chunks come back checked for bounds, for the path they were served under, and for size and progress between reads.
+
+Main answers the host's calls (`gather-call`) as the verifier, on behalf of the load, to the provider of the row alone. A row is
+asked only while it is an installed data-gathering entry of the record type, not Off (an Ask row the person answered yes to
+for the load is asked), and a mount id belongs to the provider, host generation and profile space it was minted for.
+
+The `partition` every call carries is not the profile space but a key made from it and the profile's salt, so a source can file
+what it caches under one space and tell two spaces apart, and cannot read the name of either. A load with no profile space gets
+a new key each time. A website in a tunnel's profile is not read through such a source unless the whole browser is on that
+tunnel, because the page's own connection is outside the tunnel otherwise; the load fails with a message that says so. The
+`fetch` group of the same code is answered by the browser and never by a source; nothing above depends on it.
 
 ### Built-ins
 
@@ -165,7 +231,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, written by Integrations, under Loading and by the IPFS switch of Available networks; the registry mirrors it |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -334,7 +400,7 @@ order. A row shows its place, name, who offered it (or 'Built in'), how it is do
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
-Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom` and `findOne` from the page
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
 (`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
 only, and offers no add, no remove and no change to the private-windows switch.

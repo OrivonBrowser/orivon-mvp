@@ -15,8 +15,9 @@ import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, rateBuiltins } from './builtin-providers/builtin-connection.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
+import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
+import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
@@ -53,7 +54,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
-    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin)
+    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    noteServed: (caller, code, group, name) => {
+      const origin = originOf(caller)
+      if (origin !== undefined) standards.served.note(origin, code, group, name)
+    }
   }
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
@@ -65,6 +70,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
+  // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
+  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 

@@ -24,9 +24,10 @@ import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The key popup's title names the fixture site's random port; the Web3 Score page's first line, a provider's. */
+/** The key popup's title names the fixture site's random port. */
 const POPUP_ORIGIN: Rect = { x: 224, y: 86, width: 370, height: 22 }
-const PROVIDER_URL: Rect = { x: 224, y: 84, width: 370, height: 22 }
+/** The Web3 Score page's line that names the provider's address, where its random port is, once the page is whole under the popup's top. */
+const PROVIDER_URL: Rect = { x: 224, y: 456, width: 370, height: 22 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -77,7 +78,7 @@ for (const scheme of SCHEMES) {
         const listed = await popup.locator('.provider-row').evaluateAll((rows) => rows.map((each) => `${each.querySelector('.provider-name')?.textContent ?? ''}${each.querySelector('.provider-first') === null ? '' : '*'}: ${each.querySelector('.provider-says')?.textContent ?? ''}`).join('|'))
         check('three providers are listed in the person\'s order, the first marked', listed === 'Orion*: Level 4|Kann: Level 2|Mira: Level 4', listed)
         await state(check, app, `site-info-score-providers-${scheme}`, {
-          expected: 'The Web3 Score page scrolled to its "Every provider" list: three rows in the person\'s order, Orion with a "first" tag saying Level 4, Kann saying Level 2 and Mira saying Level 4, each with its own shield.',
+          expected: 'The Web3 Score page, the popup as tall as the window allows, with its "Every provider" list in view under the Developer mode note and the observed-level lines: three rows in the person\'s order, Orion with a "first" tag saying Level 4, Kann saying Level 2 and Mira saying Level 4, each with its own shield.',
           action: 'Pressed the connection row to open the Web3 Score page.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
@@ -86,7 +87,7 @@ for (const scheme of SCHEMES) {
         await page.waitForSelector('.scores-header')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-scores-${scheme}`, {
-          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off.',
+          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off. Under the name of each working provider is a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider\'s on/off switch at the right.',
           action: 'Opened orivon://integrations on Scores.'
         })
       })

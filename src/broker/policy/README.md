@@ -35,6 +35,14 @@ one permission differently.
 `declarativeNetRequest*` and `nativeMessaging` from the manifest copy Orivon actually loads.**
 Why, and what loads the resulting copy: [`src/main/extensions/README.md`](../../main/extensions/README.md)'s Design notes.
 
+**An extension is a principal, and only `extensionPrincipalOf` makes one.** [`origin.ts`](origin.ts)'s `extensionPrincipalOf`
+takes the sending frame, the window's main frame and a predicate for "this extension is loaded now", and answers
+`chrome-extension://<id>` only when the frame is that main frame, its address is exactly the scheme and a 32-letter id
+([`extension-id.ts`](extension-id.ts)), and Chromium's own origin for the frame is the same string (an opaque `null` is
+refused). `callerKeyFromSenderFrame` never returns one, so the sites' and apps' paths cannot be handed an extension, and
+the transport lets an extension make `use.*` calls only. What an extension asks for is read by
+[`extension-orivon-key.ts`](extension-orivon-key.ts): a list of at most 16 standard codes under `orivon.codes`, and nothing else.
+
 **[`bind.ts`](bind.ts) is not a mode flag on `connect.ts`.** `checkConnect` resolves a hostname,
 because patterns must be matched against resolved addresses (T12); a bind names a local port, so
 there is no name to resolve, no rebinding window and no reason to be async. The grammars are

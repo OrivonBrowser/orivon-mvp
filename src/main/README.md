@@ -6,7 +6,7 @@ subsystem registry every other stream plugs into, one directory per job
 (the process entry: it takes the single-instance lock before `index.ts`, the rest of the browser, is loaded),
 `index.ts`, `registry.ts`, `subsystems.ts` and `channels.ts` stay at the top level: `registry.ts` and
 `channels.ts` are the seam other packages import as values; `published-slot.ts` is the one-time slot behind each field `registry.ts` lists;
-`registry-integrations.ts` holds the integrations' six fields of that list (standards, integrations, host, install, catalogue, health), their slots and their `publish*` functions, which `registry.ts` re-exports;
+`registry-integrations.ts` holds the integrations' seven fields of that list (standards, integrations, host, install, catalogue, health, libraries), their slots and their `publish*` functions, which `registry.ts` re-exports;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.
@@ -41,6 +41,7 @@ rather than editing here.
 | [`web3site-data/`](web3site-data/) | What a Web3site keeps on this computer, acted on from Settings: its files folder opened in the system's file manager, its data saved as one archive, and all of its data deleted | no | `web3site-data-runner.ts` only |
 | [`network-nodes/`](network-nodes/) | The built-in network nodes that ask a public service from the main process, each with its own route identity: the Bitcoin node over Esplora (`BTC_NET_0_1`, Connection L1) | nothing | `main-nodes.ts` only |
 | [`standards/`](standards/) | The registry of Standard boundary modules this process uses: the official modules, checked against their pins, and those an integration brings; the decoders compiled into the browser, by id | in memory only: the modules an integration brought | no |
+| [`libraries/`](libraries/) | The shared copies of libraries, kept by hash under the profile, the subsystem that publishes them for the loader, and what the Libraries list shows | yes: `libraries/<sha256>.wasm` and `libraries/index.json` (a private session starts none and keeps none) | no |
 | [`integrations/`](integrations/) | The registry of this profile's integrations, built in and installed, in the person's order, and the record of what they accepted for each | yes: `integrations/builtins.json`, `installed.json` and `grants.json` (a private session reads the copies it was given and keeps every change in memory) | no |
 | [`media-grants/`](media-grants/) | A registered app's camera, microphone and screen: the grants the display gate reads, and the asker that answers the permission gate from them | in memory only: a refusal until the page loads again | the installer only |
 | [`passwords/`](passwords/) | The saved-login store, its Settings domain and the form watcher that feeds it | yes: `passwords.json` | the installer and the runner only |
@@ -49,7 +50,7 @@ rather than editing here.
 | [`autofill/`](autofill/) | Saved postal addresses and the chooser that fills a form from them; this build has only an empty installer | no | the installer only |
 | [`devices/`](devices/) | The choosers for a screen to share and for a USB or HID device; this build has only an empty installer | no | the installer only |
 | [`devtools/`](devtools/) | When developer tools may open on a page, and the question before they open on an app | which tools are open | `devtools-prompt.ts` only |
-| [`diagnostics/`](diagnostics/) | The main process's log, the crash records and native dumps kept on this computer, and the bug report a person may send about one | `diagnostics/` under the profile folder (a private session's is removed with it) | `diagnostics-runner.ts` and `report-runner.ts` only |
+| [`diagnostics/`](diagnostics/) | The main process's log (with every line the utility processes print), the crash records and native dumps kept on this computer, and the bug report a person may send about one | `diagnostics/` under the profile folder (a private session's is removed with it) | `diagnostics-runner.ts`, `report-runner.ts` and `host-fork.ts` only |
 | [`info/`](info/) | The About page and the task manager: the version and graphics facts, the process list, ending a process | when the last processor reading was taken | `about-runner.ts` and `tasks-runner.ts` only |
 | [`page-tools/`](page-tools/) | Print, save as PDF, save the page, view source, screenshots and picture in picture, and the toast that reports them | no | `real-deps.ts` and the files that type a `webContents`, as types |
 | [`zoom/`](zoom/) | How large each site is shown, chosen per site and remembered | `zoom.json` on disk | `attach-zoom.ts` and `install-zoom.ts` only |

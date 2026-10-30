@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
@@ -130,6 +133,26 @@ describe('checkedHostSpec', () => {
   it('has none for an origin or an id that cannot name a host', () => {
     expect(checkedHostSpec('not an origin', node, BUNDLES, HASH)).toBeNull()
     expect(checkedHostSpec(ORIGIN, { ...node, id: 'not an id!' }, BUNDLES, HASH)).toBeNull()
+  })
+})
+
+describe('checkedHostSpec for a data source that runs as a page', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+
+  it('is a host with no network that answers the functions of the gather group, never the fetch group the browser answers itself', () => {
+    expect(checkedHostSpec(ORIGIN, source, BUNDLES, HASH, functionsAnsweredBy(registry))).toMatchObject({
+      principal: integrationPrincipal(ORIGIN, 'source'),
+      kind: 'install-check',
+      egress: false,
+      provides: { DATA_GATHERING_0_1: ['mount', 'read', 'report'] },
+      entryUrl: `${ORIGIN}/source.html`
+    })
+  })
+
+  it('has none for a source that names no page', () => {
+    const { entry: _entry, ...bare } = source
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH)).toBeNull()
   })
 })
 

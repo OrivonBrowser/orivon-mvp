@@ -656,9 +656,9 @@ describe('work that outlives the page\'s interest', () => {
 
   describe('the browser\'s own calls', () => {
     /** An internal call the browser stops waiting for at once, which the provider's work does not notice. */
-    function serve (router: ReturnType<typeof build>['router'], principal = 'internal:verifier', onBehalfOf?: string): Promise<string> {
+    function serve (router: ReturnType<typeof build>['router'], principal = 'internal:verifier', onBehalfOf?: string, named?: string): Promise<string> {
       const left = new AbortController()
-      const settled = code(router.callInternal(principal, NET, 'getBlockHeight', [], { ...(onBehalfOf !== undefined && { onBehalfOf }), signal: left.signal }))
+      const settled = code(router.callInternal(principal, NET, 'getBlockHeight', [], { ...(onBehalfOf !== undefined && { onBehalfOf }), ...(named !== undefined && { provider: named }), signal: left.signal }))
       left.abort()
       return settled
     }
@@ -669,6 +669,13 @@ describe('work that outlives the page\'s interest', () => {
       for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serve(router, 'internal:verifier', `the load of ${String(index)}.eth`)).toBe('closed')
       expect(await serve(router, 'internal:verifier', 'the load of another.eth')).toBe('limit')
       expect(stuck.calls).toHaveLength(USE_LIMITS.inFlightPerCode)
+    })
+
+    it('are counted per named provider, so a provider that hangs does not starve another', async () => {
+      const { router } = build(table({ [NET]: [provider('stuck', () => new Promise(() => {})), provider('fine', () => 5)] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serve(router, 'internal:verifier', 'the load of a.eth', 'stuck')).toBe('closed')
+      expect(await serve(router, 'internal:verifier', 'the load of a.eth', 'stuck')).toBe('limit')
+      await expect(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of b.eth', provider: 'fine' })).resolves.toBe(5)
     })
 
     it('count a call that serves no request as well', async () => {
@@ -743,6 +750,19 @@ describe('the token buckets', () => {
     for (let index = 0; index < 128; index++) await router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never)
     expect(await code(router.call(useCall('WEB3_SCORE_0_1', 'websiteScore', ['x']), never))).toBe('limit')
     expect(score.calls).toHaveLength(128)
+  })
+
+  it('gives the browser\'s own load through a source that runs as a page a burst sized to a load, and a page that asks for the same code 64', async () => {
+    const LOAD = 'DATA_GATHERING_0_1'
+    const gatherer = provider('gatherer', (fn) => fn === 'read' ? { found: false, bytes: new Uint8Array(0) } : { bytes: new Uint8Array(0), identity: null }, { codes: [LOAD] })
+    const { router } = build(table({ [LOAD]: [gatherer] }), [OFFICIAL_MODULES.find((module) => module.code === LOAD) as StandardModule])
+    const load = { onBehalfOf: 'load of bisq.eth', provider: 'gatherer' }
+    for (let index = 0; index < 1024; index++) await router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], load)
+    expect(await code(router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], load))).toBe('limit')
+    expect(gatherer.calls).toHaveLength(1024)
+    expect(await code(router.callInternal('internal:verifier', LOAD, 'read', ['m1', '/', 0, 1024], { ...load, onBehalfOf: 'load of other.eth' })), 'another load has a bucket of its own').toBe('resolved')
+    for (let index = 0; index < 64; index++) expect(await code(router.call(useCall(LOAD, 'fetch', ['arw', 'A'.repeat(43)]), never)), String(index)).not.toBe('limit')
+    expect(await code(router.call(useCall(LOAD, 'fetch', ['arw', 'A'.repeat(43)]), never))).toBe('limit')
   })
 
   it('refills 8 a second', async () => {

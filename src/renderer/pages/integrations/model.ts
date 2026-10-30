@@ -15,6 +15,11 @@ export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly I
   return snapshot.groups.filter((group) => group.type === type)
 }
 
+/** The record types no source gathers yet, in the order main listed them: the groups of the load order that hold no row. */
+export function noSourceTypes (snapshot: Snapshot): string[] {
+  return snapshot.groups.filter((group) => group.type === 'data-gathering' && group.empty).map((group) => group.key)
+}
+
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
@@ -77,6 +82,9 @@ export function refusalWords (reason: string, detail?: string): string {
     default: return 'That could not be done.'
   }
 }
+
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
 
 /** The nouns the Health view names a row's type by: singular, as a person says it. */
 const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {

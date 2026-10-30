@@ -1,0 +1,104 @@
+// The Account: the one layer that holds keys. It signs what its descriptors list, hashing the payload itself, and it
+// answers a cipher call for a scheme whose secret never leaves it. Everything here crosses a channel, so every type
+// is plain data (structured-clonable); a key leaves only as a public key.
+
+import type { AccountContext, AccountDescriptor } from '../contracts/index.js'
+
+export const ACCOUNT_STATES = ['ready', 'needs-setup', 'locked'] as const
+export type AccountState = typeof ACCOUNT_STATES[number]
+
+/** What the person sees of one account. `label` is self-asserted by whoever holds the account: it is shown stripped and bounded, never trusted. */
+export interface AccountSummary {
+  /** Unique within the provider. */
+  readonly id: string
+  /** Where the provider comes from, set by the browser from its registry row (the offering origin, or `builtin`), never read from the provider's reply. */
+  readonly providerOrigin: string
+  /** One of the provider's `accountTypes`. */
+  readonly type: string
+  readonly label: string
+  readonly createdAt: number
+  /** Whether the person has the means to recover it: a written-down phrase, or nothing to lose. */
+  readonly backedUp: boolean
+  readonly state: AccountState
+}
+
+/** The chain and network a request is made for; the Account refuses one its descriptor's context does not list. */
+export type SignContext = Pick<AccountContext, 'chain' | 'network'>
+
+/**
+ * The whole payload and what it is. The Account hashes it itself, so what the person confirmed is what is signed. The
+ * path and scheme come from the site's address choice, never from the Crypto or the page.
+ */
+export interface SignRequest {
+  readonly scheme: string
+  readonly path: string
+  /** A word from `sign-payloads`; the Account refuses one it has no handler for. */
+  readonly payloadType: string
+  readonly payload: Uint8Array
+  readonly context: SignContext
+}
+
+export const CIPHER_SCHEME = 'nip44-v2'
+export const CIPHER_DIRECTIONS = ['encrypt', 'decrypt'] as const
+export type CipherDirection = typeof CIPHER_DIRECTIONS[number]
+
+/**
+ * A cipher call whose conversation key is computed inside the Account. Encrypt takes the UTF-8 plaintext and gives the
+ * payload's ASCII bytes; decrypt takes those bytes and gives the UTF-8 plaintext.
+ */
+export interface CipherRequest {
+  readonly scheme: typeof CIPHER_SCHEME
+  readonly direction: CipherDirection
+  readonly path: string
+  /** The other party's x-only public key, 32 bytes. */
+  readonly peerPublicKey: Uint8Array
+  readonly payload: Uint8Array
+}
+
+/** A request for the public key at a path. */
+export interface KeyRequest {
+  readonly scheme: string
+  readonly path: string
+}
+
+export type AccountRefusal =
+  | 'unknown-account'
+  | 'locked'
+  | 'needs-setup'
+  | 'unsupported'
+  | 'path-not-served'
+  | 'payload-too-large'
+  | 'rejected'
+  | 'not-removable'
+  | 'failed'
+
+export interface Refused {
+  readonly ok: false
+  readonly reason: AccountRefusal
+}
+
+export type KeyResult = { readonly ok: true, readonly publicKey: Uint8Array } | Refused
+export type SignResult = { readonly ok: true, readonly signature: Uint8Array } | Refused
+export type CipherResult =
+  | { readonly ok: true, readonly direction: 'encrypt', readonly ciphertext: Uint8Array }
+  | { readonly ok: true, readonly direction: 'decrypt', readonly plaintext: Uint8Array }
+  | Refused
+export type RemoveResult = { readonly ok: true } | Refused
+
+/**
+ * The two operations an Account performs with a secret are `accountOperate` and `accountCipher`; every other member
+ * answers about identity (a public key, a summary) or removes an account. An Account answers `accountCipher` only when
+ * a descriptor lists `nip44-v2` (`offersCipher`), and says `unsupported` otherwise.
+ */
+export interface AccountProvider {
+  /** The kinds of account this provider holds or can create. */
+  accountTypes: () => Promise<readonly string[]>
+  accountList: () => Promise<readonly AccountSummary[]>
+  /** One descriptor for each kind of key the account holds. */
+  getAccountDescriptor: (accountId: string) => Promise<readonly AccountDescriptor[]>
+  /** The public key only. */
+  accountGetKey: (accountId: string, request: KeyRequest) => Promise<KeyResult>
+  accountOperate: (accountId: string, request: SignRequest) => Promise<SignResult>
+  accountCipher: (accountId: string, request: CipherRequest) => Promise<CipherResult>
+  removeAccount: (accountId: string) => Promise<RemoveResult>
+}
