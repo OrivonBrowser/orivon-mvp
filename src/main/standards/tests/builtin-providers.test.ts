@@ -120,7 +120,7 @@ describe('ETH_NET_0_1 over the light client', () => {
       expect(value).toBe(HASH)
       expect(declaredShape('sendRawTransaction', value)).toBe(true)
       expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
-      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined)
     })
 
     it('is invalid when the network refused the transaction or the host refused the request', async () => {
