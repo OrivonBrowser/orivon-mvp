@@ -25,11 +25,11 @@ export const OFFICIAL_MODULES: readonly StandardModule[] = [
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',
-  BTC_PRICE_0_1: '97fbea72a3835f900fd7f8eb03c616af8d0bca840743b0c40f2015cd252f0682',
+  BTC_PRICE_0_1: '96722ff59a2982ed90590e3a6c3815c4a392b05d3fa45ab1fda4b4b9de5f740b',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
   DATA_GATHERING_0_1: '72e1f263fd22a6ad4e6eac0e3536bcd8df11022183f8b44a5ef25ed07a10dd26',
   ETH_NET_0_1: '3d1ab0f9d8899f6b33e94a023e2b12603fc7e779f03a4803e1b7130118d54c3a',
-  ETH_PRICE_0_1: '9287ede28ebae3abb6a0f65961ab76c48b6b6bceb92bc89c94a4b8b226edeb76',
+  ETH_PRICE_0_1: '5156c857229af237b8a91fa124420c47fc01cc1219f9e8a970f777265586614d',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   NOSTR_0_1: '3e6959a1ffd665b0e63ce96455b0ab3bd864bce7b8fd281a6a629fd87da77eb9',
