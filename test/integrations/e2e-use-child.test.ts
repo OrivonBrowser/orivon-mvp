@@ -21,7 +21,7 @@ const page = (title: string, script = ''): Uint8Array => new TextEncoder().encod
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 2_500
 
-const manifest = (id: string, capabilities: Manifest['capabilities']): Manifest => ({ orivonApiVersion: 0, id: `app.orivon.${id}`, name: id, version: '1.0.0', entry: 'index.html', ...(capabilities === undefined ? {} : { capabilities }) })
+const manifest = (id: string, assets: string[]): Manifest => ({ orivonApiVersion: 0, id: `app.orivon.${id}`, name: id, version: '1.0.0', entry: 'index.html', assets, capabilities: { fs: { quotaBytes: 1_048_576 } } })
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -31,12 +31,12 @@ it('[app:use-from-a-forked-child] a forked child\'s orivon.use is asked in the a
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     await stubNativeDialogs(app)
-    const served = await serveApp(app, APP, manifest('child-ask-e2e', { fs: { quotaBytes: 1_048_576 } }), 'fs', {
+    const served = await serveApp(app, APP, manifest('child-ask-e2e', ['app.js', 'ask-child.js']), 'fs', {
       '/index.html': page(APP_TITLE, '<script src="/app.js"></script>'),
       '/app.js': await bundleForApp(fileURLToPath(new URL('./child-use-page-entry.ts', import.meta.url))),
       '/ask-child.js': await bundleForApp(fileURLToPath(new URL('./child-use-ask-entry.ts', import.meta.url)), 'esm')
     })
-    const other = await serveApp(app, OTHER, manifest('child-ask-other-e2e', undefined), null, { '/index.html': page(OTHER_TITLE) })
+    const other = await serveApp(app, OTHER, manifest('child-ask-other-e2e', []), 'fs', { '/index.html': page(OTHER_TITLE) })
     expect(served).toEqual({ granted: true, registered: true })
     expect(other.registered).toBe(true)
 
