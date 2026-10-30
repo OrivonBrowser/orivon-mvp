@@ -291,4 +291,37 @@ describe('the checks a read makes before it asks anyone', () => {
     const asking = setMode(gatewaysOn, 'ipfs-node', 'ask')
     expect(codeOrderOf(asking)).toBe(asking)
   })
+
+  describe('with a source an installed integration brought', () => {
+    const IPFS = 'https://source.example#mirror'
+    const BEE = 'https://source.example#bee'
+    const installed = { [IPFS]: { type: 'ipfs' as const, name: 'Example mirror' }, [BEE]: { type: 'bzz' as const, name: 'Example Bee' } }
+    const withInstalled = (order: typeof DEFAULT_LOAD_ORDER): typeof DEFAULT_LOAD_ORDER => [...order, { id: IPFS, mode: 'on' }, { id: BEE, mode: 'on' }]
+    const modes = (order: readonly { id: string, mode: string }[]): Record<string, string> => Object.fromEntries(order.map((row) => [row.id, row.mode]))
+
+    it('turns an IPFS source of it Off while the node is the IPFS source, as the gateways are, and leaves it as the person set it otherwise', () => {
+      const node = codeOrderOf(withInstalled(DEFAULT_LOAD_ORDER), installed)
+      expect(modes(node)[IPFS]).toBe('off')
+      expect(modes(node)['ipfs-gateways']).toBe('off')
+      const gateways = withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+      expect(modes(codeOrderOf(gateways, installed))[IPFS]).toBe('on')
+    })
+
+    it('turns a Swarm source of it Off whichever way IPFS is read, because code reads Swarm from the node Orivon runs', () => {
+      expect(modes(codeOrderOf(withInstalled(DEFAULT_LOAD_ORDER), installed))[BEE]).toBe('off')
+      expect(modes(codeOrderOf(withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')), installed))[BEE]).toBe('off')
+    })
+
+    it('keeps the order and every other row as it is', () => {
+      const order = withInstalled(DEFAULT_LOAD_ORDER)
+      const code = codeOrderOf(order, installed)
+      expect(code.map((row) => row.id)).toEqual(order.map((row) => row.id))
+      expect(modes(code)['https']).toBe(modes(order)['https'])
+    })
+
+    it('does not take a row for an installed one that no protocol brought', () => {
+      const order = withInstalled(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+      expect(codeOrderOf(order)).toBe(order)
+    })
+  })
 })

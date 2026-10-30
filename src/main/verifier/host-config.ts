@@ -11,13 +11,16 @@ import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
-import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
+import { ethTestnetsConfig } from './testnet-config.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
@@ -25,6 +28,8 @@ import type { VerifierStore } from './verifier-store.js'
 /** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
+  /** The sources installed integrations brought that load by asking a server, read once for each host built. */
+  readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
@@ -37,6 +42,8 @@ export interface HostConfigInputs {
   readonly store: () => VerifierStore
   readonly listeningGate: ListeningGate
   readonly lightClientSwitchedOff: () => boolean
+  /** Whether the person has the Ethereum test networks on (`developer.ethTestnets`), read once for each host built. */
+  ethTestnets?: () => boolean
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
   readonly throughTunnel: (through: boolean) => void
 }
@@ -72,6 +79,9 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
   const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
+  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(seam === undefined && { get: async (url: string) => await beaconJson(url) }) }) : undefined
+  const endpointSources = inputs.installedSources.forHost()
+  const gatherSources = inputs.installedSources.gatherForHost()
   // Read last, with nothing awaited after it: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
   const ethProviders = inputs.ethProviders()
   return {
@@ -79,6 +89,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     namespaces: inputs.namespaces(),
     ...lightClient,
     loadOrder,
+    ...(endpointSources.length > 0 && { endpointSources }),
+    ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways,
@@ -92,13 +104,15 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     swarmEndpoints: swarmEndpoints(seam),
     ...(seam === undefined && { swarmNode: true }),
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
-    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
+    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
+    ...(ethTestnets !== undefined && { ethTestnets }),
     ...(ethProviders !== undefined && { ethProviders })
   }
 }

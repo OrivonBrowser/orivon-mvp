@@ -71,6 +71,39 @@ enough to know whether to try again. The cost of a lost reply is a page that ask
 - The receipt a server shows for a `nonce too low` is not proven by the light client; it only decides which error the
   page is told, and the page can prove the receipt itself with `getTransactionReceipt`.
 
+## Test networks
+
+Sepolia and Hoodi are read and sent to through the same codes, behind Settings, Developer, "Ethereum test networks in the
+wallet" (`developer.ethTestnets`, off as it starts). It is a developer setting and not a feature of the wallet: a test
+network holds no value, and its light clients cost memory and connections a person who never builds an app should not
+pay.
+
+- **One lazy Helios for each network and route.** A client starts at the first read of its network, with its own
+  endpoints (`TESTNET_ENDPOINTS`), its own lane names (`https://direct-sepolia-execution.orivon.invalid`, so the
+  dispatcher keeps the lanes apart) and its own shipped checkpoint (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`).
+  A test network's client reports nothing to the shell's status, so its sync and checkpoints are never shown as
+  mainnet's. Switching the setting off restarts the host, which frees them.
+- **A page names no network.** The wallet asks the host for a read with a network, and an answer for a test network says
+  so in `answeredBy.network`, so a read of a test network cannot be shown as a mainnet read. An unknown network is
+  refused before any server is asked, and with the setting off the answer is `unavailable`, "test networks are off".
+- **A send is as on mainnet.** One request to one server, never repeated, by the route of the client that reads that
+  network.
+- **A checkpoint is part of a release.** A shipped checkpoint older than the light client accepts, or a clock behind it,
+  leaves that network off with the reason, as on mainnet, and `node scripts/refresh-eth-checkpoint.mjs --network
+  <sepolia|hoodi> --write` makes a new one at release. The script asks the same servers the browser does.
+- **Provisional: Sepolia's light client syncs only in the minute after its server publishes a finality update.** Helios 0.12.0
+  syncs Hoodi in about a second, from the shipped checkpoint or a fresh one, and Sepolia in about a second from a checkpoint
+  fetched a moment before. Helios refuses a newest block over 60 seconds old, and its newest block is the attested header of the consensus
+  server's latest finality update. Hoodi's server (publicnode) publishes one every slot. Sepolia's (Lodestar, the only servers
+  found that serve light client data over https) publish one when finality moves, once an epoch of 6.4 minutes, so a client
+  started in the other five minutes fails with "out of sync" and starts again by the usual backoff. The same server bootstraps
+  only the checkpoint finalized last, so the one fetched when the host started stops being served within an epoch ("syncCommitteeWitness
+  not available"), and a Sepolia client started after that cannot start until the host does. A Sepolia read can therefore answer
+  `unavailable` with the light client's reason. What would settle it: a Sepolia consensus server that publishes every slot over https
+  (Nimbus' `unstable.sepolia.beacon-api.nimbus.team` does, over plain http only), and a checkpoint fetched when the client starts.
+- **Tested with a local chain.** The end-to-end specs answer a network from fixture endpoints, and an opt-in spec
+  sends a signed transaction to anvil in Docker (`test/support/devnets/`), which is a real node that mines.
+
 ## Reversibility
 
 - **Cost to reverse:** cheap. The method, its bounds and the outcomes are in `src/protocols/verifier-host/eth-rpc*.ts`,

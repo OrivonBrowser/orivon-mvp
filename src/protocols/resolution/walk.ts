@@ -2,8 +2,8 @@
 // stops to ask, and how a load's time is shared. Pure, so the registry, the verifier host and the surfaces
 // that explain a load all read one rule. Rationale: README.md's Design notes.
 
-import { BUILTIN_ROWS } from './load-order.js'
-import type { LoadMode, LoadRow } from './load-order.js'
+import { rowTypeOf } from './load-order.js'
+import type { InstalledRows, LoadMode, LoadRow } from './load-order.js'
 import { unprovenNodeOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
 
@@ -92,6 +92,8 @@ export interface WalkPlan {
 export interface WalkOptions {
   /** The rows some installed source loads for. A row outside it is skipped. */
   readonly gathered: ReadonlySet<string>
+  /** The rows installed integrations brought, with the type of record each loads; a row of the order that is neither built in nor here is skipped. */
+  readonly installed?: InstalledRows
   /** Rows the person said yes to for this load: tried first, as On. */
   readonly consented?: ReadonlySet<string>
   /** The row a site's own choice puts first, as On even when the table has it Off. */
@@ -116,7 +118,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
   }
 
   const rows = order.flatMap((row) => {
-    const type = BUILTIN_ROWS.find((builtin) => builtin.id === row.id)?.type
+    const type = rowTypeOf(row.id, options.installed)
     return row.id !== 'owner' && type !== undefined && options.gathered.has(row.id) ? [{ id: row.id, type, mode: row.mode }] : []
   })
   const promoted = [

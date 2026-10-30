@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { readFileSync } from 'node:fs'
+import { savedLoadOrder } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -24,15 +24,7 @@ const RETRY_WAIT_MS = 1_000
 const LOAD_TIMEOUT_MS = 90_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 4 + 4 * LOAD_TIMEOUT_MS
 
-async function savedOrder (app: ElectronApplication): Promise<string> {
-  const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-  try {
-    const parsed = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values?: Record<string, unknown> }
-    return String(parsed.values?.['web3.loadOrder'] ?? '')
-  } catch {
-    return ''
-  }
-}
+const savedOrder = async (app: ElectronApplication): Promise<string> => await savedLoadOrder(app) ?? ''
 
 const page = (title: string, script = ''): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}${script}</body>`
 const IPFS_SITES = {

@@ -6,12 +6,14 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { BUILTIN_ROWS, GENERIC_YES, rowNameOf, rowWordsOf } from './resolution/load-order.js'
-import type { LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GENERIC_YES, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
+import type { InstalledRows, LoadRow } from './resolution/load-order.js'
+import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
+import { checkReport } from '../standards/record-identity.js'
+import type { ReportCheck } from '../standards/record-identity.js'
 import { isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs, tryStep } from './resolution/walk.js'
 import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 
@@ -38,8 +40,8 @@ function attemptOf (provider: string, error: unknown): Attempt {
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
 
-function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError {
-  const reasons = attempts.map((a) => `${rowNameOf(a.provider)}: ${a.message}`).join('; ')
+function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows): ResolutionError {
+  const reasons = attempts.map((a) => `${rowNameOf(a.provider, installed)}: ${a.message}`).join('; ')
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
@@ -47,9 +49,9 @@ function exhausted (what: string, attempts: readonly Attempt[]): ResolutionError
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
 }
 
-/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
-function anchorsFor (row: string, records: readonly NameRecord[]): NameRecord[] {
-  return row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
+/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads; so is a source that says it checks files that way. */
+function anchorsFor (row: string, records: readonly NameRecord[], gatherer: DataGatherer | undefined): NameRecord[] {
+  return row === 'https' || row === 'http' || gatherer?.checksDdoc === true ? records.filter((record) => record.type === 'ddoc') : []
 }
 
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
@@ -86,6 +88,10 @@ export interface WalkRequest {
   readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
+  /** Whom the load is for, in the words of a progress line, when it is not a load of the name: handed to every source as `MountHints.party`. */
+  readonly party?: string
+  /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
+  readonly checkedOnly?: true
 }
 
 export interface WalkedSite {
@@ -94,27 +100,54 @@ export interface WalkedSite {
   readonly candidates: WalkPlan['candidates']
 }
 
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType): SourceChecks {
+/** An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is against the name's. */
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
+}
+
+/** Throws, as a source that sent what failed its check, unless the identity `mounted` reports is one `record` and the type of `row` allow (`../standards/record-identity.ts`). */
+function checkedReport (mounted: MountedSite, type: RecordType, record: NameRecord): ReportCheck {
+  const root = mounted.root
+  if (root !== undefined && 'identity' in root && !IDENTITY_TEXT.test(root.identity)) {
+    throw new ResolutionError('unverifiable', 'it reported an identity that is not text a score provider files content under', true)
+  }
+  const report = checkReport(type, record, root, mounted.pointers)
+  if (!report.ok) throw new ResolutionError('unverifiable', `its report of what it loaded was refused: ${report.reason}`, true)
+  return report
 }
 
 export class ProtocolRegistry {
   readonly addresses: ProtocolAddresses
   private readonly resolvers: readonly NameResolver[]
   private readonly sourceByRow: ReadonlyMap<string, DataGatherer>
+  /** The rows installed integrations brought, which the built-in table does not know the type or the name of. */
+  private readonly installed: InstalledRows
 
   /** Resolvers are tried in the order their protocols are given. */
   constructor (protocols: readonly Protocol[]) {
     this.addresses = new ProtocolAddresses(protocols.map((p) => p.descriptor))
     this.resolvers = protocols.flatMap((p) => p.resolvers)
     const sources = new Map<string, DataGatherer>()
+    const installed: Record<string, InstalledRows[string]> = {}
     for (const source of protocols.flatMap((p) => p.sources ?? [])) {
       if (sources.has(source.row)) throw new Error(`two protocols declare the row ${source.row}`)
       sources.set(source.row, source.gatherer)
+      if (source.installed !== undefined) installed[source.row] = source.installed
     }
     this.sourceByRow = sources
+    this.installed = installed
+  }
+
+  /** The rows installed integrations brought, by id. */
+  installedRows (): InstalledRows {
+    return this.installed
+  }
+
+  /** The type of record row `row` loads, for a built-in row and for one an installed integration brought. */
+  typeOfRow (row: string): RecordType | undefined {
+    return rowTypeOf(row, this.installed)
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
@@ -174,20 +207,20 @@ export class ProtocolRegistry {
    */
   async mountCandidate (name: string, candidate: { readonly row: string, readonly record: NameRecord }, records: readonly NameRecord[], request: { readonly signal: AbortSignal, readonly partition?: string, readonly holdUnchecked?: readonly HeldTransport[], readonly holdsSiteData?: boolean }): Promise<MountedSite> {
     const gatherer = this.sourceByRow.get(candidate.row)
-    if (gatherer === undefined) throw new ResolutionError('unsupported', `no source loads through ${rowNameOf(candidate.row)}`)
-    const type = BUILTIN_ROWS.find((builtin) => builtin.id === candidate.row)?.type
+    if (gatherer === undefined) throw new ResolutionError('unsupported', `no source loads through ${rowNameOf(candidate.row, this.installed)}`)
+    const type = this.typeOfRow(candidate.row)
     const step = tryStep(candidate.row, type, candidate.record, records.some((record) => record.type === 'ddoc'))
     if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step)
     if (isDataStep(step, request.holdsSiteData)) {
       throw new SourceHeld(candidate.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check, so it is not read for a comparison`, serverOf([candidate.record]))
     }
     request.signal.throwIfAborted()
-    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records)], request.signal, request.partition)
+    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records, gatherer)], request.signal, request.partition)
   }
 
   private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
     const { signal, partition, deadlineAt } = request
-    const options = { gathered: new Set(this.sourceByRow.keys()), ...(request.prefer !== undefined && { prefer: request.prefer }), ...(request.only !== undefined && { only: request.only }) }
+    const options = { gathered: new Set(this.sourceByRow.keys()), installed: this.installed, ...(request.prefer !== undefined && { prefer: request.prefer }), ...(request.only !== undefined && { only: request.only }) }
     let plan = planWalk(records, request.order, options)
     const stop = plan.steps.at(-1)
     const consented = new Set<string>()
@@ -217,14 +250,14 @@ export class ProtocolRegistry {
     /** What the walk throws at an ask row: the offer, unless something worse than "could not get it" happened to a record the row would load. */
     const offerAt = (step: Extract<WalkStep, { kind: 'ask' }>): ResolutionError => {
       const open = new Set(step.records.map((r) => pointerKey(r.pointer)).filter((key) => !dropped.has(key)))
-      if (open.size === 0 && attempts.length > 0) return exhausted(what, attempts)
+      if (open.size === 0 && attempts.length > 0) return exhausted(what, attempts, this.installed)
       const relevant = attempts.filter((attempt) => attempt.key !== undefined && open.has(attempt.key))
-      if (relevant.length === 0) return sourceOffered(step.row, `${what}: ${rowNameOf(step.row)} is set to ask`, serverOf(step.records))
-      const error = exhausted(what, relevant)
+      if (relevant.length === 0) return sourceOffered(step.row, `${what}: ${rowNameOf(step.row, this.installed)} is set to ask`, serverOf(step.records))
+      const error = exhausted(what, relevant, this.installed)
       return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
     const last = plan.steps.at(-1)
-    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts)
+    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts, this.installed)
     for (const [index, step] of plan.steps.entries()) {
       if (step.kind === 'ask') throw offerAt(step)
       const key = pointerKey(step.record.pointer)
@@ -246,15 +279,18 @@ export class ProtocolRegistry {
       // A row the person said yes to gets the whole remainder: the rows after it run only if it fails in time.
       const attemptsLeft = consented.has(step.row) ? 1 : plan.steps.slice(index).filter((later) => later.kind === 'try' && !dropped.has(pointerKey(later.record.pointer))).length
       const budget = subDeadlineMs(deadlineAt - Date.now(), attemptsLeft)
-      // A different value later in the plan is what makes this one worth checking before it is taken. The same value on a later row is not: that row would load what this one failed to.
-      const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && pointerKey(later.record.pointer) !== key && !dropped.has(pointerKey(later.record.pointer)))
+      // A later row, or a different value later in the plan, is what makes this one worth checking before it is taken: a row that stalls on the content fails its mount in its share of the time and the walk moves on.
+      const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && (later.row !== step.row || pointerKey(later.record.pointer) !== key) && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records)], timed.signal, partition, { fallback }), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback, ...(request.party !== undefined && { party: request.party }) }), timed.timeout)
+        const report = checkedReport(mounted, type, step.record)
+        const checks = checksOf(mounted.root, type, report)
+        if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
-        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
+        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {
         const attempt = attemptOf(step.row, error)
@@ -264,11 +300,11 @@ export class ProtocolRegistry {
         const worst = attempts[attempts.length - 1] as Attempt
         if (signal.aborted) throw ranOut()
         if (worst.failure === 'not-found' || worst.failure === 'unsupported') dropped.add(key)
-        else if (worst.failure === 'invalid-name' || worst.failure === 'not-synced' || (worst.failure === 'unverifiable' && !worst.sourceFault)) throw exhausted(what, attempts)
+        else if (worst.failure === 'invalid-name' || worst.failure === 'not-synced' || (worst.failure === 'unverifiable' && !worst.sourceFault)) throw exhausted(what, attempts, this.installed)
       } finally {
         timed.dispose()
       }
     }
-    throw exhausted(what, attempts)
+    throw exhausted(what, attempts, this.installed)
   }
 }

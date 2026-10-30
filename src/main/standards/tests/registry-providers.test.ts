@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { topLevel } from '../../../standards/call-context.js'
@@ -219,6 +220,138 @@ describe('the providers of rows that run as a page', () => {
     expect(ids(standards)).toEqual([principalOf('mine')])
     turnedOff = `${ORIGIN}#mine`
     expect(ids(standards)).toEqual([])
+  })
+})
+
+describe('a row that keeps failing', () => {
+  const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+
+  /** One built-in node and an installed one, the installed one skipped while `failing` holds its principal. */
+  function skipSetup (): Setup & { readonly failing: Set<string> } {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([node('a')])
+    const standards = createStandardsService({ now: Date.now })
+    const failing = new Set<string>()
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 500),
+      skip: (principal) => failing.has(principal)
+    })
+    standards.providers.govern(table)
+    standards.providers.add(provider('a', 100))
+    table.bind('builtin:a', 'a')
+    return { service, standards, table, failing }
+  }
+
+  it('is passed over by a group that tries its rows in order, and answers again once it works', () => {
+    const { service, standards, failing } = skipSetup()
+    service.install(installed(nodeDeclaration('mine', [READ]), READ))
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    expect(ids(standards)).toEqual([principalOf('mine'), 'a'])
+    failing.add(principalOf('mine'))
+    expect(ids(standards)).toEqual(['a'])
+    failing.clear()
+    expect(ids(standards)).toEqual([principalOf('mine'), 'a'])
+  })
+
+  it('leaves a code with no provider when the only row is failing, so a use of it needs setup', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 500),
+      skip: () => true
+    })
+    standards.providers.govern(table)
+    service.install(installed(nodeDeclaration('mine', [READ]), READ))
+    expect(ids(standards)).toEqual([])
+    expect(standards.useRouter.hasProvider(READ, SITE)).toBe(false)
+  })
+
+  describe('in a group with one active row', () => {
+    const CRYPTO = 'XMR_0_1'
+    const XMR = (name: string) => builtIn(name, 'crypto', CRYPTO, { provides: [CRYPTO] })
+
+    function cryptoSetup (builtInState: 'idle' | 'off' = 'idle'): { standards: StandardsService, failing: Set<string> } {
+      const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+      service.seedBuiltIns([XMR('wallet')])
+      const standards = createStandardsService({ now: Date.now })
+      const failing = new Set<string>()
+      const table = createRegistryProviders({
+        integrations: service,
+        held: (code) => standards.providers.held(code),
+        coreFor: (code) => standards.providers.coreFor(code),
+        hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 500, { codes: [CRYPTO] }),
+        skip: (principal) => failing.has(principal)
+      })
+      standards.providers.govern(table)
+      standards.providers.add(provider('wallet', 100, { codes: [CRYPTO] }))
+      table.bind('builtin:wallet', 'wallet')
+      service.install(installed({ type: 'crypto', id: 'mine', name: 'MINE', codes: [CRYPTO] }, CRYPTO))
+      // The installed row is the one in use: the built-in beside it is idle (or off).
+      service.change((entries) => setState(entries, { id: `${ORIGIN}#mine`, key: CRYPTO }, 'on'))
+      if (builtInState === 'off') service.change((entries) => setState(entries, { id: 'builtin:wallet', key: CRYPTO }, 'off'))
+      return { standards, failing }
+    }
+
+    it('falls back to the built-in beside it, which was idle', () => {
+      const { standards, failing } = cryptoSetup()
+      expect(ids(standards, CRYPTO)).toEqual([principalOf('mine')])
+      failing.add(principalOf('mine'))
+      expect(ids(standards, CRYPTO)).toEqual(['wallet'])
+      failing.clear()
+      expect(ids(standards, CRYPTO)).toEqual([principalOf('mine')])
+    })
+
+    it('answers nothing when the person turned the built-in off, and the code is unavailable', () => {
+      const { standards, failing } = cryptoSetup('off')
+      failing.add(principalOf('mine'))
+      expect(ids(standards, CRYPTO)).toEqual([])
+    })
+  })
+})
+
+describe('the providers of a source that runs as a page', () => {
+  const GATHER = 'DATA_GATHERING_0_1'
+  const gatherer: Integration = { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], entry: 'source.html' }
+  const principal = integrationPrincipal(ORIGIN, 'arw') ?? ''
+
+  function gatherSetup (): Setup {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : { ...provider(entry.principal, 'bytes'), codes: [GATHER] }
+    })
+    standards.providers.govern(table)
+    expect(service.install(installed(gatherer, 'arw')).ok).toBe(true)
+    return { service, standards, table }
+  }
+  const row = { id: `${ORIGIN}#arw`, key: 'arw' }
+
+  it('answer the verifier\'s load through a row that is on, and are the row\'s own provider', () => {
+    const { standards } = gatherSetup()
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+  })
+
+  it('answer the verifier\'s load through a row that asks, which the person said yes to for that load, and nobody else\'s call', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'ask'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+    expect(ids(standards, GATHER, SITE)).toEqual([])
+    expect(ids(standards, GATHER)).toEqual([])
+  })
+
+  it('answer nothing for a row that is off', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'off'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([])
   })
 })
 

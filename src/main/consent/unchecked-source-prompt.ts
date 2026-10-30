@@ -22,6 +22,19 @@ export interface UncheckedSourceFacts {
   readonly node?: string
   /** The broad grants the site holds and has not had confirmed: `key` is `grantKey`'s. */
   readonly grants: ReadonlyArray<{ readonly key: string, readonly capability: CapabilityKind, readonly patterns: readonly Pattern[] }>
+  /** Every other grant it holds at a broad risk, given while its files were checked, and has not had confirmed: the groups of standard codes it was allowed to use. */
+  readonly others?: ReadonlyArray<HeldRow>
+}
+
+/** A grant that is not a capability, as the question draws it: the words of its row and the risk the one risk table gives it. */
+export interface HeldRow {
+  readonly key: string
+  readonly words: string
+  /** A second line under the words: for a standard code, the code. */
+  readonly detail?: string
+  readonly risk: number
+  /** The icon its row wears, the one it wore in the question that first asked for it. */
+  readonly icon: string
 }
 
 /** `load` is false for Not now and for every way out; `kept` and `dropped` split the offered keys by the switches left on. */
@@ -45,10 +58,13 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
     message: facts.node === undefined
       ? `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`
       : `${facts.node} is an Ethereum node you use, and it does not prove its answers, so Orivon cannot tell that what it says ${facts.name} points to is what its owner chose. ${facts.name} holds permissions you gave it while its files were checked.`,
-    choices: facts.grants.map(({ capability, patterns }, index) => {
-      const { message, explanation } = describeCapabilityGrant(capability, patterns)
-      return { id: String(index), icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true, risk: riskLevelOf(capabilityRisk(capability, patterns)) }
-    }),
+    choices: [
+      ...facts.grants.map(({ capability, patterns }, index) => {
+        const { message, explanation } = describeCapabilityGrant(capability, patterns)
+        return { id: String(index), icon: capability, message, ...(explanation === undefined ? {} : { detail: explanation }), warning: true, on: true, risk: riskLevelOf(capabilityRisk(capability, patterns)) }
+      }),
+      ...(facts.others ?? []).map(({ words, detail, risk, icon }, index) => ({ id: String(facts.grants.length + index), icon, message: words, ...(detail === undefined ? {} : { detail }), warning: true, on: true, risk: riskLevelOf(risk) }))
+    ],
     choicesNote: facts.node === undefined ? 'Switch off what it should not keep when it loads from the server.' : 'Switch off what it should not keep when it loads what the node says.',
     buttons: ['Not now', facts.node === undefined ? 'Load from the server' : 'Load what the node says'],
     cancelId: NOT_NOW,
@@ -64,10 +80,10 @@ export async function askAboutUncheckedSource (caller: DialogCaller | undefined,
   const answer = await askCaller(caller, uncheckedSourceQuestion(facts), signal)
   if (answer.clicked !== true || answer.response !== LOAD) return { load: false, kept: [], dropped: [] }
   const left = new Set(answer.chosen ?? [])
-  const keptIndex = (index: number): boolean => left.has(String(index))
+  const keys = [...facts.grants, ...(facts.others ?? [])].map(({ key }) => key)
   return {
     load: true,
-    kept: facts.grants.filter((_, index) => keptIndex(index)).map(({ key }) => key),
-    dropped: facts.grants.filter((_, index) => !keptIndex(index)).map(({ key }) => key)
+    kept: keys.filter((_, index) => left.has(String(index))),
+    dropped: keys.filter((_, index) => !left.has(String(index)))
   }
 }

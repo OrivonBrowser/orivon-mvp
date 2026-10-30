@@ -295,3 +295,13 @@ export async function askDevQuestion (app: App, spec: QuestionSpec): Promise<voi
 export async function devQuestionResults (app: App): Promise<QuestionResult[]> {
   return await app.evaluate(() => (globalThis as unknown as { __orivonDevAskQuestion?: { results: unknown[] } }).__orivonDevAskQuestion?.results ?? []) as QuestionResult[]
 }
+
+/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
+export async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
+  const m = await panel.evaluate(() => {
+    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
+    const root = document.documentElement
+    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
+  })
+  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
+}

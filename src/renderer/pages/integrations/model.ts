@@ -1,5 +1,6 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
@@ -13,6 +14,30 @@ export function countOf (snapshot: Snapshot, type: IntegrationType): number {
 /** The groups of a type, in the order main listed them. */
 export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly IntegrationGroup[] {
   return snapshot.groups.filter((group) => group.type === type)
+}
+
+/** A data-gathering row as the load order reads it: a source, or the place of a record type no source gathers yet. */
+export type LoadSource = IntegrationRow & { readonly placeholder?: true }
+
+/**
+ * Every place of the load order the page holds, for the functions that read the table: the sources, and each place main
+ * keeps for a record type (`gaps`) as the placeholder it is. Which of those the table draws is for `loadSlotsOf` to say.
+ */
+export function loadSources (snapshot: Snapshot): LoadSource[] {
+  const places = snapshot.gaps.map((gap): LoadSource => ({
+    id: gap.id,
+    key: gap.key,
+    type: 'data-gathering',
+    name: recordTypeName(gap.key),
+    builtIn: true,
+    state: 'off',
+    order: gap.order,
+    isDefault: false,
+    health: { status: 'off' },
+    privateWindows: true,
+    placeholder: true
+  }))
+  return [...snapshot.rows, ...places]
 }
 
 /** The rows of one group, in the person's order. */
@@ -77,6 +102,9 @@ export function refusalWords (reason: string, detail?: string): string {
     default: return 'That could not be done.'
   }
 }
+
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
 
 /** The nouns the Health view names a row's type by: singular, as a person says it. */
 const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {

@@ -40,6 +40,12 @@ function groupsProvided (provided: readonly string[], view: Pick<StandardRegistr
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
 export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: (message: string) => void = (message) => { console.warn(message) }): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => !entry.builtIn && entry.principal === principal)
+  // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
+  const strike = (principal: string, reason: string): void => {
+    const lifetime = ctx.integrationHost?.lifetime
+    if (lifetime === undefined) log(`[integration-host] ${principal}: ${reason}`)
+    else lifetime.strike(principal, 'malformed', reason)
+  }
   const hub = createChannelHub({
     start: async (principal) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
@@ -50,7 +56,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return declaration === undefined ? undefined : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
-    strike: (principal, reason) => { log(`[integration-host] ${principal}: ${reason}`) },
+    strike: (principal, reason) => { strike(principal, reason) },
+    backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     log
   })
   hubs.set(standards, hub)
@@ -78,7 +85,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
         registry: standards.view,
-        strike: (who, reason) => { log(`[integration-host] ${who}: ${reason}`) }
+        strike: (who, reason) => { strike(who, reason) }
       })
     }
   }

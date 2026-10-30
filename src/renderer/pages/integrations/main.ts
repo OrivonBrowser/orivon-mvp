@@ -46,6 +46,7 @@ function context (): PageContext {
     isPrivate: state.isPrivate,
     canAddFromSite: state.canAddFromSite,
     canFindOne: state.canFindOne,
+    canFindSource: state.canFindSource,
     request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
     navigate,
     refresh: () => { void reload() },

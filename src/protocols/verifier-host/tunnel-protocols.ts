@@ -5,7 +5,7 @@
 // person's yes. A tunnel that is down fails every fetch; nothing here has another way out to fall back to.
 
 import { defineProtocol } from '../protocol.js'
-import type { Protocol } from '../protocol.js'
+import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
@@ -21,9 +21,11 @@ import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.j
 import type { CcipDeps } from './egress.js'
 import { createFixtureResolver } from './fixture-resolver.js'
 import { lazyLightClient } from './lazy-light-client.js'
+import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { ipfsNodeSource, nodeRouteOf, offResolver } from './protocols.js'
+import { ipfsNodeSource, nodeRouteOf, offResolver, withGatherSources } from './protocols.js'
+import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
@@ -52,13 +54,13 @@ export interface TunnelProtocols {
 }
 
 /** The Swarm gatherer of a tunnel-profile website: it claims Swarm content in order to say why it is not loaded, and reads nothing. */
-function refusedSwarm (): Protocol {
+function refusedSwarm (installed: readonly LoadSource[]): Protocol {
   const gatherer: DataGatherer = {
     id: 'swarm',
     supports: (records) => records.some((record) => record.pointer.kind === 'swarm'),
     mount: async () => { throw new ResolutionError('unavailable', SWARM_NOT_TUNNELLED) }
   }
-  return swarmProtocolOf(gatherer)
+  return swarmProtocolOf(gatherer, installed)
 }
 
 /** A CCIP-Read request of a tunnel-profile website: the same fence as any other, sent through `fetch`, with no name resolved here and no pinned dial. */
@@ -106,7 +108,9 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
     ...common
   }
   // The person reads IPFS from gateways (no node chosen), or there is no node to ask: gateways, through the tunnel.
-  if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
+  // A source an installed integration brought is asked through the tunnel like a gateway, whether or not a node may be.
+  const installed = ipfsEndpointRows(config.endpointSources, { transport: tunnelCcipDeps(fetch), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
+  if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways, installed)
   const nodeRow = ipfsNodeSource({
     config,
     ipfsNode: config.ipfsNode,
@@ -119,23 +123,25 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
     nodeRoute: nodeRouteOf(config, route),
     refusal: () => readsNodes ? undefined : IPFS_NOT_TUNNELLED
   })
-  return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) }, common.resolveTxt)
+  return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) }, common.resolveTxt, installed)
 }
 
-function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean, tunnel: TunnelRoute): Protocol {
-  if (config.swarmNode !== true || node === undefined || !readsNodes) return refusedSwarm()
+function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean, tunnel: TunnelRoute): Protocol {
+  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
+  const installed = swarmEndpointRows(config.endpointSources, { transport: tunnelCcipDeps(fetch), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log })
+  if (config.swarmNode !== true || node === undefined || !readsNodes) return refusedSwarm(installed)
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   return swarmProtocol({
     fetch: node.reading(async (url, init) => await endpointFetch(url, init)),
     endpoints: config.swarmEndpoints,
     route: nodeRouteOf(config, route),
     feedIndexes: stores.swarmFeedIndexes,
-    log: (line) => { console.error(`[verifier] ${line}`) },
+    log,
     ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, tunnel, deps.chunkChecks)),
     ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
     beforeMount: node.ensure,
     ...(config.swarmSwitchedOff === true && { holdMounts: true })
-  })
+  }, installed)
 }
 
 /** `shared` is the `.eth` protocol and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
@@ -148,6 +154,8 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const own = startEns(config, deps, fetch, route, tunnel)
   const ens = config.ethereumOutside === true ? shared : own
   // A website in a tunnel's profile reads its records through that tunnel alone.
-  const names = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
+  const named = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
+  // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
+  const names = withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED))
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
 }

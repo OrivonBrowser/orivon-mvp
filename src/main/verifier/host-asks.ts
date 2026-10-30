@@ -1,0 +1,98 @@
+// What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
+// which the call tracker records as the calls they stand for, the calls to the Ethereum nodes that only main reaches, and the calls to the
+// sources that run as pages, which main answers through the standards. Each is forgotten when the host that made it is gone.
+
+import type { EthNodeState, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { StandardsService } from '../standards/standards-service.js'
+import { createCodeCallAnswerer } from './code-call-answerer.js'
+import type { CodeCall } from './code-call-answerer.js'
+import { createCodeWaits } from './code-waits.js'
+import type { CodeWait } from './code-waits.js'
+import { createEthereumNodes } from './ethereum-nodes.js'
+import type { EthereumNodes } from './ethereum-nodes.js'
+import { createGatherAnswerer } from './gather-answerer.js'
+import type { GatherSourceFacts } from './gather-answerer.js'
+
+/** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
+export type SourceOf = (row: string) => GatherSourceFacts | undefined
+
+export interface HostAsksOptions {
+  /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
+  readonly send?: (message: ToHost) => void
+}
+
+export interface HostAsks {
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered by `send` unless the host that asked has been replaced meanwhile), a call to an Ethereum node, the host no longer waits for a call. */
+  events: (send: (reply: ToHost) => void) => {
+    codeWait: (wait: CodeWait) => void
+    codeCall: (call: CodeCall) => void
+    codeCancel: (id: number) => void
+    gatherCall: (message: Extract<FromHost, { type: 'gather-call' }>) => void
+    gatherCancel: (id: number) => void
+  }
+  /** The Ethereum nodes the host reads names through, in the person's order. */
+  readonly ethereumNodes: EthereumNodes
+  /** The standards service of the process, once it exists. */
+  standardsFrom: (standards: () => StandardsService | undefined) => void
+  /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
+  nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
+  sourcesFrom: (sourceOf: SourceOf) => void
+  /** A host starts: the mounts of an earlier one are read by no other. */
+  hostStarting: () => void
+  /** The host is gone or sleeps: what it waited on and mounted is forgotten. */
+  hostGone: () => void
+}
+
+export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
+  const send = options.send ?? (() => undefined)
+  let standards: () => StandardsService | undefined = () => undefined
+  let sourceOf: SourceOf = () => undefined
+  let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
+  const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
+  const ethereumNodes = createEthereumNodes({
+    standards: () => {
+      const service = standards()
+      return service === undefined ? undefined : { providers: service.providers, groupsOf: (code) => service.view.groupsFor(code) }
+    },
+    send: (providers) => { send({ type: 'eth-providers', providers }) },
+    stateOf: (id) => nodeState(id)
+  })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, reply: send })
+  let generation = 0
+  const gathers = createGatherAnswerer({
+    call: async (principal, code, fn, args, options) => {
+      const service = standards()
+      if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
+      return await service.router.callInternal(principal, code, fn, args, options)
+    },
+    sourceOf: (row) => sourceOf(row)
+  })
+  return {
+    ethereumNodes,
+    events: (reply) => ({
+      codeWait: (wait) => { waits.note(wait) },
+      codeCall: (call) => { calls.answer(call) },
+      codeCancel: (id) => { calls.cancel(id) },
+      gatherCall: (message) => {
+        const asked = generation
+        gathers.answer(message, asked).then((answer) => {
+          if (asked !== generation) return
+          reply(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
+        }).catch((error: unknown) => { console.error('[verifier] could not answer a source call:', error) })
+      },
+      gatherCancel: (id) => { gathers.cancel(id) }
+    }),
+    standardsFrom: (found) => { standards = found },
+    nodeStateFrom: (found) => { nodeState = found },
+    sourcesFrom: (found) => { sourceOf = found },
+    hostStarting () {
+      generation++
+      gathers.forget()
+    },
+    hostGone () {
+      waits.clear()
+      calls.hostGone()
+      gathers.forget()
+    }
+  }
+}

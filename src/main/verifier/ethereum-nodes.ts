@@ -6,14 +6,11 @@
 import { createHash } from 'node:crypto'
 import { MAX_NODE_NAME } from '../../protocols/resolution/records.js'
 import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNodeState, EthProviderEntry, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, EthProviderEntry } from '../../protocols/verifier-host/protocol.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BuiltinHealth } from '../integrations/builtin-health.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { CodeProvider, ProviderTable } from '../standards/standard-router.js'
-import type { StandardsService } from '../standards/standards-service.js'
-import { createCodeCallAnswerer } from './code-call-answerer.js'
-import type { CodeCallAnswerer } from './code-call-answerer.js'
 
 const MODULE_CODE = 'ETH_NET_0_1'
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/gu
@@ -112,17 +109,4 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
     },
     providerOf: (handle) => behind.get(handle)
   }
-}
-
-/** The nodes and the answerer of the host's calls to them, over the standards as they exist when asked. `send` reaches the host, and says nothing when none runs. */
-export function createEthereumNodeService (deps: { readonly standardsOf: () => StandardsService | undefined, readonly send: (message: ToHost) => void, readonly stateOf?: (providerId: string) => EthNodeState | undefined }): { readonly nodes: EthereumNodes, readonly calls: CodeCallAnswerer } {
-  const nodes = createEthereumNodes({
-    standards: () => {
-      const standards = deps.standardsOf()
-      return standards === undefined ? undefined : { providers: standards.providers, groupsOf: (code) => standards.view.groupsFor(code) }
-    },
-    send: (providers) => { deps.send({ type: 'eth-providers', providers }) },
-    ...(deps.stateOf !== undefined && { stateOf: deps.stateOf })
-  })
-  return { nodes, calls: createCodeCallAnswerer({ router: () => deps.standardsOf()?.router, providerOf: nodes.providerOf, reply: deps.send }) }
 }
