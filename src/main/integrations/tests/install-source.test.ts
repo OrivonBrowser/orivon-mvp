@@ -138,9 +138,10 @@ describe('adding a data source that runs as a page', () => {
   })
 
   it('starts no host for a source that asks a server, which has no page to run', async () => {
-    const made = rig({ site: { integrations: [source('a', { entry: undefined, endpoint: 'https://store.example' })], files } })
+    const made = rig({ site: { integrations: [source('a', { entry: undefined, hosting: 'page', endpoint: 'https://store.example' })], files } })
     const fake = fakeHost()
-    await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('installed')
     expect(fake.started).toEqual([])
   })
 })

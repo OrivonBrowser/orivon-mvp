@@ -26,6 +26,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { arwSourceSiteFiles } from '../apps/integrations/arw-like-source/site.mjs'
 import { seam } from './channel-support.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 
 const SOURCE_SITE = 'arwsource.eth'
 const SOURCE_ORIGIN = `https://${SOURCE_SITE}`
@@ -84,18 +85,20 @@ function storedSite (label: string, count: number, big: Uint8Array | undefined):
 }
 
 /** Adds what the site at `url` offers the way a person does: the install runs, asks, and is answered Add to browser in the panel. */
-async function addFromSite (app: ElectronApplication, url: string): Promise<{ readonly asked: Awaited<ReturnType<typeof readQuestion>>, readonly result: InstallRunResult | undefined }> {
+async function addFromSite (app: ElectronApplication, url: string): Promise<{ readonly asked: Awaited<ReturnType<typeof readQuestion>>, readonly hostsBeforeAnswer: number, readonly rowsBeforeAnswer: number, readonly result: InstallRunResult | undefined }> {
   await app.evaluate((_, address) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(address as string)
   }, url)
   const page = await waitQuestion(app, 90_000)
   await page.waitForSelector('.q:not(.arming)')
   const asked = await readQuestion(page)
+  const hostsBeforeAnswer = (await seam<unknown[]>(app, 'hosts')).length
+  const rowsBeforeAnswer = readInstalledEntries(profileOf(app)).filter((entry) => entry.id.startsWith(`${SOURCE_ORIGIN}#arw-`)).length
   await answerQuestion(app, 'Add to browser')
   const outcome = async (): Promise<InstallRunResult | undefined> =>
     await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: unknown[] } }).__orivonDevIntegrationInstall.outcomes[0] as InstallRunResult | undefined)
   await waitFor(async () => (await outcome()) !== undefined, 60_000)
-  return { asked, result: await outcome() }
+  return { asked, hostsBeforeAnswer, rowsBeforeAnswer, result: await outcome() }
 }
 
 /** The site info popover's text, where it says which source loaded the page and which were tried first. */
@@ -122,7 +125,8 @@ it('[app:eth-name-loads-from-installed-page-source] a name whose record is an Ar
       let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' } })
       await stubNativeDialogs(app)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
-      const { asked, result } = await addFromSite(app, `${SOURCE_ORIGIN}/`)
+      const { asked, hostsBeforeAnswer, rowsBeforeAnswer, result } = await addFromSite(app, `${SOURCE_ORIGIN}/`)
+      check(`the test hosts were ended and nothing was written before the answer (${String(hostsBeforeAnswer)} hosts, ${String(rowsBeforeAnswer)} rows)`, hostsBeforeAnswer === 0 && rowsBeforeAnswer === 0)
       check(`the one question is for both sources (${asked.title})`, asked.title.startsWith('Add 2 integrations'))
       check(`it says that each passed its three tests before anyone was asked (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 6 tests passed'))
       if (result?.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(result)}`)
