@@ -26,7 +26,7 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
-import { createOffSwitch, integrationIsOn } from './integration-off.js'
+import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -221,8 +221,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
       const offSwitch = createOffSwitch({
         pool: made,
-        isOn: (principal) => testing.has(principal) || integrationIsOn(integrations.entries(), principal),
-        resumed: () => { kept.launch().catch((error: unknown) => { console.warn(`[integration-host] starting the background hosts of an integration switched on failed: ${String(error)}`) }) },
+        installed: installedPrincipals,
+        isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal),
+        resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
         log: (message) => { console.warn(message) }
       })
       integrations.onChange(offSwitch.settle)

@@ -4,7 +4,7 @@ import { createChannelHub } from '../channel-hub.js'
 import type { ChannelHub } from '../channel-hub.js'
 import { createHostPool } from '../host-pool.js'
 import type { HostPool, HostSpec } from '../host-pool.js'
-import { createOffSwitch, integrationIsOn } from '../integration-off.js'
+import { createOffSwitch, integrationNotOff } from '../integration-off.js'
 import type { OffSwitch } from '../integration-off.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { NET, NODE, OTHER_NODE, answersOf, rig } from './channel-fakes.js'
@@ -33,13 +33,14 @@ interface World {
 }
 
 /** The real pool, hub and channel over a fake host, the real use capability and the registry's rows as a list the test edits. */
-function world (): World {
+function world (seed: (rows: Row[]) => void = () => {}): World {
   const r = rig()
   const rows: Row[] = [row(NODE, 'on')]
+  seed(rows)
   const forks = forkRig()
   const cleared: string[] = []
   const testing = new Set<string>()
-  const isOn = (principal: string): boolean => testing.has(principal) || integrationIsOn(rows, principal)
+  const isOn = (principal: string): boolean => testing.has(principal) || integrationNotOff(rows, principal)
   const attached: { hub?: ChannelHub } = {}
   const pool = createHostPool({
     privateSession: false,
@@ -60,7 +61,7 @@ function world (): World {
   })
   attached.hub = hub
   const resumed = vi.fn()
-  const off = createOffSwitch({ pool, isOn, resumed, log: () => {} })
+  const off = createOffSwitch({ pool, installed: () => rows.map((r) => r.principal), isOn, resumed, log: () => {} })
   return { rows, pool, hub, off, forks, cleared, resumed, testing, start }
 }
 
@@ -74,14 +75,14 @@ const callCode = async (w: World, id: number, host = 0): Promise<unknown> => {
   return answerTo(w.forks, id, host)
 }
 
-describe('an integration is on while one of its rows is not off', () => {
+describe('an integration is not off unless it has rows and all of them are off', () => {
   it('reads the rows of the integration only, and never a built-in', () => {
-    expect(integrationIsOn([row(NODE, 'on')], NODE)).toBe(true)
-    expect(integrationIsOn([row(NODE, 'off'), row(NODE, 'ask')], NODE)).toBe(true)
-    expect(integrationIsOn([row(NODE, 'off'), row(NODE, 'off')], NODE)).toBe(false)
-    expect(integrationIsOn([row(NODE, 'on')], OTHER_NODE)).toBe(false)
-    expect(integrationIsOn([row(NODE, 'on', true)], NODE)).toBe(false)
-    expect(integrationIsOn([], NODE)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'on')], NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'ask')], NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off'), row(NODE, 'off')], NODE)).toBe(false)
+    expect(integrationNotOff([row(NODE, 'off')], OTHER_NODE)).toBe(true)
+    expect(integrationNotOff([row(NODE, 'off', true)], NODE)).toBe(true)
+    expect(integrationNotOff([], NODE)).toBe(true)
   })
 })
 
@@ -148,10 +149,31 @@ describe('switching an integration off, or Orivon turning it off', () => {
     w.rows[0] = row(NODE, 'on')
     w.off.settle()
     expect(w.resumed).toHaveBeenCalledTimes(1)
+    expect(w.resumed).toHaveBeenCalledWith(NODE)
     w.off.settle()
     expect(w.resumed).toHaveBeenCalledTimes(1)
     expect((await w.start()).ok).toBe(true)
     expect(w.forks.hosts).toHaveLength(2)
+  })
+
+  it('starts a host for a row that was already off when the switch was made, once it is switched on', () => {
+    const w = world((rows) => { rows[0] = row(NODE, 'off') })
+    w.off.settle()
+    expect(w.resumed).not.toHaveBeenCalled()
+    w.rows[0] = row(NODE, 'on')
+    w.off.settle()
+    expect(w.resumed).toHaveBeenCalledWith(NODE)
+  })
+
+  it('starts a host for a row that was off with no host up, and sleeps nothing for it', async () => {
+    const w = world()
+    w.rows[0] = row(NODE, 'off')
+    w.off.settle()
+    await later()
+    expect(w.forks.fork).not.toHaveBeenCalled()
+    w.rows[0] = row(NODE, 'ask')
+    w.off.settle()
+    expect(w.resumed).toHaveBeenCalledTimes(1)
   })
 
   it('does not ask for a start for an integration that was removed while off', async () => {

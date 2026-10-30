@@ -4,17 +4,23 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { HostPool } from './host-pool.js'
 
-/** Whether one of the integration's installed rows is on (On or Ask). With every row off its host does not run and none of its code calls is answered. */
-export function integrationIsOn (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state'>>, principal: Principal): boolean {
-  return rows.some((row) => !row.builtIn && row.principal === principal && row.state !== 'off')
+/**
+ * Whether the integration is not switched off: it has no installed row (an on-the-fly integration of its own site), or one of its rows is on or Ask.
+ * With every row off its host does not run and none of its code calls is answered.
+ */
+export function integrationNotOff (rows: ReadonlyArray<Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state'>>, principal: Principal): boolean {
+  const own = rows.filter((row) => !row.builtIn && row.principal === principal)
+  return own.length === 0 || own.some((row) => row.state !== 'off')
 }
 
 export interface OffSwitchDeps {
   readonly pool: Pick<HostPool, 'live' | 'sleep'>
-  /** Whether the integration may run now: one of its rows is on, or an install is testing it. */
+  /** Every installed integration, whatever its host is doing. */
+  readonly installed: () => readonly Principal[]
+  /** Whether the integration may run now: it is not switched off, or an install is testing it. */
   readonly isOn: (principal: Principal) => boolean
-  /** An integration that was put to sleep for being off is on again: whatever has Background execution starts. Never rejects. */
-  readonly resumed: () => void
+  /** An integration that was off is on again: whatever it has as Background execution starts. Never rejects. */
+  readonly resumed: (principal: Principal) => void
   readonly log: (message: string) => void
 }
 
@@ -26,24 +32,24 @@ export interface OffSwitch {
 }
 
 export function createOffSwitch (deps: OffSwitchDeps): OffSwitch {
-  /** The integrations whose host was put to sleep for being off and that have not been on since. */
-  const sleptOff = new Set<Principal>()
+  /** The integrations seen off and not on since, whether or not a host was up: a restart with the row off leaves one here from the start. */
+  const off = new Set<Principal>(deps.installed().filter((principal) => !deps.isOn(principal)))
   return {
     settle () {
-      for (const principal of deps.pool.live()) {
+      const live = new Set(deps.pool.live())
+      for (const principal of new Set([...live, ...deps.installed()])) {
         if (deps.isOn(principal)) continue
-        sleptOff.add(principal)
+        off.add(principal)
+        if (!live.has(principal)) continue
         // Sleeping keeps what the host's session stored: switching off is not removing.
         deps.pool.sleep(principal).catch((error: unknown) => { deps.log(`[integration-host] ${principal} is off and its host did not leave: ${String(error)}`) })
       }
-      let back = false
-      for (const principal of [...sleptOff]) {
+      for (const principal of [...off]) {
         if (!deps.isOn(principal)) continue
-        sleptOff.delete(principal)
-        back = true
+        off.delete(principal)
+        deps.resumed(principal)
       }
-      if (back) deps.resumed()
     },
-    forget: (principal) => { sleptOff.delete(principal) }
+    forget: (principal) => { off.delete(principal) }
   }
 }
