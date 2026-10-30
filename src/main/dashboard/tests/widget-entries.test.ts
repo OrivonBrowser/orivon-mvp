@@ -95,6 +95,6 @@ describe('the address of a widget', () => {
   })
 
   it('is asked about without granting the site anything', () => {
-    expect(widgetQuestion(WEATHER, WIDGET_SITE).message).toMatch(/runs as that site/)
+    expect(widgetQuestion(WEATHER, WIDGET_SITE).message).toMatch(/A dashboard you chose can show it on your new tab\. It runs as that site/)
   })
 })

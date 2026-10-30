@@ -94,8 +94,10 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
     copyRevocations(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     const installed = readInstalledFile(from, log)
+    // A widget row has no principal, grants or bundle: it is a page of its site, so it is carried as the row it is (a private window shows it only when the person let it in).
+    const widgets = installed.entries.filter((entry) => entry.widget !== undefined && entry.state !== 'off' && allowedInPrivateWindows(entry))
     for (const entry of installed.entries) {
-      if (!allowedInPrivateWindows(entry) || entry.state === 'off' || entry.principal === undefined) continue
+      if (entry.widget !== undefined || !allowedInPrivateWindows(entry) || entry.state === 'off' || entry.principal === undefined) continue
       const held = kept.get(entry.id) ?? { principal: entry.principal, rows: [] }
       held.rows.push(entry)
       kept.set(entry.id, held)
@@ -139,19 +141,19 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       }
     }
     const handBack = groupsLeftOut(installed, kept)
-    if (kept.size === 0 && handBack.length === 0) return []
+    if (kept.size === 0 && widgets.length === 0 && handBack.length === 0) return []
     const principals = new Set([...kept.values()].map((held) => held.principal))
     const records = stored.filter((grant) => principals.has(grant.principal))
     try {
       mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
       if (records.length > 0) writeFileAtomic(join(into, INTEGRATIONS_DIR, GRANTS_FILE), serializeGrants(records))
-      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...kept.values()].flatMap((held) => held.rows), handBack))
+      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...[...kept.values()].flatMap((held) => held.rows), ...widgets], handBack))
     } catch (error) {
       for (const path of [...copiedCodes, ...copiedBundles, join(into, INTEGRATIONS_DIR, GRANTS_FILE)]) rmSync(path, { recursive: true, force: true })
       log(`[private] the integrations could not be listed for this private window, so none runs in it: ${String(error)}`)
       return []
     }
-    return [...kept.keys()]
+    return [...kept.keys(), ...widgets.map((widget) => widget.id)]
   } catch (error) {
     log(`[private] the integrations could not be copied: ${String(error)}`)
     return []

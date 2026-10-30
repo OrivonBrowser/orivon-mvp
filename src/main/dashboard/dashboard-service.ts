@@ -82,7 +82,10 @@ export function createDashboardService (deps: DashboardDeps): DashboardService {
     )
   }
 
-  const partitionsHeld = (): Set<string> => new Set(deps.integrations.entries().flatMap((row) => row.type === 'dashboard' && !row.builtIn && row.origin !== undefined && row.declaration !== undefined ? [dashboardPartition(row.origin, row.declaration.id)] : []))
+  const partitionsHeld = (): Set<string> => new Set(deps.integrations.entries().flatMap((row) => {
+    const partition = row.type === 'dashboard' && !row.builtIn && row.origin !== undefined && row.declaration !== undefined ? dashboardPartition(row.origin, row.declaration.id) : null
+    return partition === null ? [] : [partition]
+  }))
   /** Every partition a dashboard row held at the last look, prepared in this run or not: data from an earlier run is cleared too. */
   let known = partitionsHeld()
 
