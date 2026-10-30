@@ -77,7 +77,10 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       check('Not now adds nothing', await waitFor(async () => await questionGone(running), 15_000) && (await widgetRows(running)).length === 0)
 
       // ---- 3. Add keeps one row of the dashboard type, on, with the widget as the site declared it ----
-      await popup.locator('#brings-list .brings-row', { hasText: 'Weather' }).locator('.brings-add').click()
+      // The question takes the focus and the popover closes with it, so the person opens it again.
+      const second = await openSiteInfo(running, chrome)
+      check('after Not now the popover still offers both widgets', (await bringsRows(second)).join('/') === 'Weather \u00b7 Widget|Add to browser/Clock \u00b7 Widget|Add to browser')
+      await second.locator('#brings-list .brings-row', { hasText: 'Weather' }).locator('.brings-add').click()
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Add')
       check('the widget is added', await waitFor(async () => (await widgetRows(running)).length === 1, 30_000))
@@ -86,10 +89,9 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       const still = await dashboardRows(running)
       check(`the dashboard a new tab opens is still Orivon's own (${JSON.stringify(still.map((each) => `${each.id}:${each.state}`))})`, still.length === 1 && still[0]?.id === 'builtin:newtab' && still[0].state === 'on')
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
-      await closeSiteInfo(running, popup)
       const again = await openSiteInfo(running, chrome)
       const remaining = await bringsRows(again)
-      check(`the popover no longer offers the widget that was added (${JSON.stringify(remaining)})`, remaining.join('/') === 'Clock · Widget|Add to browser')
+      check(`the popover no longer offers the widget that was added (${JSON.stringify(remaining)})`, remaining.join('/') === 'Clock \u00b7 Widget|Add to browser')
       await closeSiteInfo(running, again)
 
       // ---- 4. the Integrations page draws it under a heading of its own and offers it no dashboard choice ----
