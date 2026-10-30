@@ -1988,6 +1988,32 @@ PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks 
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
+````
+PT-S4-06-1  Closing the last window ends every host within five seconds and leaves no renderer behind
+  Added:     2026-10-29, S4-06, branch wip/int-S4-06
+  Check:     On Linux, with hosts running (one that asked for Background execution and one started by a call), closing the last window quits the browser, every host's renderer is gone within five seconds, and no zombie or orphaned renderer is left
+  Why here:  The e2e spec reads the main process and the pids it recorded; only the person's own process list, on a desktop session, shows a renderer that is left or a defunct child that no parent collected
+  Setup:     The e2e build or a packaged build on Linux; a profile with an integration given Background execution and one that is not, installed through __orivonDevIntegrationHosting.install; ps, or a system monitor
+  Steps:     1. Start the browser; the background host starts by itself. 2. Start the other host with __orivonDevIntegrationHosting.start. 3. List the browser's processes with ps -ef --forest and note the two hosts' renderers. 4. Close the only window with its close button. 5. List the processes again after five seconds
+  Expected:  Step 5 shows no process of the browser, no renderer of a host, and no process marked defunct
+  Failure:   A renderer or a process of the browser left after five seconds: a host kept the process alive, or the quit did not wait for the hosts. A defunct process: a host's exit was not collected
+  Evidence:  The ps output of steps 3 and 5
+  Status:    open
+````
+
+````
+PT-S4-06-2  A component that exports background.run keeps working between calls, and is started again after it ends
+  Added:     2026-10-29, S4-06, branch wip/int-S4-06
+  Check:     A component built against integration-with-background, installed with Background execution on, starts its run when the browser starts, with no tab of its site open; when the run ends it is started again after one second, then two, then four; the third ending inside ten minutes makes the integration failing in the Available networks popup and stops the run
+  Why here:  The e2e specs run the committed fixture component (test/apps/integrations/component-background/), whose run returns at once, and the supervisor with a fake Worker; only a component whose run really works for a while, ends and fails on a desktop shows the real timing, the Worker's memory and what the person sees
+  Setup:     A component whose run loops for a few seconds and then returns (and one that returns at once, like the committed fixture), published on a site the tester controls with background: true on its declaration, built against the integration-with-background world as the BUILD.md of the component fixture describes; the browser with the Background execution switch on for it
+  Steps:     1. Start the browser and open no tab of the site. 2. Read the host's Workers in the task manager (Shift+Esc) or the main process log. 3. Wait for the run to end and watch the log. 4. Let it end twice more. 5. Open the Available networks popup. 6. Turn Background execution off for the integration in Integrations, without restarting the browser, and read the task manager again
+  Expected:  Step 2 shows one host process and the run working with no tab open. Step 3 shows 'its background run ended' and a start again after about a second; the next waits about two, then four. After step 4 the popup of step 5 has a card 'Failing: stopped 3 times' with 'Open in Integrations', the host is gone from the task manager and nothing starts it again for a minute. After step 6 the host is gone from the task manager with no restart of the browser, no second Worker starts, and the component answers calls as before, starting its host on the call
+  Failure:   The run stops for good after its first ending, or restarts with no wait (a busy loop in the process list), or is never counted so the integration is never failing, or still runs with the switch off
+  Evidence:  The main process log with the endings and their times, the task manager at step 2, a screenshot of the popup at step 5
+  Status:    open
+````
+
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
 
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install

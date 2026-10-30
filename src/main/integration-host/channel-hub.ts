@@ -2,6 +2,7 @@
 // host exits, so the first message the document sends is already read. No Electron. The broker's doors and the router are given as
 // functions and read when a channel is made, because the broker is published after the standards.
 import { fail } from '../../broker/errors.js'
+import type { OrivonErrorCode } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
@@ -22,6 +23,8 @@ export interface ChannelHubDeps {
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
   readonly registry: Pick<StandardRegistryView, 'functionsFor'>
   readonly strike: (principal: Principal, reason: string) => void
+  /** The background instance of the component hosted for `principal` ended by itself. */
+  readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
 }
 
 export interface ChannelHub {
@@ -61,6 +64,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       functionsOf: (code) => deps.registry.functionsFor(code),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
+      backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       connected: adapter.opened
     })
     channels.set(adapter, channel)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
-import { buildNetworksView, bytesWords, dotOf, processMetrics } from '../networks-view.js'
-import type { NetworkFacts } from '../networks-view.js'
+import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
+import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 
 const NOW = 1_000_000_000_000
@@ -10,6 +10,7 @@ const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ state:
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
+    integrations: [],
     lightClient: { view: VIEW(), enabled: true, forcedOff: false },
     ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
@@ -216,5 +217,39 @@ describe('a node while the whole browser is on a tunnel', () => {
     expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'failed', reason: 'it stopped' } }) })), 'ipfs')).toMatchObject({ status: 'Not running', note: 'it stopped.' })
     const direct = { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 } as const, traffic: { active: 0, bytes: 0 } }
     expect(card(buildNetworksView(facts({ ipfs: direct })), 'ipfs')?.note).toBeUndefined()
+  })
+})
+
+describe('the integrations that do not work', () => {
+  const fact = (id: string, health: IntegrationFacts['health']): IntegrationFacts => ({ id, name: `Row ${id}`, typeWords: 'Ethereum node', health })
+
+  it('has no card while every integration works, is starting or is turned off', () => {
+    expect(integrationCards([fact('a', { status: 'working' }), fact('b', { status: 'starting' }), fact('c', { status: 'off' })])).toEqual([])
+    expect(buildNetworksView(facts()).integrations).toEqual([])
+  })
+
+  it('names a failing one with why, and one that waits for the person with what it needs', () => {
+    const cards = integrationCards([
+      fact('a', { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }),
+      fact('b', { status: 'needs-setup', reason: 'no Bitcoin node' })
+    ])
+    expect(cards).toEqual([
+      { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad' },
+      { id: 'b', name: 'Row b', typeWords: 'Ethereum node', state: 'Needs setup: no Bitcoin node', tone: 'busy' }
+    ])
+  })
+
+  it('draws a declaration once, however many codes it answers', () => {
+    const health = { status: 'failing', reason: 'stopped 3 times', since: 1, strikes: 3 } as const
+    expect(integrationCards([fact('a', health), fact('a', health)])).toHaveLength(1)
+  })
+
+  it('turns the toolbar dot amber while any card shows, and leaves red to a node that failed', () => {
+    const waiting = [fact('a', { status: 'needs-setup', reason: 'no Bitcoin node' })]
+    expect(buildNetworksView(facts({ integrations: waiting })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(dotOf([], [{}])).toBe('amber')
+    expect(dotOf([])).toBe('none')
   })
 })
