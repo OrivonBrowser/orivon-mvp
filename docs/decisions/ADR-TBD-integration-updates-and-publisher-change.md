@@ -1,6 +1,6 @@
 # ADR-TBD: A new version that asks for more is asked about once for the site; a new publisher stops its integrations until the person accepts
 
-- **Status:** accepted; the parts marked *provisional* are named below
+- **Status:** accepted
 - **Date:** 2026-10-29
 - **Type:** security
 - **Decided by:** owner for the rule that a change of the name's owner or of the key behind its content stops the integration until the person accepts, and for one question for a whole site; AI recommendation for the baseline, the stop and the order of an update
@@ -32,15 +32,21 @@ Integrations keep their own look at the site that offered them.
   session is cleared, as a removal does); standards are replaced, and a code whose definition changed loses every grant on it; the
   bundle is pinned; code grants, records and rows follow, the rows last. The press moves the version that was asked about: when
   the name moved while the question was open, it is asked again.
-- **A site that offers an integration which runs as a page is not updated yet (provisional).** Such an integration is tested through
-  a host over the pinned bundle, and an update pins the new files only after its checks pass, so none can be tested: the update is
-  refused whole, says so, and starts no host. It is settled when the old files stay on disk while any record names them, so the new
-  files can be pinned and tested before anything moves.
+- **The files a record names stay until none does.** Pinning a bundle keeps the tree it replaces on disk, beside the new one, for as
+  long as any record names its hash, and drops it once none does (after the move, at the next pin, at a removal and at each start).
+  A step that fails after the pin puts the old tree back and the hosts start again, so the records still find what they name; a
+  start that finds the records naming a tree other than the pinned one puts the named tree back.
+- **An integration that runs as a page is tested over the new files, pinned for the purpose.** The hosts of the site stop, the new
+  bundle is pinned, and each node is started in a host of its own over it and put through the tests of its codes, as an install does.
+  A node that fails leaves the old files pinned and every record as it was, and nothing of the site is updated.
+- **A new namespace of a name resolver asks for a restart.** Chromium maps names once, at launch, so an update that gives a resolver
+  a namespace the person had not accepted offers the restart an install of a resolver offers, for the namespaces it added.
 - **The publisher is a baseline, recorded when an integration is added.** For a `.eth` name it is the account that controls the name
   (the owner the NameWrapper holds when the registry names the wrapper, so a sale inside the wrapper is seen) and, when the contenthash
-  is an IPNS key, that key, both read through the verifier at the newest block the light client has verified. An `ipfs://`, `ipns://`
-  or `bzz://` address is `fixed`; every other address is `unobservable`. Every later look is compared with this record and nothing
-  else.
+  is an IPNS key, that key, both read through the verifier at the newest block the light client has verified. For an `ipns://` DNS
+  name it is the IPNS key its DNSLink names, as DNS says it (the first such value in DNSLink's sort order), which nobody proves. An
+  `ipfs://` or `bzz://` address, and an `ipns://` key, is `fixed`; every other address, and a DNS name whose DNSLink names content
+  and no key, is `unobservable`. Every later look is compared with this record and nothing else.
 - **A change stops the integration.** Another account or key records "stopped" in the integration's record: its rows read as off,
   so the router, the registry's providers and the launch of Background execution all skip it; its host is stopped and not started
   again; the health card reads "Needs your OK: new publisher" with Review and Remove. A record with no baseline, or one whose read
@@ -64,6 +70,8 @@ The integrations of a site share one bundle, so an update of one is an update of
 - **Read the registry's owner only.** Rejected: a wrapped name keeps the NameWrapper as its registry owner when it is sold.
 - **Take the owner from an unverified RPC.** Rejected (T28): a node that lies would stop an integration, or hide a sale. The read
   goes through the light client's proof, and an answer it did not prove is no answer.
+- **Leave a DNSLink unobserved.** Rejected: the key behind a DNS name is the one thing a change of publisher moves, and an unproven
+  answer can only stop an integration and ask, never add or widen one; a forged answer costs the person one question.
 - **A question for each integration.** Rejected: they share a bundle, so the answers could not be applied separately.
 - **Move the bundle silently when a version asks for nothing more.** Rejected for now: the code under an accepted declaration would
   change without a question, and a declaration that renamed a file would break the integration.
@@ -76,14 +84,16 @@ running behind a router that skips it.
 
 ## Consequences
 
-- **A DNSLink to an IPNS key is not observed.** A DNS answer cannot be proven by the light client, so a DNSLink, an `https` or an
-  `http` address records `unobservable` and is never stopped for a change of publisher. A DNSLink may carry the key in a later
-  build. *Provisional*: it is settled by a proven DNS read.
-- **One bundle for each site.** The new files replace the pinned ones when the bundle is pinned (the loader prunes the old tree,
-  so it is not kept beside the new one); the hosts are stopped first, the bundle is pinned, and every record of the site then
-  switches in one write. A write the disk refuses leaves the records as they were, naming files that are no longer held, so the
-  hosts refuse to start and the next look asks about the version again. *Provisional*: it is settled when the loader can keep a
-  superseded tree while a record names it.
+- **The key a DNSLink names is noticed, not proven.** The light client cannot prove a DNS answer, so a change of the key behind an
+  `ipns://` DNS name is a notice and no defence: whoever can alter the answer on its way can also leave it as it was, or show the
+  recorded key to this check and another to a load. A different key is handled as a proven change is, with the integration stopped
+  until the person accepts, and the question names the key DNS gives and says DNS does not prove it. A lookup that fails or finds no
+  DNSLink changes nothing at a look, and stops an integration that is being added as "publisher not recorded". An `https` or `http`
+  address, and a DNSLink that names content and no key, records `unobservable` and is never stopped.
+- **One bundle for each site.** The new files are pinned in place of the old, and the old tree stays beside them while a record
+  names it; the hosts are stopped first, and every record of the site then switches in one write. A write the disk refuses, or a
+  step that stops after the pin, puts the old tree back, so the records still name files that are held and the hosts start. The old
+  tree takes disk room until the move completes or is undone.
 - **A version that asks for nothing more is not applied.** Its files do not move until a version that asks does, or a new
   integration of the site needs them (then the update is asked first, with no rows). A narrower or renamed declaration keeps the
   accepted snapshot.

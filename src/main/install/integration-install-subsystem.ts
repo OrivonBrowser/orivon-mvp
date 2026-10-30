@@ -25,7 +25,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { verifierDnslinkValues, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -51,7 +51,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
-    const publisher = createPublisherReader({ nameOwner: verifierNameOwner })
+    const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
     const installDeps = {
       loader,
       integrations,

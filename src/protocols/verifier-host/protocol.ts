@@ -9,7 +9,7 @@ import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { NameOwnerAnswer } from './name-owner-protocol.js'
+import type { DnslinkValuesAnswer, NameOwnerAnswer } from './name-owner-protocol.js'
 
 export * from './gather-protocol.js'
 export * from './name-owner-protocol.js'
@@ -410,6 +410,8 @@ export type HostRequest =
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
   /** Who controls a `.eth` name and the IPNS key its contenthash names, read at the newest block the light client of the route has verified: what the shell records when an integration is added and compares at each check. */
   | { readonly kind: 'name-owner', readonly name: string, readonly route?: TunnelRoute }
+  /** The DNSLink values `_dnslink.<domain>` publishes, as DNS says them and unproven: what the shell records of the publisher of a site that a DNS name leads to. */
+  | { readonly kind: 'dnslink-values', readonly domain: string, readonly route?: TunnelRoute }
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -431,6 +433,7 @@ export interface HostReplies {
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-owner': CodeReply<NameOwnerAnswer>
+  'dnslink-values': CodeReply<DnslinkValuesAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string
