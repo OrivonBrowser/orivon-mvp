@@ -106,6 +106,9 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
   }
 }
 
+/** The risk of a code no module describes: nothing about it is known, so it is middling (medium on the scale), the same for every such code on every surface that asks about it. */
+export const UNDESCRIBED_CODE_RISK = 5
+
 /** Whether a risk is broad: the re-ask, and every surface that treats a broad grant apart, asks this. */
 export function isBroadRisk (risk: number): boolean {
   return risk >= BROAD_RISK

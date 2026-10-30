@@ -1,6 +1,6 @@
 // The install question of an extension as the question panel draws it: a row for what the extension reaches and each standard it
 // uses from the browser, each at the level the one risk table gives it, and an agree button that needs two presses while a high
-// or severe row is on. The words come from `describeExtensionInstall` (../../broker/policy/extension-manifest.ts); this file
+// or severe row is on. The words come from `describeExtensionInstall` (../../broker/policy/extension-install-description.ts); this file
 // only lays them out. No `electron` import, so it is unit tested without a window.
 import type { ExtensionInstallDescription, ExtensionInstallRows } from '../../broker/policy/extension-install-description.js'
 import { integrationGrantRisk } from '../../standards/risk-table.js'
@@ -25,6 +25,8 @@ const USE_ICON = 'code-network'
 interface Laid {
   readonly choice: Omit<QuestionChoice, 'id'>
   readonly risk: number | undefined
+  /** How many rows this one stands for when it is an 'and N more' row; one otherwise. */
+  readonly hiddenCount?: number
 }
 
 function rowsOf (rows: ExtensionInstallRows): readonly Laid[] {
@@ -45,8 +47,9 @@ function rowsOf (rows: ExtensionInstallRows): readonly Laid[] {
 function collapsed (rows: readonly Laid[], keep: number): readonly Laid[] {
   if (rows.length <= keep) return rows
   const hidden = rows.slice(keep - 1)
+  const count = hidden.reduce((total, row) => total + (row.hiddenCount ?? 1), 0)
   const risks = hidden.flatMap((row) => row.risk === undefined ? [] : [row.risk])
-  const more: Laid = { choice: { icon: hidden[0]?.choice.icon ?? OTHER_ICON, message: `and ${String(hidden.length)} more`, fixed: true }, risk: risks.length === 0 ? undefined : Math.max(...risks) }
+  const more: Laid = { choice: { icon: hidden[0]?.choice.icon ?? OTHER_ICON, message: `and ${String(count)} more`, fixed: true }, risk: risks.length === 0 ? undefined : Math.max(...risks), hiddenCount: count }
   return [...rows.slice(0, keep - 1), more]
 }
 

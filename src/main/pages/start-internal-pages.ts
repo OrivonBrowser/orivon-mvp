@@ -207,6 +207,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         },
         noteOf: (id) => listNote(services.scoreFilters.status(id))
       },
+      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id) },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall

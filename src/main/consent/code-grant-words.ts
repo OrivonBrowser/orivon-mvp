@@ -8,6 +8,7 @@ import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
 import { softenedLine } from './grant-level.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
+import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
@@ -55,11 +56,11 @@ export interface CodeGrantContent {
 
 const UNKNOWN_DETAIL = 'Nothing answers it yet.'
 const NO_PROVIDER_DETAIL = 'No provider yet. You can choose one after allowing.'
-/** A code no module describes is drawn as a middling risk: nothing about it is known, and the same for every such code. */
-const UNKNOWN_RISK: RiskLevel = 'medium'
+const UNKNOWN_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const MESSAGE = 'Switch off anything you do not want it to use.'
 
-const providerDetail = (line: ProviderLine | undefined): string => {
+/** The line that says who answers a group of a code and how the connection is rated, or that nobody does yet. */
+export const providerDetail = (line: ProviderLine | undefined): string => {
   if (line === undefined) return NO_PROVIDER_DETAIL
   const connection = line.connection === 'not rated' ? 'Connection not rated' : `Connection L${String(line.connection.level)} · ${line.connection.by}`
   return `Answered by ${line.name} (${line.where}) · ${connection}`

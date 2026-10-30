@@ -99,7 +99,7 @@ describe('the rows of what it uses from the browser', () => {
     const kept = normaliseSpec(spec).choices ?? []
     expect(spec.choices?.length).toBeLessThanOrEqual(MAX_CHOICES)
     expect(kept).toHaveLength(spec.choices?.length ?? 0)
-    expect(kept.at(-1)?.message).toMatch(/^and \d+ more$/)
+    expect(kept.at(-1)?.message).toBe('and 3 more')
     expect(kept[0]?.risk).toBe('high')
   })
 })

@@ -109,7 +109,7 @@ it('loads every enabled registry entry at boot: a content script runs, network p
           const orivon = (window as unknown as { orivon?: object }).orivon
           return orivon === undefined ? 'undefined' : Object.keys(orivon).sort().join(',')
         })
-        check('window.orivon on the extension\'s own options page holds orivon.use and nothing else', orivonKeys === 'undefined' || orivonKeys === 'use,version', orivonKeys)
+        check('window.orivon on the extension\'s own options page holds orivon.use and nothing else', orivonKeys === 'use,version', orivonKeys)
       }
     } finally {
       if (app !== undefined) await closeElectronApp(app)

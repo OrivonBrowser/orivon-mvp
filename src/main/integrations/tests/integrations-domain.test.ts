@@ -11,6 +11,7 @@ import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
+import { addExtension } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
@@ -501,5 +502,31 @@ describe('the integrations domain: the load order', () => {
     expect(await domainOver(privateWindow)({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 0 })).toEqual({ ok: true })
     expect(loadOrderOf(privateWindow.entries())[0]?.id).toBe('https')
     expect(loadOrderOf(normal.entries())).toEqual(DEFAULT_LOAD_ORDER)
+  })
+})
+
+describe('the integrations domain: the row of an installed extension', () => {
+  const ID = 'a'.repeat(32)
+  const ROW = { id: `chrome-extension://${ID}`, key: 'extension' }
+  const withExtension = () => {
+    const service = open()
+    expect(service.change((rows) => addExtension(rows, { id: ID, name: 'Notes', uses: [], installedAt: 1 })).ok).toBe(true)
+    return service
+  }
+
+  it('switches and removes the extension itself, leaving the row to follow it', async () => {
+    const setEnabled = vi.fn(async () => {})
+    const uninstall = vi.fn(async () => {})
+    const ask = domainOver(withExtension(), { extensions: { setEnabled, uninstall } })
+    expect(await ask({ type: 'setState', ...ROW, state: 'off' })).toEqual({ ok: true })
+    expect(setEnabled).toHaveBeenCalledWith(ID, false)
+    expect(await ask({ type: 'setState', ...ROW, state: 'ask' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'remove', id: ROW.id })).toEqual({ ok: true })
+    expect(uninstall).toHaveBeenCalledWith(ID)
+  })
+
+  it('does not set the private-windows switch of an extension row', async () => {
+    const ask = domainOver(withExtension(), { extensions: { setEnabled: async () => {}, uninstall: async () => {} } })
+    expect(await ask({ type: 'setPrivateWindows', id: ROW.id, allowed: true })).toEqual({ ok: false, reason: 'wrong-state' })
   })
 })

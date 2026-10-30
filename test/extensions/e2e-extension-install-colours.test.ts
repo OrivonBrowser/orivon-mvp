@@ -16,6 +16,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf 
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { QuestionText } from '../support/question-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
@@ -107,6 +108,18 @@ it('all sites is a red row and the button needs two presses; declining installs 
     const id = outcome.entry?.id ?? ''
     expect(await waitFor(async () => (await rowsOf(app)).length === 1)).toBe(true)
     expect(await rowsOf(app)).toMatchObject([{ id: `chrome-extension://${id}`, type: 'extension', name: ALL_SITES.name, state: 'on', uses: [{ code: 'ETH_NET_0_1_READONLY' }] }])
+
+    // Switched on the integrations page, as a person does: the extension itself is unloaded, and loaded again.
+    const integrations = await openIntegrations(app, findChrome(app))
+    const ask = async (command: object): Promise<unknown> =>
+      await integrations.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+    const ref = { id: `chrome-extension://${id}`, key: 'extension' }
+    expect(await ask({ type: 'setState', ...ref, state: 'off' })).toEqual({ ok: true })
+    expect(await waitFor(async () => !(await loadedNames(app)).includes(ALL_SITES.name))).toBe(true)
+    expect(await rowsOf(app)).toMatchObject([{ state: 'off' }])
+    expect(await ask({ type: 'setState', ...ref, state: 'on' })).toEqual({ ok: true })
+    expect(await waitFor(async () => (await loadedNames(app)).includes(ALL_SITES.name))).toBe(true)
+    expect(await rowsOf(app)).toMatchObject([{ state: 'on' }])
 
     // Removed on the extensions page, as a person does: its row goes with it.
     await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })

@@ -1,7 +1,7 @@
 // The real InstallPrompt (./install-runner.ts): the install question, drawn in
 // the panel of the tab it belongs to. This file only shows the question
 // `./extension-install-question.ts` laid out from the words
-// `describeExtensionInstall` (src/broker/policy/extension-manifest.ts)
+// `describeExtensionInstall` (src/broker/policy/extension-install-description.ts)
 // composed, it never composes them itself.
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { ExtensionInstallDescription } from '../../broker/policy/extension-install-description.js'

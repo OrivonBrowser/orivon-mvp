@@ -36,7 +36,7 @@ export interface ExtensionEntries {
 
 /** `service` is read at each change: the registry is published after the extensions start, so an install before that finds none and the start puts every row back. */
 export function createExtensionEntries (service: () => Pick<IntegrationsService, 'change' | 'privateSession'> | undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionEntries {
-  /** An extension with no row (one installed before rows existed, or the built-in one) is nothing to log: only a row that exists and could not change is. */
+  /** A row that is not there is nothing to log: only a row that exists and could not change is. */
   const apply = (what: string, edit: RegistryChange): void => {
     if (what === UBLOCK_EXTENSION_ID) return
     const held = service()
