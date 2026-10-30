@@ -84,6 +84,17 @@ describe.skipIf(!hasJspi)('the committed logic component, in the Worker', () => 
     expect(await pending).toEqual({ ok: true, value: text('back') })
   })
 
+  it('answers the relay under the code of a type that holds no keys, and no other function under it', async () => {
+    const far = await started()
+    const relay = 'RELAY_0_1@component-logic.eth'
+    const pending = call(far, 'relay', [text('ECHO_0_1@component-logic.eth'), text('echo'), text('hi')], relay)
+    const asked = await far.next('component-uses')
+    expect(asked).toMatchObject({ type: 'component-uses', code: 'ECHO_0_1@component-logic.eth', function: 'echo', args: [text('hi')] })
+    far.send({ type: 'component-uses-reply', id: (asked as { id: number }).id, outcome: { ok: true, value: text('echo:hi') } })
+    expect(await pending).toEqual({ ok: true, value: text('echo:hi') })
+    expect(await call(far, 'add', [integer(1), integer(1)], relay)).toEqual({ ok: false, failure: 'invalid' })
+  })
+
   it('reads a refusal from the browser as the failure it names', async () => {
     const far = await started()
     const pending = call(far, 'relay', [text('ECHO_0_1@x.eth'), text('echo'), text('hi')])

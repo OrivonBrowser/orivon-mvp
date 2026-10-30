@@ -1,7 +1,7 @@
 // A .eth name with several records loads from the first of them, in the person's order, that serves it, and is always at
 // https://<name>.eth, so its storage and grants follow the name: records.eth carries an owner contenthash on IPFS, a Swarm
 // record and an IPFS record, and the order decides which one loads.
-//   - the owner's IPFS site wrote local storage; with the owner row turned Off in Settings, Swarm loads at the same origin and reads it,
+//   - the owner's IPFS site wrote local storage; with the owner row turned Off in Integrations, Swarm loads at the same origin and reads it,
 //     and the address bar and the site info say Swarm and the row;
 //   - with the owner row Off, the IPFS record (another site) loads instead, shown as IPFS;
 //   - with the Swarm node row set to Ask, for a name whose only record is on Swarm, the error page offers it once, the press loads from it for that load only, and the next load asks again.
@@ -14,25 +14,17 @@ import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
-import { readFileSync } from 'node:fs'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { savedLoadOrder } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const ROWS = '#row-web3-load-order .lo-row'
+const ROWS = '.load-order .lo-row'
 const RETRY_WAIT_MS = 1_000
 const LOAD_TIMEOUT_MS = 90_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 4 + 4 * LOAD_TIMEOUT_MS
 
-async function savedOrder (app: ElectronApplication): Promise<string> {
-  const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-  try {
-    const parsed = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values?: Record<string, unknown> }
-    return String(parsed.values?.['web3.loadOrder'] ?? '')
-  } catch {
-    return ''
-  }
-}
+const savedOrder = async (app: ElectronApplication): Promise<string> => await savedLoadOrder(app) ?? ''
 
 const page = (title: string, script = ''): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}${script}</body>`
 const IPFS_SITES = {
@@ -107,8 +99,8 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       running = started.app
       const first = await open(started.chrome, 'records ipfs: stored')
       check(`the owner's IPFS site loads, shown as ipfs://records.eth/ (${JSON.stringify(first.info)})`, first.ok && first.info.address === 'ipfs://records.eth/')
-      // The person turns the Site Owner Default row Off in Settings: the next load of the name takes its next record, at the same origin.
-      const settings = await openSettings(running, started.chrome, '/web3')
+      // The person turns the Site Owner Default row Off in Integrations, under Loading: the next load of the name takes its next record, at the same origin.
+      const settings = await openIntegrations(running, started.chrome, '/loading')
       await settings.waitForSelector(ROWS)
       await settings.locator(`${ROWS}[data-id="owner"] .segmented button`, { hasText: 'Off' }).click()
       const saved = await waitFor(async () => (await savedOrder(started.app)).includes('owner:off'), 10_000)
@@ -147,7 +139,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       const offered = await button.textContent({ timeout: 10_000 }).catch(() => null)
       const text = await evaluateRetrying(errorView, () => document.body.innerText)
       check(`it offers "${ROW_WORDS['swarm-node'].offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === ROW_WORDS['swarm-node'].offer)
-      check('it points to the Settings table in its words', text.includes(LOAD_ORDER_PLACE.words))
+      check('it points to the table in its words', text.includes(LOAD_ORDER_PLACE.words))
       check(`nothing was asked of the Swarm node before the press (${String(swarm.requests.length - swarmBefore)})`, swarm.requests.length === swarmBefore)
       await button.click({ timeout: 5_000 }).catch(() => {})
       const pressed = await waitForTab(started.chrome, { title: 'records swarm: nothing' }, LOAD_TIMEOUT_MS)

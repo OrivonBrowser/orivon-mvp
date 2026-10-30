@@ -1,6 +1,7 @@
 // What Helios's errors mean for a resolution. It throws plain Errors whose
-// text is all there is to go on; the strings matched here are the ones the
-// light-client spike recorded from helios 0.11.1.
+// text is all there is to go on; the strings matched here are the ones Helios
+// 0.12.0 says, which the opt-in live tests (tests/live-ens.test.ts,
+// tests/live-clock.test.ts) check against the real servers on every bump.
 
 import { ResolutionError } from '../../resolution/records.js'
 

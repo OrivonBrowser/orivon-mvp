@@ -62,7 +62,11 @@ Which hosts run, and when:
   integration shows as needing setup, with that reason.
 - **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
-  leaves a failing integration out of the order for a minute after its last strike and then lets one call through. In an ordered
+  leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
+  every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
+  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
+  execution off ends the host that ran under it. In an ordered
   group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
   group in the Available networks popup say which integration and why; nothing is announced.
 - **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
@@ -229,7 +233,7 @@ afterwards never runs, and one changed before it is refused. The document's prel
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
-**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`.
+**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
 
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
 beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,

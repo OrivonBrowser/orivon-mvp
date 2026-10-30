@@ -28,29 +28,35 @@ describe('the runnable gate', () => {
       score(),
       { type: 'catalogue', id: 'c', name: 'C', feed: 'https://feed.example/a.json' },
       { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
-      standard('TRADE_0_1@site.example')
+      standard('TRADE_0_1@site.example'),
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      nodeDeclaration('n', ['BTC_NET_0_1']),
-      resolverDeclaration('r', ['.sol']),
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
-      { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
       { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
-    expect(checkDeclaration(nodeDeclaration('n', ['BTC_NET_0_1']), CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+    expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
+    expect(checkDeclaration({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('lets in a name resolver hosted as a page or as a component, and refuses one hosted as data', () => {
+    expect(codesOf(resolverDeclaration('r', ['.sol']))).toEqual([])
+    expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'component', module: 'r.wasm', hash: SHA })).toEqual([])
+    expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
   it('lets in a tunnel that a page hosts and carries TCP', () => {
@@ -79,10 +85,10 @@ describe('the runnable gate', () => {
     expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
     expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).toContain('not-runnable')
     expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
-    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'page', entry: 'n.html' })).toContain('not-runnable')
   })
 
   it('refuses a runnable type hosted another way', () => {
+    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'data' })).toContain('not-runnable')
     expect(codesOf({ ...score(), hosting: 'page', entry: 'score.html' })).toContain('not-runnable')
   })
 })
@@ -208,7 +214,7 @@ describe('who may define a code', () => {
 
 describe('an integration that has the network', () => {
   const node = (...uses: string[]): Integration => withUses(nodeDeclaration('n', ['BTC_NET_0_1']), ...uses)
-  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable')
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
 
   it('cannot use a crypto code, an address code, an Account or a payment', () => {
     for (const code of ['XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) {

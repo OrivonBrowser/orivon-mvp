@@ -8,7 +8,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import { integrationPrincipal } from '../../policy/principal.js'
+import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import type { CodeGrantAnswer } from '../../use-contracts.js'
 import { createUseCapability } from '../use.js'
 
@@ -16,9 +16,9 @@ const SITE = 'https://bisq.eth'
 const NET = 'BTC_NET_0_1'
 const INTEGRATION = integrationPrincipal(SITE, 'node') ?? ''
 
-/** The broker's own `canonical`, which refuses the principal of an integration as it refuses any string that is not an origin. */
+/** The broker's own `canonical`, which refuses the principal of an integration or an extension as it refuses any string that is not an origin. */
 function canonical (origin: string): string {
-  if (origin.includes('#') || origin.startsWith('integration:') || origin.startsWith('internal:')) throw fail('internal', 'not an origin')
+  if (origin.includes('#') || origin.startsWith('integration:') || origin.startsWith('internal:') || origin.startsWith('chrome-extension:')) throw fail('internal', 'not an origin')
   return origin
 }
 
@@ -96,6 +96,54 @@ describe('the doors that take the principal of an integration', () => {
   it('leaves the door for a site closed to an integration: grant still refuses the principal of one', () => {
     const { use } = build()
     expect(() => { use.grant(INTEGRATION, use.plan(SITE, [NET]), allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
+  })
+})
+
+describe('the principal of an extension', () => {
+  const EXTENSION = extensionPrincipal('abcdefghijklmnopabcdefghijklmnop') ?? ''
+
+  it('is held by the ordinary doors, which the broker\'s canonical origin would refuse for any other string', () => {
+    const { use, ledger } = build()
+    const plan = use.plan(EXTENSION, [NET])
+    expect(plan.origin).toBe(EXTENSION)
+    use.grant(EXTENSION, plan, allowRead, { askedAtInstall: true })
+    expect(ledger.granted(EXTENSION)).toMatchObject([{ principal: EXTENSION, code: NET, group: 'read', askedAtInstall: true }])
+    expect(use.handleFor(EXTENSION, NET, { provided: true })).toEqual({ code: NET, functions: expect.arrayContaining(['getBlockHeight']) })
+    const call = use.authorize(EXTENSION, NET, 'getBlockHeight', [])
+    expect(call.caller).toBe(EXTENSION)
+    call.release()
+    expect(() => use.authorize(EXTENSION, NET, 'broadcastTransaction', [new Uint8Array(1)])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('refuses an id that is not an extension\'s, as it refuses any string that is not an origin', () => {
+    const { use } = build()
+    for (const text of ['chrome-extension://abc', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/', 'chrome-extension://ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP']) {
+      expect(() => use.plan(text, [NET])).toThrow(expect.objectContaining({ code: 'internal' }))
+    }
+  })
+
+  it('keeps what it holds apart from every site and integration', () => {
+    const { use, ledger } = build()
+    use.grant(EXTENSION, use.plan(EXTENSION, [NET]), allowRead)
+    expect(ledger.has(SITE, NET, 'read')).toBe(false)
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
+    expect(use.handleFor(SITE, NET, { provided: true })).toBeNull()
+  })
+
+  it('is forgotten through the door main uses, which still refuses a site and an internal principal', () => {
+    const { use, ledger } = build()
+    use.grant(EXTENSION, use.plan(EXTENSION, [NET]), allowRead)
+    use.forgetPrincipal(EXTENSION)
+    expect(ledger.granted(EXTENSION)).toEqual([])
+    expect(() => { use.forgetPrincipal(SITE) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { use.forgetPrincipal('internal:browser') }).toThrow(expect.objectContaining({ code: 'internal' }))
+  })
+
+  it('has no integration door: grantPrincipal, handleForPrincipal and authorizePrincipal refuse it', () => {
+    const { use } = build()
+    expect(() => { use.grantPrincipal(EXTENSION, use.plan(EXTENSION, [NET]), allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => use.handleForPrincipal(EXTENSION, NET, { provided: true })).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => use.authorizePrincipal(EXTENSION, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'internal' }))
   })
 })
 

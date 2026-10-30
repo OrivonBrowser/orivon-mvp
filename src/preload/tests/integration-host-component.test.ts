@@ -34,7 +34,7 @@ class FakeWorker implements ComponentWorker {
 
 /** The runtime's bridge, remembering the dispatcher each code was provided with: what the channel calls a function through. */
 function recordingRuntime (): { runtime: ReturnType<typeof createHostRuntime>, bridge: HostBridge, dispatchers: Map<string, HostDispatch> } {
-  const runtime = createHostRuntime()
+  const runtime = createHostRuntime(LAUNCH.codes)
   const dispatchers = new Map<string, HostDispatch>()
   const bridge: HostBridge = { ...runtime.bridge, provide: (code, names, dispatch, abort) => { dispatchers.set(code, dispatch); runtime.bridge.provide(code, names, dispatch, abort) } }
   return { runtime, bridge, dispatchers }
@@ -44,7 +44,7 @@ const context = (): ProvidedCallContext => ({ depth: 1, deadlineAt: Date.now() +
 
 describe('a component\'s host document', () => {
   it('provides each code of its launch with the functions the module names, and no other', () => {
-    const runtime = createHostRuntime()
+    const runtime = createHostRuntime(LAUNCH.codes)
     const provided = provideComponent(runtime, LAUNCH, () => new FakeWorker())
     expect([...runtime.provided().keys()].sort()).toEqual(['CALC_0_1@calc.example', 'OTHER_0_1@calc.example'])
     expect(runtime.provided().get('CALC_0_1@calc.example')).toEqual(['add', 'multiply'])
@@ -52,7 +52,7 @@ describe('a component\'s host document', () => {
   })
 
   it('starts no Worker until a function is called, then answers through the one Worker', async () => {
-    const runtime = createHostRuntime()
+    const runtime = createHostRuntime(LAUNCH.codes)
     const workers: FakeWorker[] = []
     const provided = provideComponent(runtime, LAUNCH, () => { const worker = new FakeWorker(); workers.push(worker); return worker })
     expect(workers).toHaveLength(0)
@@ -64,7 +64,7 @@ describe('a component\'s host document', () => {
   })
 
   it('hands the Worker the glue, the folder of its core modules and whether sockets may be named', async () => {
-    const runtime = createHostRuntime()
+    const runtime = createHostRuntime(LAUNCH.codes)
     const worker = new FakeWorker()
     const provided = provideComponent(runtime, LAUNCH, () => worker)
     await (provided.implementations.get('CALC_0_1@calc.example')?.add as (context: ProvidedCallContext, ...args: unknown[]) => Promise<unknown>)(context(), 1, 2)
@@ -93,14 +93,14 @@ describe('a component\'s background instance', () => {
 
   it('is not started when the person did not allow Background execution', async () => {
     const workers: FakeWorker[] = []
-    provideComponent(createHostRuntime(), LAUNCH, () => { const worker = new FakeWorker(); workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), LAUNCH, () => { const worker = new FakeWorker(); workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(0)
   })
 
   it('is started at once when Background execution is on, as the role of its own Worker', async () => {
     const workers: FakeWorker[] = []
-    provideComponent(createHostRuntime(), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.hasBackground = true; workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.hasBackground = true; workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(1)
     expect(workers[0]?.posted[0]).toMatchObject({ type: 'integration-component', role: 'background' })
@@ -109,7 +109,7 @@ describe('a component\'s background instance', () => {
   it('leaves a component that exports nothing to run there with no Worker running', async () => {
     const workers: FakeWorker[] = []
     const terminated: number[] = []
-    provideComponent(createHostRuntime(), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.terminate = () => { terminated.push(workers.length) }; workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.terminate = () => { terminated.push(workers.length) }; workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(1)
     expect(terminated).toHaveLength(1)
@@ -117,7 +117,7 @@ describe('a component\'s background instance', () => {
 
   it('tells the browser each time the run ends, and starts it again after a wait', async () => {
     vi.useFakeTimers()
-    const runtime = createHostRuntime()
+    const runtime = createHostRuntime(LAUNCH.codes)
     const { port, posted } = recordedPort()
     runtime.accept(port)
     const workers: FakeWorker[] = []

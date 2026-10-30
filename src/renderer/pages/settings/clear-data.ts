@@ -32,6 +32,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   siteSettings: 'site settings',
   loadChoices: 'where each site loads from',
   onTheFly: 'the integrations sites run for themselves',
+  codeGrants: 'what sites may use from your browser',
   appData: 'data of Web3sites kept offline'
 }
 

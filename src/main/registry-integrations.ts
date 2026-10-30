@@ -7,6 +7,7 @@ import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import type { OnTheFly } from './integrations/on-the-fly.js'
+import type { LibraryStore } from './libraries/library-store.js'
 import { createPublishedSlot } from './published-slot.js'
 
 export interface IntegrationsContext {
@@ -44,6 +45,8 @@ export interface IntegrationsContext {
    * the hosts that run while the site has a page, and what Delete and Clear data forget. Published by `onTheFlySubsystem`; a reader treats `undefined` as none.
    */
   readonly onTheFly: OnTheFly | undefined
+  /** The shared copies of libraries (`./libraries/`). Published by `librariesSubsystem`, which is listed above the loader; a private session has none, and a reader treats `undefined` as no store. */
+  readonly libraries: LibraryStore | undefined
 }
 
 export const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
@@ -52,6 +55,7 @@ export const integrationHostSlot = createPublishedSlot<IntegrationHost>('integra
 export const catalogueSlot = createPublishedSlot<CatalogueService>('catalogue', 'a second one would read the feeds again and offer entries the first never matched')
 export const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
 export const onTheFlySlot = createPublishedSlot<OnTheFly>('onTheFly', 'a second one would remember a second set of choices and run a second set of hosts, so a site\'s integration could answer from one while Delete forgot the other')
+export const librariesSlot = createPublishedSlot<LibraryStore>('libraries', 'a second one would keep a second index of the shared copies, and a copy removed from one would still be served by the other')
 export const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 
 /** The one sanctioned way to set `ctx.standards` -- see `publishBroker`'s own doc; same guarantee, same reason. */
@@ -87,4 +91,9 @@ export function publishOnTheFly (ctx: SubsystemContext, onTheFly: OnTheFly): voi
 /** The one sanctioned way to set `ctx.integrationHealth` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishIntegrationHealth (ctx: SubsystemContext, health: BuiltinHealth): void {
   integrationHealthSlot.publish(ctx, health)
+}
+
+/** The one sanctioned way to set `ctx.libraries` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishLibraries (ctx: SubsystemContext, libraries: LibraryStore): void {
+  librariesSlot.publish(ctx, libraries)
 }

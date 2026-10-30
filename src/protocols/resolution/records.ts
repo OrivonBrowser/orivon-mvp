@@ -89,9 +89,12 @@ export interface NameRecord {
 export type PointerStep =
   /** `record`: the type of the record the pointer came from; absent means the contenthash. */
   | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
-  /** A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. */
-  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string }
-  | { readonly step: 'dnslink', readonly domain: string, readonly target: string }
+  /**
+   * A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. `viaSource`: an installed source
+   * that runs as a page said it followed this hop, and nothing was checked; the name is the source's.
+   */
+  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string, readonly viaSource?: string }
+  | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
   /** A signed feed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. */
   | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 

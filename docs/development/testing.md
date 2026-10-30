@@ -126,6 +126,12 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
 
+The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
+that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
+code reproduces every row, and a module of [`scripts/vectors/`](../../scripts/vectors/) reproduces every row again with `node:crypto`
+alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
+rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
+
 ### 5. The update decision table
 
 `decideUpdate({pinnedHash, newHash, grantedPatterns, newPatterns, version, versionFloor})`
@@ -306,13 +312,17 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-audit`](../../test/qa/e2e-qa-audit.test.ts) | Every layout-audit rule fires on a page broken on purpose, and none on a clean one |
 | [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | The shell's states, one for each `state(...)` call of the spec, in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
 | [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
-| [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Settings > Web3 > Load sites from and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
+| [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Integrations > Loading (the load order) and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the line Settings > Web3 shows for the order; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
 | [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
+| [`e2e-qa-visual-extensions-integrations`](../../test/qa/e2e-qa-visual-extensions-integrations.test.ts) | The Site access card on the details page of an extension in light and in dark, with the same checks as `e2e-qa-visual`: the choice for all sites, and for a list of sites with two sites listed and a refused one under the field |
 | [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
+| [`e2e-qa-visual-integrations-health`](../../test/qa/e2e-qa-visual-integrations-health.test.ts) | The Health view of orivon://integrations in light and in dark, with the same checks as `e2e-qa-visual`: cards for the IPFS node switched Off in Loading and for an installed integration that cannot answer, and for rows Orivon turned off with their reason and Remove |
+| [`e2e-qa-visual-component`](../../test/qa/e2e-qa-visual-component.test.ts) | A site's installed component integration, in light and in dark, with the same checks as `e2e-qa-visual`: the first-visit question's row for the code the component provides and the site info popover's Uses page after a page called it, each naming the answerer as "a hidden program of" the site's host |
 | [`e2e-qa-visual-networks-integrations`](../../test/qa/e2e-qa-visual-networks-integrations.test.ts) | The Available networks popup with an installed integration that has struck out, in light and in dark, with the same checks as `e2e-qa-visual`: the Integrations group at the end of the scrolled popup with one card that names the integration, what it is and why it fails, its button into the Integrations page, and the amber dot on the toolbar button |
 | [`e2e-qa-visual-scores`](../../test/qa/e2e-qa-visual-scores.test.ts) | Three score providers that do not agree, in light and in dark, with the same checks as `e2e-qa-visual`: the site info header's amber "1 of 3 says L2", the Web3 Score page's list of every provider with the first marked, and the Scores list on orivon://integrations led by the mixing switch |
 | [`e2e-qa-visual-on-the-fly`](../../test/qa/e2e-qa-visual-on-the-fly.test.ts) | An integration a site runs for itself, in light and in dark, with the same checks as `e2e-qa-visual`: the missing-provider sheet that lists the site's own integration first and selected with where it runs and its score, and the site info Uses page that says it runs only on this site |
 | [`e2e-qa-visual-score-warnings`](../../test/qa/e2e-qa-visual-score-warnings.test.ts) | What a Web3 Score provider's warning adds, in light and in dark, with the same checks as `e2e-qa-visual`: the code-grant question leading with a red warning line and keeping a high-risk row high, the site info header's red line with the sign on the Web3 mark, and the Web3 Score page's Warnings list with the lowest Security level |
+| [`e2e-qa-visual-restart`](../../test/qa/e2e-qa-visual-restart.test.ts) | The question an install raises after it adds name resolvers for namespaces the browser does not route yet, in light and in dark, with the same checks as `e2e-qa-visual`: the namespaces named, and Later beside a guarded Restart now |
 | [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it; a name carrying an IPFS contenthash and a Swarm record opens, and its site info reads the Loaded from block with the Load from button |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |
@@ -387,6 +397,14 @@ screenshot of each view (measured behaviour in the `orivon-electron` skill). An 
 in the main process raises a blocking error dialog, so no spec provokes one. Malformed calls to
 `window.orivon.*` are not covered yet.
 
+**A popup counts as shown once its view is attached, not once its page has loaded.** The main menu takes focus, so
+the overlay host attaches its view as soon as it is asked to open (`overlay-host.ts`, `show`), and `popoverShown` is
+true once Playwright lists the page. The pointer entering the menu button builds the view ahead of the click, and
+`chrome.click('#menu')` moves the pointer onto the button before it presses, so the press can land while the page is
+still loading. Until the page's stylesheet applies (`surface.css` sets the body margin to 0), a read of its layout sees
+the browser's default 8px margin. A spec that measures the menu therefore waits for the page's `load` and for its first
+`.menu-row`, as `e2e-qa-visual` does before it checks the menu card's width.
+
 **Real pointer input, when a spec's synthetic input is not enough.** Playwright's mouse is a debugger
 call: it sends no window-manager focus change and never meets the window's own hit test, so a bug that
 depends on what a real press does to focus (the main menu's hold-the-button reopen is one), or on a
@@ -399,6 +417,8 @@ focus needs `openbox` in the virtual display as well (`test/support/with-window-
 a short probe, read the outcome with `popoverShown`, and finish with `assertNoElectronSurvivors`. A
 page's own coordinates become screen coordinates by adding the window's content bounds and the view's
 bounds. Nothing reaches the owner's screen.
+
+**Press a key in a popup once it has drawn, not as soon as its bridge answers.** A popup's bridge (`window.orivonSiteInfo`) exists from the page's first moment, but its Escape listener is registered only when its script runs, so an Escape pressed on the bridge alone can reach a page that is not listening yet, and nothing presses it again. The popup's first draw follows its listener: `pressEscapeOnceDrawn` in `test/shell-pages/e2e-shell-scheme.test.ts` is the worked example.
 
 **A page under Playwright is never hidden.** A debugger attached to a page keeps it shown, so a bug in whether a
 view's page is visible (a view removed from its window and added back stays hidden) cannot fail an ordinary spec, and `document.visibilityState` read through Playwright answers `visible`. Such a

@@ -63,6 +63,22 @@ A bundle split into chunks needs the file beside the chunk that holds the engine
 bundle needs it beside that file. `loadSqliteEngine({ wasmBinary })` in a ready module of the app's
 own replaces the fetch.
 
+**Orivon keeps one copy of that file for every site that declares it.** The entry `shimAssets()` lists for
+`sqlite3.wasm` also carries `library`, the declaration the port's manifest adds to its `integrations`
+(`sqliteLibraryDeclaration()`: id `sqlite3`, library `lib.sqlite3@<version of the engine package>`, the file's
+SHA-256, and `module`, the path the file has in the bundle: `sqlite3.wasm`, or whatever is passed to
+`sqliteLibraryDeclaration` when the port serves it from a directory). A pinned site that declares it is served
+the file from the one copy Orivon keeps for that hash, and from its own file when none is kept yet (which Orivon then
+keeps for the next site), The port still ships the file; a port that leaves the declaration out is served only its own.
+
+```js
+const { shimAssets } = await import(pathToFileURL(plugin).href)
+for (const { name, path, library } of shimAssets()) {
+  copyFileSync(path, join(outDir, name))
+  if (library !== undefined) (manifest.integrations ??= []).push(library)
+}
+```
+
 ### `better-sqlite3`
 
 An import or `require` of the npm package `better-sqlite3` resolves to the shim's adapter over

@@ -3,18 +3,21 @@
 // every parser here refuses anything that merely looks like one, because a
 // principal is authority.
 
+import { isExtensionId } from './extension-id.js'
 import { isolationKeyFromUrl } from './origin.js'
 
-/** `https://site.example`, `integration:<origin>#<declarationId>` or `internal:<name>`. */
+/** `https://site.example`, `integration:<origin>#<declarationId>`, `chrome-extension://<id>` or `internal:<name>`. */
 export type Principal = string
 
 export type ParsedPrincipal =
   | { readonly kind: 'site', readonly origin: string }
   | { readonly kind: 'integration', readonly origin: string, readonly declarationId: string }
+  | { readonly kind: 'extension', readonly id: string }
   | { readonly kind: 'internal', readonly name: string }
 
 const INTEGRATION_PREFIX = 'integration:'
 const INTERNAL_PREFIX = 'internal:'
+const EXTENSION_PREFIX = 'chrome-extension://'
 const DECLARATION_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const INTERNAL_NAME = /^[a-z][a-z0-9-]{0,31}$/
 
@@ -26,12 +29,17 @@ export function integrationPrincipal (origin: string, declarationId: string): Pr
   return `${INTEGRATION_PREFIX}${origin}#${declarationId}`
 }
 
+/** The principal of an installed extension: its 32-letter id, which Chromium derives from the extension's key. Null for anything else. */
+export function extensionPrincipal (id: string): Principal | null {
+  return isExtensionId(id) ? `${EXTENSION_PREFIX}${id}` : null
+}
+
 /**
  * Takes a principal apart, or null for anything that is not exactly one.
  * A site principal is a canonical origin or local-file key; a string that
  * contains `#` or starts `internal:` or `integration:` is never read as an
- * origin. `chrome-extension://<id>` is reserved for extensions and parses as
- * nothing until they hold grants.
+ * origin. `chrome-extension://<id>` is an extension's principal when the id
+ * is exactly 32 letters a to p, and nothing otherwise.
  */
 export function parsePrincipal (text: string): ParsedPrincipal | null {
   if (typeof text !== 'string') return null
@@ -40,6 +48,10 @@ export function parsePrincipal (text: string): ParsedPrincipal | null {
     return INTERNAL_NAME.test(name) ? { kind: 'internal', name } : null
   }
   if (text.startsWith(INTEGRATION_PREFIX)) return parseIntegration(text.slice(INTEGRATION_PREFIX.length))
+  if (text.startsWith(EXTENSION_PREFIX)) {
+    const id = text.slice(EXTENSION_PREFIX.length)
+    return isExtensionId(id) ? { kind: 'extension', id } : null
+  }
   if (text.includes('#') || isolationKeyFromUrl(text) !== text) return null
   return { kind: 'site', origin: text }
 }

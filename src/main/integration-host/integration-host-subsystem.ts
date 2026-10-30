@@ -40,6 +40,8 @@ import type { TunnelBridge } from './tunnel-bridge.js'
 export interface IntegrationHost extends HostPool {
   /** Starts the host of an installed integration, or finds it live; resolves once its document is up. */
   start: (principal: Principal) => Promise<AcquireResult>
+  /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
+  startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
   /** How long each host lives and whether the integration behind it is well. */
@@ -89,6 +91,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const limiter = createControlLimiter(() => Date.now())
       /** Whether each live host was started with the network, so a grant switched on later ends a host that started without it. */
       const netAtFork = new Map<Principal, boolean>()
+      /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
+      const backgroundAtFork = new Map<Principal, boolean>()
       // A socket that is open is not asked again: when a change takes an integration's network grant away, its sockets end.
       const revokeUnheld = (): void => {
         ctx.broker?.revokeIntegrations((principal) => !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
@@ -111,6 +115,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         fork: (spec) => {
           let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
+          backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
               const host = await openHostView({
@@ -119,6 +124,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 kind: spec.kind,
                 source: spec.source,
                 entryUrl: spec.entryUrl,
+                ...(spec.provides === undefined ? {} : { provides: spec.provides }),
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
@@ -140,6 +146,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
                 netAtFork.delete(spec.principal)
+                backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)
             },
@@ -183,17 +190,31 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      const specOf = (principal: Principal): ReturnType<typeof installedHostSpec> => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
+      // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
+      const testing = new Map<Principal, HostSpec>()
+      const specOf = (principal: Principal): HostSpec | null => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
       manager = createLifetimeManager({
         pool: made,
         specOf: (principal) => specOf(principal) ?? onTheFlySpec(principal),
         busy: carriesConnections,
+        live: (principal) => made.live().includes(principal),
         installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
       lifetime = manager
       const kept = manager
+      // The person switched Background execution on or off for an integration whose host is up: the host leaves, and starts again if it still has the grant.
+      const settleBackground = (): void => {
+        for (const principal of made.live()) {
+          const forked = backgroundAtFork.get(principal)
+          const current = specOf(principal)?.background
+          if (forked === undefined || current === undefined || forked === current) continue
+          kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
+        }
+      }
+      integrations.onChange(settleBackground)
+      integrations.grants.onChange(settleBackground)
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,
@@ -216,6 +237,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
       publishIntegrationHost(ctx, {
         ...made,
         start: kept.start,
+        startUnderTest: async (spec) => {
+          testing.set(spec.principal, spec)
+          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
+        },
         // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
         // With a kind, only a host of that kind goes, and the record of an installed integration of the same principal stays.
         end: async (principal, kind) => {
@@ -223,6 +248,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
             if (kind === undefined) await tunnels.stop(principal)
             await made.end(principal, kind)
           } finally {
+            if (kind === undefined || testing.get(principal)?.kind === kind) testing.delete(principal)
             if (kind === undefined || specOf(principal) === null) kept.forget(principal)
           }
         },

@@ -15,7 +15,7 @@ import { pageTracker } from '../children/children-subsystem.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
@@ -73,6 +73,7 @@ export const onTheFlySubsystem: Subsystem = {
         name: choice.name,
         where: `a hidden page of ${new URL(choice.origin).host}`,
         codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],
+        groups: groupsProvided(choice.codes, standards.view),
         ...(choice.keys === undefined ? {} : { keys: choice.keys }),
         // The files and the declaration are fetched and checked before the host may start; the channel hub exists once the standards are installed.
         channelFor: async (principal) => {

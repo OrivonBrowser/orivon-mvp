@@ -53,6 +53,8 @@ export interface ClearDeps {
   readonly forgetOnTheFly?: () => Promise<void>
   /** Ends the hosts of the integrations sites run for themselves, which clears what they stored; the choices stay. Part of clearing site data. */
   readonly endOnTheFlyHosts?: () => Promise<void>
+  /** What each site was let use from the browser by standard code, remembered or not: forgotten with site settings. An integration's grants stay. */
+  readonly forgetCodeGrants?: () => Promise<void>
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
   readonly forgetEarnedLevels?: () => void
   readonly now: () => number
@@ -108,6 +110,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
   if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
+  if (request.siteSettings) await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
   if (request.appData) {
     await attempt('appData', async () => {

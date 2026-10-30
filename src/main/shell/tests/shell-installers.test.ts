@@ -9,7 +9,7 @@ describe('SHELL_INSTALLERS', () => {
     expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual([
       'app-setup', 'auth', 'autofill', 'choosers', 'content-settings', 'default-browser-ask', 'display-capture', 'display-capture-ui', 'eth-gateway-redirect',
-      'focus', 'form-watch', 'integration-host-seal-seam', 'launcher-menu', 'load-errors', 'loading-screen', 'media-grants', 'memory-saver', 'page-tabs', 'privacy-net', 'questions', 'reader', 'side-panel',
+      'focus', 'form-watch', 'integration-host-seal-seam', 'launcher-menu', 'load-errors', 'loading-screen', 'media-grants', 'memory-saver', 'page-tabs', 'privacy-net', 'questions', 'reader', 'score-filter-gate', 'side-panel',
       'site-permissions', 'site-sessions', 'site-storage-seam', 'tab-groups', 'tab-slots', 'tab-tunnel', 'tab-visibility', 'telemetry-sites', 'update-notice'
     ])
   })

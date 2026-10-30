@@ -37,6 +37,16 @@ describe('codeFactsOf', () => {
     expect(facts('BTC_NET_0_1')?.answeredBy.read).toBeUndefined()
   })
 
+  it('names, for each group, the first provider that answers that group, as the router picks it', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'Read node'), groups: { ETH_NET_0_1: ['read'] } })
+    service.providers.order('ETH_NET_0_1', ['node', 'light'])
+    const facts = codeFactsOf(service)('ETH_NET_0_1')
+    expect(facts?.answeredBy.read?.name).toBe('Read node')
+    expect(facts?.answeredBy.broadcast?.name).toBe('Helios')
+  })
+
   it('reads the providers of the module that defines a profile, never of the profile', () => {
     const service = createStandardsService()
     service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
@@ -81,5 +91,16 @@ describe('connectionsRefresherOf', () => {
     service.connectionLevels.rate('node', { level: 2, by: 'Orivon' })
     await connectionsRefresherOf(service)(['ETH_NET_0_1'])
     expect(asked).toEqual(['connection:node'])
+  })
+
+  it('asks about the first provider that answers each group, so a node placed first for reading leaves the sending to the next', async () => {
+    const service = createStandardsService()
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'Read node'), groups: { ETH_NET_0_1: ['read'] } })
+    service.providers.order('ETH_NET_0_1', ['node', 'light'])
+    const asked: string[] = []
+    service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
+    await connectionsRefresherOf(service)(['ETH_NET_0_1'])
+    expect(asked.sort()).toEqual(['connection:light', 'connection:node'])
   })
 })

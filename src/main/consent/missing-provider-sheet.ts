@@ -14,7 +14,7 @@ const EXPLORE_ID = 'explore'
 const NOT_NOW_ID = 'not-now'
 const CANCEL = 0
 const CONTINUE = 1
-const PRIVATE_WORDS = 'Integrations cannot be added in a private window.'
+export const PRIVATE_WORDS = 'Integrations cannot be added in a private window.'
 const CHOOSE_WORDS = 'Choose what to do about it.'
 /** How long the sheet waits for a source before it is asked without that source's entries. */
 const SOURCE_WAIT_MS = 3000

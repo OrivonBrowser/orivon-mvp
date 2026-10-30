@@ -83,6 +83,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
     { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
     { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
+    { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin) } },
     // After the grants: nothing of the site can ask the node for anything more.
     keptFilesStep({ principalsOf: principalsKeepingFor, forget: forgetCodeFiles }),
     {

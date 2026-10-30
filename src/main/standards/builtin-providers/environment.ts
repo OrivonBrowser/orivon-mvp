@@ -8,8 +8,8 @@ import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 
-/** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet'>
+/** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, the content a record names, and the keeping of files. */
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -20,6 +20,8 @@ export interface BuiltinEnvironment {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
   readonly routedApp: (origin: string) => boolean
+  /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
+  readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
 }
 
 /** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */

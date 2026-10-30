@@ -9,7 +9,7 @@ import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
-import type { ProtocolRegistry, WalkedSite } from '../../registry.js'
+import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
@@ -72,6 +72,15 @@ export interface SiteRecord {
   readonly recordTypes: readonly RecordType[]
   /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
   readonly crossCheck?: CrossCheck
+}
+
+/**
+ * A load of records the caller fixed, not of a name to resolve (a page's fetch of a record by its address): `names` stands for the name, and `party` is
+ * whom the sources are asked for. The walk takes only a row whose content the core could check, since the answer is for a page.
+ */
+export interface FixedLoad {
+  readonly names: ResolvedName
+  readonly party: string
 }
 
 interface Entry {
@@ -154,14 +163,14 @@ export class Sites {
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
-   * that `remount` names. `choice` is the person's own for this site: its row is tried first, and the mount is kept apart from the
-   * same site mounted under another choice.
+   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
+   * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined, choice)
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (fresh && current?.good !== undefined && (current.moved !== undefined || this.remount(current.good.site, partition))) {
+    if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -180,7 +189,7 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(key, current, host, partition, choice)
+      this.revalidate(key, current, host, partition, choice, fixed)
       if (fresh) this.tellRow(host, current.good)
       return current.good
     }
@@ -190,7 +199,7 @@ export class Sites {
     // bytes, is refused and remembered as `moved`, never swapped in.
     const open = fresh ? undefined : current?.good === undefined ? undefined : current
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
-    const mounted = this.mount(host, partition, choice)
+    const mounted = this.mount(host, partition, choice, fixed)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -236,10 +245,10 @@ export class Sites {
    * elsewhere is kept as `moved`, and the next page load the person starts
    * takes it. On failure, `good` is untouched and a short retry delay is set
    * so a burst of stale requests paces to one re-prove, not one each. */
-  private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice): void {
+  private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): void {
     if (entry.revalidating !== undefined) return
     if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
-    const attempt = this.mount(host, partition, choice)
+    const attempt = this.mount(host, partition, choice, fixed)
     entry.revalidating = attempt.then(
       (record) => {
         if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
@@ -261,6 +270,11 @@ export class Sites {
         entry.retryAt = this.now() + FAILURE_TTL_MS
       }
     ).finally(() => { entry.revalidating = undefined })
+  }
+
+  /** The load of records the caller fixed (`FixedLoad`), kept in `partition` under `label` as a name's mount is under its host. */
+  async getRecords (label: string, load: FixedLoad, partition: string): Promise<SiteRecord> {
+    return await this.get(label, partition, false, false, NO_CHOICE, load)
   }
 
   /**
@@ -359,7 +373,7 @@ export class Sites {
     }
   }
 
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
@@ -368,11 +382,12 @@ export class Sites {
     let timer: ReturnType<typeof setTimeout> | undefined
     const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
-      const resolved = await this.registry.resolve(host, controller.signal)
+      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal)
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,
         signal: controller.signal,
         deadlineAt,
+        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
         ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),
@@ -409,6 +424,11 @@ export interface SiteSource {
   held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }
 
+/** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
+export interface FixedSites {
+  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
+}
+
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
 export interface ServedSites extends SiteSource {
   latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
@@ -419,7 +439,7 @@ export interface ServedSites extends SiteSource {
  * never the record a direct website is served from, nor one the other tunnel's websites are served from. A tunnel's `Sites` is
  * made at the first request that names it.
  */
-export class RoutedSites implements ServedSites {
+export class RoutedSites implements ServedSites, FixedSites {
   private readonly tunnels = new Map<TunnelRoute, Sites>()
 
   constructor (private readonly direct: Sites, private readonly tunnel: (route: TunnelRoute) => Sites) {}
@@ -440,6 +460,10 @@ export class RoutedSites implements ServedSites {
 
   async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
     return await this.for(route).latest(host, partition, retry, choice)
+  }
+
+  async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute): Promise<SiteRecord> {
+    return await this.for(route).getRecords(label, load, partition)
   }
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {

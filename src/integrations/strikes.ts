@@ -23,21 +23,30 @@ export interface Failing {
 
 /** What the router saw of each call, by the id of the provider that was asked. */
 export interface ProviderOutcomes {
+  /** About to ask the provider. False when it is failing and another call is already finding out whether it recovered, or it was tried too recently: leave it out. */
+  asked (providerId: string): boolean
   /** The provider answered in the shape the standard defines. */
   answered (providerId: string): void
-  /** The provider did not answer by the call's deadline. */
-  missed (providerId: string): void
+  /** The provider did not answer by the call's deadline; `askedAt` is when the call was made. Calls that were in flight together count as one miss. */
+  missed (providerId: string, askedAt?: number): void
 }
 
 export interface Strikes {
-  /** Counts a strike against `id`. Returns the integration's failing state when this strike left it failing. */
-  record (id: string, kind: StrikeKind): Failing | undefined
+  /**
+   * Counts a strike against `id`. Returns the integration's failing state when this strike left it failing. A deadline strike for a call made at
+   * `askedAt` is not counted when the last deadline strike came after that moment: the calls were in flight together, and one stall is one strike.
+   */
+  record (id: string, kind: StrikeKind, askedAt?: number): Failing | undefined
   /** An answer in the shape the standard defines: clears every strike. True when the integration was failing. */
   clean (id: string): boolean
   /** Whether `id` is failing now, and since when. */
   failing (id: string): Failing | undefined
-  /** Whether the router leaves `id` out of the order now: failing, and tried too recently to try again. */
+  /** Whether the router leaves `id` out of the order now: failing, and either struck or tried too recently to try again. A pure read. */
   skipped (id: string): boolean
+  /** About to ask `id`. Leaves it out (false) when `skipped`; otherwise, for a failing integration, stamps the trial that finds out whether it recovered, so no other call is let through until it ends. */
+  asked (id: string): boolean
+  /** The moment `id` stops failing if nothing else goes wrong, or undefined when it is not failing. */
+  lapseAt (id: string): number | undefined
   /** The integration is gone: nothing about it is kept. */
   forget (id: string): void
   /** Called with the id whenever an integration starts failing or stops. Returns the removal. */
@@ -51,6 +60,10 @@ export interface StrikesOptions {
 interface Tally {
   strikes: Array<{ readonly at: number, readonly kind: StrikeKind }>
   since: number | undefined
+  /** When the call that is finding out whether a failing integration recovered was made. */
+  trial: number | undefined
+  /** When the last deadline strike was counted. */
+  lastDeadline: number | undefined
 }
 
 const COUNT_WORDS: Readonly<Record<Failing['kind'], (times: string) => string>> = {
@@ -87,6 +100,7 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     }
     if (record.strikes.length < STRIKE_LIMIT && record.since !== undefined) {
       record.since = undefined
+      record.trial = undefined
       announce(id)
     }
     return record
@@ -99,10 +113,23 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     return { since: record.since, strikes: record.strikes.length, kind: kinds.size === 1 && only !== undefined ? only : 'mixed' }
   }
 
+  /** Failing, and either struck or tried within the retry time. */
+  function holdsOff (record: Tally): boolean {
+    if (record.since === undefined) return false
+    const last = record.strikes[record.strikes.length - 1]
+    if (last !== undefined && now() - last.at < RETRY_AFTER_MS) return true
+    return record.trial !== undefined && now() - record.trial < RETRY_AFTER_MS
+  }
+
   return {
-    record (id, kind) {
+    record (id, kind, askedAt) {
       const time = now()
-      const record = fresh(id) ?? { strikes: [], since: undefined }
+      const record = fresh(id) ?? { strikes: [], since: undefined, trial: undefined, lastDeadline: undefined }
+      if (kind === 'deadline') {
+        if (askedAt !== undefined && record.lastDeadline !== undefined && askedAt <= record.lastDeadline) return stateOf(record)
+        record.lastDeadline = time
+      }
+      record.trial = undefined
       record.strikes.push({ at: time, kind })
       records.set(id, record)
       const was = record.since !== undefined
@@ -125,9 +152,20 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     },
     skipped (id) {
       const record = fresh(id)
-      if (record === undefined || record.since === undefined) return false
-      const last = record.strikes[record.strikes.length - 1]
-      return last !== undefined && now() - last.at < RETRY_AFTER_MS
+      return record !== undefined && holdsOff(record)
+    },
+    asked (id) {
+      const record = fresh(id)
+      if (record === undefined || record.since === undefined) return true
+      if (holdsOff(record)) return false
+      record.trial = now()
+      return true
+    },
+    lapseAt (id) {
+      const record = fresh(id)
+      if (record === undefined || record.since === undefined) return undefined
+      const deciding = record.strikes[record.strikes.length - STRIKE_LIMIT]
+      return deciding === undefined ? undefined : deciding.at + STRIKE_WINDOW_MS
     },
     forget (id) {
       const record = records.get(id)

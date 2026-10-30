@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { installedHostSpec } from '../installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
-const node: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], entry: 'node.html' }
+const node = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], entry: 'node.html' } as const
 const principal = integrationPrincipal(ORIGIN, 'node')!
 
 const grantOf = (extra: Partial<IntegrationGrant> = {}): IntegrationGrant => grantFor(node, ORIGIN, { bundleHash: HASH, ...extra })
@@ -33,6 +36,7 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      provides: {},
       tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
@@ -100,6 +104,79 @@ describe('installedHostSpec', () => {
     expect(specOf(rows(asking), on(false))?.background).toBe(false)
     expect(specOf(rows(asking), grantOf())?.background).toBe(false)
     expect(specOf(rows(), on(true))?.background).toBe(false)
+  })
+})
+
+describe('checkedHostSpec', () => {
+  it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with no network and no reach', () => {
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)).toEqual({
+      principal,
+      origin: ORIGIN,
+      declarationId: 'node',
+      kind: 'install-check',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      tunnel: false,
+      provides: {},
+      entryUrl: `${ORIGIN}/node.html`,
+      source: { storage: BUNDLES, bundleHash: HASH }
+    })
+  })
+
+  it('resolves the entry as an installed host does, whatever way it is written, and has none for a node that names no page', () => {
+    expect(checkedHostSpec(ORIGIN, { ...node, entry: 'app/./index.html' }, BUNDLES, HASH)?.entryUrl).toBe(`${ORIGIN}/app/index.html`)
+    const { entry: _entry, ...bare } = node
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH)).toBeNull()
+  })
+
+  it('has none for an origin or an id that cannot name a host', () => {
+    expect(checkedHostSpec('not an origin', node, BUNDLES, HASH)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...node, id: 'not an id!' }, BUNDLES, HASH)).toBeNull()
+  })
+})
+
+describe('checkedHostSpec for a data source that runs as a page', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+
+  it('is a host with no network that answers the functions of the gather group, never the fetch group the browser answers itself', () => {
+    expect(checkedHostSpec(ORIGIN, source, BUNDLES, HASH, functionsAnsweredBy(registry))).toMatchObject({
+      principal: integrationPrincipal(ORIGIN, 'source'),
+      kind: 'install-check',
+      egress: false,
+      provides: { DATA_GATHERING_0_1: ['mount', 'read', 'report'] },
+      entryUrl: `${ORIGIN}/source.html`
+    })
+  })
+
+  it('has none for a source that names no page', () => {
+    const { entry: _entry, ...bare } = source
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH)).toBeNull()
+  })
+})
+
+describe('hostProvides', () => {
+  const registry = {
+    groupsFor: () => ['read', 'broadcast', 'core'],
+    isCoreAnswered: (_code: string, group: string) => group === 'core',
+    functionsFor: (_code: string, groups?: readonly string[]) => (groups ?? []).flatMap((group) => group === 'read' ? ['getBalance'] : group === 'broadcast' ? ['sendRawTransaction'] : ['answeredByCore'])
+  }
+
+  it('lists, for each declared code, the functions of its groups except the ones the browser answers itself', () => {
+    expect(hostProvides(node, functionsAnsweredBy(registry))).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+  })
+
+  it('lists nothing for a code the browser knows no function of, so the page may provide nothing', () => {
+    expect(hostProvides(node, () => [])).toEqual({})
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)?.provides).toEqual({})
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH, functionsAnsweredBy(registry))?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+  })
+
+  it('is what an installed page host is given', () => {
+    const grants = { get: (asked: string) => (asked === principal ? grantOf() : undefined) }
+    const spec = installedHostSpec({ entries: () => rows(), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, principal, functionsAnsweredBy(registry))
+    expect(spec?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
   })
 })
 
