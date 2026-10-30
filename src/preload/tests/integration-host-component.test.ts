@@ -93,14 +93,14 @@ describe('a component\'s background instance', () => {
 
   it('is not started when the person did not allow Background execution', async () => {
     const workers: FakeWorker[] = []
-    provideComponent(createHostRuntime(), LAUNCH, () => { const worker = new FakeWorker(); workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), LAUNCH, () => { const worker = new FakeWorker(); workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(0)
   })
 
   it('is started at once when Background execution is on, as the role of its own Worker', async () => {
     const workers: FakeWorker[] = []
-    provideComponent(createHostRuntime(), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.hasBackground = true; workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.hasBackground = true; workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(1)
     expect(workers[0]?.posted[0]).toMatchObject({ type: 'integration-component', role: 'background' })
@@ -109,7 +109,7 @@ describe('a component\'s background instance', () => {
   it('leaves a component that exports nothing to run there with no Worker running', async () => {
     const workers: FakeWorker[] = []
     const terminated: number[] = []
-    provideComponent(createHostRuntime(), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.terminate = () => { terminated.push(workers.length) }; workers.push(worker); return worker })
+    provideComponent(createHostRuntime(LAUNCH.codes), { ...LAUNCH, background: true }, () => { const worker = new FakeWorker(); worker.terminate = () => { terminated.push(workers.length) }; workers.push(worker); return worker })
     await flush()
     expect(workers).toHaveLength(1)
     expect(terminated).toHaveLength(1)
@@ -117,7 +117,7 @@ describe('a component\'s background instance', () => {
 
   it('tells the browser each time the run ends, and starts it again after a wait', async () => {
     vi.useFakeTimers()
-    const runtime = createHostRuntime()
+    const runtime = createHostRuntime(LAUNCH.codes)
     const { port, posted } = recordedPort()
     runtime.accept(port)
     const workers: FakeWorker[] = []
