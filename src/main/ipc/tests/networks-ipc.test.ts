@@ -13,7 +13,7 @@ const { NETWORKS_CHANGED_CHANNEL, NETWORKS_COMMAND_CHANNEL } = await import('../
 const PANEL_URL = 'app://orivon/networks/index.html'
 const PANEL_FRAME = { url: PANEL_URL }
 const OTHER_FRAME = { url: PANEL_URL }
-const VIEW: NetworksView = { cards: [], dot: 'none' }
+const VIEW: NetworksView = { cards: [], integrations: [], dot: 'none' }
 
 function panelContents (send = vi.fn(), destroyed = false): import('electron').WebContents {
   return { mainFrame: PANEL_FRAME, isDestroyed: () => destroyed, send, ipc: { handle: (channel: string, fn: (event: unknown, command: unknown) => unknown) => { handlers.set(channel, fn) } } } as unknown as import('electron').WebContents
@@ -83,6 +83,18 @@ describe('registerNetworksIpc', () => {
     } finally {
       PANEL_FRAME.url = PANEL_URL
     }
+  })
+
+  it('opens the Integrations page after the reply, and only for the popup itself', async () => {
+    const open = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, open)
+    await dispatch({ type: 'openIntegrations' })
+    expect(open).not.toHaveBeenCalled()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(open).toHaveBeenCalledTimes(1)
+    await dispatch({ type: 'openIntegrations' }, OTHER_FRAME)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(open).toHaveBeenCalledTimes(1)
   })
 
   it('resizes only to a finite height', async () => {

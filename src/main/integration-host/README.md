@@ -4,7 +4,8 @@
 Each hosted declaration (an origin and a declaration id) has a host of its own, in a session of its own, and the origin's one
 pinned bundle is served read-only to each. A host loads the integration's own files and nothing else, and nothing a page
 running in it does can leave the session. The pool starts a host when something asks for it, keeps at most `MAX_LIVE_HOSTS` of
-them, and ends one for good when its integration is removed.
+them, and ends one for good when its integration is removed. The lifetime manager decides when a host is asked for without a call (Background
+execution) and when it is let go (ten idle minutes).
 
 | File | What it is |
 |---|---|
@@ -21,17 +22,18 @@ them, and ends one for good when its integration is removed.
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`); `checkedHostSpec`, the same for a node or a data source an install is testing, which has no row or record yet and runs with no network. No Electron |
 | `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page node or a page data source over the bundle it just pinned, its channel expected before the host forks, and the end that stops the host and clears its storage. No Electron |
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
+| `lifetime-manager.ts` | `createLifetimeManager`: when each host starts, sleeps and is given up on. Starts the hosts with Background execution at launch, sleeps an on-demand host after ten idle minutes, turns the pool's events and the router's outcomes into strikes, and tells the rest of the browser whether an integration is failing, starting or waiting. No Electron |
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. No Electron |
-| `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool over this process's registry and routes, and stops every host when the browser quits |
+| `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts` and `channel-hub.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
 **What it depends on.** `electron`, [`../../loader/serve/`](../../loader/serve/) (`createAppRequestHandler`,
 `resolveVerifiedBundle`), [`../../broker/policy/`](../../broker/policy/) (origins, principals), [`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (`ProcessSupervisor`, which keeps a host running),
-[`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` and the subsystem only: `holdsEgress`),
+[`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` and the subsystem only: `holdsEgress`), [`../../integrations/lifetime.ts`](../../integrations/lifetime.ts) and [`strikes.ts`](../../integrations/strikes.ts) (`lifetime-manager.ts` only),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/own-proxy.ts`](../route/own-proxy.ts) and the
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
 `channel.ts` and `channel-hub.ts` also use [`../../integrations/host-protocol.ts`](../../integrations/host-protocol.ts) (the messages and their validators),
@@ -141,6 +143,28 @@ directory that holds only the copies of the integrations the person allowed in p
 installed integration whose rows are not all allowed there as well (`private-window`). A spec of kind `on-the-fly` (an
 integration its own site used with no install) never reads that switch; nothing resolves one yet. The host's sessions live in
 the private directory and go with it; a host never writes into the profile.
+
+**The pool says what happened to a host and the manager decides what it means.** `createHostPool` reports `up`, `exit` and `down` (with
+whether the supervisor will start the host again) through `onEvent`, and has a `sleep` that tells the supervisor to leave the host be and
+waits for the exit. The manager reads a `down` that restarts as a crash, counts it, and puts the host to sleep when the third makes it
+failing, so the supervisor stops starting a host that cannot run. A host the supervisor starts again is not asked for by a call, so its
+idle time is started by the `up` event as well.
+
+**A strike has three sources and one record.** The router reports each call's outcome by provider id (`answered`, `missed`), the
+channel and the hosted provider report a reply that is not the standard's shape, and the pool reports a crash; the manager keeps one
+record for an integration, so the card, the Health view and the router never disagree. A miss counts only when the call had at least a
+second, and also when the provider's own timer ended the call at the deadline before the router's did.
+
+**Background hosts start after the standards are installed.** A host's channel is made when the pool forks it, by an observer the
+standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
+`afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
+when the cap refused it.
+
+**A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
+when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts
+it and starts it again on its own wait (`src/integrations/background-run.ts`); it tells the channel each time the run ends, and
+`createLifetimeManager` records that as the host having stopped, so a run that ends over and over makes the integration failing and
+puts its host to sleep, which ends the run for good until a call is let through.
 
 **A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
 does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs

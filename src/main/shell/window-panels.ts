@@ -13,6 +13,7 @@ import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-le
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
+import { parseInternalUrl } from '../pages/internal-pages.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
 import { proxySetup } from '../permissions/proxy-setup.js'
 import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
@@ -29,6 +30,9 @@ import { openFromActiveTab } from './open-from-browser.js'
 import { reloadFromCard } from './reload-from-card.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
+
+/** The Integrations page's Health view, where an integration that fails or waits for the person is explained. */
+const INTEGRATIONS_HEALTH_URL = 'orivon://integrations/health'
 
 export interface WindowPanelsDeps {
   readonly ctx: SubsystemContext
@@ -65,7 +69,11 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     { choiceOf: (id) => { const record = tabs.record(id); return record === undefined ? undefined : { choice: record.tunnelChoice } }, set: (id, choice) => { tabs.setTunnelChoice(id, choice) } })
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
-  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents())
+  // The card of an integration that does not work has a button into the Integrations page, at its Health view.
+  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
+    const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
+    if (health !== null) tabs.openInternal(health.page, health.path)
+  })
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),

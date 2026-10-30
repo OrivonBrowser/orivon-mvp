@@ -203,6 +203,31 @@ export class CodeGrantLedger {
   }
 
   /**
+   * Every row and answer of every site, in memory and on disk, and never an integration's or an extension's.
+   * Each site is tried even when the disk refuses one, or refuses to list the stored sites: the ones it refused
+   * keep their rows, and this throws `internal` after the last.
+   */
+  forgetAllSites (): void {
+    let failure: unknown
+    let stored: readonly Principal[] = []
+    try {
+      stored = this.#storage?.listPrincipals() ?? []
+    } catch (error) {
+      failure = fail('internal', 'the stored code grants could not be listed', undefined, errnoOf(error))
+    }
+    const everyone = new Set<Principal>([...this.#principals.keys(), ...stored])
+    for (const principal of everyone) {
+      if (parsePrincipal(principal)?.kind !== 'site') continue
+      try {
+        this.forgetPrincipal(principal)
+      } catch (error) {
+        failure ??= error
+      }
+    }
+    if (failure !== undefined) throw failure
+  }
+
+  /**
    * Everything held for one site, integration or extension principal. The stored file goes first: when the disk
    * refuses, this throws `internal` with memory untouched, so nothing is half forgotten.
    */
