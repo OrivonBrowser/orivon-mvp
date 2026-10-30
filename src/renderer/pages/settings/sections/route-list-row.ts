@@ -13,7 +13,7 @@ function rowOf (row: TunnelRowView, part: RoutePart): HTMLElement {
   return h('div', { className: 'tunnel-list-row' },
     h('div', { className: 'tunnel-list-text' },
       h('span', { className: 'tunnel-list-origin', textContent: row.origin }),
-      h('p', { className: 'muted', textContent: tunnelRowWords(row, part.thirdParty, part.removed?.builtIn ?? 'nym') }),
+      h('p', { className: 'muted', textContent: tunnelRowWords(row, part.thirdParty, part.fallbackKind) }),
       part.refused.has(row.origin) ? h('p', { className: 'problem', role: 'alert', textContent: 'Its storage could not be removed.' }) : h('span')),
     row.kind === 'site' && row.apart
       ? h('button', { className: 'btn', type: 'button', textContent: clearing ? 'Removing…' : REMOVE_STORAGE, disabled: clearing, onclick: () => { void part.removeStorage(row.origin) } })

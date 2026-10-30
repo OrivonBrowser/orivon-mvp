@@ -29,7 +29,9 @@ export function directTabNote (everywhere: boolean): string {
 export function tabNotes (tunnel: SiteTunnel, everywhere: boolean, fixed: boolean): readonly string[] {
   const choice = tunnel.tabChoice
   if (choice === 'direct') return tunnel.unreadable ? [] : [directTabNote(everywhere), TAB_DIRECT_PROFILE_NOTE]
-  if (choice !== undefined) return [`Every site you open in this tab goes through ${tunnelWords(choice, tunnel.integration)}, until the tab is closed.`, TAB_TUNNEL_PROFILE_NOTE]
+  // A tab that chose the installed tunnel after it went away is carried by the built-in tunnel the switches show lit.
+  const named = choice === 'integration' && tunnel.integration === undefined ? tunnel.via ?? 'nym' : choice
+  if (choice !== undefined) return [`Every site you open in this tab goes through ${tunnelWords(named, tunnel.integration)}, until the tab is closed.`, TAB_TUNNEL_PROFILE_NOTE]
   if (fixed) return []
   return [tunnel.via === null ? TAB_PICK_NOTE : TAB_FOLLOWING_NOTE]
 }

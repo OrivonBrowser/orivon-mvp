@@ -1,7 +1,7 @@
 // The tunnel popover's two answers about a tab: what it shows (`tabInfoFor`) and the tunnel the tab takes (`setTabTunnel`).
 // Split from the site-info controller, which hands in the facts about the settings and the sites that only it reads.
 
-import { profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
+import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { choiceForSwitch } from '../route/tab-tunnel.js'
 import type { SubsystemContext } from '../registry.js'
@@ -9,7 +9,7 @@ import { thirdPartyTunnelView } from './site-info.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind } from './site-info.js'
 import { tabTunnel, tabVia, THIS_TAB } from './site-info-tab.js'
 import type { TabTunnels } from './site-info-tab.js'
-import { nymSwitchedOff } from './site-info-tunnel.js'
+import { builtInCarrier, nymSwitchedOff } from './site-info-tunnel.js'
 import type { Routes } from './site-info-tunnel.js'
 
 /** What the tab part reads of the controller, which owns the settings and the sites. */
@@ -40,7 +40,7 @@ export function createTabTunnelController (facts: TabControllerFacts): TabTunnel
 
   /** `kind` as the person is told of it: the tunnel integration reads as the built-in tunnel that carries it while none is active. */
   function shown (routes: Routes, kind: TunnelKind): TunnelKind {
-    return kind === 'integration' ? routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' : kind
+    return kind === 'integration' ? builtInCarrier(routes) : kind
   }
 
   return {
@@ -56,8 +56,10 @@ export function createTabTunnelController (facts: TabControllerFacts): TabTunnel
       // The route the tab's websites share: their tunnel's profile when the tab chose one or the settings cannot be read, the shared one while it follows the browser.
       const route = via === null ? 'off' : routes.hub.state(tab.choice === undefined && unreadableKind === undefined ? SHARED_ORIGIN : profileOrigin(via))
       const integration = thirdPartyTunnelView(routes.activeTunnel())
+      const fellBack = integration === undefined && tab.choice === 'integration' ? routes.routeSwitch.fallback() : undefined
+      const removed = fellBack === undefined ? undefined : { ...fellBack, builtIn: builtInCarrier(routes) }
       const shownVia = via === null ? null : shown(routes, via)
-      const tunnel = tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: blocked(routes), proxy: { address: facts.proxyAddress(), users: facts.proxyUsers(routes) }, ...(integration === undefined ? {} : { integration }) }, (kind) => shown(routes, kind))
+      const tunnel = tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: blocked(routes), proxy: { address: facts.proxyAddress(), users: facts.proxyUsers(routes) }, ...(integration === undefined ? {} : { integration }), ...(removed === undefined ? {} : { removed }) }, (kind) => shown(routes, kind))
       return {
         ...facts.empty(),
         displayOrigin: THIS_TAB,

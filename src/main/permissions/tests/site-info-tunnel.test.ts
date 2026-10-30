@@ -66,6 +66,10 @@ describe('the tunnel integration as a third tunnel of a site', () => {
     expect(tunnelOf({ active: TOR, via: 'integration', entry: 'integration', fell }).tunnel, 'once a tunnel is active again').not.toHaveProperty('removed')
   })
 
+  it('names the built-in tunnel that carries the site now, not the one noted when the tunnel went away', () => {
+    expect(tunnelOf({ via: 'socks5', entry: 'integration', fell: { name: 'Tor', builtIn: 'nym' } }).tunnel?.removed).toEqual({ name: 'Tor', builtIn: 'socks5' })
+  })
+
   it('says the tunnel is still installed when it was switched off and not removed', () => {
     expect(tunnelOf({ via: 'socks5', entry: 'integration', fell: { name: 'Tor', builtIn: 'socks5', stillInstalled: true } }).tunnel?.removed).toEqual({ name: 'Tor', builtIn: 'socks5', stillInstalled: true })
   })

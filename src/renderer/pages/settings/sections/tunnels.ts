@@ -61,6 +61,13 @@ export function installedTunnelNote (state: SettingsState): HTMLElement | null {
   return removed !== null && thirdParty === null && chosen ? h('p', { className: 'muted', role: 'status', textContent: removedTunnelWords(removed) }) : null
 }
 
+/** The default tunnel is the installed one and the whole browser is not on it yet: turning this on makes Orivon's own requests depend on it, said before the switch is pressed. */
+function everywhereAsksFirst (state: SettingsState): HTMLElement | null {
+  const { thirdParty } = part(state)
+  if (thirdParty === null || state.value(KIND) !== 'integration' || state.value('network.tunnel.everywhere') === true) return null
+  return h('p', { className: 'muted', role: 'status', id: 'route-everywhere-installed', textContent: ownRequestsWords(thirdParty.name) })
+}
+
 /** The row ids are stable: a deep link (`orivon://settings/tunnels#route-everywhere`) and the specs name them. */
 const rows: readonly Row[] = [
   {
@@ -82,7 +89,7 @@ const rows: readonly Row[] = [
       disabled: (state) => state.value('network.route.kind') === 'socks5' && String(state.value('network.route.proxy') ?? '').trim() === '' && state.value('network.tunnel.everywhere') !== true },
     below: (state) => heldLine(state) ?? (state.part<RoutePart>('route').heldOn && state.value('network.tunnel.everywhere') === true
       ? h('p', { className: 'problem', role: 'status', textContent: 'This is on because your settings file could not be read, so Orivon does not guess that you wanted your traffic outside the tunnel; turn it off here if you did.' })
-      : null)
+      : everywhereAsksFirst(state))
   },
   {
     id: 'route-nodes',

@@ -196,7 +196,8 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
 
 function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
   const does = 'Carries the traffic of every site you set to use the tunnel through the Nym mixnet.'
-  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does } as const
+  const carried = facts.alongside === undefined || !facts.inUse ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`
+  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: `${facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does}${carried}` } as const
   if (!facts.inUse) {
     const note = `Nym is not in use: your tunnel is ${facts.instead ?? 'your own SOCKS5 address'}.${facts.alongside === undefined ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`} Choose Nym under Tunnels in Settings to use it.`
     return { ...base, disabled: true, status: 'Off', tone: 'idle', note, metrics: [] }

@@ -85,6 +85,8 @@ export class RoutePart implements SettingsPart {
   thirdParty: ThirdPartyTunnelView | null = null
   /** The last move from a tunnel integration that went away to a built-in tunnel, while main still tells it. */
   removed: TunnelRemoved | null = null
+  /** While no tunnel integration is active: the built-in tunnel its sites go through now. */
+  fallbackKind: 'nym' | 'socks5' = 'nym'
   /** The choice of the third-party tunnel as the default was made and is waiting for the person to confirm it, with what that means said first. */
   confirming = false
   /** The last answer, the tunnel it was for and what that tunnel was then (Nym, or the address it asked): it is shown only while the setting still holds that. */
@@ -101,16 +103,18 @@ export class RoutePart implements SettingsPart {
         const reply = await this.bridge.request('route', { type: 'list' }) as { rows?: unknown } | undefined
         this.rows = Array.isArray(reply?.rows) ? reply.rows as TunnelRowView[] : []
         try {
-          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, removed?: unknown } | undefined
+          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, removed?: unknown, fallbackKind?: unknown } | undefined
           this.nym = nymStateOf(status?.nym)
           this.heldOn = status?.unreadable === true
           this.thirdParty = thirdPartyOf(status?.thirdParty)
           this.removed = removedOf(status?.removed)
+          this.fallbackKind = status?.fallbackKind === 'socks5' ? 'socks5' : 'nym'
         } catch {
           this.nym = { state: 'off' }
           this.heldOn = false
           this.thirdParty = null
           this.removed = null
+          this.fallbackKind = 'nym'
         }
         // The question is about a tunnel that is no longer there.
         if (this.thirdParty === null) this.confirming = false

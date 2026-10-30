@@ -7,7 +7,7 @@ import type { Socks5Probe } from '../../broker/route/socks5-probe.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
-import type { ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
+import type { BuiltInTunnelKind, ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
 import type { NymState, NymTestResult } from './nym-status.js'
 import type { RouteSwitch } from './route-switch.js'
 import type { TunnelKind } from './route-state.js'
@@ -28,6 +28,8 @@ export interface RouteDomainDeps {
   readonly thirdParty?: () => ThirdPartyTunnelView | undefined
   /** The last move from a tunnel integration that went away to a built-in tunnel, until another takes its place. */
   readonly removed?: () => TunnelRemoved | undefined
+  /** The built-in tunnel that carries the sites the third-party tunnel would, read when asked: it can change after a removal. */
+  readonly carrier?: () => BuiltInTunnelKind
 }
 
 export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
@@ -52,6 +54,8 @@ export interface NymView {
   readonly thirdParty?: ThirdPartyTunnelView
   /** Absent unless a tunnel integration went away and what chose it moved to a built-in tunnel. */
   readonly removed?: TunnelRemoved
+  /** While no tunnel integration is active: the built-in tunnel its sites go through now. */
+  readonly fallbackKind?: BuiltInTunnelKind
 }
 
 export function routeDomain (deps: RouteDomainDeps): InternalDomain {
@@ -62,8 +66,10 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
       switch (request.type) {
         case 'status': {
           const thirdParty = deps.thirdParty?.()
-          const removed = thirdParty === undefined ? deps.removed?.() : undefined
-          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(removed === undefined ? {} : { removed }) }
+          const noted = thirdParty === undefined ? deps.removed?.() : undefined
+          const fallbackKind = thirdParty === undefined ? deps.carrier?.() : undefined
+          const removed = noted === undefined ? undefined : { ...noted, builtIn: fallbackKind ?? noted.builtIn }
+          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(removed === undefined ? {} : { removed }), ...(fallbackKind === undefined ? {} : { fallbackKind }) }
         }
         // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
         case 'test': {

@@ -15,6 +15,15 @@ const noView = { pending: undefined }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5') => model.rows.find((one) => one.kind.id === id)
 const notes = (info: SiteInfo): string[] => tunnelListModel(info, noView).notes.map((note) => note.text)
 
+describe('the tunnels page of a tab that chose an installed tunnel no longer active', () => {
+  it('names the built-in tunnel that carries it, says what went away, and never claims the installed one', () => {
+    const lines = notes(tab({ via: 'nym', following: false, tabChoice: 'integration', removed: { name: 'Tor', builtIn: 'nym' } }, { route: 'ok', nym: { state: 'off' } }))
+    expect(lines.join(' ')).toContain('goes through Nym')
+    expect(lines.join(' ')).not.toContain('the tunnel you installed')
+    expect(lines).toContain('Tor was removed, so sites use Nym again.')
+  })
+})
+
 describe('the tunnels page of a tab', () => {
   it('lists Nym and the proxy, both off with no line, for a tab whose sites go direct', () => {
     const model = tunnelListModel(tab(), noView)

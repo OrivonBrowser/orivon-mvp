@@ -245,6 +245,11 @@ describe('moving a card\'s switch', () => {
       expect(source.view().cards.find((one) => one.id === 'nym')).toMatchObject({ disabled: false })
     })
 
+    it('shows both facts while the setting is Nym and an installed tunnel is active', () => {
+      const { source } = tunnelRig('nym', { kind: 'nym', name: 'Relay tunnel' })
+      expect(source.view().cards.find((one) => one.id === 'nym')?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
+    })
+
     it('shows both facts while the setting is the proxy and an installed tunnel is active: the proxy is the default, the installed one carries the sites that chose it', () => {
       const { source } = tunnelRig('socks5', { kind: 'socks5', name: 'Relay tunnel' })
       expect(note(source, 'ipfs')).toMatch(/^Connected through your tunnel: /)

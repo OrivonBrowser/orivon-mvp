@@ -3,6 +3,7 @@
 // active exists, that integration as a third tunnel. Read from the routes; nothing here changes them.
 
 import type { SubsystemContext } from '../registry.js'
+import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
@@ -34,7 +35,13 @@ export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boo
 /** The tunnel integration's fall back, for an origin whose own pick it was and that no integration carries now. */
 function removedFor (routes: Routes, origin: string): TunnelRemoved | undefined {
   if (routes.activeTunnel() !== undefined || routes.store.stateOf(origin) !== 'integration') return undefined
-  return routes.routeSwitch.fallback()
+  const fallback = routes.routeSwitch.fallback()
+  return fallback === undefined ? undefined : { ...fallback, builtIn: builtInCarrier(routes) }
+}
+
+/** The built-in tunnel that carries what the third-party tunnel would, read now: the person can change the default after a removal. */
+export function builtInCarrier (routes: Routes): BuiltInTunnelKind {
+  return routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym'
 }
 
 export interface TunnelSources {

@@ -5,7 +5,7 @@
 import { tabWebsitesTunnel } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { TunnelKind } from '../route/route-state.js'
-import type { SiteTunnel, ThirdPartyTunnelView } from './site-info.js'
+import type { SiteTunnel, ThirdPartyTunnelView, TunnelRemoved } from './site-info.js'
 
 /** What the popover calls the subject of a tab's tunnel, where it names a site's origin for a website. */
 export const THIS_TAB = 'This tab'
@@ -32,6 +32,8 @@ export interface TabTunnelFacts {
   readonly proxy: SiteTunnel['proxy']
   /** The tunnel integration that is active, which a tab can take as a third tunnel; absent while none is. */
   readonly integration?: ThirdPartyTunnelView
+  /** The tab chose the tunnel integration and none is active now: what it went through is gone. */
+  readonly removed?: TunnelRemoved
 }
 
 /**
@@ -60,6 +62,7 @@ export function tabTunnel (facts: TabTunnelFacts, shown: (kind: TunnelKind) => T
     defaultKind: shown(facts.defaultKind),
     proxy: facts.proxy,
     ...(facts.integration === undefined ? {} : { integration: facts.integration }),
+    ...(facts.removed === undefined ? {} : { removed: facts.removed }),
     ...(facts.choice === undefined ? {} : { tabChoice: facts.choice })
   }
 }

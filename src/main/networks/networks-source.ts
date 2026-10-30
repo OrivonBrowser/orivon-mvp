@@ -138,7 +138,7 @@ function throughOf (kind: TunnelKind, integration: string | undefined): { readon
 
 /** What the Nym card says when Nym is not the default: the default tunnel, and the tunnel integration that serves the sites that chose it. */
 function insteadOf (kind: TunnelKind, integration: string | undefined): { readonly instead?: string, readonly alongside?: string } {
-  if (kind === 'nym') return {}
+  if (kind === 'nym') return integration === undefined ? {} : { alongside: integration }
   if (kind === 'integration') return { instead: integration === undefined ? 'the tunnel you installed' : `${integration}, the tunnel you installed` }
   return integration === undefined ? {} : { alongside: integration }
 }

@@ -101,7 +101,6 @@ export interface TunnelListModel {
   readonly hint: { readonly text: string, readonly link: string, readonly everywhere: boolean }
 }
 
-export const INSTALLED_UNAVAILABLE_LINE = 'This tunnel is not available.'
 export const NYM_OFF_LINE = 'Nym is switched off in Settings.'
 export const NYM_OFF_LINK = 'Switch it on in Tunnels settings'
 export const PROXY_UNSET_LINE = 'No proxy address is set.'
@@ -167,7 +166,7 @@ export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListMo
     const why = tunnel.blocked[kind.id]
     const blocked: { readonly line: TunnelLine, readonly link: string | null } | undefined = why === 'nym-off'
       ? { line: { text: NYM_OFF_LINE, down: true }, link: NYM_OFF_LINK }
-      : why === 'no-proxy' ? { line: { text: kind.id === 'integration' ? INSTALLED_UNAVAILABLE_LINE : PROXY_UNSET_LINE, down: true }, link: null } : undefined
+      : why === 'no-proxy' ? { line: { text: PROXY_UNSET_LINE, down: true }, link: null } : undefined
     const using = on && kind.id === tunnel.via && view.pending === undefined
     // The proxy has no address: its switch asks for one instead of being held up.
     const pressOpensEditor = kind.id === 'socks5' && why === 'no-proxy' && !on && !fixed

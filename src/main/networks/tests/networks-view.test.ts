@@ -154,6 +154,11 @@ describe('the Nym card while the default tunnel is not Nym', () => {
     expect(card(buildNetworksView(facts({ nym: unused({ alongside: 'Relay tunnel' }) })), 'nym')?.note).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Relay tunnel, the tunnel you installed, carries the sites that chose it. Choose Nym under Tunnels in Settings to use it.')
   })
 
+  it('names the tunnel they installed on the card of a Nym that carries sites, too', () => {
+    const inUse = card(buildNetworksView(facts({ nym: { enabled: true, inUse: true, alongside: 'Relay tunnel', state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')
+    expect(inUse?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
+  })
+
   it('names the tunnel they installed when that is the default, never the proxy', () => {
     const note = card(buildNetworksView(facts({ nym: unused({ instead: 'Relay tunnel, the tunnel you installed' }) })), 'nym')?.note
     expect(note).toBe('Nym is not in use: your tunnel is Relay tunnel, the tunnel you installed. Choose Nym under Tunnels in Settings to use it.')
