@@ -177,7 +177,7 @@ function checkSecretsVectors() {
  * or renaming a module is deleted coverage, and a glob alone would not notice. A module's own `MINIMUM` also
  * applies; the higher of the two is the floor.
  */
-export const REQUIRED_MODULES = []
+export const REQUIRED_MODULES = [['key-vectors.mjs', 90]]
 
 const VECTORS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'vectors')
 const MODULE_NAME = /-vectors\.mjs$/
