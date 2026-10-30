@@ -4,6 +4,7 @@
 
 import type { BaseWindow, View, WebContents } from 'electron'
 import { registerNetworksIpc } from '../ipc/networks-ipc.js'
+import type { IntegrationAction } from '../ipc/networks-ipc.js'
 import { createPopoverView } from '../permissions/popover-view.js'
 import type { PopoverAnchor } from '../permissions/popover-view.js'
 import { PANEL_POPOVER_BACKGROUND } from '../shell/theme-colors.js'
@@ -25,7 +26,8 @@ export function createNetworksPanel (
   networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
   dirname: string,
   activeContents: () => WebContents | undefined,
-  openIntegrations: () => void = () => {}
+  openIntegrations: () => void = () => {},
+  integrationAction: (id: string, action: IntegrationAction) => void = () => {}
 ): NetworksPanel {
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -36,7 +38,7 @@ export function createNetworksPanel (
     align: 'right',
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() }, integrationAction)
   })
 
   return {

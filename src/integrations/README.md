@@ -10,6 +10,7 @@ codes no integration may claim (`reserved.ts`). The messages a hosted integratio
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
 minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
+A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or one that cannot be observed), how a read of it is compared with the one recorded when an integration was added, and why an integration was stopped.
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),

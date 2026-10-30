@@ -106,4 +106,22 @@ export function keyedModuleJson (): Record<string, any> {
   }))
 }
 
+/** A network node's module that, as the convention has it, also defines the group the browser uses to switch on sharing bandwidth and storage. */
+export function sharingModuleJson (code = 'SEED_NET_0_1@seeds.eth'): Record<string, any> {
+  const module = moduleJson()
+  const { profiles: _profiles, ...rest } = module
+  return {
+    ...rest,
+    code,
+    groups: {
+      ...module.groups,
+      share: { words: 'Seed what you hold to other peers', risk: 2, section: 'resource-sharing', learns: 'that this computer holds the data', privacy: 'nothing', browserOnly: true }
+    },
+    functions: {
+      ...module.functions,
+      setSharing: { group: 'share', args: [{ name: 'on', type: { kind: 'boolean' } }], result: { kind: 'boolean' }, deadlineMs: 1000, effect: 'local' }
+    }
+  }
+}
+
 export type FixtureModule = StandardModule

@@ -1,0 +1,226 @@
+// What an end-to-end spec uses to drive the confirmation sheet and the wash behind it (src/main/shell/confirm-sheet/).
+// The wash is proven with the display's own pointer and keyboard: a debugger's input is injected into the page and so
+// never meets the view stack the wash lies in.
+import { execFileSync } from 'node:child_process'
+import type { ElectronApplication, Page } from 'playwright'
+import { expect } from 'vitest'
+import type { ConfirmAnswer, ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+import type { AnchorCaller, AnchoredAnswer } from '../../src/main/shell/confirm-sheet/confirm-anchor.js'
+import { pressPointer } from './native-pointer.js'
+import { delay, popoverShown, waitFor } from './smoke-helpers.mjs'
+
+type App = ElectronApplication
+
+/** The longest the sheet's own gap between the two presses of a pair can be (confirm-gate.ts MIN_SECOND_PRESS_MS) with room for the clock. */
+const BETWEEN_PRESSES_MS = 700
+
+/** The wheel buttons of the display: 4 turns it up, 5 down. */
+export const WHEEL_DOWN = 5
+export const MIDDLE_BUTTON = 2
+
+/** The centre of the tab in front, in screen pixels: the window's content plus the view's place in it. */
+export async function tabCentre (app: App): Promise<{ x: number, y: number }> {
+  const at = await app.evaluate(({ BaseWindow }) => {
+    const win = BaseWindow.getAllWindows()[0]
+    if (win === undefined) return null
+    const content = win.getContentBounds()
+    const tabs = win.contentView.children.filter((child) => {
+      const url = (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL() ?? ''
+      return url.startsWith('http') && child.getVisible()
+    })
+    const bounds = tabs.at(-1)?.getBounds()
+    return bounds === undefined ? null : { x: content.x + bounds.x + bounds.width / 2, y: content.y + bounds.y + bounds.height / 2 }
+  })
+  if (at === null) throw new Error('no web tab is showing')
+  return at
+}
+
+/** A key press by the display, with the pointer at (x, y): the display sends the key to the window under it. `keysym` is an X name such as `a`, `Return` or `Tab`. */
+export function pressDisplayKey (x: number, y: number, keysym: string): void {
+  const script = [
+    'import ctypes, sys, time',
+    "x11 = ctypes.CDLL('libX11.so.6'); xtst = ctypes.CDLL('libXtst.so.6')",
+    'x11.XOpenDisplay.restype = ctypes.c_void_p',
+    'x11.XStringToKeysym.restype = ctypes.c_ulong',
+    'x11.XKeysymToKeycode.restype = ctypes.c_ubyte',
+    'x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]',
+    'display = ctypes.c_void_p(x11.XOpenDisplay(None))',
+    'x, y = int(sys.argv[1]), int(sys.argv[2])',
+    'code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(sys.argv[3].encode()))',
+    'xtst.XTestFakeMotionEvent(display, -1, x, y, 0); x11.XFlush(display); time.sleep(0.15)',
+    'xtst.XTestFakeKeyEvent(display, code, 1, 0); x11.XFlush(display); time.sleep(0.08)',
+    'xtst.XTestFakeKeyEvent(display, code, 0, 0); x11.XFlush(display); time.sleep(0.1)',
+    'x11.XCloseDisplay(display)'
+  ].join('\n')
+  execFileSync('python3', ['-c', script, String(Math.round(x)), String(Math.round(y)), keysym], { timeout: 15_000 })
+}
+
+/** Everything the display can say to a page without opening a menu: a left and a middle press, a wheel turn and a key. */
+export function useDisplayInputOn (at: { x: number, y: number }): void {
+  pressPointer(at.x, at.y, 1)
+  pressPointer(at.x, at.y, MIDDLE_BUTTON)
+  pressPointer(at.x, at.y, WHEEL_DOWN)
+  pressDisplayKey(at.x, at.y, 'a')
+}
+
+/** Puts the wash alone over the tab in front, or takes it away (the e2e build's test hook). */
+export async function setCover (app: App, on: boolean): Promise<void> {
+  await app.evaluate((_electron, wanted) => {
+    (globalThis as unknown as { __orivonDevAskConfirmation?: { cover: (on: boolean) => void } }).__orivonDevAskConfirmation?.cover(wanted)
+  }, on)
+}
+
+/** How many listeners the tab in front has for the two events the wash drops. */
+export async function inputListeners (app: App, urlPart: string): Promise<{ keys: number, mouse: number }> {
+  return await app.evaluate(({ webContents }, part) => {
+    const target = webContents.getAllWebContents().find((wc) => wc.getURL().includes(part))
+    return { keys: target?.listenerCount('before-input-event') ?? -1, mouse: target?.listenerCount('before-mouse-event') ?? -1 }
+  }, urlPart)
+}
+
+/** What `app.evaluate` code sees of the test hook (src/main/shell/confirm-sheet/dev-confirm-hook.ts); each evaluate body repeats the cast because only its own text travels to the main process. */
+type Hook = {
+  loading: (on: boolean) => void
+  ask: (spec: ConfirmSpec, tabId?: string) => number
+  askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
+  fail: (n: number, reason: string) => void
+  finish: (n: number) => void
+  results: ConfirmAnswer[]
+  anchoredResults: AnchoredAnswer[]
+}
+
+/** Another cover (the loading screen's) asked of the tab in front, or withdrawn. */
+export async function setLoadingCover (app: App, on: boolean): Promise<void> {
+  await app.evaluate((_electron, wanted) => {
+    (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.loading(wanted)
+  }, on)
+}
+
+/** Puts `spec` to the tab in front (or the tab with this id); returns the confirmation's number. */
+export async function askConfirm (app: App, spec: ConfirmSpec, tabId?: string): Promise<number> {
+  return await app.evaluate((_electron, args) => {
+    return (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.ask(args.spec, args.tabId)
+  }, { spec, tabId })
+}
+
+/** Puts `spec` as a confirmation with no tab. */
+export async function askAnchored (app: App, spec: ConfirmSpec, caller: AnchorCaller): Promise<void> {
+  await app.evaluate((_electron, args) => {
+    (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.askAnchored(args.spec, args.caller)
+  }, { spec, caller })
+}
+
+export async function failConfirm (app: App, n: number, reason: string): Promise<void> {
+  await app.evaluate((_electron, args) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.fail(args.n, args.reason) }, { n, reason })
+}
+
+export async function finishConfirm (app: App, n: number): Promise<void> {
+  await app.evaluate((_electron, number) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.finish(number) }, n)
+}
+
+/** The answers given so far, in the order they came. */
+export async function confirmResults (app: App): Promise<ConfirmAnswer[]> {
+  return await app.evaluate(() => [...(globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.results])
+}
+
+export async function anchoredResults (app: App): Promise<AnchoredAnswer[]> {
+  return await app.evaluate(() => [...(globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.anchoredResults])
+}
+
+const sheetPages = (app: App): Page[] => app.windows().filter((page) => page.url().includes('overlay=confirm-sheet') && !page.isClosed())
+
+/** Whether the sheet is on screen (the sheet's page lives on warm, so its existing says nothing). */
+export async function confirmShown (app: App): Promise<boolean> {
+  return await popoverShown(app, 'overlay=confirm-sheet')
+}
+
+/** The sheet that is on screen and has drawn; with `ready`, also past its guard (the page's buttons stop looking asleep). */
+export async function waitConfirm (app: App, ready = true, timeoutMs = 20_000): Promise<Page> {
+  let found: Page | undefined
+  const ok = await waitFor(async () => {
+    if (!(await confirmShown(app))) return false
+    const candidate = sheetPages(app).at(-1)
+    if (candidate === undefined) return false
+    try {
+      await candidate.waitForSelector(ready ? '.cs[data-phase]:not(.arming)' : '.cs[data-phase]', { timeout: 2_000 })
+      found = candidate
+      return true
+    } catch {
+      return false
+    }
+  }, timeoutMs)
+  expect(ok).toBe(true)
+  return found as Page
+}
+
+export async function confirmGone (app: App): Promise<boolean> {
+  return !(await confirmShown(app))
+}
+
+export interface ConfirmText {
+  readonly asker: string
+  readonly asks: string
+  readonly operation: string
+  readonly headline: string
+  readonly risk: string
+  readonly note: string
+  readonly confirm: string
+  readonly phase: string
+  readonly shellRows: string[]
+  readonly payloadRows: string[]
+  readonly chips: string[]
+  readonly bodyTitle: string
+}
+
+/** The words on the sheet, by part. */
+export async function readConfirm (page: Page): Promise<ConfirmText> {
+  return await page.evaluate(() => {
+    const text = (selector: string): string => (document.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim()
+    const rows = (selector: string): string[] => Array.from(document.querySelectorAll(`${selector} dt`)).map((dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
+    return {
+      asker: text('.cs-asker'),
+      asks: text('.cs-asks'),
+      operation: text('.cs-op'),
+      headline: text('.cs-headline'),
+      risk: text('.cs-risk'),
+      note: text('.cs-note'),
+      confirm: text('.cs-confirm'),
+      phase: document.querySelector<HTMLElement>('.cs')?.dataset['phase'] ?? '',
+      shellRows: rows('.cs-rows:not(.cs-payload-rows)'),
+      payloadRows: rows('.cs-payload-rows'),
+      chips: Array.from(document.querySelectorAll('.cs-chip')).map((chip) => (chip.textContent ?? '').trim()),
+      bodyTitle: text('.cs-body-title')
+    }
+  })
+}
+
+const gone = (error: unknown): boolean => /closed|destroyed|detached/.test(String(error))
+
+/** Presses Reject on a sheet past its guard. The sheet may be gone by the time the click settles. */
+export async function pressReject (page: Page): Promise<void> {
+  try {
+    await page.locator('.cs-reject').click({ timeout: 10_000 })
+  } catch (error) {
+    if (!gone(error)) throw error
+  }
+}
+
+/** One press of Confirm, however many the sheet wants: true once a second press is owed. */
+export async function pressConfirmOnce (page: Page): Promise<void> {
+  await page.locator('.cs-confirm').click({ timeout: 10_000 })
+}
+
+/** Presses Confirm the way a person does on a sheet past its guard: twice, a pause apart, when the sheet asks for two. */
+export async function pressConfirm (page: Page): Promise<void> {
+  try {
+    const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
+    await pressConfirmOnce(page)
+    if (twice) {
+      await page.waitForSelector('.cs-confirm.pressed', { timeout: 5_000 })
+      await delay(BETWEEN_PRESSES_MS)
+      await pressConfirmOnce(page)
+    }
+  } catch (error) {
+    if (!gone(error)) throw error
+  }
+}

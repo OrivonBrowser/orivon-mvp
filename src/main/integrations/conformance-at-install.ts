@@ -9,6 +9,7 @@ import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
+import { createStandardRegistry } from '../../standards/registry.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
 import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
@@ -20,6 +21,18 @@ import type { RunRefusal } from './run-refusals.js'
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
 export const MAX_MODULE_BYTES = 256 * 1024
+
+/**
+ * The browser's standards with the modules a site defines in the same install, which the browser holds only once the install
+ * writes them. A node of the site is tested against the code the site defines. A module of a code the browser holds already is
+ * left out, so what the browser holds decides. Modules that cannot be held together throw, which refuses the install.
+ */
+export function withSiteStandards (held: StandardRegistryView, site: Iterable<StandardModule>): StandardRegistryView {
+  const known = new Set(held.list().map((module) => module.code))
+  const added = [...site].filter((module) => !known.has(module.code))
+  if (added.length === 0) return held
+  return createStandardRegistry([...held.list(), ...added]).asView()
+}
 
 /** The files of the bundle the site offers, by the path a declaration writes. */
 export interface BundleFiles {
@@ -35,8 +48,8 @@ export interface ConformanceDeps {
   /** How the vectors of a code reach the integration that provides it. Absent for a code, its vectors that call the integration fail as unavailable. */
   readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
   /**
-   * Starts the host of a page (a node, or a data source that runs as one) over the bundle the install pinned for its tests. Absent, a
-   * page cannot be tested here and is refused. The caller ends what it starts.
+   * Starts the host of a page (a node, or a data source that runs as one) or of a component node over the bundle the install pinned for
+   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
   readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
 }
@@ -110,7 +123,10 @@ export async function checkProvides (declaration: Integration, name: string, dep
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
     const report = await runConformance(module, invoke ?? unavailable, { groups: deps.registry.groupsFor(code) })
-    if (report.failed.length > 0) return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+    if (report.failed.length > 0) {
+      console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
+      return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+    }
     total = total === undefined ? report : {
       passed: total.passed + report.passed,
       answered: total.answered + report.answered,
@@ -123,9 +139,9 @@ export async function checkProvides (declaration: Integration, name: string, dep
 }
 
 /**
- * A node or a data source that runs as a page, tested through its host: the host is started over the pinned bundle with no network
- * and no grant, the vectors of each code it provides go through its channel, and the host is ended before the answer, whatever the
- * answer is. One whose host cannot be ended is refused, since what it kept could not be cleared.
+ * A node (a page or a component) or a data source that runs as a page, tested through its host: the host is started over the pinned
+ * bundle with no network and no grant, the vectors of each code it provides go through its channel, and the host is ended before the
+ * answer, whatever the answer is. One whose host cannot be ended is refused, since what it kept could not be cleared.
  */
 export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   const { name } = declaration

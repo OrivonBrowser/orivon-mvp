@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { askUseTracked, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUseTracked, leaveBitcoinUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const EXPLORE_SEARCH = (code: string): string => `https://explore.orivonstack.eth/#/search?q=${code}`
@@ -25,6 +25,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  await leaveBitcoinUnprovided(app)
   elsewhere = await startAppServer()
   servers.push(elsewhere)
 }, 120_000)

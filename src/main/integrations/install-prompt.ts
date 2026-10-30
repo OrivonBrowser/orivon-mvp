@@ -7,6 +7,7 @@ import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
+import { SHARE_GRANT_ID } from '../../standards/risk-table.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { softenedLine } from '../consent/grant-level.js'
 import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
@@ -107,7 +108,8 @@ type Softening = ReturnType<typeof softeningOf>
 function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
-  const message = grant.id === BACKGROUND ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
+  // The grants that are not about the type itself read as their own sentence.
+  const message = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
   return {
     row: { kind: 'grant', item: index, grant },
     base,
@@ -160,7 +162,7 @@ function rowCount (list: readonly PromptItem[]): number {
 /** Whether the question for `list` shows every row. A row past the limit would be dropped, and a dropped required row is a grant never shown. */
 export const fits = (list: readonly PromptItem[]): boolean => rowCount(list) <= MAX_CHOICES
 
-const scoreFact = (score: SofteningAnswer): string => {
+export const scoreFact = (score: SofteningAnswer): string => {
   const badge = score.badge
   if (badge === undefined || badge.level === null) return 'Web3 Score: Not rated'
   return `Web3 Score: L${String(badge.level)}${badge.by === undefined ? '' : ` by ${badge.by}`}`
