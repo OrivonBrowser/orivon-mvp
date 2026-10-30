@@ -8,8 +8,11 @@ import type { FirstBundle, FirstManifestApp } from '../../loader/index.js'
 import type { BadData, LiveHooks, LiveVersion } from '../../loader/serve/live-serve.js'
 import type { CapabilityKind } from '../../contracts/index.js'
 import { decideUpdate, patternSetFromGrants } from '../../broker/policy/update.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../../broker/policy/manifest-patterns.js'
+import type { PatternSet } from '../../broker/policy/update.js'
+import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { grantChangedCapabilities } from '../consent/grant-changed-capabilities.js'
+import { heldInFull } from '../consent/held-kinds.js'
+import { clearDeclinedCapabilities } from '../consent/request-grant.js'
 import type { BackgroundOutcome, FirstVisitDeps, SetupSheet } from './first-visit.js'
 import { judgeBundle } from './first-visit-decisions.js'
 import { revokeAllGrants } from './revoke-all-grants.js'
@@ -38,10 +41,11 @@ export interface Keeper {
   /** The live handler is serving the origin: a block has a handler and a registration to take away. */
   markServed: () => void
   /**
-   * From the moment the manifest is read, and before the question is answered: downloads the whole app, checks it against
-   * the tree it comes with, and keeps it staged. Nothing is granted, served or pinned by it. Once.
+   * Beside the question, before it is answered: downloads the whole app, checks it against the tree it comes with, and
+   * keeps it staged. Nothing is granted, served or pinned by it. Once. Nothing is read until `pageLoaded` settles, the
+   * answer is yes (`start`), the visit ends, or `FIRST_PAGE_HOLD_MS` has passed.
    */
-  cache: () => void
+  cache: (pageLoaded?: Promise<void>) => void
   /** The staged app is whole and waiting for the answer. */
   landed: () => boolean
   /** The caching ended in bad data, or the app was taken away: nothing more is to be done with this visit. */
@@ -79,6 +83,12 @@ const versionKey = (version: LiveVersion): string => JSON.stringify([version.con
 /** `decideUpdate` is asked about authority alone: the bundle is taken as the same, so only widening decides. */
 const SAME_BUNDLE = 'sha256:0'
 
+/**
+ * The longest the caching waits for the first page to finish loading. The page's small files share the connection with
+ * the app's blocks and arrive late behind them; the ceiling keeps a page that never stops loading from holding it back.
+ */
+export const FIRST_PAGE_HOLD_MS = 10_000
+
 /** How many times one download looks again for the version that is current before it gives up until the next visit. */
 const MAX_REFRESHES = 3
 
@@ -97,6 +107,8 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
   let served = false
   let precache: Promise<Step> | undefined
   let precached = false
+  /** Aborts on the answer yes, which ends the wait for the first page. */
+  const answeredYes = new AbortController()
 
   /** Everything the app held is taken away, and the origin is forgotten: its next visit is a first visit. Its data stays where it is. */
   const takeAway = async (): Promise<void> => {
@@ -155,33 +167,41 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
   }
 
   /**
+   * What a new version asks about, and what is held of it: its declared set without a kind the person refused and holds
+   * nothing of. That kind is not asked about, is not granted by the answer, and stays refused.
+   */
+  const askedFor = async (next: Held): Promise<{ readonly held: PatternSet, readonly asked: PatternSet }> => {
+    const held = patternSetFromGrants(await deps.broker.app.grants(origin))
+    return { held, asked: withoutSwitchedOffCapabilities(patternSetFromCapabilities(next.read.manifest.capabilities), held, await deps.broker.declinedCapabilitiesFor(origin)) }
+  }
+
+  /**
    * Whether a new version may be served without asking: it declares nothing beyond what is held. The same decision a pinned
    * app's update takes (`decideUpdate`'s widening check, plus the three limits it cannot see), made before anything of the
    * new version is registered. `'refuse'` is a version older than the floor, which is no update.
    */
   const needsQuestion = async (next: Held): Promise<'none' | 'ask' | 'refuse'> => {
     const manifest = next.read.manifest
-    const held = patternSetFromGrants(await deps.broker.app.grants(origin))
-    const declared = withoutSwitchedOffCapabilities(patternSetFromCapabilities(manifest.capabilities), held, await deps.broker.declinedCapabilitiesFor(origin))
+    const { held, asked } = await askedFor(next)
     const decision = decideUpdate({
       pinnedHash: SAME_BUNDLE,
       newHash: SAME_BUNDLE,
       grantedPatterns: held,
-      newPatterns: declared,
+      newPatterns: asked,
       version: manifest.version,
       versionFloor: await deps.broker.versionFloorFor(origin),
       rollbackAcknowledged: false,
       previouslyDeclaredPatterns: patternSetFromCapabilities(current.read.manifest.capabilities)
     })
     if (decision === 'rollback-choice') return 'refuse'
-    return decision === 'capability-prompt' || widensInvisibleLimits(current.read.manifest.capabilities, manifest.capabilities) ? 'ask' : 'none'
+    return decision === 'capability-prompt' || widensAskedLimits(current.read.manifest.capabilities, manifest.capabilities, asked) ? 'ask' : 'none'
   }
 
   /** What the person is asked when a new version declares more: the question a pinned app's update asks, with its answer "keep the current version". */
-  const askWidening = async (next: Held): Promise<boolean> => {
+  const askWidening = async (next: Held, { held, asked }: { readonly held: PatternSet, readonly asked: PatternSet }): Promise<boolean> => {
     if (deps.capabilityPrompt === undefined) return false
     try {
-      return await deps.capabilityPrompt(origin, next.read.manifest, patternSetFromCapabilities(next.read.manifest.capabilities), deps.askerFor?.(origin))
+      return await deps.capabilityPrompt(origin, next.read.manifest, asked, deps.askerFor?.(origin), heldInFull(held, current.read.manifest.capabilities, next.read.manifest.capabilities, asked))
     } catch (error) {
       console.error('[first-visit] the question about a new version threw; the current version is kept', origin, error)
       return false
@@ -202,14 +222,18 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
     if (settled === undefined) {
       settled = (async () => {
         const need = await needsQuestion(next)
-        if (need === 'refuse' || (need === 'ask' && !await askWidening(next))) return false
+        if (need === 'refuse') return false
+        // A limit that grew on kinds nothing holds puts nothing at stake: there is nothing to ask and nothing to grant.
+        const widening = need === 'ask' ? await askedFor(next) : undefined
+        const asked = Object.keys(widening?.asked ?? {}) as readonly CapabilityKind[]
+        if (widening !== undefined && asked.length > 0 && !await askWidening(next, widening)) return false
         current = next
         console.log(`[orivon] ${origin} has a new version; it is followed`)
         await deps.broker.registerApp(origin, next.read.manifest).catch((error: unknown) => { console.error('[first-visit] a new version could not be registered', origin, error) })
-        if (need === 'ask') {
-          // The whole declared set was shown and accepted, so an earlier no is stale (as for a pinned update).
-          await deps.broker.clearDeclinedConsent(origin)
-          await grantChangedCapabilities(deps.broker, origin, next.read.manifest, Object.keys(patternSetFromCapabilities(next.read.manifest.capabilities)) as readonly CapabilityKind[])
+        if (asked.length > 0) {
+          // The kinds shown were accepted, so a refusal of one of them is stale (as for a pinned update); a refusal of any other stands.
+          await clearDeclinedCapabilities(deps.broker, origin, asked)
+          await grantChangedCapabilities(deps.broker, origin, next.read.manifest, asked)
         }
         await deps.loader.rememberConsent(next.read, next.declaration).catch((error: unknown) => { console.error('[first-visit] the consent could not be kept for a new version', origin, error) })
         return true
@@ -224,10 +248,22 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
     return next !== undefined && await consider(next)
   }
 
+  /** Settles at the first of: `loaded`, the answer yes, the visit ending, the ceiling. No timer or listener outlives it. */
+  const holdForFirstPage = async (loaded: Promise<void> | undefined): Promise<void> => {
+    if (loaded === undefined) return
+    const over = new AbortController()
+    try {
+      await Promise.race([loaded, sleep(deps.firstPageHoldMs ?? FIRST_PAGE_HOLD_MS, AbortSignal.any([stopped.signal, answeredYes.signal, over.signal]))])
+    } finally {
+      over.abort()
+    }
+  }
+
   /** The whole app downloaded and judged, or why it was not. Never throws. */
-  const download = async (): Promise<Step> => {
+  const download = async (loaded?: Promise<void>): Promise<Step> => {
     try {
       await sleep(deps.backgroundDelayMs ?? 0, stopped.signal)
+      await holdForFirstPage(loaded)
       if (ended) return { kind: 'done', outcome: 'blocked' }
       if (cancelled) return { kind: 'done', outcome: 'unfinished' }
       if (await deps.loader.pinFor(origin) !== null) return { kind: 'done', outcome: 'pinned' }
@@ -236,7 +272,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       const refreshed = async (): Promise<boolean> => allowed && refreshes++ < MAX_REFRESHES && await refresh()
       for (;;) {
         const { read, declaration } = current
-        const bundle = await deps.loader.fetchForInstall(read, hintedUrl, stopped.signal)
+        const bundle = await deps.loader.fetchForInstall(read, hintedUrl, stopped.signal, allowed)
         if (ended || cancelled) {
           if (bundle.ok) await bundle.discard()
           return { kind: 'done', outcome: ended ? 'blocked' : 'unfinished' }
@@ -284,6 +320,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
   /** The answer is yes: what caching staged is pinned, or the download is made now, with the app followed to its next version if it moved. */
   const run = async (): Promise<BackgroundOutcome> => {
     allowed = true
+    answeredYes.abort()
     const early = precache
     precache = undefined
     let step = early === undefined ? await download() : await early
@@ -306,8 +343,8 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
     return await pin(step.bundle)
   }
 
-  const cache = (): void => {
-    precache ??= download().then((step) => { precached = true; return step })
+  const cache = (loaded?: Promise<void>): void => {
+    precache ??= download(loaded).then((step) => { precached = true; return step })
   }
 
   const cancel = async (): Promise<void> => {

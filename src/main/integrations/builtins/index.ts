@@ -2,7 +2,9 @@
 // its source to BUILTIN_SOURCES, one line each.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
+import { accountSource } from '../../wallet/builtins.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
@@ -28,6 +30,7 @@ export type BuiltinSource = (env: BuiltinEnv) => readonly NewBuiltIn[]
 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
+  networkNodeRows,
   nameResolutionSource,
   tunnelsSource,
   loadingSource,
@@ -39,7 +42,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   standardsSource,
   scoresSource,
   linkSchemesSource,
-  sqliteLibrarySource
+  sqliteLibrarySource,
+  accountSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */

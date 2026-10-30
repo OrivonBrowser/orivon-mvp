@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { app, session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
-import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
@@ -32,7 +32,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
+import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
 import { EthServersSource } from './eth-servers-source.js'
@@ -44,7 +44,11 @@ import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
+import { ethNodeStateFrom } from './ethereum-nodes.js'
+import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type SourceOf } from './host-asks.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
+import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -59,6 +63,8 @@ import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
+import { allowedTabChoice } from '../route/site-routes.js'
+import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 
@@ -76,11 +82,20 @@ let choiceWorkers: ChoiceWorkers | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
-const hostAsks = createHostAsks()
+/**
+ * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. The test networks' light clients
+ * ask for a checkpoint each time they start: only while the person has them on, and never in a test build, which asks no server.
+ */
+const hostAsks = createHostAsks({
+  send: (message) => { supervisor?.send(message) },
+  checkpoints: createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url) => await beaconJson(url) })
+})
+
+/** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
+export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
+
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
-/** The node asks being answered, which later asks for the same node share. */
-const asking = new Map<string, Promise<unknown>>()
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
 let hostAsleep = true
 const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
@@ -279,6 +294,7 @@ const hostConfigInputs: HostConfigInputs = {
   installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
+  ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
   renewal,
   ethServers,
@@ -288,23 +304,23 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
+const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
-  routeOf: (origin) => routeOf(origin),
+  barredOf: (origin, webContentsId) => barredOf(origin, webContentsId),
   choiceOf: choiceFieldsOf,
-  profileOf: (origin) => routesOf()?.hub.profileFor(origin),
+  profileOf: (origin, webContentsId) => profileOf(origin, webContentsId),
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
@@ -351,6 +367,7 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
+    hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
@@ -430,30 +447,15 @@ export const verifierSubsystem: Subsystem = {
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
-        nodeWanted: (name) => {
-          const node = NODES.get(name)
-          if (node === undefined) return
-          // Asks that arrive while one is being answered share its answer, each told it: the host asks on every mount and every few seconds of reading.
-          let pending = asking.get(name)
-          if (pending === undefined) {
-            pending = node.ensure().finally(() => { asking.delete(name) })
-            asking.set(name, pending)
-          }
-          pending.then(() => { tellHost(name, node) }, (error: unknown) => { console.error(`[verifier] could not ask for the ${name}:`, error) })
-        }
+        nodeWanted: (name) => { asks.wanted(name) }
       }
     })
     supervisor = host
     idleHost = () => { host.idle() }
-    /** Tells the host what a node is doing; it holds a mount that reads from the node on the answer. */
-    function tellHost (name: string, node: LocalNodeSubsystem): void {
-      const state = node.state()
-      const notice: NodeNotice = { type: 'node', node: name, state: state.state, ...(state.state === 'off' && state.reason !== undefined && { reason: state.reason }), ...(state.state === 'failed' && { reason: state.reason }) }
-      host.send(notice)
-    }
+    const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
     for (const [name, node] of NODES) {
       node.onChange(() => {
-        tellHost(name, node)
+        asks.tell(name, node)
         changed()
       })
       // The host holds the node's endpoint from its start: with the port renewed, it starts afresh (its next request forks it with the new one).

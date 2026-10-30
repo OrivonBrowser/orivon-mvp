@@ -123,6 +123,22 @@ The core enforces, whatever a module says:
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
 function with effect `account` is confirmed on every call, in any section.
 
+## Sharing resources
+
+A network code may define one group, `share`, for seeding, relaying, or providing storage or bandwidth to the
+network. The module is refused unless the group follows the convention: its id is `share`, it is the only group of
+the `resource-sharing` section (risk floor 4), it is browser-only (the module's flag, or the group's) because a site
+never asks for it, and the module's kind is `network-node`.
+
+An integration that answers such a code shows it at install, as a line of its own beside the grant of its type:
+"Shares your bandwidth and storage with the network". The line is fixed, not a switch, because nothing in the browser
+can tell a node to stop sharing: the node seeds over its own network whatever the answer, so offering a switch would
+promise what nothing keeps. It is at the risk of the group raised to the floor of its section (the highest among the
+node's codes when it answers several), and it is kept in the grant record under the id `share`. A node whose profile
+leaves the group out is not shown it. The functions of the group are for the browser to call on the node, and only
+while that grant is on; nothing in this build calls one yet. The line becomes a switch when a caller exists that
+tells the node the answer.
+
 ## Decoders
 
 A decoder turns a payload into the plain facts the confirmation shows ("25 USDC to 0x12..ab, fee 0.40").
@@ -299,7 +315,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
-| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
+| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |

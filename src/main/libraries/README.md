@@ -4,7 +4,8 @@
 named by the hash of its bytes (`<userData>/libraries/<sha256>.wasm`), and an index of what each is (its id, its version,
 its size, when it was first kept and the origins of the sites that use it). A copy is only kept after its bytes hash to
 the hash it is kept under, a crash leaves no half-written file the index names, and removing one leaves every site that
-used it to load its own copy again. `libraries-subsystem.ts` starts the store for a normal window and publishes it as
+used it with its own file, which the store keeps again at the site's next load. `pathOf` names the file of a held copy, which
+the loader links a pinned module to. `libraries-subsystem.ts` starts the store for a normal window and publishes it as
 `ctx.libraries`, for the loader's library route and the install runner; a private session starts none and publishes
 none. `library-rows.ts` is what `orivon://integrations`, Libraries, is sent (a row for each copy, with the sites that use
 it and its size) and the facts the page's `libraries` and `removeLibrary` commands read.
@@ -28,14 +29,33 @@ the code that holds them.
 
 ## Design notes
 
-**A shared copy saves disk and download, nothing else.** A `WebAssembly.Module` cannot cross processes, so every page
-that uses a library still compiles its own. What two sites share is the copy this computer keeps for them: the store holds
-one more file than a site's pin does, and each pinned site still holds and fetches its own.
+**A shared copy is one file on disk. A site's downloads after the answer, and the updates of a kept site, do not fetch it again.** A first visit
+that cached before the answer has already downloaded the module and is only deduplicated on disk. An installed integration's bundle is
+fetched without the store and kept into it after the pin, so in this build an integration holds its own copy beside the store's. A pinned
+site's module is a hard link to the store's file (`cache/library-link.ts` in [`src/loader/`](../../loader/README.md)), so
+the sites that declare a hash and the store hold its bytes once. The link is made in three places: when a site is
+pinned, its module is replaced by a link to the held copy; at the next load of a pinned site once the store holds the copy,
+after taking the site's file or finding it already held (the load that makes the store take it serves the file as pinned); and when the files of a site that is kept or has been answered are downloaded
+(its update, or its download after the person said yes), a declared module whose hash the store holds is staged as a link to
+the held copy and not requested at all. A link is made only after the bytes on both sides are shown to hash to the declared
+hash; where the filesystem refuses one (another volume, a filesystem without links) the site keeps its own file, or the staged
+file is a copy, and nothing fails. A `WebAssembly.Module` still cannot cross processes, so every page that uses a library
+compiles its own.
+
+**Before the person answers, the site is asked for every file it declares.** Not requesting a module the site declares tells the
+site that this computer holds it. So a first visit downloads the module while the question is open, and the pin then links it.
+A site the person has kept can see from its own server that a declared module was not requested; the decision record says what
+that costs.
+
+**Nothing writes through a link.** A pinned file is only ever replaced by a rename (an install, a link) or removed (pruning, a
+removed site), a store file is written to a temporary file and renamed into place or removed, and the files an app writes live in
+a folder beside the pinned ones; no code opens a pinned or a store file for writing. Removing a site unlinks its names and leaves the store's; removing a copy from the store leaves every site's file in
+place. A tool outside Orivon that edits one of these files in place would change every name of it.
 
 **The store is where a site's file is first learned, not trusted.** A module is kept from the site's own pinned copy, and
 only after its bytes hash to the hash the site declared; a copy found under a hash is served only after the site that
-asks for it has shown, from its own pin, that it ships the same bytes. A site cannot declare a hash it does not carry to
-find out what this computer holds, and a load takes no longer when the copy is absent.
+asks for it has shown, from its own pin, that it ships the same bytes. At a load, a site cannot declare a hash it does not
+carry to find out what this computer holds, and the load takes no longer when the copy is absent.
 
 **A private session reads and writes none of it.** Without a store in the context the loader serves every declared
 module from the site's own file and the install runner keeps nothing, so a private window leaves no trace in the

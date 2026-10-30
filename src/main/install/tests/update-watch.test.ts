@@ -47,6 +47,36 @@ describe('startUpdateWatch', () => {
     expect(check).toHaveBeenCalledTimes(2)
   })
 
+  it('leaves out an origin that is paused, and looks at it when it is not', async () => {
+    const check = vi.fn(async (_origin: string) => {})
+    let routed = true
+    startUpdateWatch({ openOrigins: () => ['https://a.eth', 'https://b.eth'], check, intervalMs: 1000, paused: (origin) => routed && origin === 'https://a.eth' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(check.mock.calls.map(([origin]) => origin)).toEqual(['https://b.eth'])
+    routed = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(check.mock.calls.map(([origin]) => origin)).toEqual(['https://b.eth', 'https://a.eth', 'https://b.eth'])
+  })
+
+  it('looks once soon after the start when asked to, and no more than once for that', async () => {
+    const check = vi.fn(async (_origin: string) => {})
+    const stop = startUpdateWatch({ openOrigins: () => ['https://a.eth'], check, intervalMs: 10_000, initialDelayMs: 100 })
+    await vi.advanceTimersByTimeAsync(99)
+    expect(check).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(check).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(check).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('does not look at the start when it is stopped first', async () => {
+    const check = vi.fn(async (_origin: string) => {})
+    startUpdateWatch({ openOrigins: () => ['https://a.eth'], check, intervalMs: 10_000, initialDelayMs: 100 })()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(check).not.toHaveBeenCalled()
+  })
+
   it('defaults to every 30 minutes', () => {
     expect(OPEN_TAB_CHECK_MS).toBe(30 * 60_000)
   })

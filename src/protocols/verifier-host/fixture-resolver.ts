@@ -16,7 +16,11 @@ import type { FromHost } from './protocol.js'
 export const DELAY_KEY = 'delayMs'
 const MAX_DELAY_MS = 30_000
 
-/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS` and `delayMs`. */
+/** The fixture key that names the account that controls the name (`name-owner`), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. */
+export const OWNER_KEY = 'owner'
+export const FIXTURE_OWNER = `0x${'f1'.repeat(20)}`
+
+/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `delayMs` and `owner`. */
 export type FixtureRecords = string | Readonly<Record<string, string>>
 
 /** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>` or `bzz://<reference>`. */
@@ -52,10 +56,19 @@ async function pause (ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+/** Who controls a fixture name and the IPNS key its contenthash names: what a test build answers `name-owner` with, proving nothing a chain would. */
+export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string, readonly ipnsKey: string | null } {
+  const values = typeof entry === 'string' ? { contenthash: entry } : entry
+  const owner = values[OWNER_KEY]?.toLowerCase() ?? FIXTURE_OWNER
+  if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new Error(`fixture owner ${owner} is not a 0x address`)
+  const pointer = values['contenthash'] === undefined ? undefined : fixturePointer(values['contenthash'])
+  return { owner, ipnsKey: pointer?.kind === 'ipns-key' ? pointer.key : null }
+}
+
 function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const provenance = { via: 'fixture' } as const
   const values = typeof entry === 'string' ? { contenthash: entry } : entry
-  const known = new Set(['contenthash', DELAY_KEY, ...Object.values(RECORD_KEYS)])
+  const known = new Set(['contenthash', DELAY_KEY, OWNER_KEY, ...Object.values(RECORD_KEYS)])
   const unknown = Object.keys(values).find((key) => !known.has(key))
   if (unknown !== undefined) throw new Error(`fixture name ${name} has a record key ${unknown} that is not contenthash or one of ${Object.values(RECORD_KEYS).join(', ')}`)
   const records: NameRecord[] = []

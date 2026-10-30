@@ -18,8 +18,8 @@ export interface HostSpec {
   readonly origin: string
   readonly declarationId: string
   /**
-   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a page (a node or a data source)
-   * an install is testing before it writes anything; it never outlives the install.
+   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a network node
+   * (a page or a component) or a data source an install is testing before it writes anything; it never outlives the install.
    */
   readonly kind: 'installed' | 'on-the-fly' | 'install-check'
   /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
@@ -55,10 +55,10 @@ export interface HostPoolDeps {
   /** This process is a private session: it hosts the installed integrations the person allowed there and on-the-fly ones. */
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
-  /** Takes everything the declaration's session holds, of every kind. */
   /** Whether the host of `principal` is carrying work that sleeping it would cut off; such a host is never the one put to sleep. */
   readonly busy?: (principal: Principal) => boolean
-  readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
+  /** Takes everything the declaration's session holds, of every kind. `kind` is the host's own when the pool holds one, else absent (the installed integration being removed). */
+  readonly clearStorage: (origin: string, declarationId: string, kind?: HostSpec['kind']) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
   /** Told of each host's life, whether the host was started by an acquire or by the supervisor's restart. */
   readonly onEvent?: (principal: Principal, event: HostEvent) => void
@@ -86,9 +86,10 @@ export interface HostPool {
   /**
    * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
    * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
-   * Clears the session when there is no host too. Rejects when the exit does not come.
+   * Clears the session when there is no host too. Rejects when the exit does not come. With `kind`, a host of the other kind is left
+   * alone (an installed integration is not the on-the-fly one of the same declaration).
    */
-  end: (principal: Principal) => Promise<void>
+  end: (principal: Principal, kind?: HostSpec['kind']) => Promise<void>
   /** The principal whose host holds the main end `port` of its channel. The channel takes who is speaking from here, never from a message. */
   principalOfPort: (port: HostPort) => Principal | undefined
   /** The adapter of the process that runs the host of `principal` now, if one does. */
@@ -176,8 +177,8 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           const fresh = entry.fresh ?? entry.resolve()
           entry.fresh = undefined
           if (fresh === null || fresh.principal !== entry.spec.principal) {
-            // Gone since the host last started (switched off, revoked): stop the supervisor, so nothing restarts it.
-            queueMicrotask(() => { entry.supervisor.stop() })
+            // Gone since the host last started (switched off, revoked): nothing restarts it, and a later acquire starts it afresh.
+            queueMicrotask(() => { entry.supervisor.idle() })
             return absentHost()
           }
           entry.spec = fresh
@@ -232,6 +233,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refused('private-window')
     let entry = entries.get(principal)
     if (entry?.stopping === true) return refused('ending')
+    // A host of the other kind (the site's own copy, once the integration is installed) leaves, its session cleared, before this one starts.
+    if (entry !== undefined && entry.spec.kind !== spec.kind) {
+      await end(principal)
+      entry = undefined
+    }
     if (entry === undefined) {
       entry = make(spec, resolve)
       entries.set(principal, entry)
@@ -239,12 +245,20 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     entry.lastUsed = now()
     if (!wantsToRun(entry)) {
       // A host put to sleep is still leaving: its successor waits for it, so two never share a session.
-      if (holdsView(entry)) await exited(entry)
-      entry.spec = spec
+      let waited = false
+      if (holdsView(entry)) {
+        waited = true
+        await exited(entry)
+      }
       while ([...entries.values()].filter(counts).length >= MAX_LIVE_HOSTS) {
+        waited = true
         if (!await sleepOne(principal)) return refused('at-capacity')
       }
-      entry.fresh = spec
+      // A wait can outlast a switch-off: what is true after it decides, not what was true when the turn began.
+      const current = waited ? resolve() : spec
+      if (current === null) return refused('unknown')
+      entry.spec = current
+      entry.fresh = current
       entry.supervisor.start()
     }
     const adapter = entry.adapter
@@ -263,9 +277,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     await exited(entry)
   }
 
-  const end = async (principal: Principal): Promise<void> => {
+  const end = async (principal: Principal, kind?: HostSpec['kind']): Promise<void> => {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
+    const present = entries.get(principal)
+    if (kind !== undefined && present !== undefined && present.spec.kind !== kind) return
     const running = endings.get(principal)
     if (running !== undefined) return await running
     const work = (async () => {
@@ -275,7 +291,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         entry.supervisor.stop()
         await exited(entry)
       }
-      await deps.clearStorage(parsed.origin, parsed.declarationId)
+      await deps.clearStorage(parsed.origin, parsed.declarationId, entry?.spec.kind ?? kind)
       entries.delete(principal)
     })().finally(() => { endings.delete(principal) })
     endings.set(principal, work)

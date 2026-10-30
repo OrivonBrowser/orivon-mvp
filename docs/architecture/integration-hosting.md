@@ -19,7 +19,9 @@ of its own. The session is named by the declaration, `persist:integration-<64 he
 `<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
 browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
 channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
-integration is added, and each host of the origin reads it, read-only, at the hash the person accepted.
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
 
 A host:
 
@@ -49,7 +51,7 @@ site's page has not. The network is the browser's alone: a type of the egress cl
 Which hosts run, and when:
 
 - **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
-  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits. Any other host starts
+  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
   when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
   stops is started again on the supervisor's backoff, one second doubling to a minute.
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
@@ -71,8 +73,50 @@ Which hosts run, and when:
   offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
 - **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
   exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **Gone when switched off.** An integration whose every row is off, by the person's switch or by Orivon's list, has its host put
+  to sleep at once, whether or not it has Background execution, and is not started again while it is off. Its session keeps what
+  the host stored and its grants stay: off is not removal. A request the host sends before it has exited is answered `denied`.
+  Switching a row on starts a Background host again at once, also after the browser restarted with the row off; any other starts
+  at its next call. A private session reads the rows and the list when it starts, so a host running there stays until that
+  session ends unless the row is switched off in that window.
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
+
+## Panels
+
+A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
+declaration). A panel is never a tab and never its site's page. It is a view attached over the window,
+in the session of the integration's own host, loading a page of the pinned bundle that the host's handler answers. It therefore has
+the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download) and its storage, and it
+reaches the hosted document of the same declaration through a `BroadcastChannel`, which is not a new surface. It has no
+`window.orivonIntegration`, cannot navigate or open a window, and is not counted as an open page of its site. Only the browser draws
+the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
+pixels on a side, hides the panel. `createPanelView` in `src/main/integration-host/panel-view.ts` is the one place a panel is made.
+
+### The node runner
+
+A network node that declares a `runner` page, a path in its bundle, shows a Node runner section on its page in the Integrations tab with
+Open node runner. The button opens a sheet over that tab. The sheet is the browser's: the node's name and "Node runner", whether its host
+runs, and a Close button. The runner page is a panel laid over the sheet's body, in the session of the node's own declaration, so it hears
+the node's hosted document on a `BroadcastChannel` and asks it to pause or resume. The runner page decides
+what it shows (sync progress, peers, disk use) and the browser decides nothing about it but where it sits: the sheet reports where its body
+is, main works out the rectangle and the panel host validates it. Opening the sheet starts the host if it does not run (not one the supervisor gave up on, which the sheet reports as failing), and while the sheet
+shows, the host is marked busy to the pool and the lifetime manager, so neither the idle timer nor a full pool takes it from a person who is watching it. A
+node with Background execution runs with or without the sheet, and the sheet says so. Closing the sheet closes the panel and does
+not stop the host. A node that is removed or has no `runner` offers no sheet, and an open sheet closes when the node's record changes
+to one without it.
+A node that runs as a component has no page to show: its host answers only the component's checked files, so a page of the bundle cannot
+be loaded in its session. When it declares a background instance it still has a Node runner section, and its sheet is the status line alone
+("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
+component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
+a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
+
+### Sharing resources
+
+A network node that seeds, relays or provides storage or bandwidth to the network says so with the `share` group of its code
+([`standard-boundary-module.md`](standard-boundary-module.md) section Sharing resources). The install question shows it as a fixed line of its own,
+"Shares your bandwidth and storage with the network", separate from the rows for the codes it answers. It is not a switch: nothing in the
+browser tells a node to stop sharing, so the line says what the node does.
 
 ## The page-hosted API
 
@@ -255,8 +299,13 @@ the practice tests. The component has no listener and no datagram socket at any 
 makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there.
-In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
-conformance vectors run through the component runner.
+An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
+but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
+reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
+reads as `PermissionDenied`. Glue that names `wasi:http` is refused there as everywhere. The vectors of the node's codes go through
+the host's channel, so a vector that expects an answer from the network fails the node unless the author marked it `live`, which an
+install skips. The host is ended and its storage cleared before the install goes on, and a component that fails a vector is never
+added.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving

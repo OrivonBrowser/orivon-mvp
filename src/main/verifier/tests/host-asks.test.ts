@@ -74,3 +74,121 @@ describe('what the verifier host asks of main in the middle of a request', () =>
     await vi.waitFor(() => { expect(logged).toHaveBeenCalled() })
   })
 })
+
+describe('what the verifier host asks of an Ethereum node main reaches', () => {
+  const NODE_ID = 'https://nodes.example#node'
+  const codeCall = (id: number, provider: string): Extract<FromHost, { type: 'code-call' }> => ({
+    type: 'code-call', id, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider
+  })
+  /** A standards service whose only node besides the light client is `NODE_ID`, answering every call with a block. */
+  function withNode (): { service: StandardsService, calls: unknown[][] } {
+    const calls: unknown[][] = []
+    const providers = { providersFor: () => [{ id: NODE_ID, name: 'Third node', codes: ['ETH_NET_0_1'] }] }
+    const service = {
+      providers,
+      view: { groupsFor: () => ['ETH_NET_0_1_READONLY'] },
+      router: { callInternal: async (...args: unknown[]) => { calls.push(args); return { number: 5 } } }
+    } as unknown as StandardsService
+    return { service, calls }
+  }
+
+  it('answers a call to the node the host was told of, and only to that one', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service, calls } = withNode()
+    asks.standardsFrom(() => service)
+    const list = asks.ethereumNodes.entries()
+    const handle = list?.find((entry) => entry.kind === 'node')?.handle as string
+    expect(handle).toBeDefined()
+    const events = asks.events(() => undefined)
+    events.codeCall(codeCall(1, handle))
+    events.codeCall(codeCall(2, 'nunknown'))
+    await vi.waitFor(() => { expect(sent).toHaveLength(2) })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 1, ok: true, value: { number: 5 } })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 2, ok: false, code: 'invalid' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('tells the running host the new list when the registry moves a node, and says what state a node is in', () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service } = withNode()
+    asks.standardsFrom(() => service)
+    asks.ethereumNodes.entries()
+    asks.ethereumNodes.changed()
+    expect(sent).toEqual([])
+    asks.nodeStateFrom(() => 'syncing')
+    asks.ethereumNodes.changed()
+    expect(sent).toMatchObject([{ type: 'eth-providers', providers: [{ kind: 'node', name: 'Third node', state: 'syncing' }] }])
+  })
+
+  it('stops the calls still waiting when the host is gone, and sends nothing for them', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service } = withNode()
+    let aborted = false
+    ;(service.router as unknown as { callInternal: unknown }).callInternal = async (...args: unknown[]) => await new Promise((_resolve, reject) => {
+      (args[4] as { signal: AbortSignal }).signal.addEventListener('abort', () => { aborted = true; reject(new Error('stopped')) })
+    })
+    asks.standardsFrom(() => service)
+    const handle = asks.ethereumNodes.entries()?.find((entry) => entry.kind === 'node')?.handle as string
+    asks.events(() => undefined).codeCall(codeCall(1, handle))
+    asks.hostGone()
+    await vi.waitFor(() => { expect(aborted).toBe(true) })
+    expect(sent).toEqual([])
+  })
+})
+
+describe('a test network\'s light client asking for a checkpoint', () => {
+  const ROOT = `0x${'77'.repeat(32)}`
+  const wanted = (id: number, network: 'sepolia' | 'hoodi' = 'sepolia'): Extract<FromHost, { type: 'checkpoint-wanted' }> => ({ type: 'checkpoint-wanted', id, network })
+
+  it('answers with the root main has for that network, to the host that asked', async () => {
+    const fresh = vi.fn(async () => ROOT)
+    const asks = createHostAsks({ checkpoints: { fresh } })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(4, 'hoodi'))
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(fresh).toHaveBeenCalledWith('hoodi')
+    expect(replies[0]).toEqual({ type: 'checkpoint-given', id: 4, root: ROOT })
+  })
+
+  it('answers with no root when main has none to give, so the client keeps the checkpoint it was configured with', async () => {
+    const asks = createHostAsks({ checkpoints: { fresh: async () => undefined } })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(5))
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'checkpoint-given', id: 5 })
+  })
+
+  it('gives no root when no source of checkpoints was handed in', async () => {
+    const asks = createHostAsks()
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(6))
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'checkpoint-given', id: 6 })
+  })
+
+  it('drops the answer to a host that has been replaced meanwhile, so an id of the new host is never answered with the old one\'s root', async () => {
+    let release: (root: string) => void = () => {}
+    const asks = createHostAsks({ checkpoints: { fresh: async () => await new Promise<string>((resolve) => { release = resolve }) } })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).checkpointWanted(wanted(1))
+    asks.hostStarting()
+    release(ROOT)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(replies).toEqual([])
+  })
+
+  it('catches a failure to send the answer, so one dead host cannot become an unhandled rejection', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const asks = createHostAsks({ checkpoints: { fresh: async () => ROOT } })
+    asks.hostStarting()
+    asks.events(() => { throw new Error('the host is gone') }).checkpointWanted(wanted(2))
+    await vi.waitFor(() => { expect(logged).toHaveBeenCalled() })
+  })
+})

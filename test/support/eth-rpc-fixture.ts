@@ -46,6 +46,24 @@ const lookupError = parseAbi(['error OffchainLookup(address sender, string[] url
 const revertError = parseAbi(['error Error(string message)'])
 export const REVERT_DATA = encodeErrorResult({ abi: revertError, errorName: 'Error', args: ['nope'] })
 
+/** The two Chainlink USD proxies on mainnet, lower case as a node receives them, and the selector of `latestRoundData()`. */
+export const ETH_USD_PROXY = '0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419'
+export const BTC_USD_PROXY = '0xf4030086522a5beea4988f8ca5b36dbc97bee88c'
+export const LATEST_ROUND_DATA = '0xfeaf968c'
+
+/** What the fixture's two feeds answer: the price in eight decimals, and how long ago the round was updated (seconds). */
+export interface FixtureFeeds { ethAnswer: bigint, btcAnswer: bigint, ageSeconds: number }
+export const freshFeeds = (): FixtureFeeds => ({ ethAnswer: 222_591_664_788n, btcAnswer: 7_706_193_000_000n, ageSeconds: 30 })
+
+const word = (value: bigint): string => (value < 0n ? (1n << 256n) + value : value).toString(16).padStart(64, '0')
+
+/** `latestRoundData()` of a feed whose round was completed `ageSeconds` ago, in the five words a proxy answers. */
+function feedRound (answer: bigint, ageSeconds: number): Hex {
+  const updatedAt = BigInt(Math.floor(Date.now() / 1000) - ageSeconds)
+  const roundId = 129_127_208_515_966_896_489n
+  return `0x${[roundId, answer, updatedAt - 20n, updatedAt, roundId].map(word).join('')}`
+}
+
 export interface RpcCall { readonly method: string, readonly params: readonly unknown[] }
 type Reply = { readonly result: unknown } | { readonly error: { readonly code: number, readonly message: string, readonly data?: string } }
 
@@ -59,8 +77,13 @@ function lookup (gateway: string, callbackFunction: Hex): Reply {
 }
 
 /** The fixture chain's answer to one call; `gateway` is the origin its lookups name. */
-function answerCall (tx: { to?: string, data?: string }, gateway: string): Reply {
+function answerCall (tx: { to?: string, data?: string }, gateway: string, feeds: FixtureFeeds): Reply {
   const data = tx.data ?? '0x'
+  if (data === LATEST_ROUND_DATA) {
+    const to = tx.to?.toLowerCase()
+    if (to === ETH_USD_PROXY) return { result: feedRound(feeds.ethAnswer, feeds.ageSeconds) }
+    if (to === BTC_USD_PROXY) return { result: feedRound(feeds.btcAnswer, feeds.ageSeconds) }
+  }
   if (data === PLAIN_CALL) return { result: ANSWER }
   if (data === LOOKUP_CALL) return lookup(gateway, CALLBACK)
   if (data === ENDLESS_CALL || data.startsWith(AGAIN)) return lookup(gateway, AGAIN)
@@ -80,7 +103,7 @@ function answerSend (raw: string): Reply {
 }
 
 /** The endpoint without a socket: one JSON-RPC request in, its reply out. */
-export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example'): Reply {
+export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example', feeds: FixtureFeeds = freshFeeds()): Reply {
   const { method, params } = call
   switch (method) {
     case 'eth_chainId': return { result: CHAIN_ID }
@@ -91,7 +114,7 @@ export function ethRpcHandler (call: RpcCall, gateway = 'https://gateway.example
     case 'eth_getTransactionCount': return { result: NONCE }
     case 'eth_getCode': return { result: CODE }
     case 'eth_getStorageAt': return { result: SLOT_ZERO }
-    case 'eth_call': return answerCall(params[0] as { to?: string, data?: string }, gateway)
+    case 'eth_call': return answerCall(params[0] as { to?: string, data?: string }, gateway, feeds)
     case 'eth_estimateGas': return { result: '0x5208' }
     case 'eth_gasPrice': return { result: '0x3b9aca00' }
     case 'eth_maxPriorityFeePerGas': return { result: '0x59682f00' }
@@ -114,6 +137,8 @@ export interface RunningEthRpcFixture {
   readonly sends: string[]
   /** Every path the gateway was asked for. */
   readonly gatewayRequests: string[]
+  /** What the two Chainlink feeds answer; a spec changes it to make a price old or different. */
+  readonly feeds: FixtureFeeds
   close: () => Promise<void>
 }
 
@@ -121,6 +146,7 @@ export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
   const calls: RpcCall[] = []
   const sends: string[] = []
   const gatewayRequests: string[] = []
+  const feeds = freshFeeds()
   let origin = ''
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
@@ -136,7 +162,7 @@ export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
       const call = { method: body.method, params: body.params ?? [] }
       calls.push(call)
       if (call.method === 'eth_sendRawTransaction') sends.push(String(call.params[0]))
-      response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...ethRpcHandler(call, `${origin}/gateway`) }))
+      response.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, ...ethRpcHandler(call, `${origin}/gateway`, feeds) }))
     })
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
@@ -146,6 +172,7 @@ export async function startEthRpcFixture (): Promise<RunningEthRpcFixture> {
     calls,
     sends,
     gatewayRequests,
+    feeds,
     close: async () => await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
   }
 }

@@ -13,6 +13,7 @@ interface OrivonNetworks {
   onChange: (listener: (view: NetworksView) => void) => void
   reportHeight: (height: number) => void
   openIntegrations: () => void
+  integrationAction: (id: string, action: 'review' | 'remove') => void
   close: () => void
 }
 
@@ -61,7 +62,7 @@ const cards = createNetworkCards(container, (id, on) => {
   void networks.setSwitch(id, on).then(async () => await networks.view()).then((view) => { if (view !== null) show(view) })
 })
 
-const integrations = createIntegrationCards(integrationGroup, integrationList, () => { networks.openIntegrations() })
+const integrations = createIntegrationCards(integrationGroup, integrationList, () => { networks.openIntegrations() }, (id, action) => { networks.integrationAction(id, action) })
 
 networks.onChange(show)
 void networks.view().then((view) => { if (view !== null) show(view) })

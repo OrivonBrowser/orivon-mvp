@@ -12,7 +12,7 @@ import { command } from './command.js'
 import { removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
-const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', failing: 'danger', off: 'idle' } as const
+const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 const backKey = (id: string): string => `health-back:${id}`
 
 function stateLine (card: HealthCard): HTMLElement {

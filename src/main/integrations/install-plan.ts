@@ -14,9 +14,10 @@ import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import { SHARE_GROUP } from '../../standards/floors.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
-import { governanceRefusals } from './code-governance.js'
+import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -36,7 +37,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   library: ['component'],
   'data-gathering': ['page'],
   'name-resolution': ['page', 'component'],
-  'network-node': ['page'],
+  'network-node': ['page', 'component'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
@@ -59,7 +60,8 @@ export interface DeclarationContext {
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
 
-function runnableRefusal (declaration: Integration): Refusal | null {
+/** Why this build cannot run the declaration's type in its hosting, or null. */
+export function runnableRefusal (declaration: Integration): Refusal | null {
   const hosting = effectiveHosting(declaration) ?? 'none'
   if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
   // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
@@ -95,6 +97,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
@@ -179,7 +182,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration needs at run time. */
+export function filesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
@@ -192,13 +196,25 @@ function filesOf (declaration: Integration): readonly string[] {
   return [...new Set(paths.filter((path): path is string => path !== undefined))]
 }
 
-function grantsOf (declaration: Integration): readonly PlannedGrant[] {
+/** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
+function sharingRisk (declaration: Integration, standards: StandardsRead): number | undefined {
+  if (declaration.type !== 'network-node') return undefined
+  const risks = declaration.codes.flatMap((code) => {
+    const group = standards.view.groupsFor(code).includes(SHARE_GROUP) ? standards.view.lookup(code)?.groups[SHARE_GROUP] : undefined
+    return group === undefined ? [] : [codeGroupRisk(group.risk, group.section)]
+  })
+  return risks.length === 0 ? undefined : Math.max(...risks)
+}
+
+function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
+  const sharing = sharingRisk(declaration, standards)
   return [
     { id: declaration.type, risk: own.risk, words: own.words, optional: false },
-    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : [])
+    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
+    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])
   ]
 }
 
@@ -219,7 +235,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries)
   ]
-  const grants = grantsOf(declaration)
+  const grants = grantsOf(declaration, deps.standards)
   return {
     id: registryIdOf(origin, declaration),
     principal,

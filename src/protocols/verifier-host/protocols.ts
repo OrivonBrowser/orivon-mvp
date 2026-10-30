@@ -8,8 +8,9 @@ import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
-import { heliosOnly } from '../ens/eth-net-selection.js'
 import { reportingEthWait } from './eth-wait.js'
+import { createEthNodes } from './eth-nodes.js'
+import type { EthNodes } from './eth-nodes.js'
 import type { CcipRequest } from '../ens/resolver.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
@@ -262,26 +263,36 @@ function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: 
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }
 
-function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
+function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes: EthNodes): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
   const resolvers: NameResolver[] = []
   if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
-  if (config.lightClient === undefined) {
-    resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
-    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(config.lightClientOff ?? 'the Ethereum light client is not running') }
-  }
   const route = ethereumRoute(config, deps, tunnel)
+  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+  /** The resolver over the person's nodes in their order, the light client among them when it runs. A name is allowed what a mount is, shared out among the nodes. */
+  const resolverOver = (lightClient: LightClient | undefined): NameResolver => createEnsResolver({
+    ethNet: nodes.selection(lightClient?.provider),
+    ccipRequest,
+    budgetMs: () => paceOn(tunnel).mountTimeoutMs,
+    log: (line) => { console.error(`[verifier] ${line}`) }
+  })
+  /** The light client does not run: a name is still read by the nodes of the person's order, and says why it cannot be verified when there is none. */
+  const withoutLightClient = (why: string): { protocol: Protocol, lightClient: undefined, eth: EthSource } => {
+    const off = offResolver(why)
+    const over = resolverOver(undefined)
+    resolvers.push({ id: 'ens', namespaces: ['.eth'], resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
+    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
+  }
+  if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified')
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
-    resolvers.push(offResolver(why))
-    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
+    return withoutLightClient(why)
   }
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
-  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  // Helios runs in this process and is the person's only Ethereum node here, so the resolver asks it directly; the wait is still reported, as a call of the code would be.
-  resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(lightClient.provider), ccipRequest, log: (line) => { console.error(`[verifier] ${line}`) } }), deps.post))
+  // Helios runs in this process, so the resolver asks it directly when it is the person's first node; the wait is still reported, as a call of the code would be. A node main reaches is a call of the code that main records itself.
+  resolvers.push(reportingEthWait(resolverOver(lightClient), deps.post, nodes.heliosFirst))
   // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
   const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' }
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
@@ -300,9 +311,9 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
   return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
 }
 
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
+export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post)): RunningProtocols {
   const route = routeFor(config.front !== undefined)
-  const ens = startEns(config, deps, route)
+  const ens = startEns(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = {

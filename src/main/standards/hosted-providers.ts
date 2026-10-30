@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
+import { integrationNotOff } from '../integration-host/integration-off.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { SubsystemContext } from '../registry.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -25,7 +26,7 @@ const hubs = new WeakMap<StandardsService, ChannelHub>()
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
 
 /** For each module code a declaration provides, the groups of functions the codes it names cover: a profile covers fewer than its module. */
-function groupsProvided (provided: readonly string[], view: Pick<StandardRegistryView, 'groupsFor'>): Readonly<Record<string, readonly string[]>> {
+export function groupsProvided (provided: readonly string[], view: Pick<StandardRegistryView, 'groupsFor'>): Readonly<Record<string, readonly string[]>> {
   const byModule = new Map<string, Set<string>>()
   for (const code of provided) {
     const module = moduleCodeOf(code)
@@ -53,9 +54,11 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     router: () => standards.useRouter,
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
-      return declaration === undefined ? undefined : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
+      // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.
+      return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
+    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     log

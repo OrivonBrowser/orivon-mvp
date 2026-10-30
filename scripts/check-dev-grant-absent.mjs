@@ -43,8 +43,9 @@ export const DEV_MARKERS = [
   'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', '__orivonDevSiteStorage', 'ORIVON_TEST_RECORD_URLS_ON_LOOPBACK', 'ORIVON_TEST_ETH_RPC', '__orivonDevAskQuestion',
   '__orivonDevGrantCode', 'ORIVON_TEST_INTEGRATION_LOOPBACK', '__orivonDevIntegrationInstall', '__orivonDevIntegrationHostSeal',
   '__orivonDevIntegrationHosting', 'ORIVON_TEST_REVOCATIONS_URL', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevComponent', '__orivonDevCatalogue',
-  '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', 'ORIVON_TEST_INTEGRATION_IDLE_MS',
-  '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe'
+  '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_ESPLORA_URL',
+  '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe',
+  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

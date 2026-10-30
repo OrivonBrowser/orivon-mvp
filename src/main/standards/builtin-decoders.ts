@@ -7,6 +7,7 @@
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
+import { decodeBtc } from '../../wallet/btc/btc-decoder.js'
 import { decodeEth } from '../../wallet/eth/eth-decoder.js'
 import { decodeNostr } from '../../wallet/nostr/nostr-decoder.js'
 
@@ -64,6 +65,7 @@ export function createBuiltinDecoders (): BuiltinDecoders {
 export const builtinDecoders: BuiltinDecoders = createBuiltinDecoders()
 builtinDecoders.register('nostr-0-1', decodeNostr)
 builtinDecoders.register('eth-0-1', decodeEth)
+builtinDecoders.register('btc-0-1', decodeBtc)
 
 export function registerBuiltinDecoder (id: string, decoder: BuiltinDecoder): void {
   builtinDecoders.register(id, decoder)
