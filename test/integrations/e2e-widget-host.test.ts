@@ -92,6 +92,16 @@ async function widgetGone (): Promise<void> {
   expect(gone, 'no widget view is over the window').toBe(true)
 }
 
+/** Waits until the live pages whose address starts with the widget site's widgets folder are exactly `expected`: a view's page has an address once its load has begun, which is later than the view's place in the window. */
+async function widgetPagesAre (expected: readonly string[], why: string): Promise<void> {
+  let seen: string[] = []
+  const matched = await waitFor(async () => {
+    seen = (await addressesStarting(app, prefix())).sort()
+    return JSON.stringify(seen) === JSON.stringify([...expected].sort())
+  }, 20_000)
+  expect(matched, `${why} (last seen ${JSON.stringify(seen)})`).toBe(true)
+}
+
 const move = async (x: number, y: number, width: number, height: number): Promise<unknown> => await callCode(visitor, view, CODE, 'move', [handle, x, y, width, height])
 
 it('[app:widgets-0-1-lists-added-widgets] a page is asked once to see and to show widgets, and is told of exactly the widgets the person added', async () => {
@@ -124,7 +134,7 @@ it('[app:widget-view-stays-inside-the-placing-page] a placed widget appears at t
   const there = await widgetOverTab()
   expect(there?.widgetIndex, 'the widget is the view directly over the tab').toBe((there?.tabIndex ?? -2) + 1)
   expect(await waitFor(async () => await inContents(app, prefix(), 'document.body.dataset.orivon') === 'object', 20_000), 'the widget page ran with the bridge any Web3site gets').toBe(true)
-  expect(await addressesStarting(app, prefix())).toEqual([`${widgetSite.origin}/widgets/weather.html`])
+  await widgetPagesAre([`${widgetSite.origin}/widgets/weather.html`], 'the widget runs its own page')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:widget-view-stays-inside-the-placing-page] the widget follows the page\'s reports and is cut at the edge of the area, never drawn over the browser\'s own controls', async () => {
@@ -143,7 +153,7 @@ it('[app:widget-view-stays-inside-the-placing-page] the widget follows the page\
   // Wholly outside: no view over the window, and the placement lives on to come back.
   expect(await move(0, area.height + 500, 300, 200)).toEqual({ value: true })
   await widgetGone()
-  expect(await addressesStarting(app, prefix())).toHaveLength(1)
+  await widgetPagesAre([`${widgetSite.origin}/widgets/weather.html`], 'the placement lives on while no view is over the window')
   expect(await move(10, 20, 300, 200)).toEqual({ value: true })
   await widgetSettlesAt(at(10, 20, 300, 200))
   const back = await widgetOverTab()
@@ -216,7 +226,7 @@ it('[app:widget-view-stays-inside-the-placing-page] a placement belongs to its p
   expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE }] })
   expect(await callCode(other, second, CODE, 'move', [handle, 0, 0, 100, 100])).toEqual({ value: false })
   expect(await callCode(other, second, CODE, 'remove', [handle])).toEqual({ value: false })
-  expect(await addressesStarting(app, prefix()), 'the first page\'s widget is still alive').toHaveLength(1)
+  await widgetPagesAre([`${widgetSite.origin}/widgets/weather.html`], 'the first page\'s widget is still alive')
   await runCommand(chrome, 'tab.previous')
   await widgetSettlesAt(at(40, 60, 300, 200))
 }, QA_TEST_TIMEOUT_MS)
@@ -235,7 +245,7 @@ it('[app:widget-view-stays-inside-the-placing-page] remove closes the widget, a 
     if ('error' in result) refusedAt = each + 1
   }
   expect(refusedAt, 'the ninth widget of one page is refused').toBe(9)
-  expect(await addressesStarting(app, prefix())).toHaveLength(8)
+  await widgetPagesAre(Array.from({ length: 8 }, () => `${widgetSite.origin}/widgets/clock.html`), 'eight widgets are alive')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:widget-view-stays-inside-the-placing-page] a widget follows the page as it scrolls: moved where the page reports its element, cut at the top, gone past it and back again', async () => {
@@ -245,7 +255,7 @@ it('[app:widget-view-stays-inside-the-placing-page] a widget follows the page as
   expect(await waitFor(async () => await view.evaluate(() => document.body.dataset['ready'] === '1' || document.body.dataset['failed'] !== undefined), 30_000), 'the page placed its widget').toBe(true)
   expect(await view.evaluate(() => document.body.dataset['failed'] ?? null), 'the page placed its widget without an error').toBeNull()
   await widgetSettlesAt(at(40, 400, 300, 200))
-  expect(await addressesStarting(app, prefix()), 'only the page\'s own widget is left').toEqual([`${widgetSite.origin}/widgets/weather.html`])
+  await widgetPagesAre([`${widgetSite.origin}/widgets/weather.html`], 'only the page\'s own widget is left')
 
   const scrollTo = async (top: number): Promise<void> => { await view.evaluate((y) => { window.scrollTo(0, y) }, top) }
   await scrollTo(250)
