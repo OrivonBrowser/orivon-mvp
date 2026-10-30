@@ -1,7 +1,7 @@
 // The code grants (`orivon.use`) a site is asked about again when it loads from a server Orivon cannot check: the groups it was allowed
 // at a broad risk (the one risk table, `../../standards/risk-table.ts`) while its files were checked. A group allowed on a page that
 // was already unchecked is not asked about again over the transport it was given under or a stronger one, because the person saw it then;
-// over a weaker transport, and with no record of the page it was given on, it is, which is the safe side.
+// over a weaker transport, over an Ethereum node that chooses the content itself, and with no record of the page it was given on, it is, which is the safe side.
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
@@ -19,9 +19,9 @@ export interface HeldGrantSource {
 
 const keyOf = (code: string, group: string): string => `use:${code}:${group}`
 
-/** The person saw a page that was already unchecked over this transport or a weaker one, so a load over `transport` has nothing new to say. */
+/** The person saw a page that was already unchecked over this transport or a weaker one, so a load over `transport` has nothing new to say. No grant records a node's choice, so none has seen `node`. */
 const seenUnchecked = (given: GivenUnder | undefined, transport: HeldTransport): boolean =>
-  given === 'unchecked-http' || (given === 'unchecked-https' && transport === 'https')
+  transport !== 'node' && (given === 'unchecked-http' || (given === 'unchecked-https' && transport === 'https'))
 
 export interface HeldCodeGrantDeps {
   readonly use: Pick<BrokerUseMethods, 'granted' | 'hasGrantsSync' | 'revoke'>

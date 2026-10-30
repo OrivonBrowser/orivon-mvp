@@ -71,7 +71,7 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
     guarded: [NOT_NOW, LOAD],
     // Every row is broad by construction, a camera or a microphone included though the table calls those medium, so Load always takes two presses.
     doublePress: [LOAD],
-    doublePressNote: 'Press Load from the server twice: it keeps every permission still switched on.',
+    doublePressNote: `Press ${facts.node === undefined ? 'Load from the server' : 'Load what the node says'} twice: it keeps every permission still switched on.`,
     focus: NOT_NOW
   }
 }

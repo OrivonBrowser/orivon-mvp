@@ -72,8 +72,8 @@ describe('the code grants a site is asked about again', () => {
   })
 
   it('does not hold over the transport a group was given under, or a stronger one, and holds over a weaker one', () => {
-    expect(rig([grant(SIGN, 'sign', 'unchecked-https')]).source.holds(ORIGIN)).toEqual(['http'])
-    expect(rig([grant(SIGN, 'sign', 'unchecked-http')]).source.holds(ORIGIN)).toEqual([])
+    expect(rig([grant(SIGN, 'sign', 'unchecked-https')]).source.holds(ORIGIN)).toEqual(['http', 'node'])
+    expect(rig([grant(SIGN, 'sign', 'unchecked-http')]).source.holds(ORIGIN)).toEqual(['node'])
   })
 
   it('does not hold for a code no module describes now', () => {
@@ -111,12 +111,12 @@ describe('a group given on an unchecked page, over the transport it was given un
     expect(askAbout.mock.calls[0]?.[1]).toMatchObject({ scheme: 'http', others: [{ key: keyOf(SIGN, 'sign') }] })
   })
 
-  it('is confirmed for the transport it was asked over, and stays held over none it was not', async () => {
+  it('is confirmed for the transport it was asked over, and stays held over the ones it was not', async () => {
     const { source, choices } = rig([grant(SIGN, 'sign', 'unchecked-https')])
     askAbout.mockResolvedValue({ load: true, kept: [keyOf(SIGN, 'sign')], dropped: [] })
     await source.held(HTTP)
     expect(choices.confirmedGrants(ORIGIN, 'http')).toEqual([keyOf(SIGN, 'sign')])
-    expect(source.holds(ORIGIN)).toEqual([])
+    expect(source.holds(ORIGIN)).toEqual(['node'])
   })
 
   it('keeps a confirmation of a held group while it is held over either transport', () => {
@@ -126,7 +126,7 @@ describe('a group given on an unchecked page, over the transport it was given un
     expect(rigged.choices.confirmedGrants(ORIGIN, 'http')).toEqual([keyOf(SIGN, 'sign')])
   })
 
-  it('is never asked about when it was given over plain HTTP, on either transport', async () => {
+  it('is never asked about when it was given over plain HTTP, on either server transport', async () => {
     const { source } = rig([grant(SIGN, 'sign', 'unchecked-http')])
     await source.held(NOTICE)
     await source.held(HTTP)

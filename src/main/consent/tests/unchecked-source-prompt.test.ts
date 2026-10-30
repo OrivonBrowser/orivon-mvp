@@ -45,7 +45,8 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.choicesNote).toBe('Switch off what it should not keep when it loads what the node says.')
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
     expect(spec.cancelId).toBe(NOT_NOW)
-    expect(spec.doublePressWhenRisky).toEqual([LOAD])
+    expect(spec.doublePress).toEqual([LOAD])
+    expect(spec.doublePressNote).toBe('Press Load what the node says twice: it keeps every permission still switched on.')
   })
 
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
