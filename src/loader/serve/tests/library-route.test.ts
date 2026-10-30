@@ -254,12 +254,10 @@ describe('a pinned site that declares a library', () => {
       return { linked, handler: await handlerFor(storage, shared.source), shared }
     }
 
-    it('links the pinned file once the store holds the copy, when the copy was already held', async () => {
+    it('links the pinned file when the handler is built, before any response, if the copy is already held', async () => {
       const { linked, handler } = await linking({ '/lib/add.wasm': MODULE }, { [sha(MODULE)]: MODULE })
-      await vi.waitFor(async () => {
-        await get(handler)
-        expect(linked).toHaveBeenCalledTimes(1)
-      })
+      expect(linked).toHaveBeenCalledTimes(1)
+      await get(handler)
       await get(handler)
       expect(linked).toHaveBeenCalledTimes(1)
       expect(linked).toHaveBeenCalledWith(ORIGIN, '/lib/add.wasm', `/store/${sha(MODULE)}`, expect.any(String))

@@ -3,7 +3,7 @@
 // two answers are the same bytes, and the shared copy is only used once the site's own file is shown to hash to the declared
 // hash, so a site cannot declare a hash it does not ship to learn whether the copy is held. No request waits on the shared
 // copy: it is found, kept and hashed in the background, once per module, so a held and an absent copy are answered in the same
-// way and a page that loops on the module drives no hashing (see README.md's Design notes). A site that is not served from
+// way and a page that loops on the module drives a fixed number of hashes for each handler, none for each fetch (see README.md's Design notes). A site that is not served from
 // its pin (an online site) never reaches this file. Once the shared copy is used the site's pinned file is replaced by a link
 // to it, so the module is on disk once (cache/library-link.ts).
 import type { Manifest } from '../../contracts/index.js'
@@ -22,6 +22,8 @@ type Verdict = { readonly state: 'checking' | 'none' } | { readonly state: 'inta
 export interface LibraryRoutes {
   /** The shared copy to serve for the pinned file at `canonicalPath`, or undefined to serve the site's own file. */
   servable: (canonicalPath: string) => Promise<ServableFile | undefined>
+  /** The site's own file as answered, kept readable when the pinned file is replaced by a link to the shared copy while the response is open. */
+  ownFile: (file: ServableFile) => ServableFile
 }
 
 /** `origin`'s library routes, or undefined when its manifest declares no library. */
@@ -100,6 +102,20 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
   }
 
   return {
+    ownFile: (file) => {
+      const verdict = verdicts.get(file.canonicalPath)
+      if (!modules.has(file.canonicalPath) || verdict !== undefined && verdict.state === 'none') return file
+      return {
+        ...file,
+        reopen: async () => {
+          const opened = await file.reopen()
+          const settled = verdicts.get(file.canonicalPath)
+          // The link replaced the pinned file with the shared copy, which was hashed to the same bytes the site's file was.
+          if (opened === undefined || settled?.state !== 'intact' || opened.identity !== settled.identity) return opened
+          return { ...opened, identity: file.identity }
+        }
+      }
+    },
     servable: async (path) => {
       const ref = modules.get(path)
       if (ref === undefined || !await ownCopyMatches(path, ref)) return undefined
