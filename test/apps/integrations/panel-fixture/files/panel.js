@@ -12,7 +12,7 @@ document.getElementById('field').addEventListener('focus', () => { state.focused
 state.local = localStorage.getItem('host-wrote')
 // What a page that wants the keyboard tries: neither may take it from the sheet's frame.
 window.focus()
-document.getElementById('field').focus()
+document.getElementById('field').focus({ preventScroll: true })
 
 const channel = new BroadcastChannel('panel-fixture')
 channel.onmessage = (event) => {
