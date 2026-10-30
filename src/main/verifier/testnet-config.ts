@@ -6,8 +6,9 @@
 import hoodiShipped from './hoodi-checkpoint.json'
 import sepoliaShipped from './sepolia-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS } from './checkpoint.js'
-import type { StoredCheckpoint } from './checkpoint.js'
+import type { CheckpointChoice, StoredCheckpoint } from './checkpoint.js'
 import { fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import type { FetchedCheckpoint, FetchOutcome } from './checkpoint-fetch.js'
 import { TESTNET_ENDPOINTS } from './endpoints.js'
 import type { EthTestSeam } from './test-seam.js'
 import { ETH_TEST_NETWORKS } from '../../protocols/verifier-host/protocol.js'
@@ -32,14 +33,27 @@ export interface TestnetInputs {
 /** How long the beacon servers are given: the host's start waits for it, and a network that cannot be asked starts from the release's checkpoint. */
 const FETCH_DEADLINE_MS = 10_000
 
-async function freshCheckpoint (network: EthTestNetwork, get: NonNullable<TestnetInputs['get']>, nowSeconds: number): Promise<StoredCheckpoint | undefined> {
+/** One attempt to fetch the checkpoint a test network's beacon servers agree on, by the rule mainnet's renewal follows. */
+export async function fetchTestnetCheckpoint (network: EthTestNetwork, get: NonNullable<TestnetInputs['get']>, nowSeconds: number): Promise<FetchOutcome> {
   const { checkpointBeaconApis, consensusRpc, genesisSeconds } = TESTNET_ENDPOINTS[network]
+  return await fetchAgreedCheckpoint(get, checkpointBeaconApis, consensusRpc, nowSeconds, { genesisSeconds, deadlineMs: FETCH_DEADLINE_MS })
+}
+
+export const storedOf = ({ root, timestamp, servers }: FetchedCheckpoint): StoredCheckpoint => ({ root, timestamp, fetchedFrom: servers })
+
+async function freshCheckpoint (network: EthTestNetwork, get: NonNullable<TestnetInputs['get']>, nowSeconds: number): Promise<StoredCheckpoint | undefined> {
   try {
-    const outcome = await fetchAgreedCheckpoint(get, checkpointBeaconApis, consensusRpc, nowSeconds, { genesisSeconds, deadlineMs: FETCH_DEADLINE_MS })
-    return outcome.ok ? { root: outcome.checkpoint.root, timestamp: outcome.checkpoint.timestamp, fetchedFrom: outcome.checkpoint.servers } : undefined
+    const outcome = await fetchTestnetCheckpoint(network, get, nowSeconds)
+    return outcome.ok ? storedOf(outcome.checkpoint) : undefined
   } catch {
     return undefined
   }
+}
+
+/** The checkpoint a network's client may start from: the newest of the release's and `fetched`, none past the age a checkpoint may be. */
+export function chooseTestnetCheckpoint (network: EthTestNetwork, fetched: StoredCheckpoint | undefined, nowSeconds: number, shipped: Shipped = SHIPPED): CheckpointChoice {
+  const { root, timestamp } = shipped[network]
+  return chooseCheckpoint({ root, timestamp }, fetched, nowSeconds)
 }
 
 export async function ethTestnetsConfig ({ switchedOff, seam, nowSeconds, shipped = SHIPPED, get }: TestnetInputs): Promise<NonNullable<HostConfig['ethTestnets']>> {
@@ -53,8 +67,7 @@ export async function ethTestnetsConfig ({ switchedOff, seam, nowSeconds, shippe
       off[network] = 'the Ethereum light client is switched off, so no test network can be read'
       continue
     }
-    const { root, timestamp } = shipped[network]
-    const choice = chooseCheckpoint({ root, timestamp }, (fetched as Partial<Record<EthTestNetwork, StoredCheckpoint>>)[network], nowSeconds)
+    const choice = chooseTestnetCheckpoint(network, (fetched as Partial<Record<EthTestNetwork, StoredCheckpoint>>)[network], nowSeconds, shipped)
     if (choice.ok) {
       const { executionRpcs, consensusRpc } = TESTNET_ENDPOINTS[network]
       clients[network] = { executionRpcs: [...executionRpcs], consensusRpc, checkpoint: choice.checkpoint.root, network }

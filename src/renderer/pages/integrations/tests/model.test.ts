@@ -59,6 +59,7 @@ describe('needsAttention', () => {
     expect(needsAttention(with_({ health: { status: 'needs-setup', reason: 'no node' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'failing', reason: 'x' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'starting' } }))).toBe(false)
+    expect(needsAttention(with_({ state: 'off', health: { status: 'needs-ok', reason: 'new publisher' } }))).toBe(true)
     expect(needsAttention(with_({}))).toBe(false)
     expect(needsAttention(with_({ state: 'off', health: { status: 'needs-setup' } }))).toBe(false)
   })
@@ -153,6 +154,7 @@ describe('the words', () => {
     expect(healthWords({ status: 'off', reason: 'Not the one in use' })).toBe('Not the one in use')
     expect(healthWords({ status: 'needs-setup', reason: 'no Ethereum node' })).toBe('Needs setup: no Ethereum node')
     expect(healthWords({ status: 'failing' })).toBe('Failing')
+    expect(healthWords({ status: 'needs-ok', reason: 'new publisher' })).toBe('Needs your OK: new publisher')
   })
 
   it('reads a row Orivon turned off with the reason, and offers it no control but Remove', () => {

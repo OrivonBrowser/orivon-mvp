@@ -4,6 +4,7 @@
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
+import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { DetailFacts, LevelFact, SiteCodeGrant } from './entry-detail.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -22,7 +23,7 @@ export interface DetailFactsSources {
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
-export const providerIdOf = (entry: IntegrationEntry): string => BUILTIN_ROW_PROVIDERS[entry.id] ?? entry.id
+export const providerIdOf = (entry: IntegrationEntry): string => BUILTIN_ROW_PROVIDERS[entry.id] ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
 
 async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined

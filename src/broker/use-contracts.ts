@@ -141,8 +141,10 @@ export interface BrokerUseMethods {
    */
   endIntegrationVisit (principal: Principal): void
   /**
-   * Every row any site or integration holds on `code`, for a standard whose definition is removed: a grant remembered on it
-   * would otherwise meet whatever module later defines the same code. Main's alone, no transport calls it.
+   * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
+   * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
+   * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
+   * refused one or could not list the stored ones, and a second call finishes the rest.
    */
   forgetCodeEverywhere (code: string): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */

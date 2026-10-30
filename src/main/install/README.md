@@ -16,12 +16,12 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab of the origin is covered at once
 (`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions; an install reloads each tab from the network and takes the
 cover away when the new page is ready, and anything else takes it away at once, with the old version untouched.
-`update-watch.ts` looks again, every 30 minutes, at each origin with an open app tab, and
+`update-watch.ts` looks again, every 30 minutes, at each origin it is given: each origin with an open app tab, and, for the integrations a site offered, each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out an origin the person routed through a tunnel; and
 `dialog-caller.ts` is how a question finds the tab that raised it.
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
-installed integrations back into the live registry at each start. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+installed integrations back into the live registry at each start. Its removal lets go of what an integration kept in the IPFS node through `forgetCodeFiles` of [`../verifier/`](../verifier/README.md). `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
@@ -31,7 +31,7 @@ others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` import
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
 `transport/token-bucket.ts`), [`../../loader/`](../../loader/) (`index.ts` type,
 `manifest/manifest.ts`, `electron/serve.ts`'s `liveCspHeaderFor` and
-`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
+`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
 `update-outcomes*`), [`../dev/`](../dev/) (`dev-mode.ts`, `eth-resolver.ts`'s name pattern, `score-levels.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, `docs/planning/extensions-exploration.md`, wired into

@@ -26,6 +26,7 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
+import { panelOpen } from './panel-open.js'
 import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
@@ -112,7 +113,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const made = createHostPool({
         privateSession: ctx.privateSession,
         onEvent: (principal, event) => { manager?.onEvent(principal, event) },
-        busy: carriesConnections,
+        busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         fork: (spec) => {
           let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
@@ -198,7 +199,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       manager = createLifetimeManager({
         pool: made,
         specOf: (principal) => specOf(principal) ?? onTheFlySpec(principal),
-        busy: carriesConnections,
+        busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),

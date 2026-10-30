@@ -40,13 +40,18 @@ describe('createGrantPrompt', () => {
     expect(result).toBe(true)
   })
 
-  it('resolves false when the user picks the second (Deny) button', async () => {
+  it('reports a pressed Deny as denied, which the caller remembers', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false, clicked: true })
+    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))
+
+    expect(await consent(ORIGIN, 'fs', [])).toBe('denied')
+  })
+
+  it('resolves plain false for a way out that was not a press (Escape, a closed tab, a navigation, an abort)', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))
 
-    const result = await consent(ORIGIN, 'fs', [])
-
-    expect(result).toBe(false)
+    expect(await consent(ORIGIN, 'fs', [])).toBe(false)
   })
 
   it('shows the rendered content -- origin as title, the composed message and detail', async () => {

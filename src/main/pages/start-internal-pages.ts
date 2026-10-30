@@ -90,6 +90,8 @@ import { knownIcon } from '../history/favicon-host.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
+import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
@@ -133,6 +135,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
+  // The host is published after the pages start, so it is read when a runner is asked about or opened.
+  const runnerDeps = (): RunnerSheetDeps | undefined => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -197,6 +204,16 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     integrations: integrationsDomain({
       service: integrations,
       modules: OFFICIAL_MODULES,
+      runner: {
+        has: (id) => { const deps = runnerDeps(); return deps !== undefined && hasRunner(deps, id) },
+        open: async (id, caller) => {
+          const deps = runnerDeps()
+          const found = services.windows.findTab(caller.contents)
+          if (deps === undefined || found === null) return { ok: false, reason: 'unavailable' }
+          const opened = await openRunnerSheet(deps, found, id)
+          return opened.ok ? { ok: true } : { ok: false, reason: opened.reason, ...(opened.detail === undefined ? {} : { detail: opened.detail }) }
+        }
+      },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {

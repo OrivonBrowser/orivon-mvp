@@ -8,7 +8,7 @@ manifest declares the kind and none is held, and revocable in Settings like any 
 
 | File | Job |
 |---|---|
-| `app-media-grants.ts` | Pure: `AppMediaGrants`, the interface the display gate reads. `held` reads the ledger; `request` asks once per page load for a declared kind that is not held |
+| `app-media-grants.ts` | Pure: `AppMediaGrants`, the interface the display gate reads. `held` reads the ledger; `request` asks for a declared kind that is not held, and refuses a kind a no without a pressed Deny covers until the page loads again |
 | `app-media-asker.ts` | Pure: the `SiteAsker` that answers `media` for a registered app's top frame: a device request asks for its kinds, a device check reads `held`, and everything else is `undefined` |
 | `install-media-grants.ts` | The installer: builds the grants over the broker and the request-grant flow, binds them where the display gate finds them, and adds the asker to the registry |
 
@@ -44,10 +44,11 @@ must not turn into a website that is asked per site. Site settings do show such 
 person store a block for it: that block (the site's own, or the `sites.camera` and `sites.microphone` default) wins
 over the app branch, read before any grant is asked, and only for an origin that holds no grant. An origin that holds a grant is the manifest's, never the person's site rule.
 
-**A no is remembered per page load.** The request-grant flow does not record a deny, so a page calling
-`getUserMedia` in a loop would raise a question each time. The grants remember a refusal for the kind on the page
-the tab shows and forget it on the next document. A grant the person gives later, in the site-info popover, is read
-first, so it needs no reload.
+**A pressed Deny is remembered until the person turns the kind on.** The request-grant flow records it in the declined
+record, like the site-info switch, so a page calling `getUserMedia` in a loop, or after a reload, meets a refusal with no
+question until the key's card turns the kind on. The grants keep a per-page set only for an answer that is not a Deny
+(Escape, a closed question): it covers the kind on the page the tab shows and is forgotten on the next document. A grant
+the person gives later, in the site-info popover, is read first, so it needs no reload.
 
 **Revoking records a decline** (`permissions.ts`), so after Revoke the next request is refused without a question,
 until the person switches it on again in the popover.

@@ -11,6 +11,7 @@ import { createPageTracker } from './page-tracker.js'
 import type { PageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
 import { createChildHostRegistry } from './registry.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 
 /** The live pages of every origin in this process, fed from the real windows once this subsystem has started: what ends a site's own integration with the site's last page. */
 export const pageTracker: PageTracker = createPageTracker()
@@ -24,7 +25,7 @@ export const childrenSubsystem: Subsystem = {
     }
 
     const tracker = pageTracker
-    watchPages(app, tracker)
+    watchPages(app, tracker, isIntegrationHost)
 
     const pool = createChildHostPool(getBroker, async (origin, hostSession) => {
       // The host confines WebRTC itself (child-host.ts), so only its proxy is the route's to set.

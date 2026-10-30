@@ -36,8 +36,12 @@ function release (contents: WebContents, tracker: PageTracker): void {
   tracker.recordPageClosed(origin)
 }
 
-/** Wires every 'window' WebContents the process ever makes into `tracker`. */
-export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker): void {
+/**
+ * Wires every 'window' WebContents the process ever makes into `tracker`, but those `ignored` says are no page of a site (an integration's
+ * panel is one: it is a view of the window, and a site's children must not outlive their last tab because of it). `ignored` is asked at
+ * each commit and not when the contents is made, because a view is made before its owner can mark it.
+ */
+export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored: (contents: WebContents) => boolean = () => false): void {
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
     // A new document at the same origin the tab already showed (a reload)
@@ -45,7 +49,7 @@ export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker): void {
     // origin, so a reload of an app's only page passes through zero and
     // fires onceEmpty -- exactly the "reloading the only page ends its
     // children" rule (ADR-0046).
-    contents.on('did-navigate', (_navigateEvent, url) => { commit(contents, tracker, url) })
+    contents.on('did-navigate', (_navigateEvent, url) => { if (!ignored(contents)) commit(contents, tracker, url) })
     contents.on('destroyed', () => { release(contents, tracker) })
     contents.on('render-process-gone', () => { release(contents, tracker) })
   })

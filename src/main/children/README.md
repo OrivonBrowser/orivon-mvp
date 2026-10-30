@@ -28,7 +28,8 @@ types, `policy/origin.ts`, `grants/origin-hash.ts`, `transport/relay/port-transp
 `ControlEvent`/`PortDeliveryFrame`); [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts)
 (`liveCspHeaderFor`); [`../../loader/serve/csp.ts`](../../loader/serve/csp.ts) (`ISOLATION_HEADERS`);
 [`../shell/tab-view.ts`](../shell/tab-view.ts) (`partitionForTarget`); [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts);
-the top-level `channels.ts` and `registry.ts`. `watch-pages.ts` and `child-host.ts` import
+the top-level `channels.ts` and `registry.ts`. `children-subsystem.ts` also asks [`../integration-host/host-view.ts`](../integration-host/host-view.ts)'s
+`isIntegrationHost` which pages are no page of a site (an integration's panel). `watch-pages.ts` and `child-host.ts` import
 `electron` at module scope; `registry.ts` imports `MessageChannelMain` from it as a value too
 (everything else it needs is a type). `page-tracker.ts` is unit-tested under plain vitest, and
 `registry.ts`'s sender check is tested the same way with a synthetic `ControlEvent`.

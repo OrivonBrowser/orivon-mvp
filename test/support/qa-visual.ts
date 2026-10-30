@@ -231,7 +231,8 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
     // Views pair with pages by address: two views or two pages at one address could cross, so neither is compared.
     const sameAddress = pages.filter((p) => p.url() === view.url)
     const page = sameAddress[0]
-    if (page === undefined || sameAddress.length > 1 || recorded.filter((v) => v.url === view.url).length > 1 || view.color === undefined || isContent(view.url)) continue
+    // A view backed fully transparent (the wash of a confirmation) shows what is under it until its page has drawn: no frame of another colour is possible.
+    if (page === undefined || sameAddress.length > 1 || recorded.filter((v) => v.url === view.url).length > 1 || view.color === undefined || view.color.toLowerCase() === '#00000000' || isContent(view.url)) continue
     // A page that paints a gradient (the internal pages) starts it in the colour main backs the view with: its first stop.
     const painted = await page.evaluate(() => [document.documentElement, document.body].flatMap((el) => {
       const style = getComputedStyle(el)
