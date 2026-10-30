@@ -108,7 +108,7 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await withDeclaredTree(dashboardSiteFiles({ version: '1.0.0' })), away: await withDeclaredTree(awaySiteFiles()) }, {})
+      rig = await startRig({ v1: await withDeclaredTree(dashboardSiteFiles({ version: '1.0.0' })), away: awaySiteFiles() }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' } })
       let chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
