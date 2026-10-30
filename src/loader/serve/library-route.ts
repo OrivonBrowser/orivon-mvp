@@ -85,7 +85,7 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
       if (!noted.has(path)) {
         noted.add(path)
         void source.noteUse(ref.sha256, origin).catch(() => {})
-        void linkOwnCopy(path, ref)
+        void linkOwnCopy(path, ref) // orivon:floating-ok -- linkOwnCopy catches its own failure
       }
       return { canonicalPath: path, byteLength, identity, reopen: async () => await source.open(ref.sha256) }
     }
