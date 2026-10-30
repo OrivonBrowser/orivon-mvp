@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeCapabilityGrant } from '../grant-prompt-render.js'
 import { formatOriginForDisplay } from '../grant-prompt-origin.js'
@@ -9,7 +10,8 @@ import { liveDoublePress } from '../../shell/question/question-rows.js'
 
 const askQuestion = vi.fn()
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
-vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
+const holdNavigation = vi.fn(() => () => {})
+vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
 
 const { askAboutUncheckedSource, uncheckedSourceQuestion } = await import('../unchecked-source-prompt.js')
 const { normaliseSpec, viewOf } = await import('../../shell/question/question-spec.js')
@@ -201,6 +203,70 @@ describe('askAboutUncheckedSource', () => {
     askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
     const controller = new AbortController()
     await askAboutUncheckedSource(undefined, facts(), controller.signal)
-    expect(askQuestion.mock.calls[0]?.[2]).toEqual({ signal: controller.signal })
+    const given = (askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal
+    expect(given.aborted).toBe(false)
+    controller.abort()
+    expect(given.aborted).toBe(true)
+  })
+})
+
+describe('askAboutUncheckedSource, about the page the tab shows', () => {
+  class Tab extends EventEmitter {
+    isDestroyed (): boolean { return false }
+  }
+  const SITE = 'https://pick.eth'
+  /** A tab that is on `origin` until `leave` is called; the question panel closes as an Escape would when its signal aborts. */
+  function rig () {
+    const contents = new Tab()
+    let now = SITE
+    const caller = { window: () => undefined, stillOn: (origin: string) => origin === now, contents: () => contents }
+    askQuestion.mockReset()
+    holdNavigation.mockClear()
+    return { contents, caller, leave: (to: string) => { now = to; contents.emit('did-navigate') } }
+  }
+  const pendingUntilAborted = async (_target: unknown, _spec: unknown, options: { signal?: AbortSignal }): Promise<Record<string, unknown>> =>
+    await new Promise((resolve) => { options.signal?.addEventListener('abort', () => { resolve({ response: NOT_NOW, checkboxChecked: false }) }, { once: true }) })
+
+  it('holds the tab where it is while the question is open, and lets go after it', async () => {
+    const { caller, contents } = rig()
+    const release = vi.fn()
+    holdNavigation.mockReturnValueOnce(release)
+    askQuestion.mockImplementationOnce(async () => { expect(release).not.toHaveBeenCalled(); return pressed(NOT_NOW) })
+    await askAboutUncheckedSource(caller as never, facts())
+    expect(holdNavigation).toHaveBeenCalledWith(contents)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('withdraws the question when the tab moves to another site, and loads nothing', async () => {
+    const { caller, leave } = rig()
+    askQuestion.mockImplementationOnce(pendingUntilAborted)
+    const asked = askAboutUncheckedSource(caller as never, facts())
+    leave('https://other.eth')
+    expect(await asked).toEqual({ load: false, kept: [], dropped: [] })
+    expect((askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal.aborted).toBe(true)
+  })
+
+  it('stays open when the tab shows a new page of the same site, which is what its own reload is', async () => {
+    const { caller, leave, contents } = rig()
+    askQuestion.mockImplementationOnce(pendingUntilAborted)
+    const asked = askAboutUncheckedSource(caller as never, facts())
+    leave(SITE)
+    expect((askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal.aborted).toBe(false)
+    contents.emit('destroyed')
+    expect(await asked).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('loads nothing for a press that arrives after the tab left the site', async () => {
+    const { caller, leave } = rig()
+    askQuestion.mockImplementationOnce(async () => { leave('https://other.eth'); return pressed(LOAD, ['0', '1']) })
+    expect(await askAboutUncheckedSource(caller as never, facts())).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('stops watching the tab once it is answered', async () => {
+    const { caller, contents } = rig()
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
+    await askAboutUncheckedSource(caller as never, facts())
+    expect(contents.listenerCount('did-navigate')).toBe(0)
+    expect(contents.listenerCount('destroyed')).toBe(0)
   })
 })

@@ -209,8 +209,10 @@ named by a digest, so the name a store keeps stays short.
 
 **[`unchecked-source-prompt.ts`](unchecked-source-prompt.ts) asks once for all the broad grants, one switch each, every one on.** The
 caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
-no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed,
-and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
+no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed
+and the tab is still on the origin the question is about, and never names a key the question did not offer. The tab is held where it
+is while the question is open, and the question is withdrawn, as Not now, when the tab shows a page of another origin or goes
+(`watchCaller` given the origin, which ignores a new page of the same origin: the load being held commits under it). Not now is the cancel button and the one focused, so a key meant for the
 page lands on the safe answer. Load from the server always takes two presses, whichever rows are on: every row is broad by construction, a camera or a
 microphone included, though the table shows those as medium. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
 `confirmGrants`.
