@@ -9,8 +9,10 @@ import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
+import type { NameOwnerAnswer } from './name-owner-protocol.js'
 
 export * from './gather-protocol.js'
+export * from './name-owner-protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -72,9 +74,6 @@ export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
 
 /** What a read of a test network is answered while the person has them off. */
 export const TESTNETS_OFF_REASON = 'test networks are off'
-
-/** The longest IPNS key a name's owner answer may carry. */
-export const MAX_IPNS_KEY = 128
 
 /** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
 export type TunnelRoute = 'nym' | 'socks5' | 'integration'
@@ -361,15 +360,6 @@ export interface NameRecordsAnswer {
   readonly ownerDefault: { readonly type: string, readonly value: string } | null
   readonly records: readonly { readonly type: ListedRecordType, readonly value: string }[]
   /** Who answered and whether it checked its answer; the weakest of the records', and unproven for a name with none. */
-  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
-}
-
-/** Who controls a `.eth` name, as the shell compares it with what it recorded: the account (lower case), whether the NameWrapper holds the name, and the IPNS key the name's contenthash names, if it names one. */
-export interface NameOwnerAnswer {
-  readonly owner: string
-  readonly wrapped: boolean
-  readonly ipnsKey: string | null
-  /** Who answered and whether it checked its answer; proven only when the owner and the key both are. */
   readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
 }
 
