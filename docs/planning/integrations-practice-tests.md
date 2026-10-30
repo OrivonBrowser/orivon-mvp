@@ -2195,6 +2195,32 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
+````
+PT-S5-05-1  The facts of a real Permit2 request from a live dApp name the spender and the amount
+  Added:     2026-10-30, S5-05, branch wip/int-S5-05
+  Check:     When a live dApp asks for a Permit2 signature through the browser's Ethereum wallet, the confirmation sheet names who may spend, how much of which token, until when and on which network, and not a generic summary of the request
+  Why here:  The unit tests read Permit2 requests written from the contract's published types; only a request a live dApp builds shows that the field order, the types and the domain it sends are the ones the reader recognises
+  Setup:     A build that has the wallet service, the confirmation sheet and the window.ethereum shim, run through the headless launcher with a fresh profile and the built-in Account; no funds are needed, because the request is only read and then declined. A live dApp that signs Permit2 permits, for example the Uniswap interface (app.uniswap.org), reachable from the machine
+  Steps:     1. Open the dApp and connect it with the browser's wallet. 2. In a swap, pick a token the Account has never approved for Permit2 and an amount, and press the button that approves or swaps until the dApp asks for a signature. 3. Read the sheet without answering, and copy the typed-data request from the signing log or from the shim's debug output. 4. Decline
+  Expected:  The sheet's headline reads "Let <the first and last digits of the router's address> spend up to <the amount> <the token>", or "spend all your <the token>, with no limit" with a warning when the dApp asks for the largest amount Permit2 holds (the amount is in the token's smallest unit, with a warning, when the token is not one the browser knows), with rows for the network, the spender's whole address, the token, "Allowed until" (the date the allowance ends, or "no end date" with a warning) and "Signature good until" (the date after which the signed request can no longer be sent). These values equal the ones in the copied request, and the request's verifying contract is the Permit2 address
+  Failure:   A headline that reads "Sign "PermitSingle" for "Permit2"" and the warning that the browser cannot say what the request does: the reader did not recognise the request's shape; compare its types with the contract's. A spender or an amount that differs from the request: the facts do not describe the payload that would be signed
+  Evidence:  A screenshot of the sheet and the copied request
+  Status:    open
+````
+
+````
+PT-S5-05-2  What the built-in Ethereum wallet signs is accepted by an independent tool and a real test network, and the sheet says what each request does
+  Added:     2026-10-30, S5-05, branch wip/int-S5-05
+  Check:     A message, a piece of typed data and a transaction signed through ETH_0_1 verify with a tool that shares no code with the browser, the transaction is accepted by Sepolia, and the confirmation sheet names an unlimited token approval before it is signed
+  Why here:  The unit tests compare the signatures with published values and with two other implementations of the same specifications; only a node of the real network shows that what is signed is a transaction the chain accepts, and only the finished sheet shows how the one-line facts are drawn, cut and escaped
+  Setup:     A build that has the wallet service and the confirmation sheet, run through the headless launcher with a fresh profile and the built-in Account, with the developer setting that makes Sepolia the browser's network, and an Ethereum node on Sepolia the build reaches. Foundry's `cast` installed. The built-in Account's first address funded with test ETH and with a test ERC-20 token. A test page that asks for ETH_0_1 and calls its functions with the values below
+  Steps:     1. Call signMessage with the bytes of "Hello World", read the sheet, and confirm. Run `cast wallet verify --address <the address> "Hello World" <the signature>`. 2. Call signTypedData with the Mail request of EIP-712 and confirm; check the signature with `cast wallet verify --data` on the same JSON. 3. Call signTransaction for approve(<a second address>, 2^256-1) on the test token with chainId 11155111 and leave the nonce, gas and fees out; read the sheet, then confirm. Decode the result with `cast decode-tx` and send it with `cast publish --rpc-url <the node>`. 4. Call signTransaction with chainId 1 and read the answer. 5. Call signMessage with a text of 5 000 characters made of letters, new lines and the character U+202E, and read the sheet
+  Expected:  Step 1 and step 2 print "Validation succeeded". Step 3's sheet reads "Let <spender> spend all your <token>, with no limit" with a warning that the approval is unlimited, and shows the network as Sepolia; the decoded transaction has the nonce, gas limit and fees the sheet showed, `cast publish` returns a hash, and the receipt has status 1. Step 4 rejects with invalid and no sheet appears. Step 5's sheet shows one line of at most 500 characters in which the new lines and U+202E are written as \u{a} and \u{202e}, and no row or warning other than the browser's own
+  Failure:   A signature that does not verify: the payload the Account hashed is not the one the tool hashed; compare the digest in the signing log with `cast hash-message`. A transaction the node refuses with "nonce too low" or "intrinsic gas too low": prepare filled the field from a stale read. A sheet that reads "Contract call (unknown function ...)" for step 3: the facts decoder did not read the data the Account signed. A sheet in step 5 that shows a second line or a right-to-left row: text from the request reached the screen unescaped
+  Evidence:  The sheet's screenshot for steps 1, 3 and 5, the output of `cast` for steps 1 to 3, and the receipt of the transaction
+  Status:    open
+````
+
 ### S5-06 BTC_0_1 built-in Crypto: JSON module + decoder id, BIP84 default + BIP86 lists, PSBT
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
@@ -3196,3 +3222,17 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Status:    open
 ````
 
+### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
+
+````
+PT-FX-54-1  A site that asks to connect to localhost gets the question of a site that asks for 127.0.0.1, on Windows and macOS
+  Added:     2026-10-30, FX-54, branch wip/int-FX-54
+  Check:     The first-visit question of a Web3site whose manifest declares `tcp.connect: ["localhost:5432"]` carries the same warning, the same risk colour and the same "your own device" explanation as the question of a site that declares `tcp.connect: ["127.0.0.1:5432"]`, and a site that declares `localhost.example.com:5432` carries none of it
+  Why here:  The unit tests compare the words and the risk number of the two patterns; only the real question shows that the warning row, its colour and its explanation are drawn for both in each system's window, and that a person reading it would take the name for the device it is
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and three fixture sites served from loopback or by name, identical but for the pattern in their manifest's `tcp.connect`: `localhost:5432`, `127.0.0.1:5432` and `localhost.example.com:5432`
+  Steps:     1. Open the first fixture site and read the question without answering. 2. Close the question, open the second site and read it. 3. Close it, open the third and read it. 4. On the first site, answer Allow and open Site settings
+  Expected:  Steps 1 and 2 show a warned row reading "Connect to localhost" and "Connect to 127.0.0.1", each with the explanation that the host "is your own device" and "is not part of the public internet", at the same risk colour. Step 3 shows a plain row "Connect to localhost.example.com" with no warning. Step 4 lists the grant as a warned row reading "Connect to localhost"
+  Failure:   A plain, unwarned "Connect to localhost" in step 1: the name is rated as a public host again. A warning on step 3: the match on the name `localhost` is too loose and catches a name that only contains it
+  Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
+  Status:    open
+````

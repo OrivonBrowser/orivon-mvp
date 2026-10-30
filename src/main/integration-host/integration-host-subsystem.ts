@@ -193,23 +193,32 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
       const testing = new Map<Principal, HostSpec>()
       const specOf = (principal: Principal): HostSpec | null => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
+      const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
         specOf: (principal) => specOf(principal) ?? onTheFlySpec(principal),
         busy: carriesConnections,
         live: (principal) => made.live().includes(principal),
-        installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
+        installed: installedPrincipals,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
       lifetime = manager
       const kept = manager
-      // The person switched Background execution on or off for an integration whose host is up: the host leaves, and starts again if it still has the grant.
+      // The person switched Background execution on or off for an integration already known: a host that is up under the other setting leaves,
+      // and one that now has the grant starts. An integration seen for the first time (an install) starts with the next launch, as before.
+      const lastBackground = new Map<Principal, boolean>()
       const settleBackground = (): void => {
-        for (const principal of made.live()) {
-          const forked = backgroundAtFork.get(principal)
+        const live = new Set(made.live())
+        for (const principal of new Set([...live, ...installedPrincipals()])) {
           const current = specOf(principal)?.background
-          if (forked === undefined || current === undefined || forked === current) continue
+          if (current === undefined) {
+            lastBackground.delete(principal)
+            continue
+          }
+          const before = backgroundAtFork.get(principal) ?? lastBackground.get(principal)
+          lastBackground.set(principal, current)
+          if (before === undefined || before === current) continue
           kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
         }
       }
@@ -253,7 +262,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
           }
         },
         onFork: (observer) => { observers.push(observer) },
-        launch: kept.launch,
+        launch: async () => {
+          settleBackground()
+          await kept.launch()
+        },
         functionsFrom: (read) => { functionsOf = read },
         onTheFlyFrom: (read) => { onTheFlySpec = read },
         lifetime: {

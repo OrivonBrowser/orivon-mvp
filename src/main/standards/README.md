@@ -47,7 +47,7 @@ chain, and only code that holds the router can learn them. It gives the channel 
 call's depth and deadline and nothing of the parties, so a provider the browser does not ship learns no more than `ProviderContext` carries.
 
 **What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` but the pure decoder file of each coin that `builtin-decoders.ts` registers by id
-(`src/wallet/nostr/nostr-decoder.ts`), or anything that opens a connection.
+(`src/wallet/eth/eth-decoder.ts`, `src/wallet/nostr/nostr-decoder.ts`), or anything that opens a connection.
 
 **Owner stream.** `broker`.
 
