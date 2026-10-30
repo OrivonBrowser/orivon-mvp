@@ -116,7 +116,7 @@ it('with a keyring makes one Main account silently, seals the phrase, and finds 
   const second = await launchShell({ env: { ...NO_TEST_PHRASE, ...FAKE_KEYRING }, reuseProfile: home })
   try {
     expect(await waitFor(async () => (await outcomeOf(second.app))?.kind === 'existing')).toBe(true)
-    expect(await outcomeOf(second.app)).toEqual({ kind: 'existing', opening: 'existing' })
+    expect(await outcomeOf(second.app)).toEqual({ kind: 'existing', opening: 'existing', keyring: true })
     expect((await accountsOf(second.app)).map((account) => account.id)).toEqual([id])
     await delay(ABSENCE_SETTLE_MS / 3)
     expect(readFileSync(keystoreIn(home), 'utf8')).toBe(stored)
@@ -189,9 +189,9 @@ it('in a private window lists the Account row when the person allowed it there, 
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it.skipIf(process.platform !== 'linux')('starts a private window opened from a running window with no wallet folder, though it inherits the keyring and the test phrase', async () => {
+it.skipIf(process.platform !== 'linux')('starts a private window opened from a running window with no wallet folder, though it inherits the keyring', async () => {
   // Without the sandbox, as `test/window/e2e-profiles.test.ts` starts its peer: the process this one starts inherits nothing of it.
-  const { app, chrome } = await launchShell({ sandbox: false, env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE } })
+  const { app, chrome } = await launchShell({ sandbox: false, env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE } })
   try {
     const userData = await userDataOf(app)
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('window.newPrivate') })
@@ -205,7 +205,7 @@ it.skipIf(process.platform !== 'linux')('starts a private window opened from a r
     await delay(ABSENCE_SETTLE_MS * 2)
     expect(existsSync(join(dir, 'wallet'))).toBe(false)
     expect(privatePeer(userData), 'and it is still running').toBeDefined()
-    expect(await accountsOf(app)).toMatchObject([{ label: 'Main account', persisted: false }])
+    expect(await accountsOf(app)).toMatchObject([{ label: 'Main account', persisted: true }])
   } finally {
     for (const pid of peerPids) { try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ } }
     await delay(500)

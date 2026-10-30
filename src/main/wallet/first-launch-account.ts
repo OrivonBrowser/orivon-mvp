@@ -9,7 +9,7 @@ export type FirstLaunchOutcome =
   /** A test build's account, held in memory. */
   | { readonly kind: 'test-account' }
   /** The profile has a keystore, or a copy of one that could not be used: nothing is made. `opening` says which. */
-  | { readonly kind: 'existing', readonly opening: Exclude<KeystoreOpening, 'private' | 'first-start'> }
+  | { readonly kind: 'existing', readonly opening: Exclude<KeystoreOpening, 'private' | 'first-start'>, readonly keyring: boolean }
   | { readonly kind: 'created', readonly id: string }
   | { readonly kind: 'needs-setup', readonly reason: 'no-keyring' | 'not-saved' }
 
@@ -47,7 +47,8 @@ export function createFirstLaunch (deps: FirstLaunchDeps): FirstLaunch {
 
     const opening = await keystore.open()
     if (opening === 'private') return { kind: 'private' }
-    if (opening !== 'first-start') return { kind: 'existing', opening }
+    // hasKeyring opens no seal and raises no prompt, so a profile whose keyring is gone can say so before the first signature.
+    if (opening !== 'first-start') return { kind: 'existing', opening, keyring: await keystore.hasKeyring() }
     if (!await keystore.hasKeyring()) return { kind: 'needs-setup', reason: 'no-keyring' }
     const made = await keystore.create({ label: MAIN_ACCOUNT_LABEL })
     if (made.ok) return { kind: 'created', id: made.account.id }

@@ -10,7 +10,7 @@ export type AccountHealth =
 export interface WalletFacts {
   /** What the first start decided; undefined until it has. */
   readonly outcome: FirstLaunchOutcome | undefined
-  readonly accounts: readonly Pick<KeystoreAccountInfo, 'locked'>[]
+  readonly accounts: readonly Pick<KeystoreAccountInfo, 'locked' | 'persisted'>[]
 }
 
 export const NO_KEYRING_WORDS = 'no OS keyring'
@@ -23,6 +23,7 @@ export function accountHealth (facts: WalletFacts): AccountHealth {
   const { outcome, accounts } = facts
   if (outcome === undefined) return { status: 'starting' }
   if (outcome.kind === 'private') return { status: 'working' }
+  if (outcome.kind === 'existing' && !outcome.keyring && accounts.some((account) => account.persisted)) return { status: 'needs-setup', reason: NO_KEYRING_WORDS }
   if (accounts.length > 0) return accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }
   switch (outcome.kind) {
     case 'needs-setup': return { status: 'needs-setup', reason: outcome.reason === 'no-keyring' ? NO_KEYRING_WORDS : NOT_SAVED_WORDS }

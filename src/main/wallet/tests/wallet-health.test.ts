@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { accountHealth, createWalletHealth } from '../wallet-health.js'
 import type { WalletFacts } from '../wallet-health.js'
 
-const unlocked = { locked: false }
-const locked = { locked: true }
+const unlocked = { locked: false, persisted: true }
+const locked = { locked: true, persisted: true }
 
 describe('the built-in Account', () => {
   it('is starting until the first start has been decided', () => {
@@ -29,24 +29,31 @@ describe('the built-in Account', () => {
   it.each([
     [{ kind: 'created', id: 'a' } as const],
     [{ kind: 'test-account' } as const],
-    [{ kind: 'existing', opening: 'existing' } as const]
+    [{ kind: 'existing', opening: 'existing', keyring: true } as const]
   ])('works for an account that was made, found or given by a test build (%j)', (outcome) => {
     expect(accountHealth({ outcome, accounts: [unlocked] })).toEqual({ status: 'working' })
   })
 
   it('needs setup when every account is locked by the keyring, and works when one still opens', () => {
-    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing' }
+    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing', keyring: true }
     expect(accountHealth({ outcome, accounts: [locked, locked] })).toEqual({ status: 'needs-setup', reason: 'the OS keyring is locked' })
     expect(accountHealth({ outcome, accounts: [locked, unlocked] })).toEqual({ status: 'working' })
   })
 
   it('needs setup, saying so, when the saved accounts could not be read', () => {
-    expect(accountHealth({ outcome: { kind: 'existing', opening: 'set-aside' }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
-    expect(accountHealth({ outcome: { kind: 'existing', opening: 'unreadable' }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'set-aside', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'unreadable', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+  })
+
+  it('needs setup with the words "no OS keyring" when saved accounts remain but the computer no longer has a keyring', () => {
+    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing', keyring: false }
+    expect(accountHealth({ outcome, accounts: [unlocked] })).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+    expect(accountHealth({ outcome, accounts: [{ locked: false, persisted: false }] })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome, accounts: [] })).toEqual({ status: 'working' })
   })
 
   it('works with no accounts when the person removed the last one', () => {
-    expect(accountHealth({ outcome: { kind: 'existing', opening: 'existing' }, accounts: [] })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'existing', keyring: true }, accounts: [] })).toEqual({ status: 'working' })
   })
 })
 

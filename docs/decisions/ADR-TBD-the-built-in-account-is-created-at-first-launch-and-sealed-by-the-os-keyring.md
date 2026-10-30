@@ -24,8 +24,9 @@ where `sealed` is the canonical phrase under `safeStorage`'s asynchronous calls 
   place and marks the account locked; listing accounts never opens a seal.
 - **One writer.** Every write (create, import, re-seal under a rotated key, and later rename and backed-up) is a job in one
   queue over the latest accounts, copies the other accounts' sealed bytes verbatim, and asks the keyring again.
-- **A private runtime holds nothing.** It reads no keystore, asks no keyring, and refuses create, import and reveal. The decision
-  is made from the process being private, before the test phrase and before the folder is looked at, never from what the
+- **A private runtime creates and imports nothing.** It makes no account, copies no key material into its own directory and
+  refuses create and import. With the Account's switch on, it signs from the opening profile's keystore, wired by the signer
+  package; until that lands the row is listed but cannot sign, and `phraseOf` refuses. The first-start decision is made from the process being private, before the test phrase and before the folder is looked at, never from what the
   keyring is like: a private process inherits the environment of the window that opened it. The Account's row follows the
   switch every Account has: a new row answers no, so a private window lists it only when the person turned that switch on in a normal
   window.

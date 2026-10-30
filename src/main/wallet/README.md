@@ -50,9 +50,11 @@ identity seed's re-seal is: each is a read-modify-write of the whole file, so tw
 keyring. The first start therefore runs in the subsystem's `afterReady`, is not awaited (an unlock prompt must not hold the
 start), and ends in a health change.
 
-**A private runtime holds nothing, and says so from the process, not from the keyring.** `createFirstLaunch` decides
+**A private runtime creates and imports nothing, and says so from the process, not from the keyring.** `createFirstLaunch` decides
 `private` from `ctx.privateSession` before it reads the test phrase or looks at the folder; the keystore refuses create,
-import and reveal alike. A private process inherits the environment of the window that opened it, so a real or fake keyring
+import and reveal alike, and copies no key material into the private directory. With the switch on, the private runtime signs
+from the opening profile's keystore, wired by the signer package; until then the row is listed but cannot sign, and the refusal
+of `phraseOf` stands. A private process inherits the environment of the window that opened it, so a real or fake keyring
 and a test phrase reach it, and neither may matter. The Account's row is listed in a private window only when the person turned
 on Allow in private windows for it in a normal window (a new Account row answers no); creating or importing there stays refused.
 

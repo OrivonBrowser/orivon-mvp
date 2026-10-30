@@ -56,7 +56,7 @@ export interface KeystoreOptions {
   /** `<userData>/wallet`. */
   readonly dir: string
   readonly storage: SafeStorageLike
-  /** A private runtime holds nothing: it reads no file, asks no keyring and refuses every change. */
+  /** A private runtime creates and imports nothing and copies no key material into its directory: it refuses every change. Signing there from the opening profile's keystore is the signer package's, so until then it reads no file and reveals nothing. */
   readonly privateSession: boolean
   readonly platform?: NodeJS.Platform
   readonly log?: (message: string) => void

@@ -38,7 +38,7 @@ describe('the first start of a profile', () => {
 
     const again = make({ dir: made.dir, keyring: made.keyring })
     const outcome = await createFirstLaunch({ keystore: again.keystore, privateSession: false, log: quiet }).run()
-    expect(outcome).toEqual({ kind: 'existing', opening: 'existing' })
+    expect(outcome).toEqual({ kind: 'existing', opening: 'existing', keyring: true })
     expect(again.keystore.list().map((account) => account.id)).toEqual([id])
     expect(made.keyring.encrypted).toHaveLength(1)
   })
@@ -67,7 +67,7 @@ describe('a profile that is not at its first start', () => {
     const { keystore, walletDir } = make()
     mkdirSync(walletDir, { recursive: true })
     writeFileSync(join(walletDir, KEYSTORE_FILE), JSON.stringify({ version: 1, accounts: [] }))
-    expect(await createFirstLaunch({ keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'existing' })
+    expect(await createFirstLaunch({ keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'existing', keyring: true })
     expect(keystore.list()).toEqual([])
   })
 
@@ -75,11 +75,11 @@ describe('a profile that is not at its first start', () => {
     const made = make()
     mkdirSync(made.walletDir, { recursive: true })
     writeFileSync(join(made.walletDir, KEYSTORE_FILE), 'garbage')
-    expect(await createFirstLaunch({ keystore: made.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside' })
+    expect(await createFirstLaunch({ keystore: made.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside', keyring: true })
     expect(walletFiles(made.walletDir).filter((name) => name.startsWith(ASIDE_PREFIX))).toHaveLength(1)
 
     const later = make({ dir: made.dir, keyring: made.keyring })
-    expect(await createFirstLaunch({ keystore: later.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside' })
+    expect(await createFirstLaunch({ keystore: later.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'set-aside', keyring: true })
     expect(later.keystore.list()).toEqual([])
     expect(made.keyring.encrypted).toEqual([])
   })
@@ -92,7 +92,7 @@ describe('a profile that is not at its first start', () => {
     made.keyring.backend = 'basic_text'
 
     const again = make({ dir: made.dir, keyring: made.keyring })
-    expect(await createFirstLaunch({ keystore: again.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'existing' })
+    expect(await createFirstLaunch({ keystore: again.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'existing', keyring: false })
     expect(await again.keystore.phraseOf(id)).toEqual({ ok: false, reason: 'locked' })
     expect(again.keystore.list()).toMatchObject([{ id, locked: true }])
     expect(walletFiles(made.walletDir)).toEqual([KEYSTORE_FILE])
@@ -136,5 +136,16 @@ describe('the account of a test build', () => {
     const { keystore } = make({ keyring: fakeKeyring('basic_text') })
     const outcome = await createFirstLaunch({ keystore, privateSession: false, testPhrase: () => 'not a phrase', log: quiet }).run()
     expect(outcome).toEqual({ kind: 'needs-setup', reason: 'no-keyring' })
+  })
+
+  it('reports a keyring that is gone from a profile that has a keystore, without opening a seal', async () => {
+    const made = make()
+    await createFirstLaunch({ keystore: made.keystore, privateSession: false, log: quiet }).run()
+    made.keyring.backend = 'basic_text'
+    const decrypts = made.keyring.encrypted.length
+    const again = make({ dir: made.dir, keyring: made.keyring })
+    expect(await createFirstLaunch({ keystore: again.keystore, privateSession: false, log: quiet }).run()).toEqual({ kind: 'existing', opening: 'existing', keyring: false })
+    expect(again.keystore.list()).toMatchObject([{ locked: false, persisted: true }])
+    expect(made.keyring.encrypted).toHaveLength(decrypts)
   })
 })
