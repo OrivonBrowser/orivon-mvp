@@ -339,8 +339,8 @@ export function createPermissionsController (ctx: SubsystemContext, softeningFor
       await broker.revoke(origin, grantId)
       // A revoke is the person's "no" to that capability, recorded the way a
       // declined install-consent row is, so that dialog does not ask for it
-      // again on the next launch. `app.requestGrant` never consults the
-      // record, so the app can still ask, and an accepted request retires it.
+      // again on the next launch. `app.requestGrant` refuses a recorded
+      // kind with no question until the key's card turns it on.
       if (revoked !== undefined) await addDeclinedCapability(broker, origin, revoked.capability)
     },
 

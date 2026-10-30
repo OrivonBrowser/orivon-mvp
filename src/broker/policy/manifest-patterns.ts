@@ -145,6 +145,23 @@ export function widensInvisibleLimits (previous: InvisibleLimitFields | undefine
 }
 
 /**
+ * `widensInvisibleLimits` for the kinds an update asks about (`asked`): a limit of a kind nothing asks about (a refused
+ * `fs`, `id` or network kind the person holds nothing of) is left out of both sides, since no question or grant follows
+ * it and it must not turn a question into one about rows the person already allows.
+ */
+export function widensAskedLimits (previous: InvisibleLimitFields | undefined, next: Capabilities, asked: PatternSet): boolean {
+  const kinds = Object.keys(asked)
+  const keepFs = kinds.includes('fs')
+  const keepId = kinds.includes('id')
+  const keepNet = kinds.some((kind) => kind.startsWith('tcp.') || kind.startsWith('udp.') || kind.startsWith('https.'))
+  const { id, fs, net, ...rest } = next
+  return widensInvisibleLimits(
+    { id: keepId ? previous?.id : undefined, fs: keepFs ? previous?.fs : undefined, net: keepNet ? previous?.net : undefined },
+    { ...rest, ...(keepId && id !== undefined ? { id } : {}), ...(keepFs && fs !== undefined ? { fs } : {}), ...(keepNet && net !== undefined ? { net } : {}) }
+  )
+}
+
+/**
  * The site-info popover's "off" switch (../../main/permissions/site-
  * switches.js) must stick across the origin's next visit: `decideUpdate`'s
  * widening check (./update.ts) sees only what a manifest DECLARES, with no
