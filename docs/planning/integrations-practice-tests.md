@@ -3208,6 +3208,8 @@ PT-FX-56-1  A real installed app whose forked program asks for a standard shows 
   Expected:  Steps 2 and 3: nothing is drawn over the second tab and what is typed lands in its text box. Step 4: the question is in the app's tab, names the app, and Allow gives the program its handle. Step 5: the question goes with the tab and the program's ask fails as closed
   Failure:   A question over the second tab, or typing that stopped landing in the text box: the question was drawn in the tab in front. A question in the app's tab that stays after the tab shows another page: it was watching the hidden page
   Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
+  Status:    open
+````
 ### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
 
 ````
