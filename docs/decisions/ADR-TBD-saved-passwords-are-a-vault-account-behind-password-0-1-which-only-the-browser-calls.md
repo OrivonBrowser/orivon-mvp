@@ -18,7 +18,8 @@ chooser and the fill ask for logins through the standard code `PASSWORD_0_1`, a 
   router would otherwise let reach any browser-only code.
 - **Four functions.** `listForSite(origin)`, `reveal(accountId, origin, id)`, `save(accountId, origin, username, password)` and
   `remove(accountId, id)`. A login is named by the Account that holds it and the id it has there; every vault Account of the
-  registry is asked to list, and the built-in one is the only one that exists until a third party installs another.
+  registry is asked to list, and the built-in one is the only one that exists until a third party installs another. *Provisional:* this
+  build asks the built-in vault alone; installed Accounts being listed settles it.
 - **A vault Account cannot be mistaken for a wallet Account.** Its descriptor is symmetric, scheme `os-keyring`, capability
   `password-entry`, with an empty key list and no derivation path, so the wallet never places it under a coin. It signs nothing,
   gives no key, refuses every request but its four operations, refuses to be removed (logins are removed one at a time in

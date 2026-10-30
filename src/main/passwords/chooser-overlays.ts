@@ -33,6 +33,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   let choices: Choice[] = []
   let selected = -1
   let shownAt = 0
+  let showing = 0
   const activeTab = (): string | null => window.tabs.getState().activeTabId
 
   /** The logins every vault Account holds for the page in front. A private window and a store that cannot keep logins ask no vault at all. */
@@ -88,9 +89,11 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     show: async () => {
       const id = activeTab()
       if (id === null) { close(); return undefined }
+      const turn = ++showing
       const state = forms.loginState(id)
       const logins = await loginsFor(id)
-      // The person may have gone to another tab while the vaults answered.
+      // The overlay may have closed, or the person gone to another tab, while the vaults answered.
+      if (turn !== showing) return undefined
       if (activeTab() !== id) { close(); return undefined }
       generated = state.signUp ? generatePassword() : null
       if (logins.length === 0 && generated === null) { close(); return undefined }
@@ -132,6 +135,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     // A press on the chooser under a box gives it the keyboard for an instant; the host hands it straight back.
     focused: () => { if (mode === 'field') forms.chooserPressed() },
     closed: (reason) => {
+      showing += 1
       if (mode === 'field') forms.setKeys(null)
       // Escape is the person saying no: the chooser does not reopen by itself for this page.
       if (reason === 'escape' && tabId !== null) forms.dismissChooser(tabId)

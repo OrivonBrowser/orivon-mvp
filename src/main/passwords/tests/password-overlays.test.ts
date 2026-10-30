@@ -367,6 +367,23 @@ describe('the chooser', () => {
     expect(r.sends).toEqual([])
   })
 
+  it('keeps no keys and fills nothing when the overlay closed while the vaults were answering', async () => {
+    const r = rig()
+    const { handler } = attach(passwordSuggestOverlay, r)
+    await onLoginPage(r)
+    const list = r.services.passwordCode.listForSite.bind(r.services.passwordCode)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    r.services.passwordCode.listForSite = async (origin) => { await gate; return await list(origin) }
+    const shown = handler.show?.(undefined)
+    handler.closed?.('blur')
+    release()
+    expect(await shown).toBeUndefined()
+    expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
+    expect(await handler.request({ type: 'fill', accountId: accountHandle(builtInRef(r.vault)), id: r.vault.list(ORIGIN)[0]?.id })).toBeUndefined()
+    expect(r.sends).toEqual([])
+  })
+
   it('sends nothing to a page that moved to another origin between the choice and the fill', async () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
