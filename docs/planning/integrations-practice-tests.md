@@ -3410,6 +3410,32 @@ PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes
   Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
   Status:    open
 ````
+
+### FX-50 A library module several sites declare is held once: a pin links it to the store and does not fetch it again
+
+````
+PT-FX-50-1  Two Web3sites that declare one library hold its file once on disk, on Windows and macOS
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     After two Web3sites that declare the same library are pinned, each site's pinned module and the shared copy are one file on disk under three names, and both pages load
+  Why here:  The unit tests and the end-to-end specs run on the machine that builds them; whether the system's hard links (NTFS on Windows, APFS on macOS) make one file of the three, and whether renaming a link over a file the page has open succeeds there, differs from Linux
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, with the profile's folder on the system drive. Two Web3sites that declare the same library by the same hash (the fixture sites of test/apps/integrations/library-a and library-b, published to a gateway the build reaches). A way to list a file's names: `fsutil hardlink list <file>` on Windows, `stat -f "%i %l" <file>` on macOS
+  Steps:     1. Launch the build and open the first site; answer the question and let it be kept (Settings, Web3sites lists it). 2. Open the first site again so it is served from its pin. 3. List the names of the shared copy (the .wasm file in the profile's libraries folder). 4. Open the second site, answer, and open it again once kept. 5. List the names of the shared copy again. 6. Delete the first site from Settings, Web3sites, and list the names once more. 7. Remove the copy from orivon://integrations, Libraries (two presses), and open the second site
+  Expected:  Step 3 lists two names (the store's and the first site's pinned file, under apps/<sha256 of the origin>/code/). Step 5 lists three. Step 6 lists two and the second site still loads. Step 7 leaves the second site loading, and the copy returns to the libraries folder after that visit. Both pages read the same hash of the module in their titles
+  Failure:   One name at every step: the system refused the link and the sites kept their own files (read the log for "was not linked"). A page that fails to load after step 2 or 4: the rename over the open file failed on that system; read the log for the link and the error code. A second .wasm in the libraries folder: the two sites declare different hashes
+  Evidence:  The name listings after steps 3, 5 and 6, a screenshot of the Libraries row, and the log lines naming the module
+  Status:    open
+
+PT-FX-50-2  A profile whose libraries folder is on another volume keeps working, with a copy in place of a link
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     When the libraries folder is on a different volume from the sites' folders, pinning a site that declares a held library still succeeds and loads, the pinned module being a copy of the shared one
+  Why here:  A link between volumes fails only on a machine with two volumes; the unit test simulates the refusal, not the system's error or what the profile looks like after it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, a second volume or disk image, and a fresh profile in which the libraries folder (inside the profile) has been replaced by a link to a folder on the second volume before the first launch. The fixture sites of test/apps/integrations/library-a and library-b on a gateway the build reaches
+  Steps:     1. Launch and pin the first site, then open it again. 2. Pin the second site and open it again. 3. Compare the files' identities as in the first test (file id or inode) for the shared copy and each site's pinned module
+  Expected:  Both sites load. The three files have three identities, equal bytes (hash tool), and the log has no line saying a download failed or an install could not be written.
+  Failure:   A site that does not appear in Settings, Web3sites: the copy fallback failed and the install was rejected (read the log for "could not be written to local storage"). A pinned module with different bytes: the fallback copied a file other than the held one
+  Evidence:  The identity listings, the hash of each file, and the log
+  Status:    open
+````
 ### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
 
 ````
