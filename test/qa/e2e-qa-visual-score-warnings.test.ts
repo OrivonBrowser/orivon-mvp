@@ -27,9 +27,11 @@ import type { QuestionSpec } from '../../src/main/shell/question/question-spec.j
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The key popup's title names the fixture site's random port; the Web3 Score page's first line, a provider's. */
+/** The key popup's title names the fixture site's random port. */
 const POPUP_ORIGIN: Rect = { x: 224, y: 86, width: 370, height: 22 }
-const PROVIDER_URL: Rect = { x: 224, y: 84, width: 370, height: 22 }
+/** The Web3 Score page's line that names the provider's address, where its random port is: below the warnings, then at the top once the page is scrolled to its end. */
+const PROVIDER_URL: Rect = { x: 224, y: 593, width: 370, height: 22 }
+const PROVIDER_URL_SCROLLED: Rect = { x: 224, y: 94, width: 370, height: 22 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -150,16 +152,16 @@ for (const scheme of SCHEMES) {
         check('the page lists both warnings, each named', (await popup.locator('.warning-text').allTextContents()).join('|') === 'Warning from Orion: phishing|Warning from Kann: wallet drainer')
         check('and names the lowest Security level and who gave it', security === 'Security: Level 2 (lowest, from Kann)', security ?? '')
         await state(check, app, `site-info-score-warning-page-${scheme}`, {
-          expected: 'The Web3 Score page opens with the back arrow and the title "Web3 Score", the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then the heading "WEBSITE LEVEL 4" with its four rungs L1 to L4, and the start of the indigo Developer mode note, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
+          expected: 'The Web3 Score page opens with the back arrow and the title "Web3 Score", the small grey heading "WARNINGS" and two rounded rows in pale red (dark red in the dark scheme) with bold dark red text: "Warning from Orion: phishing" with the line "Copies a wallet login page." under it in small type, and "Warning from Kann: wallet drainer". A rule, then the heading "WEBSITE LEVEL 4" with its four rungs L1 to L4, then the indigo Developer mode note, the "Observed by this browser" lines and, at the popup\'s lower edge (a little above the window\'s), the line "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it; the popup is as tall as the window allows and its scrollbar is at the right edge. Nothing overlaps and nothing scrolls sideways.',
           action: 'Pressed the connection row to open the Web3 Score page.',
           ignore: [FIXTURE_ADDRESS, PROVIDER_URL]
         })
         await popup.locator('.security-line').evaluate((line) => { line.scrollIntoView({ block: 'start' }) })
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-score-warning-security-${scheme}`, {
-          expected: 'The Web3 Score page scrolled so its Security line is at the top: "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, a rule, the small grey heading "EVERY PROVIDER" and two rounded rows, Orion with a small "first" tag and Kann, each saying Level 4 with a green shield, then a rule and the Delivery level D1 section: the D1 row marked in red, D2 and D3 in grey, the line that D3 needs fetching peer-to-peer, and the start of the DDOC row, which the popup cuts at its lower edge because the page scrolls. Nothing overlaps and nothing scrolls sideways.',
+          expected: 'The Web3 Score page scrolled to its end, the popup as tall as the window allows: the "Observed by this browser" lines at the top, then "Security: Level 2 (lowest, from Kann)" with "Unaudited admin key." under it in small grey type, a rule, the small grey heading "EVERY PROVIDER" and two rounded rows, Orion with a small "first" tag and Kann, each saying Level 4 with a green shield, then a rule and the Delivery level D1 section: the D1 row marked in red, D2 and D3 in grey, the line that D3 needs fetching peer-to-peer, and under a rule the DDOC, Connections and Operations rows and the last line "Observed by this browser, never guaranteed." whole above the lower edge of the popup. Nothing overlaps and nothing scrolls sideways.',
           action: 'Scrolled the Web3 Score page to its Security line.',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, PROVIDER_URL_SCROLLED]
         })
         await closeSiteInfo(app, popup)
       })

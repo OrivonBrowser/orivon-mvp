@@ -259,3 +259,6 @@ export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-compone
  * integration that host runs for (src/main/integration-host/component-egress.ts).
  */
 export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
+
+/** Ordinary tab -> main, request and reply (`ipcRenderer.invoke`): a dev-only WebAuthn probe's create, get and cancel, answered as one JSON string by the probe authenticator (src/main/dev/webauthn-probe-authenticator.ts). Compiled out of an ordinary build. */
+export const WEBAUTHN_PROBE_CHANNEL = 'orivon-dev:webauthn-probe'

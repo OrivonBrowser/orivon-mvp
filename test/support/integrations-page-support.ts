@@ -71,6 +71,16 @@ export async function describeBuiltIns (app: ElectronApplication, builtIns: read
   }, builtIns)
 }
 
+/** Installs a row into the running browser as the last step of an install does, which is what puts it in the registry's order. */
+export async function installRow (app: ElectronApplication, row: NewInstalled): Promise<void> {
+  const took = await app.evaluate((_, input) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { install: (row: unknown) => boolean } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    return hook.install(input)
+  }, row)
+  expect(took, 'the registry took the row').toBe(true)
+}
+
 /** Marks rows as turned off by Orivon, by id with the reason, as a revocation list would; the page shows it when it draws again. */
 export async function turnOff (app: ElectronApplication, reasons: Readonly<Record<string, string>>): Promise<void> {
   await app.evaluate((_, marked) => {

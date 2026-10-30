@@ -91,6 +91,24 @@ describe('clearing browsing data', () => {
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 
+  it('forgets what sites were let use from the browser with site settings, and with nothing else', async () => {
+    const forgetCodeGrants = vi.fn(async () => {})
+    const { deps } = setup()
+    const withCodes = { ...deps, forgetCodeGrants }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'all' }, withCodes)
+    expect(forgetCodeGrants).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withCodes)
+    expect(forgetCodeGrants).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the code grants when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetCodeGrants = vi.fn(async () => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants })).toEqual({ ok: false, failed: ['codeGrants'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

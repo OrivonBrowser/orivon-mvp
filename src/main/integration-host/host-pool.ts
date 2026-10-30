@@ -18,7 +18,7 @@ export interface HostSpec {
   readonly origin: string
   readonly declarationId: string
   /**
-   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a page node
+   * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a page (a node or a data source)
    * an install is testing before it writes anything; it never outlives the install.
    */
   readonly kind: 'installed' | 'on-the-fly' | 'install-check'

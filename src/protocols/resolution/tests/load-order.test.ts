@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText, rowNameOf,
-  moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
+  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, badgeOfType, encodeLoadOrder, installedRowName, ipfsSourceOf, isLoadOrderText, isRowId, listIndexFor, loadEntryId, loadSlotsOf, loadTableOf, rowNameOf,
+  rowTypeOf, moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
 } from '../load-order.js'
+import type { InstalledRows, TableSource } from '../load-order.js'
 
 const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 
@@ -133,3 +134,143 @@ describe('the one name of the table', () => {
     expect(ROW_WORDS['ipfs-node'].name).toBe("Orivon's IPFS node")
   })
 })
+
+const INSTALLED = 'https://arweave.example#gather'
+const FAST = 'https://fast.example#gateway'
+const FAST_ROWS: InstalledRows = { [FAST]: { type: 'ipfs', name: 'Fast gateway' }, 'https://bee.example#swarm': { type: 'bzz', name: 'Swarm - Bee' } }
+
+describe('the words of a row an installed source brought', () => {
+  it('puts the record type\'s badge before the declaration\'s name, once', () => {
+    expect(installedRowName({ type: 'ipfs', name: 'Fast gateway' })).toBe('IPFS Fast gateway')
+    expect(installedRowName({ type: 'ipfs', name: 'Fast IPFS gateway' })).toBe('Fast IPFS gateway')
+    expect(installedRowName({ type: 'bzz', name: 'Bee' })).toBe('Swarm Bee')
+    expect(badgeOfType('arw')).toBe('Arweave')
+    expect(badgeOfType('ddoc')).toBe('DDOC')
+  })
+
+  it('names an installed row by its words, a built-in by the table\'s, and anything else by itself', () => {
+    expect(rowNameOf(FAST, FAST_ROWS)).toBe('IPFS Fast gateway')
+    expect(rowNameOf(FAST)).toBe(FAST)
+    expect(rowNameOf('ipfs-node', FAST_ROWS)).toBe("Orivon's IPFS node")
+    expect(rowNameOf('constructor', FAST_ROWS)).toBe('constructor')
+  })
+
+  it('types a built-in row by the table and an installed row by what the integration gathers', () => {
+    expect(rowTypeOf('swarm-node')).toBe('bzz')
+    expect(rowTypeOf(FAST, FAST_ROWS)).toBe('ipfs')
+    expect(rowTypeOf(FAST)).toBeUndefined()
+    expect(rowTypeOf('toString', FAST_ROWS)).toBeUndefined()
+  })
+})
+
+describe('rows an installed source brings', () => {
+  it('accepts an installed row id beside the built-in rows, in the order and with the modes the text gives it', () => {
+    const text = `owner:on ipfs-node:on ${INSTALLED}:ask swarm-node:on ipfs-gateways:ask https:on http:off`
+    expect(parseLoadOrder(text)).toEqual([
+      { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: INSTALLED, mode: 'ask' }, { id: 'swarm-node', mode: 'on' },
+      { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+    ])
+    expect(encodeLoadOrder(parseLoadOrder(text) ?? [])).toBe(text)
+  })
+
+  it('names a source that gathers several record types by the row of each', () => {
+    expect(isRowId(`${INSTALLED}@arw`)).toBe(true)
+    expect(isRowId(`${INSTALLED}@Arw`)).toBe(false)
+  })
+
+  it.each([
+    ['an installed row twice', `${DEFAULT_TEXT} ${INSTALLED}:on ${INSTALLED}:off`],
+    ['an id with no declaration', `${DEFAULT_TEXT} https://arweave.example:on`],
+    ['an id that is not an origin', `${DEFAULT_TEXT} arweave#gather:on`],
+    ['an installed row and a built-in missing', `${INSTALLED}:on owner:on`],
+    ['a built-in that does not allow the mode', `owner:ask ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off ${INSTALLED}:on`]
+  ])('refuses %s', (_what, text) => {
+    expect(parseLoadOrder(text)).toBeUndefined()
+  })
+
+  it('lets an installed row take any mode, and leaves the others as they are', () => {
+    const rows = parseLoadOrder(`${DEFAULT_TEXT} ${INSTALLED}:on`) ?? []
+    expect(setMode(rows, INSTALLED, 'ask').at(-1)).toEqual({ id: INSTALLED, mode: 'ask' })
+    expect(setMode(rows, 'owner', 'ask')).toBe(rows)
+  })
+})
+
+describe('the table the registry holds', () => {
+  const row = (id: string, key: string, state: string, order: number, builtIn = true): TableSource & { name: string } => ({ id, key, type: 'data-gathering', state, order, builtIn, name: id })
+  const builtins = [
+    row(loadEntryId('owner'), 'contenthash', 'on', 0), row(loadEntryId('ipfs-node'), 'ipfs', 'on', 1), row(loadEntryId('swarm-node'), 'bzz', 'on', 2),
+    row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 3), row(loadEntryId('https'), 'https', 'on', 4), row(loadEntryId('http'), 'http', 'off', 5)
+  ]
+
+  it('is the default order for the rows a fresh profile holds', () => {
+    expect(loadTableOf(builtins).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('follows the numbers the rows hold, not the order they are listed in, and ignores every other type', () => {
+    const shuffled = [...builtins].reverse()
+    expect(loadTableOf([...shuffled, { ...row('builtin:helios', 'ETH_NET_0_1_READONLY', 'on', 0), type: 'network-node' }]).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('names an installed row by its id, and by its id and record type when one source gathers several', () => {
+    const alone = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false)])
+    expect(alone.at(-1)?.row).toEqual({ id: INSTALLED, mode: 'on' })
+    const several = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false), row(INSTALLED, 'magnet', 'off', 7, false)])
+    expect(several.slice(-2).map((each) => each.row)).toEqual([{ id: `${INSTALLED}@arw`, mode: 'on' }, { id: `${INSTALLED}@magnet`, mode: 'off' }])
+  })
+
+  it('reads a mode a built-in row does not allow as Off, and leaves out a built-in this module does not define', () => {
+    const odd = [row(loadEntryId('owner'), 'contenthash', 'ask', 0), row('builtin:load-torrent', 'magnet', 'on', 1), row('builtin:other', 'ipfs', 'on', 2)]
+    expect(loadTableOf(odd).map((each) => each.row)).toEqual([{ id: 'owner', mode: 'off' }])
+  })
+
+  it('reads an idle row as Off', () => {
+    expect(loadTableOf([row(INSTALLED, 'arw', 'idle', 0, false)]).map((each) => each.row)).toEqual([{ id: INSTALLED, mode: 'off' }])
+  })
+})
+
+describe('the places of the table', () => {
+  const row = (id: string, key: string, state: string, order: number, extra: Partial<TableSource> = {}): TableSource & { name: string } => ({ id, key, type: 'data-gathering', state, order, builtIn: true, name: id, ...extra })
+  const gap = (key: string, order: number): TableSource & { name: string } => row(`builtin:no-source-${key}`, key, 'off', order, { placeholder: true })
+  const sources = [
+    row(loadEntryId('owner'), 'contenthash', 'on', 0), row(loadEntryId('ipfs-node'), 'ipfs', 'on', 1), gap('arw', 2), row(loadEntryId('swarm-node'), 'bzz', 'on', 3),
+    row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 4), gap('magnet', 5), row(loadEntryId('https'), 'https', 'on', 6), row(loadEntryId('http'), 'http', 'off', 7)
+  ]
+  const ids = (list: ReadonlyArray<{ readonly source: { readonly id: string } }>): string[] => list.map((each) => each.source.id.replace('builtin:', ''))
+
+  it('has no row for a placeholder in the table the walk follows, whatever its state', () => {
+    expect(loadTableOf(sources).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+    expect(loadTableOf(sources.map((each) => each.placeholder === true ? { ...each, state: 'on' } : each)).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('draws a placeholder where it stands among the rows, as an Off row that names its record type', () => {
+    const slots = loadSlotsOf(sources)
+    expect(ids(slots)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'load-swarm-node', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
+    expect(slots.filter((slot) => slot.gap !== undefined).map((slot) => [slot.row, slot.gap])).toEqual([
+      [{ id: 'builtin:no-source-arw', mode: 'off' }, 'arw'], [{ id: 'builtin:no-source-magnet', mode: 'off' }, 'magnet']
+    ])
+    expect(slots.filter((slot) => slot.gap === undefined).map((slot) => slot.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('draws no placeholder for a type that has a source, an Off one too, and keeps its place for when the source goes', () => {
+    const withSource = [...sources, row('https://arweave.example#gather', 'arw', 'off', 3, { builtIn: false })]
+    expect(ids(loadSlotsOf(withSource))).not.toContain('no-source-arw')
+    expect(ids(loadSlotsOf(withSource))).toContain('no-source-magnet')
+    expect(ids(loadSlotsOf(sources))).toContain('no-source-arw')
+  })
+
+  it('counts a place for the registry without the placeholders that are not drawn', () => {
+    const hidden = [...sources, row('https://arweave.example#gather', 'arw', 'on', 3, { builtIn: false })].map((each) => each.order >= 3 && each.id !== 'https://arweave.example#gather' ? { ...each, order: each.order + 1 } : each)
+    const source = hidden.find((each) => each.id === 'https://arweave.example#gather') as TableSource & { name: string }
+    const rest = hidden.filter((each) => each !== source).sort((a, b) => a.order - b.order)
+    const placed = (toIndex: number): string[] => {
+      const next = listIndexFor(hidden, source, toIndex)
+      return [...rest.slice(0, next), source, ...rest.slice(next)].map((each) => each.id.replace('builtin:', '').replace('https://arweave.example#gather', 'ARW'))
+    }
+    // The drawn rows without the source: owner, node, swarm, gateways, magnet, https, http; the hidden arw placeholder sits after the node.
+    expect(placed(0)[0]).toBe('ARW')
+    expect(placed(2)).toEqual(['load-owner', 'load-ipfs-node', 'no-source-arw', 'ARW', 'load-swarm-node', 'load-ipfs-gateways', 'no-source-magnet', 'load-https', 'load-http'])
+    expect(placed(99).at(-1)).toBe('ARW')
+    expect(placed(-3)[0]).toBe('ARW')
+  })
+})
+

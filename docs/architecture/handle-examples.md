@@ -164,7 +164,7 @@ async function publishNote(content: string): Promise<void> {
   const unsigned = {
     pubkey: toHex(pubkey),
     created_at: Math.floor(Date.now() / 1000),
-    kind: 1, // text note -- signs silently after the initial connect; kind 0/3/5/22242 would prompt
+    kind: 1, // text note -- asks the person, in the lowest tone; kind 0/3/5/22242 ask in the highest
     tags: [],
     content
   }

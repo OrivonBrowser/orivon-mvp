@@ -8,14 +8,16 @@ interface ContextReply {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  readonly canFindSource: boolean
 }
 
-const EMPTY: Snapshot = { rows: [], groups: [] }
+const EMPTY: Snapshot = { rows: [], groups: [], gaps: [] }
 
 export class PageState {
   isPrivate = false
   canAddFromSite = false
   canFindOne = false
+  canFindSource = false
   snapshot: Snapshot = EMPTY
   private readonly listeners = new Set<() => void>()
 
@@ -26,6 +28,7 @@ export class PageState {
     this.isPrivate = context?.isPrivate === true
     this.canAddFromSite = context?.canAddFromSite === true
     this.canFindOne = context?.canFindOne === true
+    this.canFindSource = context?.canFindSource === true
     await this.fetch()
     this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
   }
@@ -33,7 +36,7 @@ export class PageState {
   /** Reads the registry again. A reply that is not a list leaves what the page holds. */
   async fetch (): Promise<void> {
     const list = await this.bridge.request('integrations', { type: 'list' }) as Snapshot | undefined
-    if (list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups)) this.snapshot = list
+    if (list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups) && Array.isArray(list.gaps)) this.snapshot = list
   }
 
   async request<T> (type: string, body: object = {}): Promise<T> {

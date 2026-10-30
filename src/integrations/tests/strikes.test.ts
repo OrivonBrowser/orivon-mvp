@@ -109,6 +109,100 @@ describe('strikes', () => {
     })
   })
 
+  describe('one trial after the minute', () => {
+    const failed = (strikes: ReturnType<typeof ledger>['strikes']): void => { for (let count = 0; count < 3; count++) strikes.record('a', 'deadline') }
+
+    it('lets exactly one call through after the minute, and skips the rest while it is out', () => {
+      const { strikes, advance } = ledger()
+      failed(strikes)
+      expect(strikes.asked('a')).toBe(false)
+      advance(RETRY_AFTER_MS + 1)
+      expect(strikes.skipped('a')).toBe(false)
+      expect(strikes.asked('a')).toBe(true)
+      expect(strikes.skipped('a')).toBe(true)
+      expect(strikes.asked('a')).toBe(false)
+    })
+
+    it('lets the next trial through a minute after the last one, and none sooner', () => {
+      const { strikes, advance } = ledger()
+      failed(strikes)
+      advance(RETRY_AFTER_MS + 1)
+      strikes.asked('a')
+      advance(RETRY_AFTER_MS - 1_000)
+      expect(strikes.skipped('a')).toBe(true)
+      advance(2_000)
+      expect(strikes.skipped('a')).toBe(false)
+    })
+
+    it('clears the trial on a clean answer and on a strike', () => {
+      const { strikes, advance } = ledger()
+      failed(strikes)
+      advance(RETRY_AFTER_MS + 1)
+      strikes.asked('a')
+      strikes.clean('a')
+      expect(strikes.asked('a')).toBe(true)
+      failed(strikes)
+      advance(RETRY_AFTER_MS + 1)
+      strikes.asked('a')
+      strikes.record('a', 'deadline')
+      expect(strikes.skipped('a')).toBe(true)
+      advance(RETRY_AFTER_MS + 1)
+      expect(strikes.asked('a')).toBe(true)
+    })
+
+    it('asks an integration that is not failing always', () => {
+      const { strikes } = ledger()
+      expect(strikes.asked('a')).toBe(true)
+      strikes.record('a', 'deadline')
+      expect(strikes.asked('a')).toBe(true)
+    })
+  })
+
+  describe('calls in flight together', () => {
+    it('counts three deadlines missed by calls made at the same moment as one strike', () => {
+      const { strikes, advance } = ledger()
+      const askedAt = 1_000_000
+      advance(5_000)
+      strikes.record('a', 'deadline', askedAt)
+      strikes.record('a', 'deadline', askedAt)
+      strikes.record('a', 'deadline', askedAt + 100)
+      expect(strikes.failing('a')).toBeUndefined()
+    })
+
+    it('counts a call made after the last strike', () => {
+      const { strikes, advance } = ledger()
+      advance(5_000)
+      strikes.record('a', 'deadline', 1_000_000)
+      advance(5_000)
+      strikes.record('a', 'deadline', 1_005_001)
+      advance(5_000)
+      strikes.record('a', 'deadline', 1_010_001)
+      expect(strikes.failing('a')).toMatchObject({ strikes: 3 })
+    })
+
+    it('still counts other kinds of strike made at the same moment', () => {
+      const { strikes } = ledger()
+      strikes.record('a', 'crash')
+      strikes.record('a', 'malformed')
+      strikes.record('a', 'crash')
+      expect(strikes.failing('a')).toBeDefined()
+    })
+  })
+
+  it('says when the failing state lapses if nothing more goes wrong', () => {
+    const { strikes, advance } = ledger()
+    expect(strikes.lapseAt('a')).toBeUndefined()
+    strikes.record('a', 'deadline')
+    advance(1_000)
+    strikes.record('a', 'deadline')
+    advance(1_000)
+    strikes.record('a', 'deadline')
+    advance(1_000)
+    strikes.record('a', 'deadline')
+    // Four strikes: the first two must age out before it stops failing.
+    expect(strikes.lapseAt('a')).toBe(1_000_000 + 1_000 + STRIKE_WINDOW_MS)
+  })
+
   it('forgets an integration entirely', () => {
     const { strikes } = ledger()
     for (let count = 0; count < 3; count++) strikes.record('a', 'deadline')

@@ -8,12 +8,12 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, mainOutput, waitForPidExit } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { seam } from './channel-support.js'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
-import { ETH, NODE, NODE_ORIGIN, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
+import { ETH, NODE, NODE_ORIGIN, PROBE, PROBE_ORIGIN, SECOND, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
 /** Every host's renderer is gone within this of the last window closing. */
@@ -165,7 +165,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       console.log(`[lifetime-timeouts] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const run = await launchSites({ nodeBackground: false })
+    const run = await launchSites({ nodeBackground: false, secondNode: true })
     try {
       const { app } = run
       const started = await startHost(app, NODE)
@@ -186,7 +186,11 @@ it('a node that does not answer three times is failing, skipped by the router, s
       const failing = await reaches(app, NODE, ['failed'], 10_000)
       check(`the third miss makes it failing and the router skips it (${JSON.stringify(failing)})`, failing?.failing?.strikes === 3 && failing.failing.kind === 'deadline' && failing.skipped)
       const skipped = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
-      check(`a call now finds no provider: there is no fallback to answer it (${JSON.stringify(skipped)})`, !skipped.ok && skipped.code === 'unavailable' && skipped.ms < DEADLINE_MS)
+      check(`a call that names it finds no provider, since it is skipped (${JSON.stringify(skipped)})`, !skipped.ok && skipped.code === 'unavailable' && skipped.ms < DEADLINE_MS)
+
+      const fallback = await seam<Routed>(app, 'routed', { code: ETH, fn: 'chainId', args: [], timeoutMs: 15_000 })
+      check(`a call that names no provider goes to the next row while the first is skipped (${JSON.stringify(fallback)})`, fallback.ok && fallback.ms < DEADLINE_MS && (await liveHosts(app)).includes(SECOND))
+      check('and the second node is well', (await lifetimeOf(app, SECOND)).failing === undefined)
 
       const popup = await openNetworks(app)
       await waitFor(async () => (await integrationCardsOf(popup)).length > 0)
@@ -195,6 +199,10 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check('the toolbar dot is amber', await waitFor(async () => await dotOf() === 'amber', 10_000))
       await popup.locator('#integrations .open-integrations').click()
       check('the button gives the popup way', await waitFor(() => app.windows().every((window) => window.isClosed() || !window.url().endsWith('/renderer/networks/index.html'))))
+      const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://integrations') && window.url().endsWith('/health'))
+      check('and opens the Integrations page at its Health view', await waitFor(() => healthPage() !== undefined, 10_000))
+      const health = healthPage()
+      check('where the node that fails is listed', health !== undefined && await waitFor(async () => (await health.locator('body').innerText()).includes('Chain node'), 10_000))
 
       await delay(RETRY_AFTER_MS + 1_000)
       const trial = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })

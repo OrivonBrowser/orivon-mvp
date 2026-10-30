@@ -1,0 +1,107 @@
+// Answers the verifier host's calls to the sources that run as pages. The host is the party being served and the page the party being
+// asked, so this is where each call is held to what the person installed: the row must be an installed source for the record type
+// asked, and a mount id belongs to the provider, host and profile space it was minted for (the source chooses the id, and a source
+// that hands one id to two sites must not let one site's read reach the other's mount).
+
+import type { Principal } from '../../broker/policy/principal.js'
+import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
+import type { FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { InternalCallOptions } from '../standards/standard-router.js'
+
+/** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
+export const MAX_BOUND_MOUNTS = 2048
+
+const FETCH_PARTY_PREFIX = 'fetch for '
+
+type Message = Extract<FromHost, { type: 'gather-call' }>
+export type GatherAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }
+export type GatherReply = Extract<ToHost, { type: 'gather-reply' }>
+
+/** What an installed source is, as the registry holds it now: the provider that answers for it and the record type it loads. */
+export interface GatherSourceFacts {
+  readonly provider: string
+  readonly record: string
+  /** `ask`: the person has not said yes for every use. A load of a name they said yes to once goes through it; a page's fetch never does. */
+  readonly state: 'on' | 'ask'
+}
+
+export interface GatherAnswererDeps {
+  /** The standards' internal door (`StandardRouter.callInternal`). */
+  readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
+  /** The source behind a row of the load order, when the row is an installed source of a kind that runs as a page and the person has not turned it off; undefined for any other row. */
+  readonly sourceOf: (row: string) => GatherSourceFacts | undefined
+}
+
+export interface GatherAnswerer {
+  /** `generation` counts the hosts started: a mount of an earlier host is not read by a later one. */
+  answer: (message: Message, generation: number) => Promise<GatherAnswer>
+  /** The host no longer waits for the call `id`. */
+  cancel: (id: number) => void
+  /** The host is gone: its calls are stopped and its mounts forgotten. */
+  forget: () => void
+}
+
+interface Bound {
+  readonly generation: number
+  readonly partition: string
+}
+
+const codeOf = (error: unknown): GatherFailure => {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
+}
+
+export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): GatherAnswerer {
+  const open = new Map<number, AbortController>()
+  const bound = new Map<string, Bound>()
+
+  const bind = (key: string, value: Bound): boolean => {
+    const held = bound.get(key)
+    // The same id for a second mount in the same space is the source's business; in another space it would let one read reach the other's files.
+    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition
+    if (held === undefined && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
+    bound.set(key, value)
+    return true
+  }
+
+  return {
+    async answer (message, generation) {
+      const source = sourceOf(message.row)
+      if (source === undefined) return { ok: false, code: 'denied' }
+      // The host holds a page's fetch to the same rule; main does not take its word for it.
+      if (message.onBehalfOf.startsWith(FETCH_PARTY_PREFIX) && source.state !== 'on') return { ok: false, code: 'denied' }
+      const { call: asked } = message
+      let args: readonly unknown[]
+      if (asked.fn === 'mount') {
+        if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
+        args = [asked.recordType, asked.value, asked.partition]
+      } else {
+        const held = bound.get(`${source.provider}\n${asked.mountId}`)
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition) return { ok: false, code: 'denied' }
+        args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
+      }
+      const controller = new AbortController()
+      open.set(message.id, controller)
+      try {
+        const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal })
+        if (asked.fn === 'mount') {
+          const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
+          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition })) return { ok: false, code: 'invalid' }
+        }
+        return { ok: true, value }
+      } catch (error) {
+        return { ok: false, code: codeOf(error) }
+      } finally {
+        open.delete(message.id)
+      }
+    },
+    cancel (id) {
+      open.get(id)?.abort()
+    },
+    forget () {
+      for (const controller of open.values()) controller.abort()
+      open.clear()
+      bound.clear()
+    }
+  }
+}
