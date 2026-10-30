@@ -1,6 +1,7 @@
-// A Bitcoin block explorer on loopback, speaking the few Esplora routes a Bitcoin read node needs, over plain HTTP. It answers from a
-// fixed chain (one address with two coins, a tip height) and records every request, so a spec can tell what reached it and under
-// which name. Not *.test.ts, so vitest does not collect it as a suite.
+// A Bitcoin block explorer on loopback, speaking the Esplora routes a Bitcoin read node needs, over plain HTTP. It answers from a
+// fixed chain (one address with two coins and a short history, a transaction, fee estimates, a tip height), takes a broadcast, and
+// records every request, so a spec can tell what reached it and under which name. It can be told to fail, to stand for an explorer
+// that is down. Not *.test.ts, so vitest does not collect it as a suite.
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -10,42 +11,73 @@ export const KNOWN_ADDRESS = 'bc1qesploraknownaddress000000000000000000'
 export const TIP_HEIGHT = 850_000
 export const CONFIRMED_COIN = { txid: 'a'.repeat(64), vout: 0, status: { confirmed: true, block_height: 849_990, block_hash: 'b'.repeat(64), block_time: 1_700_000_000 }, value: 12_345 }
 export const POOL_COIN = { txid: 'c'.repeat(64), vout: 1, status: { confirmed: false }, value: 777 }
+/** The confirmed transaction that paid CONFIRMED_COIN: its raw bytes in hexadecimal, and the id a broadcast is answered with. */
+export const KNOWN_TX_HEX = '0200000001aa'
+export const BROADCAST_TXID = 'd'.repeat(64)
+export const FEE_ESTIMATES = { 1: 87.5, 2: 60, 3: 40.1, 6: 22, 25: 8, 144: 2, 504: 1.1 }
+/** The coin transactions as the history lists them: the unconfirmed one first. */
+const HISTORY = [
+  { txid: POOL_COIN.txid, vin: [{ prevout: null }], vout: [{ scriptpubkey_address: KNOWN_ADDRESS, value: POOL_COIN.value }], status: POOL_COIN.status },
+  { txid: CONFIRMED_COIN.txid, vin: [{ prevout: null }], vout: [{ scriptpubkey_address: KNOWN_ADDRESS, value: CONFIRMED_COIN.value }], status: CONFIRMED_COIN.status }
+]
 
 export interface EsploraRequest {
   readonly method: string
   readonly url: string
   /** The `Host` header the explorer was asked under: the name the node used, not the address it was reached at. */
   readonly host: string
+  /** What a POST carried. */
+  readonly body?: string
 }
 
 export interface EsploraFixture {
   readonly port: number
   /** One entry per request, in order. */
   readonly requests: EsploraRequest[]
+  /** While on, every request is answered 503: the explorer is down. */
+  down: boolean
+  /** How a POST /tx is answered: accepted with BROADCAST_TXID, or refused as a transaction the network rejects. */
+  broadcast: 'accept' | 'refuse'
   close: () => Promise<void>
 }
 
 export async function startEsploraFixture (): Promise<EsploraFixture> {
   const requests: EsploraRequest[] = []
+  const state = { down: false, broadcast: 'accept' as 'accept' | 'refuse' }
   const server: Server = createServer((request, response) => {
     const url = request.url ?? ''
-    requests.push({ method: request.method ?? '', url, host: request.headers.host ?? '' })
-    // A real explorer answers any page; whether the page's fetch asks for it is not what the specs measure.
-    response.setHeader('access-control-allow-origin', '*')
-    if (url === `/address/${KNOWN_ADDRESS}/utxo`) {
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify([CONFIRMED_COIN, POOL_COIN]))
-    } else if (/^\/address\/[A-Za-z0-9]+\/utxo$/.test(url)) {
-      response.writeHead(200, { 'content-type': 'application/json' }).end('[]')
-    } else if (url === '/blocks/tip/height') {
-      response.writeHead(200, { 'content-type': 'text/plain' }).end(String(TIP_HEIGHT))
-    } else {
-      response.writeHead(404, { 'content-type': 'text/plain' }).end('not found')
-    }
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8')
+      requests.push({ method: request.method ?? '', url, host: request.headers.host ?? '', ...(body !== '' && { body }) })
+      // A real explorer answers any page; whether the page's fetch asks for it is not what the specs measure.
+      response.setHeader('access-control-allow-origin', '*')
+      const send = (status: number, type: string, payload: string): void => { response.writeHead(status, { 'content-type': type }).end(payload) }
+      const asJson = (value: unknown, status = 200): void => { send(status, 'application/json', JSON.stringify(value)) }
+      if (state.down) send(503, 'text/plain', 'the explorer is down')
+      else if (request.method === 'POST' && url === '/tx') {
+        if (state.broadcast === 'accept') send(200, 'text/plain', BROADCAST_TXID)
+        else send(400, 'text/plain', 'sendrawtransaction RPC error: {"code":-26,"message":"bad-txns-inputs-missingorspent"}')
+      } else if (url === `/address/${KNOWN_ADDRESS}/utxo`) asJson([CONFIRMED_COIN, POOL_COIN])
+      else if (url === `/address/${KNOWN_ADDRESS}/txs`) asJson(HISTORY)
+      else if (/^\/address\/[A-Za-z0-9]+\/(?:utxo|txs)$/.test(url)) send(200, 'application/json', '[]')
+      else if (url === '/blocks/tip/height') send(200, 'text/plain', String(TIP_HEIGHT))
+      // mempool.space answers this route with 203 and a deprecation header.
+      else if (url === '/fee-estimates') { response.setHeader('x-warning-from-mempool', 'deprecated'); asJson(FEE_ESTIMATES, 203) }
+      else if (url === `/tx/${CONFIRMED_COIN.txid}/hex`) send(200, 'text/plain', KNOWN_TX_HEX)
+      else if (url === `/tx/${CONFIRMED_COIN.txid}/status`) asJson({ confirmed: true, block_height: CONFIRMED_COIN.status.block_height, block_hash: CONFIRMED_COIN.status.block_hash, block_time: CONFIRMED_COIN.status.block_time })
+      else send(404, 'text/plain', 'not found')
+    })
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   return {
     port: (server.address() as AddressInfo).port,
     requests,
+    get down () { return state.down },
+    set down (value: boolean) { state.down = value },
+    get broadcast () { return state.broadcast },
+    set broadcast (value: 'accept' | 'refuse') { state.broadcast = value },
     close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
   }
 }

@@ -55,7 +55,7 @@ describe('NAMES_0_1 over the ENS resolver', () => {
     const value = await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx)
     expect(value).toEqual({ ownerDefault: answer.ownerDefault, records: answer.records, provenance: answer.provenance })
     expect(registry.checkResult('NAMES_0_1', 'resolve', value).ok).toBe(true)
-    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', 20_000, ctx.signal)
+    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', 20_000, ctx.signal, undefined)
   })
 
   it('hands the page the module\'s fields and no other, and leaves out a block nobody gave', async () => {
@@ -91,7 +91,7 @@ describe('NAMES_0_1 over the ENS resolver', () => {
   it('gives the host the time left of the context, never more', async () => {
     const verifier = verifierOf()
     await createEnsNamesProvider(verifier, { ...env, now: () => NOW + 15_000 }).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx)
-    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', 5_000, ctx.signal)
+    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', 5_000, ctx.signal, undefined)
   })
 
   it('asks as the site an integration came from, so the name follows that site\'s tunnel', async () => {

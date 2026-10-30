@@ -111,7 +111,9 @@ where it leads:
   needs an answer somebody else chose; this one is a constant, which is also why
   `connect('localhost', p)` dials only the literals the grant covers.
 - **It grants what the two literal patterns would, and the person saw it:** `localhost:8080`
-  names this computer as plainly as `127.0.0.1:8080` does.
+  names this computer as plainly as `127.0.0.1:8080` does, so the consent prompt words it as
+  `your own device` and the risk table rates it broad, in whatever spelling `hostMatches` reads as
+  `localhost` (`LOCALHOST`, `localhost.`, `[localhost]`), exactly as the literals are.
 - **It is narrow.** Another name resolving to `127.0.0.1`, the rest of `127.0.0.0/8` and every
   `*.localhost` name stay refused. `*` still means public unicast only, and `https.connect` is
   unaffected: its patterns match names, and the certificate binds them.

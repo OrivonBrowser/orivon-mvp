@@ -7,6 +7,7 @@
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
+import { decodeEth } from '../../wallet/eth/eth-decoder.js'
 import { decodeNostr } from '../../wallet/nostr/nostr-decoder.js'
 
 /** Why no facts came out: no decoder can run, or it refused the payload. */
@@ -62,6 +63,7 @@ export function createBuiltinDecoders (): BuiltinDecoders {
 /** The process-wide set the confirmation reads. */
 export const builtinDecoders: BuiltinDecoders = createBuiltinDecoders()
 builtinDecoders.register('nostr-0-1', decodeNostr)
+builtinDecoders.register('eth-0-1', decodeEth)
 
 export function registerBuiltinDecoder (id: string, decoder: BuiltinDecoder): void {
   builtinDecoders.register(id, decoder)
