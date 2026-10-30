@@ -1991,6 +1991,19 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
 
+````
+PT-S5-19-1  A real login form fills through the chooser unchanged
+  Added:     2026-10-30, S5-19, branch wip/int-S5-19
+  Check:     That on a real sign-in page a saved login still appears in the chooser under the box and under the password button, names the vault that holds it, and fills the page, now that the browser reads it through its saved-passwords Account instead of straight from the store
+  Why here:  The automated specs fill fixture forms served from loopback; only a real site shows the focus, autofill and navigation behaviour of forms the fixtures do not imitate, and only a person can judge that the chooser reads as before
+  Setup:     A normal window on a profile with a working system keyring; the passwords setting on; one real site with an ordinary username and password form that the person has an account on, and a second site with a sign-up form
+  Steps:     1. Sign in on the real site and press Save on the prompt. 2. Sign out, open the sign-in page again and click the user name box. 3. Read the chooser, then press the user's row. 4. Sign out, open the page again and press the password button in the address bar instead; pick the row. 5. Open a private window on the same page and click the box. 6. Open the sign-up page and read the chooser. 7. Open Settings, Passwords and check the login is listed there, then delete it
+  Expected:  Steps 2 and 4 show one row with the user name, eight dots for the password and a dimmer line reading Saved passwords (this computer); picking it fills both boxes and signs in as before. Step 5 shows no row and no password button. Step 6 leads with the strong password and lists no login of the other site. Step 7 lists exactly the login saved in step 1; after the deletion the chooser shows no row
+  Failure:   A row that fills nothing, or fills the wrong site; a password anywhere in the chooser's text; a row in the private window; a second copy of the login; a chooser that opens late enough to feel slower than before
+  Evidence:  A screenshot of each chooser, the Settings list before and after the deletion, and the console of the chooser page
+  Status:    open
+````
+
 ### S5-20 WEBAUTHN_0_1 passkey spike and practice test
 
 ### S5-21 bitcoin: links open the built-in payment sheet
