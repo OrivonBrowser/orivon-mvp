@@ -14,7 +14,8 @@ import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import { SHARE_GROUP } from '../../standards/floors.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
@@ -36,7 +37,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   library: ['component'],
   'data-gathering': ['page'],
   'name-resolution': ['page', 'component'],
-  'network-node': ['page'],
+  'network-node': ['page', 'component'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
@@ -192,13 +193,25 @@ function filesOf (declaration: Integration): readonly string[] {
   return [...new Set(paths.filter((path): path is string => path !== undefined))]
 }
 
-function grantsOf (declaration: Integration): readonly PlannedGrant[] {
+/** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
+function sharingRisk (declaration: Integration, standards: StandardsRead): number | undefined {
+  if (declaration.type !== 'network-node') return undefined
+  const risks = declaration.codes.flatMap((code) => {
+    const group = standards.view.groupsFor(code).includes(SHARE_GROUP) ? standards.view.lookup(code)?.groups[SHARE_GROUP] : undefined
+    return group === undefined ? [] : [codeGroupRisk(group.risk, group.section)]
+  })
+  return risks.length === 0 ? undefined : Math.max(...risks)
+}
+
+function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
+  const sharing = sharingRisk(declaration, standards)
   return [
     { id: declaration.type, risk: own.risk, words: own.words, optional: false },
-    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : [])
+    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
+    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])
   ]
 }
 
@@ -219,7 +232,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries)
   ]
-  const grants = grantsOf(declaration)
+  const grants = grantsOf(declaration, deps.standards)
   return {
     id: registryIdOf(origin, declaration),
     principal,
