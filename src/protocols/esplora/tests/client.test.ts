@@ -251,6 +251,14 @@ describe('broadcast', () => {
     }
   })
 
+  it('gives up on a send whose answer never ends once the call has no time left, and gives no other server the transaction', async () => {
+    const silent = new Response(new ReadableStream({ start () {} }), { status: 200 })
+    const made = rig({ [`${FIRST}/tx`]: silent, [`${SECOND}/tx`]: text(TXID) })
+    const esplora = createEsploraClient({ fetch: made.fetch, endpoints: [FIRST, SECOND] })
+    expect(await failure(esplora.broadcast(RAW, { deadlineAt: Date.now() + 50 }))).toBe('unavailable')
+    expect(made.requests.map((request) => request.url)).toEqual([`${FIRST}/tx`])
+  })
+
   it('answers invalid for bytes the server refuses as a transaction, without asking another server', async () => {
     const { client: esplora, requests } = client({ [`${FIRST}/tx`]: text('sendrawtransaction RPC error: {"code":-22,"message":"TX decode failed"}', 400), [`${SECOND}/tx`]: text(TXID) })
     expect(await failure(esplora.broadcast(RAW))).toBe('invalid')
