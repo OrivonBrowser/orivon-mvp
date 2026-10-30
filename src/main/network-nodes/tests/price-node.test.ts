@@ -38,8 +38,6 @@ function rig (answer: (...call: Call) => Promise<unknown> = async () => data(rou
     now: () => NOW_MS,
     partiesOf: (context) => context === ctx ? { caller: SITE } : undefined,
     routedApp: () => false,
-    siteTunnel: () => undefined,
-    mayServeTunnelSite: () => true,
     callInternal,
     report: { answered: () => { reports.push('answered') }, failed: () => { reports.push('failed') } },
     ...overrides
@@ -157,16 +155,6 @@ describe('whom the price node answers', () => {
     expect(asked.made).toEqual([])
   })
 
-  it('answers a website on a tunnel of its own only while the nodes may serve that tunnel', async () => {
-    const may = vi.fn((tunnel: string) => tunnel !== 'nym')
-    const nym = rig(undefined, { siteTunnel: () => 'nym', mayServeTunnelSite: may })
-    expect(await code(nym.call('ETH_PRICE_0_1', 'price', 'USD'))).toBe('unavailable')
-    expect(nym.made).toEqual([])
-    expect(may).toHaveBeenCalledWith('nym')
-    const socks = rig(undefined, { siteTunnel: () => 'socks5', mayServeTunnelSite: may })
-    expect(await socks.call('ETH_PRICE_0_1', 'price', 'USD')).toMatchObject({ sources: 1 })
-  })
-
   it('has the id its row and its connection level are read under', () => {
     expect(rig().provider).toMatchObject({ id: PRICE_PROVIDER_ID, name: 'Chainlink prices', where: 'through your Ethereum node', codes: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'] })
   })
@@ -176,11 +164,11 @@ describe('the price node as a built-in', () => {
   const hex = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString('hex')}`
 
   /** The standards with the browser's own Ethereum provider over a host that answers the one feed read, recording how it was asked; the installed node reads the real clock, so the round it answers by default is twenty seconds old now. */
-  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n, BigInt(Math.floor(Date.now() / 1000) - 20)))) {
+  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n, BigInt(Math.floor(Date.now() / 1000) - 20))), profileOf: (origin: string) => string = () => 'direct') {
     const subsystem = createSubsystemContext({} as unknown as App)
     const standards = createStandardsService()
     publishStandards(subsystem, standards)
-    publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
+    publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: profileOf } } as unknown as RouteService)
     const asked: Array<{ origin: string, method: string, params: readonly unknown[], ccipRead: boolean | undefined, tracked: Array<{ caller: string, onBehalfOf: string | undefined, code: string }> }> = []
     const verifier = {
       verifierEthRpc: async (origin: string, method: string, params: readonly unknown[], _deadlineMs: number, ccipRead?: boolean) => {
@@ -204,7 +192,7 @@ describe('the price node as a built-in', () => {
     const { ask, asked } = installed()
     expect(await ask('ETH_PRICE_0_1', 'USD')).toMatchObject({ price: '2225.91664788', sources: 1 })
     expect(await ask('BTC_PRICE_0_1', 'USD')).toMatchObject({ price: '2225.91664788', sources: 1 })
-    expect(asked.map((read) => [read.origin, read.method, read.ccipRead])).toEqual([['internal:browser', 'eth_call', false], ['internal:browser', 'eth_call', false]])
+    expect(asked.map((read) => [read.origin, read.method, read.ccipRead])).toEqual([[SITE, 'eth_call', false], [SITE, 'eth_call', false]])
     expect(asked.map((read) => read.params)).toEqual([
       [{ to: ETH_USD_FEED.proxy, data: '0xfeaf968c' }, 'latest'],
       [{ to: BTC_USD_FEED.proxy, data: '0xfeaf968c' }, 'latest']
@@ -214,6 +202,12 @@ describe('the price node as a built-in', () => {
       { caller: SITE, onBehalfOf: undefined, code: 'ETH_PRICE_0_1' },
       { caller: 'internal:browser', onBehalfOf: SITE, code: 'ETH_NET_0_1_READONLY' }
     ]))
+  })
+
+  it('reads a site on a tunnel of its own as that site, so the host follows the site\'s tunnel and not the direct route', async () => {
+    const { ask, asked } = installed(undefined, (origin) => origin === SITE ? 'nym' : 'direct')
+    expect(await ask('ETH_PRICE_0_1', 'USD')).toMatchObject({ sources: 1 })
+    expect(asked.map((read) => read.origin)).toEqual([SITE])
   })
 
   it('wears the connection level of the Ethereum node that answers the read, since no one rates it on its own', () => {

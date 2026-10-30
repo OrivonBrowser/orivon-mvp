@@ -11,6 +11,7 @@ import { BTC_USD_PROXY, ETH_USD_PROXY, LATEST_ROUND_DATA, freshFeeds, startEthRp
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { askUseTracked, openSite, readRows, runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
 
@@ -131,3 +132,14 @@ it('[app:btc-price-0-1-reads-chainlink] the price of bitcoin is the dollars of t
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices once, beside the Ether price, says it works through the Ethereum node, and does not call the Bitcoin price unserved', async () => {
+  const page = await openIntegrations(app, chrome)
+  const group = (code: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: code }) })
+  const ether = group(ETH_PRICE)
+  expect(await ether.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])
+  expect(await ether.locator('.row-note').allTextContents()).toEqual(['· through your Ethereum node'])
+  const bitcoin = group(BTC_PRICE)
+  expect(await bitcoin.locator('.empty-key').textContent()).toBe('Answered by Chainlink prices')
+  expect(await bitcoin.getByRole('button', { name: /^Find one/ }).count()).toBe(0)
+})

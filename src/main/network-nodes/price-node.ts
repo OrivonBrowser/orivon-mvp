@@ -1,15 +1,14 @@
 // ETH_PRICE_0_1 and BTC_PRICE_0_1 answered from Chainlink's USD feeds, read through the Ethereum node the person has: one `call` of the
 // feed's `latestRoundData()` made as a nested call of ETH_NET_0_1_READONLY, so the price is as well proven as that node's answers and the
 // node's own route carries the read. Only dollars are answered; another currency is left to a provider that has one. This node opens no
-// connection, and a site on a tunnel of its own, or an app the person routed through one, is answered only where the nested read would
-// leave by that route too.
+// connection: the Ethereum node routes the nested read by the party it serves, so a site on a tunnel of its own is read through that
+// tunnel, and an app the person routed through one is not answered.
 
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { BTC_USD_FEED, ChainlinkError, ETH_USD_FEED, decodeLatestRoundData, encodeLatestRoundData, feedPrice } from '../../wallet/eth/chainlink.js'
 import type { UsdFeed } from '../../wallet/eth/chainlink.js'
-import type { TunnelKind } from '../route/route-state.js'
 import { originOf, servedBy } from '../standards/builtin-providers/environment.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, StandardRouter } from '../standards/standard-router.js'
@@ -24,10 +23,6 @@ const READ_CODE = 'ETH_NET_0_1_READONLY'
 export interface PriceNodeDeps extends BuiltinEnvironment {
   /** The browser's own door of the standards router (`StandardRouter.callInternal`): the only way this node reaches Ethereum. */
   readonly callInternal: StandardRouter['callInternal']
-  /** The tunnel the website at `origin` has of its own, if it has one. */
-  readonly siteTunnel: (origin: string) => TunnelKind | undefined
-  /** Whether the nodes may serve a website on `tunnel` (`nodesMayServeTunnelSites`). */
-  readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
   /** Told whether each call was answered or could not be, for the row's health. */
   readonly report?: { readonly answered: () => void, readonly failed: () => void }
 }
@@ -41,13 +36,11 @@ function codeOf (error: unknown): 'timeout' | 'limit' | 'unavailable' {
 }
 
 export function createPriceProvider (deps: PriceNodeDeps): CodeProvider {
-  /** A call serving a website on a tunnel of its own, or an app routed through one, may not be answered when the nested read would not leave by that route. */
+  /** A call serving an app routed through a tunnel may not be answered: the Ethereum node's read of it would not leave by that route. */
   function mayServe (party: Principal): void {
     const origin = originOf(party)
     if (origin === undefined) return
     if (deps.routedApp(origin)) throw unavailable()
-    const tunnel = deps.siteTunnel(origin)
-    if (tunnel !== undefined && !deps.mayServeTunnelSite(tunnel)) throw unavailable()
   }
 
   async function priceOf (feed: UsdFeed, parties: { readonly caller: Principal, readonly onBehalfOf?: string }, signal: AbortSignal, context: { readonly depth: number, readonly deadlineAt: number }): Promise<unknown> {

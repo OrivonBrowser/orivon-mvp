@@ -13,13 +13,13 @@
 - **What makes an answer a price.** The answer is five words of the exact size, with 80-bit round numbers; it is above zero and below ten billion dollars; its round was completed and answered in its own round; and its update is no older than two hours and not dated more than five minutes ahead of this computer's clock. A price is the answer with the feed's eight decimals as a decimal string, the time of the update in milliseconds, and one source. Anything else is `unavailable`.
 - **Dollars only.** Any other currency of the module is `unavailable`, so a provider that has it can answer in this node's place. A test network has no price: the node reads the mainnet feeds, and the wallet shows no amount in dollars for Sepolia or Hoodi ether.
 - **No module, no new egress.** The module is the one that defines the code, with its behaviour text settled for a provider whose one source is an on-chain feed (below). The node opens no connection: the read leaves through the Ethereum node's rows, by the route that node's reads take.
-- **It serves a party only where the nested read would.** The Ethereum node sees the browser as the caller, so this node refuses what that read would not respect: an app the person routed through a tunnel, and a website on a tunnel of its own unless the nodes may serve that tunnel's sites, for the site or app the call serves as well as the integration that asks.
+- **It serves a party only where the nested read would.** The nested read is made as the browser for the party the call serves, and the Ethereum node routes it by that party, so a website on a tunnel of its own is read through that tunnel, whatever the switch for running network nodes through a tunnel says. This node refuses what that read could not respect: an app the person routed through a tunnel, for the app the call serves as well as the integration that asks.
 - **The level is the Ethereum node's.** The row reads the connection level of whichever provider answers the read group of `ETH_NET_0_1` first, so it is as well connected as that node, and "not rated" while none answers.
 - **One row.** `Chainlink prices` is one row, listed with the Ether price (`ETH_PRICE_0_1`) and answering `BTC_PRICE_0_1` too. A person who installs a Bitcoin price node of their own turns this row off to put theirs first: *provisional*, until a built-in row can stand in the list of each code it answers.
 
 ## Context
 
-The owner's answer for fiat amounts was Chainlink feeds read through Helios, so that a price is proven against a block header like every other read of the chain and no price server learns what a person asks about. Prices were the one code of `S1-05` with no provider, and a wallet that shows a confirmation needs an amount in dollars beside an amount of ether or bitcoin. The module's behaviour text was written before any provider existed and required two sources to agree; a feed is one on-chain source that many operators report to.
+The owner's answer for fiat amounts was Chainlink feeds read through Helios, so that a price is proven against a block header like every other read of the chain and no price server learns what a person asks about. Prices were the one group of official codes with no provider, and a wallet that shows a confirmation needs an amount in dollars beside an amount of ether or bitcoin. The module's behaviour text was written before any provider existed and required two sources to agree; a feed is one on-chain source that many operators report to.
 
 ## Alternatives considered
 
@@ -35,7 +35,7 @@ The feed is already on the chain the person's node proves, so a price costs one 
 
 ## Consequences
 
-- A price is as slow as a verified read: after launch, with the light client still syncing, the first one can take most of its 15 seconds or be `unavailable` (the practice test measures it).
+- A price is as slow as a verified read: after launch, with the light client still syncing, the first one can take most of its 15 seconds or end `unavailable` or `timeout` (the practice test measures it).
 - The Ethereum node's servers see that someone read the two proxies; they already see every address and contract a site asks about, and the privacy inventory's row for the Ethereum reads says so.
 - The two proxies are trusted as Chainlink lists them. If one is replaced, or an aggregator behind it is, a new browser release changes the constant.
 - A Bitcoin price node a person installs sits in a list the built-in row is not in, so it answers after Chainlink prices until that row is turned off.

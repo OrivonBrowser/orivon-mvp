@@ -45,6 +45,8 @@ export interface NewBuiltIn {
   readonly position?: number
   /** A row that holds a place and gathers nothing (`IntegrationEntry.placeholder`); it starts Off and cannot be switched. */
   readonly placeholder?: true
+  /** A few words the list row shows after "Built in" (`IntegrationEntry.note`). */
+  readonly note?: string
   readonly installedAt: number
 }
 
@@ -163,7 +165,7 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
 }
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note'>
 
 /** Who the new row is, or why it cannot be a row of this type and key. */
 function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
@@ -176,7 +178,8 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
       ...(input.placeholder === true ? { placeholder: true as const } : {}),
       ...(input.provides === undefined ? {} : { provides: input.provides }),
       ...(input.uses === undefined ? {} : { uses: input.uses }),
-      ...(input.library === undefined ? {} : { library: input.library })
+      ...(input.library === undefined ? {} : { library: input.library }),
+      ...(input.note === undefined ? {} : { note: input.note })
     }
   }
   const { declaration, origin } = input

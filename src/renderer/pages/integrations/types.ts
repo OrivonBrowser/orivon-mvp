@@ -34,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A few words after "Built in", such as the node a built-in works through. */
+  readonly note?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
@@ -45,6 +47,8 @@ export interface IntegrationGroup {
   readonly keepsDefault: boolean
   readonly heading: string | null
   readonly empty: boolean
+  /** The row, listed under another key, that answers this one when it has no row of its own. */
+  readonly answeredBy?: string
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }

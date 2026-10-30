@@ -2332,11 +2332,11 @@ PT-S5-09b-1  Chainlink price through a synced Helios matches a public quote with
 
 PT-S5-09b-2  Cold-Helios price read time (popover shows 'verifying...')
   Added:     2026-10-30, S5-09b, branch wip/int-S5-09b
-  Check:     The first price asked right after launch, while the light client is still syncing, either answers inside the call's deadline or is `unavailable`, and the status popover says 'verifying...' while it waits
+  Check:     The first price asked right after launch, while the light client is still syncing, either answers inside the call's deadline or ends `unavailable` or `timeout`, and the status popover says 'verifying...' while it waits
   Why here:  A fixture answers at once; only a light client that has to fetch a checkpoint and prove a block shows how long a verified read takes cold, and whether a wallet that asks a price at launch is held up or told
   Setup:     The ordinary build with a profile whose light client is switched on, nothing cached from an earlier run (a fresh profile folder or the light client's stored state deleted), a site allowed ETH_PRICE_0_1, and a stopwatch
   Steps:     1. Start the browser and open the site at once. 2. Call price('USD') and start the stopwatch; open the status popover while it waits. 3. Note when the call settles and how. 4. Call it again straight after
-  Expected:  The popover names the wait as the Ethereum node verifying, not as a failure. The first call settles inside 15 s with a price, or with `unavailable` once the deadline passes; the second answers in a second or two. A call that gives up leaves no half answer
+  Expected:  The popover names the wait as the Ethereum node verifying, not as a failure. The first call settles inside 15 s with a price, or with `unavailable` or `timeout` once the deadline passes; the second answers in a second or two. A call that gives up leaves no half answer
   Failure:   A first call that takes longer than its deadline with no word in the popover: the wait is not shown. A price shown before the light client proved the block: the read was not verified
   Evidence:  The time of each call, a screenshot of the popover while it waited, and the light client's state at each step
   Status:    open
