@@ -3210,3 +3210,17 @@ PT-FX-54-1  A site that asks to connect to localhost gets the question of a site
   Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
   Status:    open
 ````
+### FX-53 An integration switched off or revoked stops at once: its host ends, its code calls are refused, its data stays
+
+````
+PT-FX-53-1  A Background tunnel that carries a connection stops when it is switched off or revoked, on Windows and macOS, and starts again when it is switched on
+  Added:     2026-10-30, FX-53, branch wip/int-FX-53
+  Check:     Switching off, or having Orivon turn off, a Background tunnel integration that carries a connection ends its host process and the connection, leaves what its host stored, and a switch back on brings the host and the tunnel server up again.
+  Why here:  The end-to-end spec proves the host leaves on the machine it runs on, with a probe that carries no traffic. Whether the host's renderer process really disappears from the operating system's list on Windows and macOS, with a real stream open through it, needs a person and a real tunnel.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration with Background execution installed through the real flow and used as the browser's tunnel, and a revocation list served on that computer that can be made to name its site.
+  Steps:     1. Open a page through the tunnel and leave a download or a stream running. 2. Note the host's process in the system's process list. 3. In orivon://integrations switch the tunnel off. 4. Switch it on. 5. Serve a list that names the site's origin, wait for the browser to take it, and look at the process list again.
+  Expected:  Step 3: within a few seconds the host's process is gone, the stream ends, and the tunnel's local server no longer answers. Step 4: a new host process appears without restarting the browser, and the tunnel carries traffic again. Step 5: the host's process is gone, the row reads "Turned off by Orivon" with the list's reason, and nothing starts the host again.
+  Failure:   The process still listed after step 3 or 5: the host was not put to sleep, and the integration keeps running while the page says it is off. No new process after step 4: the Background host was not started again. A tunnel connection that still carries data after step 3: the server was not stopped with the host.
+  Evidence:  The process list after steps 2, 3, 4 and 5, and the row's health text after step 5
+  Status:    open
+````
