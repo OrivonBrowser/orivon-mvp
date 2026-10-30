@@ -111,14 +111,6 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       check('the index the site had read is read again for the page, never taken from the site\'s mount', pageReads.some((read) => read.path === '/index.html' && read.key === pageKey))
       check('a mutable address is looked up nowhere: no request reached the node or the gateways for it', !node.requests.some((request) => request.includes('/ipns/')) && !rig.gateway.requests.some((request) => request.includes('dns-query') && request.includes('example.com')))
 
-      const ipfs = await runCode(opened.site, opened.view, CODE, [
-        { fn: 'fetch', args: ['ipfs', node.roots['docs'] as string, 'note.txt'] },
-        { fn: 'fetch', args: ['ipfs', node.roots['docs'] as string, '/deep/inner.txt'] }
-      ])
-      check('an IPFS record is read from the node, every block checked, with its content id as the identity', textOf(value(ipfs.steps[0])['bytes']) === NOTE && value(ipfs.steps[0])['identity'] === `cid:${node.roots['docs'] as string}`)
-      check('and a file in a folder is read by its path', textOf(value(ipfs.steps[1])['bytes']) === 'a file in a folder')
-      check('no public gateway is asked for the content', !rig.gateway.requests.some((request) => request.includes(node.roots['docs'] as string)))
-
       const popup = await openSiteInfo(app, chrome)
       await popup.click('#uses-summary')
       await popup.waitForSelector('#uses-list .use-row')
@@ -128,13 +120,21 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       check(`the Uses page lists the fetch group of the code, on (${JSON.stringify(fetchUse)})`, fetchUse?.on === true)
       check(`and says which installed source answered the site's fetches (${String(fetchUse?.provider)})`, fetchUse?.provider.includes('last answered by') === true && fetchUse.provider.includes('Arweave'))
 
+      const ipfs = await runCode(opened.site, opened.view, CODE, [
+        { fn: 'fetch', args: ['ipfs', node.roots['docs'] as string, 'note.txt'] },
+        { fn: 'fetch', args: ['ipfs', node.roots['docs'] as string, '/deep/inner.txt'] }
+      ])
+      check('an IPFS record is read from the node, every block checked, with its content id as the identity', textOf(value(ipfs.steps[0])['bytes']) === NOTE && value(ipfs.steps[0])['identity'] === `cid:${node.roots['docs'] as string}`)
+      check('and a file in a folder is read by its path', textOf(value(ipfs.steps[1])['bytes']) === 'a file in a folder')
+      check('no public gateway is asked for the content', !rig.gateway.requests.some((request) => request.includes(node.roots['docs'] as string)))
+
       // The person turns the honest source Off in Loading; the liar, still On and first, is the only row left to ask.
       const pageTab = await activeTabId(chrome)
       const loading = await openIntegrations(app, chrome, '/loading')
       const loadingTab = await activeTabId(chrome)
       await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented button`, { hasText: /^Off$/ }).click()
       check('the honest source is Off in Loading', await waitFor(async () => (await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented [aria-pressed="true"]`).textContent()) === 'Off'))
-      await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, loadingTab)
+      await chrome.evaluate((id: string) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, loadingTab)
       check('the page\'s own tab is in front again', await waitFor(async () => (await activeTabId(chrome)) === pageTab))
       const lied = await runCode(opened.site, opened.view, CODE, [{ fn: 'fetch', args: ['arw', LIAR_ID, '/doc.txt'] }])
       const liarReads = store.reads.filter((read) => read.id === LIAR_ID)
