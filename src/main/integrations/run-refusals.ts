@@ -3,6 +3,7 @@
 import type { StandardCode } from '../../contracts/index.js'
 
 export type RunRefusalCode =
+  | 'not-runnable'
   | 'provider-silent'
   | 'provider-malformed'
   | 'feed-unreadable'

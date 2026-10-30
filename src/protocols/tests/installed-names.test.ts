@@ -44,7 +44,7 @@ describe('the special-use names', () => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [ADDRESS_SUFFIX] })).toThrow(/reserved/)
   })
 
-  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion', 'test'])('refuses .%s to a protocol', (domain) => {
+  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localhost', 'onion', 'test', 'lan', 'home', 'corp', 'mail', 'intranet', 'private'])('refuses .%s to a protocol', (domain) => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [domain] })).toThrow(/reserved/)
   })
 })
