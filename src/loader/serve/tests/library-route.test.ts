@@ -85,7 +85,7 @@ const wholeFileReads = (shared: { reads: Array<readonly [number, number]> }): nu
 
 /** Asks for a slice of the module until a request is answered from the shared copy, which a read of its bytes shows. */
 async function untilShared (handler: Handler, shared: { reads: Array<readonly [number, number]> }): Promise<{ status: number, body: Uint8Array }> {
-  let answer = { status: 0, body: new Uint8Array() }
+  let answer: { status: number, body: Uint8Array } = { status: 0, body: new Uint8Array() }
   await vi.waitFor(async () => {
     const response = await slice(handler)
     answer = { status: response.status, body: await bytesOf(response) }

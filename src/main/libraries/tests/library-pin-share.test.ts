@@ -75,16 +75,18 @@ const requestsFor = (loaded: Profile, origin: string): string[] => loaded.reques
 const inodeOf = (path: string): number => statSync(path).ino
 const storeFile = (loaded: Profile): string => join(loaded.libraryRoot, `${SHA}.wasm`)
 
-/** The page's first request for the module makes the store keep the site's own copy, and the next load links its pinned file to the store's. */
+/** One handler, as the process keeps for a site: its first request makes the store keep the site's own copy, and the request answered from the store's copy links the pinned file to it. */
 async function serveOnce (loaded: Profile, origin: string, expected: Uint8Array = MODULE): Promise<void> {
+  const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
   const serve = async (): Promise<void> => {
-    const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
     const response = await handler(new Request(`${origin}${MODULE_PATH}`))
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
   }
   await serve()
-  await vi.waitFor(() => { statSync(storeFile(loaded)) }, { timeout: 500 }).catch(() => {})
-  await serve()
+  await vi.waitFor(async () => {
+    await serve()
+    expect(inodeOf(loaded.pinnedModule(origin))).toBe(inodeOf(storeFile(loaded)))
+  }, { timeout: 500, interval: 20 }).catch(() => {})
 }
 
 describe('a library module several sites declare is held once', () => {
