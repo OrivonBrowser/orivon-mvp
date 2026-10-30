@@ -203,13 +203,15 @@ function importProblems (dir, name, seen = new Set()) {
     .map((match) => match[2]).filter((specifier) => specifier !== undefined)
   for (const specifier of new Set(specifiers)) {
     if (specifier.startsWith('node:')) continue
-    const target = resolve(dir, specifier)
+    const target = resolve(dirname(file), specifier)
     if (!specifier.startsWith('./') || !target.startsWith(dir + sep)) {
       problems.push(`${name}: imports '${specifier}', so it is no longer an independent check (only node:* and files of scripts/vectors/)`)
     } else if (!existsSync(target)) {
       problems.push(`${name}: imports '${specifier}', which is not a file of scripts/vectors/`)
     } else if (/\.m?js$/.test(target)) {
       problems.push(...importProblems(dir, relative(dir, target), seen))
+    } else if (!/\.json$/.test(target)) {
+      problems.push(`${name}: imports '${specifier}', which this scan cannot read`)
     }
   }
   return problems
