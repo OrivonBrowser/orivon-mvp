@@ -182,6 +182,7 @@
     { "prefix": "test/apps/integrations/libraries", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/library-a", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/library-b", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/sqlite-consumer", "run": ["integrations"] },
     { "prefix": "test/apps", "run": ["@full"] },
     { "prefix": "test/fixtures", "run": ["shell-pages"] },
     { "prefix": "test/vitest.e2e.config.ts", "run": ["@full"] },
