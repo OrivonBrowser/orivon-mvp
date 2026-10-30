@@ -34,6 +34,13 @@ export interface EthTestSeam {
   readonly ethRpc?: string
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
+  /** The test networks' light clients ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
+  readonly liveTestnetCheckpoints?: true
+}
+
+/** Whether the beacon servers are asked for a test network's checkpoint: always in an ordinary build, in a test build only when a suite opts in. */
+export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
+  return seam === undefined || seam.liveTestnetCheckpoints === true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -78,7 +85,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

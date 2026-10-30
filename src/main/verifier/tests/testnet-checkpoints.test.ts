@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import hoodiShipped from '../hoodi-checkpoint.json'
 import sepoliaShipped from '../sepolia-checkpoint.json'
 import { FAILURE_WAIT, REUSE_MS, createTestnetCheckpoints } from '../testnet-checkpoints.js'
 import { TESTNET_ENDPOINTS } from '../endpoints.js'
@@ -7,7 +6,7 @@ import type { TestnetCheckpointDeps } from '../testnet-checkpoints.js'
 
 const ROOT = `0x${'ab'.repeat(32)}`
 const OTHER = `0x${'cd'.repeat(32)}`
-const SLOT = 11_470_048
+const SLOT = sepoliaShipped.slot + 32 * 100
 
 /** A network every server of which agrees on a finalized head at `SLOT`, and whose bootstrap is served; `root` is what they name. */
 function beacon (state: { root: string, down: boolean }): ReturnType<typeof vi.fn<(url: string) => Promise<unknown>>> {
@@ -131,8 +130,14 @@ describe('the checkpoint a test network\'s light client starts from', () => {
     vi.restoreAllMocks()
   })
 
-  it('differs from the release\'s own checkpoint, which stays the age bound', () => {
-    expect(sepoliaShipped.root).not.toBe(ROOT)
-    expect(hoodiShipped.root).not.toBe(ROOT)
+  it('is the release\'s own checkpoint when the servers name a slot older than it, which stays the age bound', async () => {
+    const { fresh, get } = setup()
+    get.mockImplementation(async (url: string): Promise<unknown> => {
+      const slot = sepoliaShipped.slot - 64
+      if (url.endsWith('/eth/v1/beacon/headers/finalized')) return { data: { root: ROOT, header: { message: { slot: String(slot) } } } }
+      if (url.includes('/blocks/')) return { data: { root: ROOT } }
+      return { data: { header: { beacon: { slot: String(slot) } } } }
+    })
+    expect(await fresh('sepolia')).toBe(sepoliaShipped.root)
   })
 })

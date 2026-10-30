@@ -15,7 +15,7 @@ export const REUSE_MS = 5_000
 export const FAILURE_WAIT = { firstMs: 10_000, maxMs: 60_000 } as const
 
 export interface TestnetCheckpointDeps {
-  /** Whether the person has test networks on, the light client is on, and this is not a test build: nothing is asked of a server otherwise. */
+  /** Whether the person has test networks on, the light client is on, and this is not a test build that left the beacon servers unasked: nothing is asked of a server otherwise. */
   readonly enabled: () => boolean
   /** Asks a beacon server for a JSON answer. */
   readonly get: (url: string) => Promise<unknown>

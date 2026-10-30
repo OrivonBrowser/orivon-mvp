@@ -186,6 +186,7 @@ describe('with test networks on', () => {
     expect(await read(host, 'sepolia', 'socks5')).toMatchObject({ result: 'sepolia/socks5' })
     expect(await read(host, 'sepolia', 'nym')).toMatchObject({ result: 'sepolia/nym' })
     expect(started.map(({ network, route }) => `${network}/${route ?? 'direct'}`)).toEqual(['mainnet/direct', 'sepolia/nym', 'sepolia/socks5'])
+    expect(started.map(({ renewal }) => renewal), 'a tunnel\'s client keeps its config\'s checkpoint: the ask carries no route').toEqual([undefined, undefined, undefined])
     await started[1]?.fetch('https://sepolia-rpc.example/', { method: 'POST', body: '{}' })
     expect(routed).toHaveBeenCalledTimes(1)
     expect(asked).toEqual(['sepolia/nym', 'sepolia/socks5', 'sepolia/nym'])

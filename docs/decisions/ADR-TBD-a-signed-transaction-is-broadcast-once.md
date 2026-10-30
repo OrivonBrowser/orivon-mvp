@@ -99,7 +99,7 @@ pay.
   started in the other five minutes fails with "out of sync" and starts again, within thirty seconds. The same server bootstraps
   only the checkpoint finalized last ("syncCommitteeWitness not available" otherwise), so a client asks the shell for a new
   checkpoint each time it starts or starts again, fetched by the rule that chose the config's, and a try in the minute after an
-  update can succeed. A Sepolia read can therefore answer `unavailable` with the light client's reason for up to about six minutes.
+  update can succeed. A test network's client on a tunnel route keeps its config's checkpoint, since the ask carries no route. A Sepolia read can therefore answer `unavailable` with the light client's reason for up to about six minutes.
   What would settle it: a Sepolia consensus server that publishes every slot over https
   (Nimbus' `unstable.sepolia.beacon-api.nimbus.team` does, over plain http only).
 - **Tested with a local chain.** The end-to-end specs answer a network from fixture endpoints, and an opt-in spec

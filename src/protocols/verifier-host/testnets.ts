@@ -34,8 +34,8 @@ function sourceOf (network: EthTestNetwork, tunnel: TunnelRoute | undefined, con
   if ('off' in reach) return offEthSource(`the ${network} servers cannot be used: ${reach.off}`)
   const pace = paceOn(routeFor(tunnel !== undefined || config.front !== undefined))
   // The shell stores the checkpoint and shows the state of the mainnet client alone, so a test network's client reports nothing.
-  // The checkpoint in the config was fetched when the host started: the client asks for a newer one each time it starts, as its server holds only the latest.
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(client, reach.send, () => {}, tunnel, { syncWaitMs: pace.syncWaitMs, startAfterMs: 0, maxRetryMs: RETRY_MS }, async () => await checkpoints.ask(network)))
+  // The checkpoint in the config was fetched when the host started: the client asks for a newer one each time it starts, as its server holds only the latest. A client on a tunnel route has no such ask (the ask carries no route, and main's fetch is not the tunnel's), so it keeps its config's checkpoint.
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(client, reach.send, () => {}, tunnel, { syncWaitMs: pace.syncWaitMs, startAfterMs: 0, maxRetryMs: RETRY_MS }, tunnel === undefined ? async () => await checkpoints.ask(network) : undefined))
   const ccip = tunnel === undefined ? pageCcipDeps(config, deps) : tunnelCcipDeps(fetch)
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }
