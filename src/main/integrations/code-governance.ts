@@ -29,9 +29,9 @@ function definitionRefusal (code: string, origin: string): Refusal | null {
   return Object.hasOwn(OFFICIAL_MODULE_SHA256, code) ? officialCode(code) : bareCode(code, host)
 }
 
-/** Whether no integration may answer any part of the code: the module, or every group it covers, is the core's. */
+/** Whether no integration may answer any part of the code: the module is the core's or the browser's alone, or every group it covers is the core's. */
 function answeredByCore (view: StandardRegistryView, code: string): boolean {
-  if (view.isCoreAnswered(code)) return true
+  if (view.isCoreAnswered(code) || view.isBrowserOnly(code)) return true
   const groups = view.groupsFor(code)
   return groups.length > 0 && groups.every((group) => view.isCoreAnswered(code, group))
 }

@@ -16,6 +16,7 @@ import { watchCaller } from './ask-caller.js'
 import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
+import { inSiteTabOf } from './hidden-page-wiring.js'
 import { catalogueSheetSourceFor } from '../integrations/catalogue-sheet-source.js'
 import { onTheFlySheetSourceFor } from '../integrations/on-the-fly-sheet-source.js'
 import { missingProviderSheetFor } from './missing-provider-wiring.js'
@@ -46,6 +47,6 @@ export const codeGrantSubsystem: Subsystem = {
     if (sheet === undefined) return
     // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
     const turns: PendingGrantPrompts = new Map()
-    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, turns, afterAllow: sheet.afterAllow, loadedUnder: async (origin) => { const provenance = servedByVerifier(origin) ? await siteProvenance(origin) : null; return provenance === null ? undefined : loadedUnder(provenance) } }))
+    publishAskCodeGrant(ctx, createCodeGrantAsker({ plan: (origin, codes, groups) => broker.use.plan(origin, codes, groups), show, watch: watchCaller, inTab: inSiteTabOf(ctx), turns, afterAllow: sheet.afterAllow, loadedUnder: async (origin) => { const provenance = servedByVerifier(origin) ? await siteProvenance(origin) : null; return provenance === null ? undefined : loadedUnder(provenance) } }))
   }
 }

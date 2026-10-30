@@ -17,6 +17,8 @@ saved login and a filled one:
 | `password-overlays.ts` | the save prompt |
 | `chooser-overlays.ts`, `suggest-keys.ts`, `field-anchor.ts` | the chooser under the password button, and under a focused box with the keys main routes to it |
 | `fill-login.ts` | fills a chosen login or a generated password, only while the page is still at the login's origin |
+| `vault-account.ts` | the store as the built-in vault Account the wallet layers know: symmetric, no key, answering four `password-entry` operations and nothing else |
+| `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one alone in this build, provisional until installed Accounts are listed) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
 | `logins-state.ts`, `passwords-key-action.ts` | `ShellState.logins` for the address bar's password button, and the button's click |
 | `install-form-watch.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the navigations, the settings and vault changes |
 
@@ -28,7 +30,9 @@ The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.t
 [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike` and its rule for which backends are real),
 [`../shell/`](../shell/) (`ShellInstaller`, `ShellServices`, `WindowRegistry`, `ShellStatePart`, file dialogs),
 [`../overlays/`](../overlays/) (overlay definitions and `requestSlot`), [`../pages/`](../pages/) (the domain type),
-[`../../broker/policy/origin.ts`](../../broker/policy/origin.ts).
+[`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), and for `PASSWORD_0_1` [`../standards/`](../standards/) (the router and
+the built-in providers' environment), [`../integrations/builtins/passwords.ts`](../integrations/builtins/passwords.ts) (the registry rows and the
+code's name) and the `AccountProvider` type of [`../../wallet/account.ts`](../../wallet/account.ts).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 A saved password is never handed to a page through a channel a page can call.
@@ -79,3 +83,14 @@ back), so the page reports its box blurred and then focused again. Main hears th
 (`chooserPressed`) and lets that one blur pass, and a focus reported for the box the chooser is already open under
 opens nothing, so the generated password, the rows and the early-click guard stay as the person saw them. A blur
 with no press before it, or one that comes long after, still closes it.
+
+**Saved logins are a vault Account behind a browser-only code.** The chooser and the fill ask `PASSWORD_0_1` (module marked
+browser-only as a whole, so a page cannot tell it exists), which asks each vault Account of the registry, the built-in one first.
+The provider answers one caller, `internal:passwords`: the router lets every internal name reach a browser-only code, so the
+provider is the check. A login is named by the Account and the id the chooser itself listed, the origin is read from the tab's
+top frame in main, and the vault refuses a login saved under another origin. An Account that cannot be used now (private window,
+no real keyring) is refused as `denied`, never `unavailable`, because the router moves to the next provider only after
+`unavailable` and a typed password must not reach another vault unasked. The password button's count and the decision to open the
+chooser read the built-in store alone, so an installed vault learns of a page only when the chooser opens. The save prompt and
+Settings still write the store directly. The vault Account has an empty key list, so the wallet never places it under a coin, and it
+refuses removal, since that would delete every login at once.

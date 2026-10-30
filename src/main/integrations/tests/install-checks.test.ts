@@ -190,6 +190,10 @@ describe('the module kind of a provided code', () => {
     expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['CRYPTO_ACCESS_0_1'] })).toEqual(['not-runnable', 'core-answered'])
   })
 
+  it('refuses a provider of a browser-only code, whatever its kind', () => {
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['PASSWORD_0_1'] })).toEqual(['not-runnable', 'core-answered'])
+  })
+
   it('refuses a code whose every group the core answers, and keeps one whose groups it answers in part', () => {
     const base = OFFICIAL_MODULES.find((module) => module.code === 'BTC_PRICE_0_1') as StandardModule
     const group = base.groups.read as StandardModule['groups'][string]
