@@ -1956,7 +1956,20 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
 ````
-PT-S5-05-1  What the built-in Ethereum wallet signs is accepted by an independent tool and a real test network, and the sheet says what each request does
+PT-S5-05-1  The facts of a real Permit2 request from a live dApp name the spender and the amount
+  Added:     2026-10-30, S5-05, branch wip/int-S5-05
+  Check:     When a live dApp asks for a Permit2 signature through the browser's Ethereum wallet, the confirmation sheet names who may spend, how much of which token, until when and on which network, and not a generic summary of the request
+  Why here:  The unit tests read Permit2 requests written from the contract's published types; only a request a live dApp builds shows that the field order, the types and the domain it sends are the ones the reader recognises
+  Setup:     A build that has the wallet service, the confirmation sheet and the window.ethereum shim, run through the headless launcher with a fresh profile and the built-in Account; no funds are needed, because the request is only read and then declined. A live dApp that signs Permit2 permits, for example the Uniswap interface (app.uniswap.org), reachable from the machine
+  Steps:     1. Open the dApp and connect it with the browser's wallet. 2. In a swap, pick a token the Account has never approved for Permit2 and an amount, and press the button that approves or swaps until the dApp asks for a signature. 3. Read the sheet without answering, and copy the typed-data request from the signing log or from the shim's debug output. 4. Decline
+  Expected:  The sheet's headline reads "Let <the first and last digits of the router's address> spend up to <the amount> <the token>", or "spend all your <the token>, with no limit" with a warning when the dApp asks for the largest amount Permit2 holds (the amount is in the token's smallest unit, with a warning, when the token is not one the browser knows), with rows for the network, the spender's whole address, the token and the date until which the signature is good. These values equal the ones in the copied request, and the request's verifying contract is the Permit2 address
+  Failure:   A headline that reads "Sign "PermitSingle" for "Permit2"" and the warning that the browser cannot say what the request does: the reader did not recognise the request's shape; compare its types with the contract's. A spender or an amount that differs from the request: the facts do not describe the payload that would be signed
+  Evidence:  A screenshot of the sheet and the copied request
+  Status:    open
+````
+
+````
+PT-S5-05-2  What the built-in Ethereum wallet signs is accepted by an independent tool and a real test network, and the sheet says what each request does
   Added:     2026-10-30, S5-05, branch wip/int-S5-05
   Check:     A message, a piece of typed data and a transaction signed through ETH_0_1 verify with a tool that shares no code with the browser, the transaction is accepted by Sepolia, and the confirmation sheet names an unlimited token approval before it is signed
   Why here:  The unit tests compare the signatures with published values and with two other implementations of the same specifications; only a node of the real network shows that what is signed is a transaction the chain accepts, and only the finished sheet shows how the one-line facts are drawn, cut and escaped
