@@ -656,9 +656,9 @@ describe('work that outlives the page\'s interest', () => {
 
   describe('the browser\'s own calls', () => {
     /** An internal call the browser stops waiting for at once, which the provider's work does not notice. */
-    function serve (router: ReturnType<typeof build>['router'], principal = 'internal:verifier', onBehalfOf?: string): Promise<string> {
+    function serve (router: ReturnType<typeof build>['router'], principal = 'internal:verifier', onBehalfOf?: string, named?: string): Promise<string> {
       const left = new AbortController()
-      const settled = code(router.callInternal(principal, NET, 'getBlockHeight', [], { ...(onBehalfOf !== undefined && { onBehalfOf }), signal: left.signal }))
+      const settled = code(router.callInternal(principal, NET, 'getBlockHeight', [], { ...(onBehalfOf !== undefined && { onBehalfOf }), ...(named !== undefined && { provider: named }), signal: left.signal }))
       left.abort()
       return settled
     }
@@ -672,17 +672,9 @@ describe('work that outlives the page\'s interest', () => {
     })
 
     it('are counted per named provider, so a provider that hangs does not starve another', async () => {
-      const stuck = provider('stuck', () => new Promise(() => {}))
-      const fine = provider('fine', () => 5)
-      const { router } = build(table({ [NET]: [stuck, fine] }))
-      const serveBy = (named: string): Promise<string> => {
-        const left = new AbortController()
-        const settled = code(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of a.eth', provider: named, signal: left.signal }))
-        left.abort()
-        return settled
-      }
-      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serveBy('stuck')).toBe('closed')
-      expect(await serveBy('stuck')).toBe('limit')
+      const { router } = build(table({ [NET]: [provider('stuck', () => new Promise(() => {})), provider('fine', () => 5)] }))
+      for (let index = 0; index < USE_LIMITS.inFlightPerCode; index++) expect(await serve(router, 'internal:verifier', 'the load of a.eth', 'stuck')).toBe('closed')
+      expect(await serve(router, 'internal:verifier', 'the load of a.eth', 'stuck')).toBe('limit')
       await expect(router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of b.eth', provider: 'fine' })).resolves.toBe(5)
     })
 
