@@ -1,10 +1,11 @@
 // A pinned site that declares a library serves the module at its declared path from the shared copy, when this computer
-// holds one, and from its own pinned file otherwise, which it then keeps for the next site. The two answers are the same
-// bytes: the shared copy is only used once the site's own file is shown to hash to the declared hash, so at a load a site
-// cannot declare a hash it does not ship to learn whether the copy is held, and the page cannot tell which one it was given.
-// Both answers are local reads, so the load takes no longer when the copy is absent. A site that is not served from its
-// pin (an online site) never reaches this file: it loads its own copy. Once the shared copy exists the site's pinned file
-// is replaced by a link to it, so the module is on disk once (cache/library-link.ts).
+// holds one that has been shown intact, and from its own pinned file otherwise, which it then keeps for the next site. The
+// two answers are the same bytes, and the shared copy is only used once the site's own file is shown to hash to the declared
+// hash, so a site cannot declare a hash it does not ship to learn whether the copy is held. No request waits on the shared
+// copy: it is found, kept and hashed in the background, once per module, so a held and an absent copy are answered in the same
+// way and a page that loops on the module drives no hashing (see README.md's Design notes). A site that is not served from
+// its pin (an online site) never reaches this file. Once the shared copy is used the site's pinned file is replaced by a link
+// to it, so the module is on disk once (cache/library-link.ts).
 import type { Manifest } from '../../contracts/index.js'
 import type { LibraryRef } from '../../libraries/library-ref.js'
 import { linkPinnedModule } from '../cache/library-link.js'
@@ -14,6 +15,9 @@ import type { LibrarySource } from '../library-modules.js'
 import type { ServableFile } from './asset.js'
 
 export type { LibrarySource } from '../library-modules.js'
+
+/** What a handler knows of the shared copy of one module: found intact as the file with this identity, being looked for, or not to be had. */
+type Verdict = { readonly state: 'checking' | 'none' } | { readonly state: 'intact', readonly identity: string }
 
 export interface LibraryRoutes {
   /** The shared copy to serve for the pinned file at `canonicalPath`, or undefined to serve the site's own file. */
@@ -26,8 +30,9 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
   if (modules.size === 0) return undefined
   /** Whether the site's own file for a module is the module its declaration names, found once for the life of the handler. */
   const ownCopy = new Map<string, Promise<boolean>>()
-  const kept = new Map<string, Promise<void>>()
-  const noted = new Set<string>()
+  /** Absent for a module until its first request. */
+  const verdicts = new Map<string, Verdict>()
+  const linked = new Set<string>()
 
   const ownCopyMatches = (path: string, ref: LibraryRef): Promise<boolean> => {
     const known = ownCopy.get(path)
@@ -60,32 +65,58 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     await linkPinnedModule(storage, source, origin, path, ref).catch((error: unknown) => { console.warn('[libraries] a pinned library was not linked to the shared copy:', error) })
   }
 
+  /** The identity of the copy held for `ref` when its bytes hash to the declared hash; a held copy that does not is removed. */
+  const intactCopy = async (ref: LibraryRef): Promise<string | undefined> => {
+    const shared = await source.open(ref.sha256).catch(() => undefined)
+    if (shared === undefined) return undefined
+    let sound = false
+    try {
+      sound = await sha256Of(shared) === ref.sha256
+    } catch {
+      sound = false
+    } finally {
+      await shared.close()
+    }
+    if (!sound) await source.remove(ref.sha256).catch(() => {})
+    return sound ? shared.identity : undefined
+  }
+
+  /** Looks for the shared copy, keeping the site's own file when none is held, and records what was found; no request waits for it. */
+  const find = (path: string, ref: LibraryRef): void => {
+    verdicts.set(path, { state: 'checking' })
+    void (async () => {
+      let identity = await intactCopy(ref)
+      if (identity === undefined) {
+        await keepOwnCopy(path, ref).catch((error: unknown) => { console.warn('[libraries] a library was not kept:', error) })
+        identity = await intactCopy(ref)
+      }
+      if (identity === undefined) {
+        verdicts.set(path, { state: 'none' })
+        return
+      }
+      verdicts.set(path, { state: 'intact', identity })
+      await source.noteUse(ref.sha256, origin).catch(() => {})
+    })().catch(() => { verdicts.set(path, { state: 'none' }) })
+  }
+
   return {
     servable: async (path) => {
       const ref = modules.get(path)
       if (ref === undefined || !await ownCopyMatches(path, ref)) return undefined
+      const verdict = verdicts.get(path)
+      if (verdict === undefined) find(path, ref)
+      if (verdict?.state !== 'intact') return undefined
       const shared = await source.open(ref.sha256).catch(() => undefined)
-      if (shared === undefined) {
-        if (!kept.has(path)) kept.set(path, keepOwnCopy(path, ref).catch((error: unknown) => { console.warn('[libraries] a library was not kept:', error) }))
+      await shared?.close()
+      if (shared === undefined || shared.identity !== verdict.identity) {
+        if (verdicts.get(path) === verdict) find(path, ref)
         return undefined
       }
-      const { byteLength, identity } = shared
-      let sound = false
-      try {
-        sound = await sha256Of(shared) === ref.sha256
-      } catch {
-        sound = false
-      }
-      await shared.close()
-      if (!sound) {
-        void source.remove(ref.sha256).catch(() => {})
-        return undefined
-      }
-      if (!noted.has(path)) {
-        noted.add(path)
-        void source.noteUse(ref.sha256, origin).catch(() => {})
+      if (!linked.has(path)) {
+        linked.add(path)
         void linkOwnCopy(path, ref) // orivon:floating-ok -- linkOwnCopy catches its own failure
       }
+      const { byteLength, identity } = shared
       return { canonicalPath: path, byteLength, identity, reopen: async () => await source.open(ref.sha256) }
     }
   }
