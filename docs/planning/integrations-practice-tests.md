@@ -3071,6 +3071,7 @@ PT-FX-42-1  A component node is tested in its own host before the question and a
   Evidence:  The text of the question and of the refusal, the process list and the folder listing
   Status:    open
 ````
+
 ### FX-39 A component integration's relayed call brings the provider's answer back, and the consent words name a component host in plain words
 
 ````
