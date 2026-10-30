@@ -364,7 +364,7 @@ describe('the facts of typed data', () => {
     }
     const facts = line(typed(request))
     expect(facts).toContain('Order.field4: 4')
-    expect(facts).toContain('Warning: 6 signed fields are not shown here')
+    expect(facts).toContain('Warning: 5 signed fields are not shown here')
     expect(facts).not.toContain('read every field')
     expect(line(typed({ ...request, types: { ...request.types, Order: fields.slice(0, 3) }, message: { field0: 0, field1: 1, field2: 2 } }))).not.toContain('not shown here')
   })
