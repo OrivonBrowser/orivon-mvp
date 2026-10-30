@@ -69,13 +69,13 @@ own replaces the fetch.
 SHA-256, and `module`, the path the file has in the bundle: `sqlite3.wasm`, or whatever is passed to
 `sqliteLibraryDeclaration` when the port serves it from a directory). A pinned site that declares it is served
 the file from the one copy Orivon keeps for that hash, and from its own file when none is kept yet (which Orivon then
-keeps for the next site), so a port that leaves the declaration out still works and carries a copy of its own.
+keeps for the next site), The port still ships the file; a port that leaves the declaration out is served only its own.
 
 ```js
 const { shimAssets } = await import(pathToFileURL(plugin).href)
 for (const { name, path, library } of shimAssets()) {
   copyFileSync(path, join(outDir, name))
-  if (library !== undefined) manifest.integrations.push(library)
+  if (library !== undefined) (manifest.integrations ??= []).push(library)
 }
 ```
 

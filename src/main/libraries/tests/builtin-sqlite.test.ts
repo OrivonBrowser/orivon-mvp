@@ -47,7 +47,7 @@ describe('the SQLite library Orivon ships', () => {
   })
 
   it('is one built-in row of the library type, registered with the rest and kept across a restart', () => {
-    expect(sqliteLibrarySource()).toEqual([{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0 }])
+    expect(sqliteLibrarySource()).toEqual([{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY }])
     expect(describeBuiltins({ modules: [] }).filter((row) => row.id === SQLITE_LIBRARY_ROW_ID)).toHaveLength(1)
     const userData = mkdtempSync(join(tmpdir(), 'orivon-integrations-'))
     const open = (): ReturnType<typeof createIntegrationsService> => createIntegrationsService({ userData, privateSession: false, log: () => {} })

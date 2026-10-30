@@ -1,5 +1,5 @@
 // The SQLite library Orivon ships: the engine's `sqlite3.wasm` that the shim's bundler plugin hands every port. A site that
-// declares it by this hash is served the one copy this computer keeps, so a port no longer carries a copy of its own.
+// declares it by this hash is served the one copy this computer keeps. The port still ships the file: the copy is served only once the site's own pinned file hashes to the declared hash.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { LibraryRef } from '../../libraries/library-ref.js'
 
@@ -16,6 +16,6 @@ export const SQLITE_LIBRARY: LibraryRef = {
 export const SQLITE_LIBRARY_ROW_ID = 'builtin:sqlite3'
 export const SQLITE_LIBRARY_NAME = 'SQLite (sqlite3.wasm)'
 
-/** The registry row that says this build ships the library; the copies themselves are the store's. */
+/** The registry row that states the library this build ships by its hash; the copies themselves are the store's. */
 export const sqliteLibrarySource = (): readonly NewBuiltIn[] =>
-  [{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0 }]
+  [{ builtIn: true, id: SQLITE_LIBRARY_ROW_ID, type: 'library', key: 'library', name: SQLITE_LIBRARY_NAME, installedAt: 0, library: SQLITE_LIBRARY }]

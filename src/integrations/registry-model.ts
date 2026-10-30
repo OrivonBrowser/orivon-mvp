@@ -2,6 +2,7 @@
 // the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
 
 import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { LibraryRef } from '../libraries/library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
 
 export const ENTRY_STATES = ['on', 'off', 'ask', 'idle'] as const
@@ -110,6 +111,8 @@ export interface IntegrationEntry {
   /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`). */
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The shared library a built-in `library` row states. */
+  readonly library?: LibraryRef
   readonly installedAt: number
 }
 

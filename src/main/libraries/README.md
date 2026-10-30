@@ -29,8 +29,8 @@ the code that holds them.
 ## Design notes
 
 **A shared copy saves disk and download, nothing else.** A `WebAssembly.Module` cannot cross processes, so every page
-that uses a library still compiles its own. What two sites share is the file on this computer: the second one to visit
-never fetches or stores the module again.
+that uses a library still compiles its own. What two sites share is the copy this computer keeps for them: the store holds
+one more file than a site's pin does, and each pinned site still holds and fetches its own.
 
 **The store is where a site's file is first learned, not trusted.** A module is kept from the site's own pinned copy, and
 only after its bytes hash to the hash the site declared; a copy found under a hash is served only after the site that

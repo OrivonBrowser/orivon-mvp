@@ -1,4 +1,4 @@
-// The SQLite engine every port carries is one shared library: a Web3site built as a port is, and declares `sqlite3.wasm` by the
+// The SQLite engine every port carries is one shared library: a Web3site built as a port, which declares `sqlite3.wasm` by the
 // hash the shim's bundler plugin states, opens a database through the engine, and the one copy this computer keeps for that hash
 // is the file Orivon ships. The sites are bundled here as a port's build would (the plugin, then `shimAssets()` for the file and
 // its declaration), served from a fixture IPFS gateway, installed through the first-visit question and visited a second time once
