@@ -20,7 +20,7 @@ const NOT_NOW = 0
 const USE_IT = 1
 
 export interface DashboardCommandDeps {
-  readonly service: Pick<IntegrationsService, 'entries' | 'change'>
+  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
   /** Read at each call: the dashboard is published after the pages start. */
   readonly dashboard: () => Pick<DashboardService, 'settled' | 'tryAgain'> | undefined
   readonly broker: () => Pick<Broker, 'use'> | undefined
@@ -66,6 +66,10 @@ export function dashboardCommands (deps: DashboardCommandDeps): { use: (ref: Ent
       const row = findEntry(deps.service.entries(), ref)
       if (row === undefined || row.type !== 'dashboard') return { ok: false, reason: 'unknown-entry' }
       if (deps.turnedOff(row)) return { ok: false, reason: 'turned-off' }
+      // Refused before the question: a grant given for a change that cannot be made would be given for nothing.
+      if (deps.service.privateSession) return { ok: false, reason: 'private-session' }
+      const dry = replaceActive(deps.service.entries(), ref)
+      if (!dry.ok) return { ok: false, reason: dry.reason }
       if (!row.builtIn) {
         const broker = deps.broker()
         if (row.origin === undefined || broker === undefined) return { ok: false, reason: 'unavailable' }

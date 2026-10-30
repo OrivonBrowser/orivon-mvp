@@ -95,6 +95,16 @@ describe('the dashboard service', () => {
     expect(forget).toHaveBeenCalledTimes(1)
   })
 
+  it('clears the data of a dashboard that was never prepared in this run when it is removed', async () => {
+    const forget = vi.fn(async () => {})
+    const { service, set } = rig([builtinRow(), installedRow({ state: 'idle' })], async () => {}, forget)
+    await service.settled()
+    set([builtinRow()])
+    expect(forget).toHaveBeenCalledTimes(1)
+    set([builtinRow()])
+    expect(forget).toHaveBeenCalledTimes(1)
+  })
+
   it('stops following the registry when disposed', async () => {
     const prepare = vi.fn(async () => {})
     const { service, set } = rig([builtinRow()], prepare)

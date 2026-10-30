@@ -82,14 +82,19 @@ export function createDashboardService (deps: DashboardDeps): DashboardService {
     )
   }
 
+  const partitionsHeld = (): Set<string> => new Set(deps.integrations.entries().flatMap((row) => row.type === 'dashboard' && !row.builtIn && row.origin !== undefined && row.declaration !== undefined ? [dashboardPartition(row.origin, row.declaration.id)] : []))
+  /** Every partition a dashboard row held at the last look, prepared in this run or not: data from an earlier run is cleared too. */
+  let known = partitionsHeld()
+
   /** Forgets the sessions of the dashboards the registry no longer holds. */
   const sweep = (): void => {
-    const held = new Set(deps.integrations.entries().flatMap((row) => row.type === 'dashboard' && !row.builtIn && row.origin !== undefined && row.declaration !== undefined ? [dashboardPartition(row.origin, row.declaration.id)] : []))
-    for (const partition of [...ready.keys()]) {
+    const held = partitionsHeld()
+    for (const partition of known) {
       if (held.has(partition)) continue
       ready.delete(partition)
       deps.forget?.(partition).catch((error: unknown) => { log(`[dashboard] the data of a removed dashboard could not be cleared: ${String(error)}`) })
     }
+    known = held
   }
 
   const stop = deps.integrations.onChange(() => { sweep(); refresh(); announce() })
