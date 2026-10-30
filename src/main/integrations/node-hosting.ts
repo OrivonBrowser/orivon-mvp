@@ -1,14 +1,18 @@
-// What an install needs of the host of a page node it tests before anything of the node is written: a way to start the host over
-// the pinned bundle and reach the node's functions through its channel, and a way to end it that clears everything it kept.
+// What an install needs of the host of a page it tests before anything of the integration is written (a page node, or a data source
+// that runs as a page): a way to start the host over the pinned bundle and reach the page's functions through its channel, and a way to
+// end it that clears everything it kept.
 // Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
-import type { NetworkNodeIntegration } from '../../contracts/index.js'
+import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../contracts/index.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 
-/** One page node to start for its tests. */
+/** An integration that runs as a page and answers the code it provides, which an install tests through a host of its own. */
+export type PageIntegration = NetworkNodeIntegration | DataGatheringIntegration
+
+/** One page to start for its tests. */
 export interface NodeStart {
-  /** The site that offers the node: the origin of its bundle. */
+  /** The site that offers the page: the origin of its bundle. */
   readonly origin: string
-  readonly declaration: NetworkNodeIntegration
+  readonly declaration: PageIntegration
   /** The hash of the origin's bundle as it is pinned now, which the host serves and nothing else. */
   readonly bundleHash: string
 }
