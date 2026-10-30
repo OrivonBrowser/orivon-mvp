@@ -12,6 +12,7 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { pageTracker } from '../children/children-subsystem.js'
+import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
@@ -68,6 +69,7 @@ export const onTheFlySubsystem: Subsystem = {
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
       endVisit: (principal) => { broker.use.endIntegrationVisit(principal) },
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
+      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view)),
       providerFor: (choice) => createIntegrationProvider({
         principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
         name: choice.name,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
+import { providesOf } from '../../../integrations/dependency-graph.js'
 import type { FirstManifestApp } from '../../../loader/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -64,6 +65,7 @@ function rig (over: Partial<OnTheFlyDeps> = {}): Rig {
     endVisit: (principal) => { calls.push(`visit ${principal}`) },
     forgetGrants: (principal) => { calls.push(`forget ${principal}`) },
     providerFor: (choice): CodeProvider => ({ id: `integration:${choice.origin}#${choice.declarationId}`, name: choice.name, where: 'here', codes: choice.codes, call: async () => 'answer' }),
+    provides: (declaration) => Object.fromEntries(providesOf(declaration).map((code) => [code, ['price']])),
     levelOf: async () => 3,
     ...over
   })
@@ -206,7 +208,7 @@ describe('starting the host', () => {
     expect(r.otf.hostSpecOf(NODE)).toBeNull()
     await r.otf.prepare(NODE)
     const spec = r.otf.hostSpecOf(NODE) as HostSpec
-    expect(spec).toMatchObject({ principal: NODE, origin: ORIGIN, declarationId: 'price', kind: 'on-the-fly', allowedInPrivate: true, background: false, egress: false, tunnel: false, entryUrl: `${ORIGIN}/node.html` })
+    expect(spec).toMatchObject({ principal: NODE, origin: ORIGIN, declarationId: 'price', kind: 'on-the-fly', allowedInPrivate: true, background: false, egress: false, tunnel: false, provides: { BTC_PRICE_0_1: ['price'] }, entryUrl: `${ORIGIN}/node.html` })
     expect(spec.source.bundleHash).toBe('f'.repeat(64))
     expect(r.otf.declaredOf(NODE)).toEqual({ provides: ['BTC_PRICE_0_1'], uses: [] })
   })

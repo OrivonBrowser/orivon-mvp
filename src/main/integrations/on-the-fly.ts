@@ -52,6 +52,8 @@ export interface OnTheFlyDeps {
   readonly forgetGrants: (principal: Principal) => void
   /** The provider that answers for a choice, over the channel of its host. */
   readonly providerFor: (choice: OnTheFlyChoice) => CodeProvider
+  /** What the page of a declaration may provide: each code it declares with the functions the browser lets a page answer. The host fails closed without it. */
+  readonly provides: (declaration: Integration) => NonNullable<HostSpec['provides']>
   readonly levelOf: (origin: string) => Promise<ScoreLevel | null | undefined>
   readonly log?: (message: string) => void
 }
@@ -220,6 +222,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       background: false,
       egress: false,
       tunnel: false,
+      provides: deps.provides(declaration),
       entryUrl: `${origin}${entry}`,
       source: { storage: deps.bundles.bundleStorageFor(origin), bundleHash: pinned.bundleHash }
     }
