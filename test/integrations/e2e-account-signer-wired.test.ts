@@ -3,7 +3,7 @@
 // and only when the Account's Allow in private windows switch is on.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-signer-wired.test.ts
-import { existsSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -11,6 +11,7 @@ import { createIntegrationsService } from '../../src/main/integrations/integrati
 import { accountSource } from '../../src/main/wallet/builtins.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { seedInstalled } from '../support/integrations-page-support.js'
+import { NETWORK_TABLES, socketKindsOf } from './process-sockets-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -58,18 +59,6 @@ const signAt = async (app: ElectronApplication, id: string, scheme: string, path
     return { ok: result.ok, ...(result.reason === undefined ? {} : { reason: result.reason }), ...(result.signature === undefined ? {} : { hex: String(result.signature.length) }) }
   }, { id, scheme, path, payloadType, payload })
 
-/** The kinds of socket a process holds, from its descriptors and the system's unix socket table. */
-function socketKinds (pid: number): string[] {
-  const unix = readFileSync('/proc/net/unix', 'utf8')
-  return readdirSync(`/proc/${String(pid)}/fd`).flatMap((fd) => {
-    let link: string
-    try { link = readlinkSync(`/proc/${String(pid)}/fd/${fd}`) } catch { return [] }
-    const socket = /^socket:\[(\d+)\]$/.exec(link)
-    if (socket === null) return []
-    return [new RegExp(`\\s${socket[1] ?? ''}(?:\\s|$)`, 'm').test(unix) ? 'unix' : `network ${link}`]
-  })
-}
-
 const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? [ACCOUNT_ID] : [], accountSource()) }
 const keystoreIn = (dir: string): string => join(dir, 'wallet', 'keystore.json')
 
@@ -97,8 +86,9 @@ it('starts no signer until the first signature, then keys, signs and refuses fro
     expect(await signerPid(app), 'one process served all of it').toBe(pid)
 
     if (process.platform === 'linux' && typeof pid === 'number') {
-      const kinds = socketKinds(pid)
-      expect(kinds.filter((kind) => kind !== 'unix')).toEqual([])
+      const kinds = socketKindsOf(pid)
+      console.log(`[account signer] sockets: ${JSON.stringify(kinds)}`)
+      expect(kinds.filter((kind) => NETWORK_TABLES.includes(kind))).toEqual([])
     }
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -141,7 +131,9 @@ it('in a private window signs from the lent keystore only when the Account is al
     await closeElectron(on.app, { keepProfile: true })
   }
 
-  expect(createIntegrationsService({ userData: home, privateSession: false, log: () => {} }).setPrivateWindows(ACCOUNT_ID, false).ok).toBe(true)
+  const profile = createIntegrationsService({ userData: home, privateSession: false, log: () => {} })
+  profile.seedBuiltIns(accountSource())
+  expect(profile.setPrivateWindows(ACCOUNT_ID, false).ok).toBe(true)
   const off = await launchShell({ args, reuseProfile: home, env: { ...NO_TEST_PHRASE, ...FAKE_KEYRING } })
   try {
     expect(await waitFor(async () => (await outcomeKind(off.app)) === 'private')).toBe(true)

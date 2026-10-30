@@ -3,7 +3,7 @@
 // out/main/account-signer-host.js).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-signer.test.ts
-import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mnemonicToEntropy } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english'
@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
+import { NETWORK_TABLES, socketKindsOf } from './process-sockets-support.js'
 
 const HARDHAT = 'test test test test test test test test test test test junk'
 /** The compressed public key at m/44'/60'/0'/0/0 of that phrase: Hardhat's account 0, whose private key the key vectors publish. */
@@ -65,18 +66,6 @@ async function ask (message: Record<string, unknown>, ms: number): Promise<{ rep
   }, { message, ms })
 }
 
-/** The sockets the process holds, each named by its kind from the operating system's tables: `unix`, or a network kind. */
-function socketsOf (pid: number): string[] {
-  const unix = readFileSync('/proc/net/unix', 'utf8')
-  return readdirSync(`/proc/${String(pid)}/fd`).flatMap((fd) => {
-    let link: string
-    try { link = readlinkSync(`/proc/${String(pid)}/fd/${fd}`) } catch { return [] }
-    const socket = /^socket:\[(\d+)\]$/.exec(link)
-    if (socket === null) return []
-    return [new RegExp(`\\s${socket[1] ?? ''}(?:\\s|$)`, 'm').test(unix) ? 'unix' : `network ${link}`]
-  })
-}
-
 describe('the account signer process', () => {
   it('answers get-key over its port, is sealed, holds no network socket, and refuses what it was not unlocked for', async () => {
     const host = resolve('out/main/account-signer-host.js')
@@ -100,9 +89,9 @@ describe('the account signer process', () => {
     expect((await ask({ type: 'request', id: 5, accountId: 'main', job: { kind: 'get-key' } }, 500)).reply, 'a malformed request is dropped with no reply').toBeUndefined()
 
     if (process.platform === 'linux') {
-      const sockets = socketsOf(pid)
+      const sockets = socketKindsOf(pid)
       console.log(`[account signer] sockets: ${JSON.stringify(sockets)}; get-key ${String(key.tookMs)} ms`)
-      expect(sockets.filter((kind) => kind !== 'unix')).toEqual([])
+      expect(sockets.filter((kind) => NETWORK_TABLES.includes(kind))).toEqual([])
     }
   }, 60_000)
 })
