@@ -6,7 +6,7 @@ import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, load
 
 // The words and the radios of the Load from page; the DOM is covered by test/sites/e2e-site-info-load-from.test.ts.
 
-const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: 'ipfs-node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
+const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: 'ipfs-node', builtIn: true, name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
 const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
   choice: null,
   crossCheck: false,
@@ -37,6 +37,16 @@ describe('the Load from page words', () => {
     expect(ipfs?.detail).toEqual({ record: 'its content.ipfs record', checks: 'verified', tone: 'ok' })
     expect(https?.detail).toMatchObject({ checks: 'not checked', tone: 'warn' })
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })
+  })
+
+  it('labels a row an installed integration brought by its type and the name its declaration gave, and notes a choice of it in the same words', () => {
+    const MIRROR = 'https://source.example#mirror'
+    const installed = { [MIRROR]: { type: 'ipfs' as const, name: 'Example mirror' } }
+    const radios = loadFromRadios(loading({ choice: MIRROR, candidates: [{ row: MIRROR, record: 'ipfs', checks: 'verified', off: false }, { row: 'https://source.example#unlisted', record: 'ipfs', checks: 'verified', off: true }], installed }))
+    expect(radios.map((radio) => radio.label)).toEqual([ORDER_RADIO, 'IPFS · Example mirror', 'https://source.example#unlisted (off in your order)'])
+    expect(radios[1]?.checked).toBe(true)
+    expect(choiceNote(loaded({ row: 'ipfs-node' }), MIRROR, installed)).toBe('You chose IPFS Example mirror for this site')
+    expect(choiceNote(loaded({ row: MIRROR }), MIRROR, installed)).toBe('You chose this source for this site')
   })
 
   it("names the owner's own record the way the Loaded from block does", () => {

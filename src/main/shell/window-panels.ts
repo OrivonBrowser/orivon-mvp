@@ -4,6 +4,8 @@
 import { app, session, type BaseWindow } from 'electron'
 import { deleteLocalFileData } from '../local-files/delete-local-file-data.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, pinCoverageFor } from '../../loader/electron/serve.js'
+import { installedSources } from '../verifier/installed-sources.js'
+import { sourceLevelOf } from '../verifier/source-level.js'
 import { loadChoices, loadOrderInUse, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
@@ -11,6 +13,7 @@ import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-le
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
+import { parseInternalUrl } from '../pages/internal-pages.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
 import { proxySetup } from '../permissions/proxy-setup.js'
 import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
@@ -27,6 +30,9 @@ import { openFromActiveTab } from './open-from-browser.js'
 import { reloadFromCard } from './reload-from-card.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
+
+/** The Integrations page's Health view, where an integration that fails or waits for the person is explained. */
+const INTEGRATIONS_HEALTH_URL = 'orivon://integrations/health'
 
 export interface WindowPanelsDeps {
   readonly ctx: SubsystemContext
@@ -53,15 +59,21 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, workersDropped: siteWorkersDropped } },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx) },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },
     // The proxy's address is set from the tunnel menu as Settings sets it: through the same store, so it is checked, saved and followed the same way.
-    proxySetup(ctx, services.settings))
+    proxySetup(ctx, services.settings),
+    // The tunnel popover opened for a tab reads and sets the tab's own choice: the same call a test seam makes, so nothing else decides it.
+    { choiceOf: (id) => { const record = tabs.record(id); return record === undefined ? undefined : { choice: record.tunnelChoice } }, set: (id, choice) => { tabs.setTunnelChoice(id, choice) } })
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
-  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents())
+  // The card of an integration that does not work has a button into the Integrations page, at its Health view.
+  const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
+    const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
+    if (health !== null) tabs.openInternal(health.page, health.path)
+  })
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),
@@ -107,6 +119,11 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     (url) => {
       siteInfo.close()
       openFromActiveTab(tabs, url)
+    },
+    // The "Change the order for every site" link: a page of the shell, which the popover gives way to.
+    (page, path) => {
+      siteInfo.close()
+      tabs.openInternal(page, path)
     },
     dirname
   )

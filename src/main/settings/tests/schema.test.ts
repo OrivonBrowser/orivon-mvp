@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES, useEngineSource } from '../../browsing/search-engines.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
 
@@ -114,17 +114,17 @@ describe('the settings schema', () => {
     expect(SETTINGS['appearance.newTabBackground']).toMatchObject({ kind: 'enum', default: 'orivon', options: ['orivon', 'none', 'custom'] })
   })
 
-  it('starts with the default load order, and accepts only a complete valid one', () => {
-    const spec = SETTINGS['web3.loadOrder']
-    expect(spec).toMatchObject({ kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512 })
-    expect(validateSetting(spec, spec.default)).toBe(spec.default)
-    for (const refused of ['', 'owner:on', 'nothing', `${spec.default} http:on`, String(spec.default).replace('owner:on', 'owner:ask'), 'x'.repeat(513), 3]) expect(validateSetting(spec, refused)).toBeUndefined()
+  it('leaves the load order to the registry, and reads IPFS from a lookup service unless told otherwise', () => {
+    expect('web3.loadOrder' in SETTINGS).toBe(false)
     expect('web3.ipfsSource' in SETTINGS).toBe(false)
+    expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBe('node')
+    expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 
-  it('reads IPFS from the node on this computer, with a lookup service, unless told otherwise', () => {
-    expect(ipfsSourceOf(parseLoadOrder(SETTINGS['web3.loadOrder'].default as string) ?? [])).toBe('node')
-    expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
+  it('leaves the Ethereum test networks off unless the person turns them on', () => {
+    expect(SETTINGS['developer.ethTestnets']).toEqual({ kind: 'bool', default: false })
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], true)).toBe(true)
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], 'on')).toBeUndefined()
   })
 
   it('opens gateway addresses as .eth names unless told not to', () => {
@@ -155,5 +155,12 @@ describe('the Web3 Score settings', () => {
 
   it('mixes the providers that are on unless the person turns it off', () => {
     expect(SETTINGS['web3.scoreMix']).toEqual({ kind: 'bool', default: true })
+  })
+
+  it('uses every provider\'s block list until the person names the providers whose list is off', () => {
+    const spec = SETTINGS['web3.scoreFilterOff']
+    expect(spec).toMatchObject({ kind: 'text', default: '' })
+    expect(validateSetting(spec, 'builtin:attila\nhttps://kann.example#kann')).toBe('builtin:attila\nhttps://kann.example#kann')
+    expect(validateSetting(spec, 'a\n\nb')).toBeUndefined()
   })
 })

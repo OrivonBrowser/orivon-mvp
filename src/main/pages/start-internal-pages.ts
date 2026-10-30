@@ -8,8 +8,12 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
+import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { librariesFacts } from '../libraries/library-rows.js'
+import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
+import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -195,6 +199,14 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       modules: OFFICIAL_MODULES,
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      scoreFilters: {
+        isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
+        set: (id, on) => {
+          const next = withFilterSwitch(services.settings.get(FILTER_OFF_SETTING), id, on)
+          return next !== undefined && services.settings.set(FILTER_OFF_SETTING, next).ok
+        },
+        noteOf: (id) => listNote(services.scoreFilters.status(id))
+      },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall
@@ -206,7 +218,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
+      // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
+      findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
     pages: pagesDomain(services.windows),
@@ -242,6 +257,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
+      forgetCodeGrants: async () => {
+        if (ctx.broker === undefined) throw new Error('the broker is not published')
+        await ctx.broker.forgetAllSiteCodeGrants()
+      },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
@@ -257,6 +277,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
     route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
+      loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
@@ -286,12 +307,14 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
-  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
+  watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import']) })
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })

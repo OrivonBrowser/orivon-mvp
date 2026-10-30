@@ -2,11 +2,14 @@
 // the Nym tunnel and Electron's process metrics. The decisions are networks-source.ts's and networks-view.ts's.
 
 import { app } from 'electron'
+import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
+import { loadOrderOf, useIpfsSource } from '../integrations/builtins/loading.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
+import { typeWords } from '../integrations/install-refusals.js'
 import { nymSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
@@ -28,12 +31,23 @@ function readMetrics (): readonly ProcessMetric[] {
 
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   return createNetworksSource({
+    loadOrder: {
+      rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
+      useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source)).ok ?? false,
+      onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
+    },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff, process: verifierProcessInfo, onChange: onVerifierChange },
     ipfs: ipfsNode,
     swarm: swarmNode,
     traffic: nodeTraffic,
     nym: nymSourceFor(ctx),
+    integrations: {
+      list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => entry.builtIn || ctx.integrationHealth === undefined
+        ? []
+        : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry) }]),
+      onChange: (listener) => ctx.integrationHealth?.onChange(listener) ?? (() => {})
+    },
     metrics: readMetrics
   })
 }

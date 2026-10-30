@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../protocol.js'
-import { clampRows, clampServedFrom } from '../provenance-limits.js'
+import { clampRows, clampServedFrom, sourceOf } from '../provenance-limits.js'
 import type { SourceFailure } from '../../resolution/records.js'
 
 const failure = (overrides: Partial<SourceFailure> = {}): SourceFailure =>
@@ -34,5 +34,12 @@ describe('clampRows', () => {
     const rows = clampRows(Array.from({ length: MAX_LOAD_ROWS + 3 }, () => ({ row: 'r'.repeat(MAX_SOURCE_ID + 4), record: 'ipfs' as const })))
     expect(rows).toHaveLength(MAX_LOAD_ROWS)
     expect(rows[0]?.row.length).toBe(MAX_SOURCE_ID)
+  })
+})
+
+describe('sourceOf', () => {
+  it('drops characters a page cannot show from an installed name, so the reply stays valid', () => {
+    const installed = { 'https://m.example#a': { type: 'ipfs', name: 'Mirror\u00AD\u061C' } } as never
+    expect(sourceOf('https://m.example#a', installed).name).toBe('IPFS Mirror')
   })
 })

@@ -40,6 +40,26 @@ export function isDeclaredEntry (href: string, entry: string | undefined): boole
   }
 }
 
+/** What the host may provide: each code its declaration provides, with the functions the official module defines for the groups the page answers (never a group the browser answers itself). */
+export type HostProvides = Readonly<Record<string, readonly string[]>>
+
+/** The provides the launch argument names; anything unreadable is nothing, so the host provides nothing. */
+export function declaredProvides (argv: readonly string[], prefix: string): HostProvides {
+  const text = declaredEntry(argv, prefix)
+  if (text === undefined) return {}
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+    const read: Record<string, readonly string[]> = Object.create(null) as Record<string, readonly string[]>
+    for (const [code, names] of Object.entries(parsed)) {
+      if (Array.isArray(names) && names.every((name) => typeof name === 'string')) read[code] = Object.freeze([...names as string[]])
+    }
+    return read
+  } catch {
+    return {}
+  }
+}
+
 const refusal = (code: OrivonErrorCode, message: string): ReturnType<typeof toOrivonError> => toOrivonError(code, { message })
 
 /** What a function of a provided code is run through, in the main world: the answer or the code it threw. */
@@ -66,6 +86,8 @@ export interface HostRuntime {
   readonly accept: (port: ChannelEnd) => boolean
   /** The codes the page has provided, with the names of the functions it gave. */
   readonly provided: () => ReadonlyMap<string, readonly string[]>
+  /** Tells the browser that the background instance of a component ended by itself, in `failure` or by returning. Held for the port like any message, and dropped when the queue is full. */
+  readonly backgroundEnded: (failure: string | undefined) => void
 }
 
 interface Provided {
@@ -81,11 +103,12 @@ interface Waiting {
 }
 
 /**
- * The runtime of one host document. The page can provide a code once, and cannot reach the channel: calls the browser sends are
+ * The runtime of one host document. The page can provide only the codes its declaration provides, once each, and exactly the
+ * functions `allowed` lists for the code, and cannot reach the channel: calls the browser sends are
  * run in the main world through the dispatcher `provide` handed over, and the answer goes back as a reply. A request made before
  * the port arrives is held and sent when it does. A tunnel host is given `makeTunnel`, which is handed the runtime's way to post.
  */
-export function createHostRuntime (makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
+export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
   const queued: FromIntegration[] = []
@@ -183,6 +206,12 @@ export function createHostRuntime (makeTunnel?: (post: (message: FromIntegration
       if (!isStandardCode(code)) throw refusal('invalid', 'provide takes a standard code')
       if (!Array.isArray(names) || names.length === 0 || names.length > MAX_FUNCTIONS || !names.every((name) => typeof name === 'string')) throw refusal('invalid', 'provide takes between one and 64 functions')
       if (typeof dispatch !== 'function' || typeof abort !== 'function') throw refusal('invalid', 'provide takes an object of functions')
+      if (!Object.hasOwn(allowed, code)) throw refusal('invalid', `${code} is not a code this integration provides`)
+      const defined = allowed[code]!
+      const unknown = names.find((name) => !defined.includes(name))
+      if (unknown !== undefined) throw refusal('invalid', `${unknown} is not a function this integration provides for ${code}`)
+      const missing = defined.find((name) => !names.includes(name))
+      if (missing !== undefined) throw refusal('invalid', `${missing} is a function of ${code} that the implementation lacks`)
       if (provided.has(code)) throw refusal('invalid', `${code} was provided already`)
       provided.set(code, { names: Object.freeze([...names]), dispatch, abort })
       post({ type: 'ready', provides: [...provided.keys()] })
@@ -207,6 +236,13 @@ export function createHostRuntime (makeTunnel?: (post: (message: FromIntegration
       }
       return true
     },
-    provided: () => new Map([...provided].map(([code, entry]) => [code, entry.names]))
+    provided: () => new Map([...provided].map(([code, entry]) => [code, entry.names])),
+    backgroundEnded: (failure) => {
+      try {
+        post(failure === undefined ? { type: 'background-ended' } : { type: 'background-ended', failure: replyCodeOf(failure) })
+      } catch {
+        // The queue is full or the port is gone; the next ending is told again.
+      }
+    }
   }
 }

@@ -10,6 +10,14 @@ describe('laneNames', () => {
     expect(laneNames('nym')).toEqual({ execution: 'https://nym-execution.orivon.invalid', consensus: 'https://nym-consensus.orivon.invalid' })
     expect(laneNames('socks5').execution).toBe('https://socks5-execution.orivon.invalid')
   })
+
+  it('gives a test network its own pair on each route, so the clients of two networks never share a lane, and mainnet keeps the plain names', () => {
+    expect(laneNames('direct', 'mainnet')).toEqual(laneNames('direct'))
+    expect(laneNames('direct', 'sepolia')).toEqual({ execution: 'https://direct-sepolia-execution.orivon.invalid', consensus: 'https://direct-sepolia-consensus.orivon.invalid' })
+    expect(laneNames('nym', 'hoodi').execution).toBe('https://nym-hoodi-execution.orivon.invalid')
+    const names = (['direct', 'nym', 'socks5', 'integration', 'front'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi'] as const).flatMap((network) => Object.values(laneNames(route, network))))
+    expect(new Set(names).size).toBe(names.length)
+  })
 })
 
 describe('publicText', () => {

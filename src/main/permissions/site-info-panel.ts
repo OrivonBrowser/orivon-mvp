@@ -10,10 +10,14 @@
 import type { BaseWindow, View, WebContents } from 'electron'
 import type { SiteInfoController } from './site-info-controller.js'
 import { registerSiteInfoIpc } from '../ipc/site-info-ipc.js'
+import { registerSiteInfoTabIpc } from '../ipc/site-info-tab-ipc.js'
+import type { InternalPageId } from '../pages/internal-pages.js'
+import { popupIsAbout } from './popover-arrival.js'
 import { createPopoverView } from './popover-view.js'
 import type { PopoverAnchor } from './popover-view.js'
 import { PANEL_POPOVER_BACKGROUND } from '../shell/theme-colors.js'
 import type { SitePermissionsAccess } from '../site-settings/site-permissions-view.js'
+import type { FirstPage } from '../shell/window-state.js'
 
 /** Which page the popup opens showing -- the connection row's own switches
  * (`'main'`) or the delivery-evidence page a shield click or the main
@@ -32,7 +36,13 @@ export interface SiteInfoPanel {
    * (`../shell/window.ts`), so a toggle call always either opens fresh or
    * closes what is already showing the origin it was opened for. */
   toggle: (anchor: PopoverAnchor, origin: string, page: SiteInfoPage, pressedAt?: number) => void
+  /** The tunnels page for the tab `tabId` rather than for a website: the tab is fixed for the popup's life, as an origin is. The tunnel button of a new tab, and of a tab with a choice, opens it. */
+  toggleTab: (anchor: PopoverAnchor, tabId: string, pressedAt?: number) => void
   close: () => void
+  /** Closes the popup unless it is about what `arrived` names: the first page its tab committed, or the tab. A list the tunnel button opened while a tab's page was loading is still right when the page comes; any other change of origin leaves it stale. */
+  closeUnlessAbout: (arrived: FirstPage | null) => void
+  /** The popup was just opened while `contents`, a tab's page, had not committed: the page taking the keyboard as it commits does not close it (`PopoverView.holdAgainstArrival`). */
+  holdAgainstArrival: (contents: WebContents) => void
   isOpen: () => boolean
   restack: () => void
 }
@@ -51,6 +61,7 @@ export function createSiteInfoPanel (
   openHome: (domain: string) => void,
   openScoreHelp: () => void,
   openSupport: (url: string) => void,
+  openInternal: (page: InternalPageId, path: string) => void,
   dirname: string
 ): SiteInfoPanel {
   // Read by the IPC registration closure below, set on every open BEFORE
@@ -58,6 +69,8 @@ export function createSiteInfoPanel (
   // it can possibly send already has the right origin to act on. Never
   // read from anything the popup's own page sends (this file's own header).
   let openOrigin = ''
+  /** Set instead of `openOrigin` on an open for a tab; the same rule applies to it. */
+  let openTab: string | null = null
 
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -69,7 +82,11 @@ export function createSiteInfoPanel (
     background: PANEL_POPOVER_BACKGROUND,
     activeContents: activeWebContents,
     registerIpc: (webContents, url, onContentHeight) => {
-      registerSiteInfoIpc(webContents, url, controller, openOrigin, userDataPath, activeWebContents, reloadActiveTab, openSettings, openExtensions, onContentHeight, openCertificate, sitePermissions, () => { popover.close() }, openHome, openScoreHelp, openSupport)
+      if (openTab !== null) {
+        registerSiteInfoTabIpc(webContents, url, controller, openTab, openSettings, onContentHeight, () => { popover.close() })
+        return () => {}
+      }
+      registerSiteInfoIpc(webContents, url, controller, openOrigin, userDataPath, activeWebContents, reloadActiveTab, openSettings, openExtensions, onContentHeight, openCertificate, sitePermissions, () => { popover.close() }, openHome, openScoreHelp, openSupport, openInternal)
       return () => {}
     }
   })
@@ -77,9 +94,18 @@ export function createSiteInfoPanel (
   return {
     toggle (anchor, origin, page, pressedAt) {
       openOrigin = origin
+      openTab = null
       popover.toggle(anchor, [`--orivon-site-info-page=${page}`, `--orivon-site-info-origin=${origin}`], page, pressedAt)
     },
+    toggleTab (anchor, tabId, pressedAt) {
+      openTab = tabId
+      popover.toggle(anchor, ['--orivon-site-info-page=tunnels'], 'tunnels', pressedAt)
+    },
     close: popover.close,
+    closeUnlessAbout (arrived) {
+      if (!popover.isOpen() || !popupIsAbout({ tab: openTab, origin: openOrigin }, arrived)) popover.close()
+    },
+    holdAgainstArrival: popover.holdAgainstArrival,
     isOpen: popover.isOpen,
     restack: popover.restack
   }
