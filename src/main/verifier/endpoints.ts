@@ -24,19 +24,23 @@ export const DEFAULT_ENDPOINTS = {
 /**
  * The servers a test network's light client asks, used only while the person has test networks on (Settings > Developer). The same
  * trust as DEFAULT_ENDPOINTS: availability only, every answer proven. The person's own servers (Settings > Web3) are for mainnet and are
- * not used here. The checkpoint is the one the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`), and no fresh one is fetched at run time.
- * Sepolia's beacon server is Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that
- * scripts/refresh-eth-checkpoint.mjs asks for each; a test keeps the script's list and this one the same.
+ * not used here. The checkpoint is the newest of the one the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`) and one agreed by
+ * `checkpointBeaconApis` when the host starts (testnet-config.ts), the shipped one standing when they cannot be asked: a test network's consensus
+ * server bootstraps only a checkpoint finalized minutes ago, so the shipped one is the fallback and the age bound. Sepolia's beacon server is
+ * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/refresh-eth-checkpoint.mjs
+ * asks for each, and `genesisSeconds` the time of the network's first slot; a test keeps the script's values and these the same.
  */
 export const TESTNET_ENDPOINTS = {
   sepolia: {
     executionRpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://rpc.sepolia.ethpandaops.io'],
     consensusRpc: 'https://lodestar-sepolia.chainsafe.io',
-    checkpointBeaconApis: ['https://lodestar-sepolia.chainsafe.io', 'https://ethereum-sepolia-beacon-api.publicnode.com']
+    checkpointBeaconApis: ['https://lodestar-sepolia.chainsafe.io', 'https://ethereum-sepolia-beacon-api.publicnode.com'],
+    genesisSeconds: 1_655_733_600
   },
   hoodi: {
     executionRpcs: ['https://ethereum-hoodi-rpc.publicnode.com', 'https://rpc.hoodi.ethpandaops.io', 'https://hoodi.drpc.org'],
     consensusRpc: 'https://ethereum-hoodi-beacon-api.publicnode.com',
-    checkpointBeaconApis: ['https://ethereum-hoodi-beacon-api.publicnode.com', 'https://lodestar-hoodi.chainsafe.io']
+    checkpointBeaconApis: ['https://ethereum-hoodi-beacon-api.publicnode.com', 'https://lodestar-hoodi.chainsafe.io'],
+    genesisSeconds: 1_742_213_400
   }
 } as const

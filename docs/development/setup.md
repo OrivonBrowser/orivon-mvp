@@ -238,8 +238,9 @@ Settings shows what it is doing.
 Each release ships a checkpoint for the light client, and one for each test network behind Settings, Developer
 (`node scripts/refresh-eth-checkpoint.mjs --network sepolia --write`, and `--network hoodi`; they write
 `src/main/verifier/sepolia-checkpoint.json` and `hoodi-checkpoint.json`, and the browser asks the same servers,
-`TESTNET_ENDPOINTS`). A test network's checkpoint over 14 days old leaves that network off, with the reason, and is
-not fetched again. `node scripts/refresh-eth-checkpoint.mjs --write`
+`TESTNET_ENDPOINTS`). The browser asks those servers for an agreed fresh checkpoint each time the host starts with the
+setting on, because Sepolia's consensus server bootstraps only a checkpoint finalized minutes ago; the shipped file is
+the fallback, and one over 14 days old with no fresh one at hand leaves that network off, with the reason. `node scripts/refresh-eth-checkpoint.mjs --write`
 refreshes it and refuses unless two beacon APIs agree on the block at the first slot of the newest finalized epoch whose bootstrap the light client's consensus server serves (publicnode, or the API `--consensus <url>` names); the scheduled workflow
 `.github/workflows/refresh-eth-checkpoint.yml` runs it every Monday and Thursday and opens a pull request
 when the file changed. The Release workflow refuses a checkpoint over 7 days old. An install keeps a newer

@@ -18,6 +18,7 @@ import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
 import { ethTestnetsConfig } from './testnet-config.js'
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
@@ -90,6 +91,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
-    ...(inputs.ethTestnets?.() === true && { ethTestnets: ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000) }) })
+    ...(inputs.ethTestnets?.() === true && { ethTestnets: await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(seam === undefined && { get: async (url: string) => await beaconJson(url) }) }) })
   }
 }

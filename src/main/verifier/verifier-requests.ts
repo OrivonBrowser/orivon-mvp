@@ -4,6 +4,7 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
+import { TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
 import type { EthNetwork, EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
@@ -119,7 +120,17 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
+    const reply = await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
+    if (network !== undefined && network !== 'mainnet' && !reply.ok) noteTestnetFailure(network, reply.reason)
+    return reply
+  }
+
+  /** The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each reason, not for each read. */
+  const loggedTestnetFailures = new Set<string>()
+  function noteTestnetFailure (network: EthNetwork, reason: string): void {
+    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(`${network}/${reason}`)) return
+    loggedTestnetFailures.add(`${network}/${reason}`)
+    console.error(`[verifier] ${network}: ${reason}`)
   }
 
   /**

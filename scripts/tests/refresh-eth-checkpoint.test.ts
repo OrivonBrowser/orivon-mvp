@@ -120,6 +120,7 @@ describe('the release script and the browser', () => {
     for (const network of ['sepolia', 'hoodi'] as const) {
       expect(NETWORKS[network].apis, network).toEqual([...TESTNET_ENDPOINTS[network].checkpointBeaconApis])
       expect(NETWORKS[network].consensus, network).toBe(TESTNET_ENDPOINTS[network].consensusRpc)
+      expect(NETWORKS[network].genesis, network).toBe(TESTNET_ENDPOINTS[network].genesisSeconds)
       expect(NETWORKS[network].apis[0], 'the first is the one the light client bootstraps from').toBe(TESTNET_ENDPOINTS[network].consensusRpc)
     }
   })

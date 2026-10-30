@@ -1,10 +1,13 @@
 // The test networks' part of the host's config, built each time the host starts while the person has them on (`developer.ethTestnets`): for each
-// network, the light client over its own servers and the checkpoint the release ships, or why it has none. A checkpoint is never fetched at run time
-// for a test network, so one past the age a checkpoint may be needs a newer release. No `electron` import.
+// network, the light client over its own servers and the newest checkpoint at hand, or why it has none. The release's checkpoint is the fallback and
+// the age bound: a test network's consensus server bootstraps only a checkpoint finalized minutes ago, so when `get` is given the beacon servers
+// are asked for an agreed one first, as mainnet's renewal does. No `electron` import: the request comes in.
 
 import hoodiShipped from './hoodi-checkpoint.json'
 import sepoliaShipped from './sepolia-checkpoint.json'
 import { chooseCheckpoint, MAX_CHECKPOINT_AGE_SECONDS } from './checkpoint.js'
+import type { StoredCheckpoint } from './checkpoint.js'
+import { fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import { TESTNET_ENDPOINTS } from './endpoints.js'
 import type { EthTestSeam } from './test-seam.js'
 import { ETH_TEST_NETWORKS } from '../../protocols/verifier-host/protocol.js'
@@ -22,25 +25,43 @@ export interface TestnetInputs {
   readonly nowSeconds: number
   /** The checkpoints the release ships; a test may name others. */
   readonly shipped?: Shipped
+  /** Asks a beacon server for a JSON answer; absent in a test build, which asks no server. */
+  readonly get?: (url: string) => Promise<unknown>
 }
 
-export function ethTestnetsConfig ({ switchedOff, seam, nowSeconds, shipped = SHIPPED }: TestnetInputs): NonNullable<HostConfig['ethTestnets']> {
+/** How long the beacon servers are given: the host's start waits for it, and a network that cannot be asked starts from the release's checkpoint. */
+const FETCH_DEADLINE_MS = 10_000
+
+async function freshCheckpoint (network: EthTestNetwork, get: NonNullable<TestnetInputs['get']>, nowSeconds: number): Promise<StoredCheckpoint | undefined> {
+  const { checkpointBeaconApis, consensusRpc, genesisSeconds } = TESTNET_ENDPOINTS[network]
+  try {
+    const outcome = await fetchAgreedCheckpoint(get, checkpointBeaconApis, consensusRpc, nowSeconds, { genesisSeconds, deadlineMs: FETCH_DEADLINE_MS })
+    return outcome.ok ? { root: outcome.checkpoint.root, timestamp: outcome.checkpoint.timestamp, fetchedFrom: outcome.checkpoint.servers } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function ethTestnetsConfig ({ switchedOff, seam, nowSeconds, shipped = SHIPPED, get }: TestnetInputs): Promise<NonNullable<HostConfig['ethTestnets']>> {
   const clients: Partial<Record<EthTestNetwork, LightClientConfig>> = {}
   const off: Partial<Record<EthTestNetwork, string>> = {}
+  const fetched = switchedOff || get === undefined
+    ? {}
+    : Object.fromEntries(await Promise.all(ETH_TEST_NETWORKS.map(async (network) => [network, await freshCheckpoint(network, get, nowSeconds)] as const)))
   for (const network of ETH_TEST_NETWORKS) {
     if (switchedOff) {
       off[network] = 'the Ethereum light client is switched off, so no test network can be read'
       continue
     }
     const { root, timestamp } = shipped[network]
-    const choice = chooseCheckpoint({ root, timestamp }, undefined, nowSeconds)
+    const choice = chooseCheckpoint({ root, timestamp }, (fetched as Partial<Record<EthTestNetwork, StoredCheckpoint>>)[network], nowSeconds)
     if (choice.ok) {
       const { executionRpcs, consensusRpc } = TESTNET_ENDPOINTS[network]
       clients[network] = { executionRpcs: [...executionRpcs], consensusRpc, checkpoint: choice.checkpoint.root, network }
     } else if (choice.problem === 'clock-behind') {
       off[network] = `this computer's clock is behind the ${network} checkpoint this release ships, so its age cannot be judged; setting the clock right lets ${network} start`
     } else {
-      off[network] = `the ${network} checkpoint this release ships is ${days(choice.ageSeconds)} old, past the ${days(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be; installing a newer release brings a recent one`
+      off[network] = `the ${network} checkpoint this release ships is ${days(choice.ageSeconds)} old, past the ${days(MAX_CHECKPOINT_AGE_SECONDS)} a checkpoint may be; installing a newer release brings a recent one${get === undefined ? '' : ', and a fresh one could not be fetched from the network\'s beacon servers'}`
     }
   }
   return { clients, ...(Object.keys(off).length > 0 && { off }), ...(seam?.testnetRpcs !== undefined && { fixtureRpcs: seam.testnetRpcs }) }

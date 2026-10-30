@@ -234,8 +234,9 @@ forgotten.
       an install of a release past that fetches a fresh one from two beacon servers when they are
       reachable and agree, and verifies no `.eth` name when they are not.
 - [ ] **The test networks' checkpoints are under 14 days old.** `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write`
-      and `--network hoodi`, then commit both files; a release past that ships the test networks off. No scheduled
-      workflow proposes them.
+      and `--network hoodi`, then commit both files; they are the fallback and the age bound, since an install asks the
+      networks' beacon servers for a fresh one each time the host starts, and a release past that ships a network off
+      when those servers cannot be asked. No scheduled workflow proposes them.
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the

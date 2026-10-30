@@ -1,4 +1,4 @@
-// The send of S5-08a against a real chain: a page granted the broadcast group of ETH_NET_0_1 sends a transaction signed in this spec to anvil,
+// The single send of ETH_NET_0_1 (eth_sendRawTransaction) against a real chain: a page granted the broadcast group of ETH_NET_0_1 sends a transaction signed in this spec to anvil,
 // a local node in Docker, and reads back that it was mined, what it moved, and that sending the same bytes again answers the same hash
 // (anvil says the nonce is too low, and the receipt of the hash settles it). Opt-in and skipped, with the reason printed, unless
 // ORIVON_DEVNETS=1 is set and Docker answers (test/support/devnets/README.md).

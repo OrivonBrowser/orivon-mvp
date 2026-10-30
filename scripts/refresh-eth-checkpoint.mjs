@@ -150,7 +150,7 @@ if (isInvokedDirectly(import.meta.url)) {
   }
   const settings = NETWORKS[/** @type {keyof typeof NETWORKS} */ (chosen)]
   const consensus = valueOf('--consensus', 'the URL of the beacon API the light client bootstraps from')
-  const flagged = new Set([network.at, network.at + 1, consensus.at, consensus.at + 1].filter((at) => at >= 0))
+  const flagged = new Set([network, consensus].filter(({ at }) => at >= 0).flatMap(({ at }) => [at, at + 1]))
   const apis = args.filter((a, i) => a !== '--write' && !flagged.has(i))
   try {
     const checkpoint = await agreedCheckpoint(fetchJson, apis.length > 0 ? apis : settings.apis, consensus.value ?? settings.consensus, settings.genesis)

@@ -5,7 +5,7 @@
 // No `electron` import: the request, the clock and the servers come in.
 
 import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
-import { FUTURE_TOLERANCE_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, slotTimestamp } from './checkpoint.js'
+import { FUTURE_TOLERANCE_SECONDS, MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from './checkpoint.js'
 
 export type FetchProblem = 'unreachable' | 'malformed' | 'not-finalized' | 'disagree' | 'future' | 'too-old' | 'too-few-servers' | 'no-bootstrap'
 
@@ -102,6 +102,8 @@ export interface FetchOptions {
   /** Roots the consensus server was found to have no bootstrap for: none is taken, the walk goes on past it. */
   readonly unserved?: ReadonlySet<string>
   readonly deadlineMs?: number
+  /** Unix seconds of the network's first slot, which a slot's time is counted from; mainnet's when absent. */
+  readonly genesisSeconds?: number
 }
 
 /**
@@ -126,13 +128,14 @@ export async function fetchAgreedCheckpoint (get: (url: string) => Promise<unkno
     timer = setTimeout(() => { expired = true; resolve({ ok: false, problem: 'unreachable' }) }, options.deadlineMs ?? ATTEMPT_DEADLINE_MS)
   })
   try {
-    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options.unserved ?? new Set(), () => expired), deadline])
+    return await Promise.race([walk(get, distinct, consensusRpc, nowSeconds, options.unserved ?? new Set(), () => expired, options.genesisSeconds ?? MAINNET_GENESIS_SECONDS), deadline])
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function walk (get: (url: string) => Promise<unknown>, distinct: readonly string[], consensusRpc: string, nowSeconds: number, unserved: ReadonlySet<string>, expired: () => boolean): Promise<FetchOutcome> {
+async function walk (get: (url: string) => Promise<unknown>, distinct: readonly string[], consensusRpc: string, nowSeconds: number, unserved: ReadonlySet<string>, expired: () => boolean, genesisSeconds: number): Promise<FetchOutcome> {
+  const slotTimestamp = (slot: number): number => genesisSeconds + slot * SECONDS_PER_SLOT
   const settled = await Promise.all(distinct.map(async (server): Promise<Answer | 'unreachable'> => {
     try {
       return readFinalizedHeader(await get(`${server}${FINALIZED_HEADER_PATH}`))
