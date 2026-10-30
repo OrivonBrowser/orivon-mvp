@@ -118,8 +118,12 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
     const asked = askUseTracked(site, view, [CODE])
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
-    // The question tells the person nothing of a THORChain node: as far as a site can tell there is no such code.
-    expect((await readRows(panel)).filter((row) => /THOR/i.test(`${row.words} ${row.tag} ${row.detail}`))).toEqual([])
+    // The question is the one for any code this browser does not describe: it names the code the page typed and nothing of a THORChain node.
+    const rows = await readRows(panel)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
+    expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
+    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/THORChain|ninerealms|swap|vault/i)
     await answerQuestion(app, 'Allow on this site')
     expect(await asked.outcome).toEqual({ handles: [null] })
     expect(await questionGone(app)).toBe(true)
