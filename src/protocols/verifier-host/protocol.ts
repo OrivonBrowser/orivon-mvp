@@ -8,6 +8,9 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { GatherCall, GatherConfig, GatherFailure } from './gather-protocol.js'
+
+export * from './gather-protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -135,48 +138,6 @@ export interface EndpointSource {
   /** The name the person reads for the row, from the declaration. */
   readonly name: string
 }
-
-/** The code the host's calls to a source that runs as a page are made under, and the record types such a source may gather. */
-export const GATHER_CODE = 'DATA_GATHERING_0_1'
-export const GATHER_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet'] as const
-export type GatherRecordType = typeof GATHER_RECORD_TYPES[number]
-/** The most bytes one read of a source hands back, and the longest text of a mount's id, a record's value, a path and the key of the profile space. */
-export const MAX_GATHER_READ_BYTES = 1024 * 1024
-export const MAX_MOUNT_ID = 64
-export const MAX_GATHER_VALUE = 2048
-export const MAX_GATHER_PATH = 1024
-export const MAX_GATHER_PARTITION = 64
-/** The longest time main waits for one call to a source, and the most hops a mount may report. */
-export const MAX_GATHER_MS = 60_000
-export const MAX_GATHER_HOPS = 4
-export const MAX_GATHER_REFUSALS = 16
-
-/**
- * A source an installed integration brought that runs as a page: the browser calls it to mount a record, to read the site's files in chunks
- * and to report how it checked them (`integration-source.ts`). `row` is the registry's id for it, as `EndpointSource.row` is.
- */
-export interface GatherSource {
-  readonly row: string
-  readonly record: GatherRecordType
-  /** The name the person reads for the row, from the declaration. */
-  readonly name: string
-}
-
-/** What the host needs to call sources that run as pages: the rows, and the per-profile salt the key of a profile space is made with (`partition-key.ts`). Never sent anywhere else. */
-export interface GatherConfig {
-  readonly sources: readonly GatherSource[]
-  readonly partitionSalt: string
-}
-
-/** One call to a source, in the shapes of `DATA_GATHERING_0_1`'s gather group. */
-export type GatherCall =
-  | { readonly fn: 'mount', readonly recordType: GatherRecordType, readonly value: string, readonly partition: string }
-  | { readonly fn: 'read', readonly mountId: string, readonly path: string, readonly offset: number, readonly length: number }
-  | { readonly fn: 'report', readonly mountId: string }
-
-/** Why a call to a source got no answer: the codes a call through the standards ends in. */
-export type GatherFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
-export const GATHER_FAILURES: readonly GatherFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
 
 export interface HostConfig {
   readonly port: number
