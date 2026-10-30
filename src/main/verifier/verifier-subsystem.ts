@@ -45,6 +45,8 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createHostAsks, type SourceOf } from './host-asks.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
+import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -76,7 +78,8 @@ let choiceWorkers: ChoiceWorkers | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
-const hostAsks = createHostAsks()
+/** The test networks' light clients ask for a checkpoint each time they start: only while the person has them on, and never in a test build, which asks no server. */
+const hostAsks = createHostAsks(createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && ethTestSeam() === undefined, get: async (url) => await beaconJson(url) }))
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** The node asks being answered, which later asks for the same node share. */

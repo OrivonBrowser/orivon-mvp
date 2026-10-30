@@ -96,11 +96,12 @@ pay.
   fetched a moment before. Helios refuses a newest block over 60 seconds old, and its newest block is the attested header of the consensus
   server's latest finality update. Hoodi's server (publicnode) publishes one every slot. Sepolia's (Lodestar, the only servers
   found that serve light client data over https) publish one when finality moves, once an epoch of 6.4 minutes, so a client
-  started in the other five minutes fails with "out of sync" and starts again by the usual backoff. The same server bootstraps
-  only the checkpoint finalized last, so the one fetched when the host started stops being served within an epoch ("syncCommitteeWitness
-  not available"), and a Sepolia client started after that cannot start until the host does. A Sepolia read can therefore answer
-  `unavailable` with the light client's reason. What would settle it: a Sepolia consensus server that publishes every slot over https
-  (Nimbus' `unstable.sepolia.beacon-api.nimbus.team` does, over plain http only), and a checkpoint fetched when the client starts.
+  started in the other five minutes fails with "out of sync" and starts again, within thirty seconds. The same server bootstraps
+  only the checkpoint finalized last ("syncCommitteeWitness not available" otherwise), so a client asks the shell for a new
+  checkpoint each time it starts or starts again, fetched by the rule that chose the config's, and a try in the minute after an
+  update can succeed. A Sepolia read can therefore answer `unavailable` with the light client's reason for up to about six minutes.
+  What would settle it: a Sepolia consensus server that publishes every slot over https
+  (Nimbus' `unstable.sepolia.beacon-api.nimbus.team` does, over plain http only).
 - **Tested with a local chain.** The end-to-end specs answer a network from fixture endpoints, and an opt-in spec
   sends a signed transaction to anvil in Docker (`test/support/devnets/`), which is a real node that mines.
 

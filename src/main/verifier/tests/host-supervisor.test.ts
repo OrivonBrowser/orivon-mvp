@@ -99,6 +99,23 @@ describe('HostSupervisor', () => {
     expect(waits).toEqual(['start 1 ETH_NET_0_1_READONLY load of bisq.eth', 'end 1 ETH_NET_0_1_READONLY load of bisq.eth'])
   })
 
+  it('tells the events which test network\'s light client asks for a checkpoint, and drops a question about any other network', () => {
+    const wanted: string[] = []
+    const hosts: FakeHost[] = []
+    const supervisor = new HostSupervisor({
+      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
+      config: () => CONFIG,
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpointWanted: (m) => wanted.push(`${String(m.id)} ${m.network}`) }
+    })
+    supervisor.start()
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 1, network: 'sepolia' })
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 2, network: 'mainnet' })
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 3, network: 'hoodi' })
+    expect(wanted).toEqual(['1 sepolia', '3 hoodi'])
+    expect(supervisor.send({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })).toBe(true)
+    expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })
+  })
+
   it('tells the events which node a mount needs, and posts main\'s answer to the host', () => {
     const wanted: string[] = []
     const hosts: FakeHost[] = []
