@@ -40,12 +40,32 @@ channel.onmessage = (event) => {
 setInterval(tell, 500)
 tell()
 
-const unknown = () => { throw Object.assign(new Error('this node does not hold that'), { code: 'unavailable' }) }
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/
+/** The widest range of blocks one log query may cover. */
+const MAX_LOG_RANGE = 1024
+
+const refuse = (code, message) => Object.assign(new Error(message), { code })
+const unknown = () => { throw refuse('unavailable', 'this node does not hold that') }
+
+/** It holds no logs, and it refuses a range wider than it will scan before it says so: the refusal the standard's tests ask of a node. */
+function logs (_context, filter) {
+  const from = Number.parseInt(filter?.fromBlock ?? '0x0', 16)
+  const to = Number.parseInt(filter?.toBlock ?? '0x0', 16)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw refuse('invalid', 'not a block range')
+  if (to - from > MAX_LOG_RANGE) throw refuse('limit', 'that range is wider than this node scans')
+  return unknown()
+}
+
+/** It refuses what is no address, the other refusal the standard's tests ask of a node. */
+function balance (_context, address) {
+  if (typeof address !== 'string' || !ADDRESS.test(address)) throw refuse('invalid', 'not an address')
+  return '0x0'
+}
 
 window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
-  getBalance: () => '0x0',
+  getBalance: balance,
   getTransactionCount: () => 0,
   gasPrice: () => '0x3b9aca00',
   getCode: unknown,
@@ -57,6 +77,6 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   getBlock: unknown,
   getTransaction: unknown,
   getTransactionReceipt: unknown,
-  getLogs: unknown,
+  getLogs: logs,
   getProof: unknown
 })

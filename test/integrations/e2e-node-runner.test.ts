@@ -6,6 +6,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-runner.test.ts
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -131,7 +132,8 @@ it('closes the sheet and its panel when the tab goes to another address', async 
     const entry = await run.openEntry()
     await openRunner(run, entry)
     expect(sheetOf(run.app)).toBeDefined()
-    await entry.evaluate(() => { window.location.href = 'orivon://settings/' }).catch(() => undefined)
+    // An internal page stays on its own page, so the person leaves it the way they do, by the address bar.
+    await clickAddressBarRetrying(run.chrome, 'orivon://settings/')
     expect(await waitFor(async () => sheetOf(run.app) === undefined && (await panelPlace(run.app, RUNNER_URL)) === null && pageAt(run.app, RUNNER_URL) === undefined)).toBe(true)
   } finally {
     await run.close()

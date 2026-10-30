@@ -51,7 +51,7 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
   try {
     app = await launchPhase(rig, { names: { [site]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     await devGrant(app, grantRequest(origin, manifestOf('app.orivon.integrations.runner', 'Runner site')))
-    const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, [component ? 'echo' : 'node'])
+    const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, component ? ['echo-standard', 'echo'] : ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
   } catch (error) {
     if (app !== undefined) await closeElectron(app)
