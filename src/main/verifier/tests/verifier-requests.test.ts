@@ -106,7 +106,7 @@ describe('verifierEthRpc', () => {
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({ route: 'nym' as const }), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => 'nym', throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'sepolia')
     expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', network: 'sepolia' }, 5_000, undefined)
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'mainnet')
@@ -126,7 +126,7 @@ describe('verifierEthRpc on a test network that fails', () => {
       { ok: false, failure: 'unavailable', reason: 'no light client' }
     ]
     const request = vi.fn(async () => replies.shift())
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       await requests.verifierEthRpc('https://x.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'hoodi')
