@@ -73,6 +73,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
   'NAMES_0_1.resolve': 'sends',
+  'NOSTR_0_1.getPublicKey': 'free',
+  'NOSTR_0_1.signEvent': 'free',
+  'NOSTR_0_1.nip44Encrypt': 'free',
+  'NOSTR_0_1.nip44Decrypt': 'free',
   // Browser-only: no integration can use it, so these only keep the table whole.
   'PASSWORD_0_1.listForSite': 'free',
   'PASSWORD_0_1.reveal': 'free',

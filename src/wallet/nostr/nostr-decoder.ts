@@ -1,0 +1,119 @@
+// What a person reads before a Nostr signature or a private message is allowed: one line of facts decoded from the
+// payload bytes alone, and the tone the confirmation is drawn in.
+import type { BuiltinDecoder } from '../../standards/decoders/types.js'
+import { screenEvent } from '../../nostr/kind-screening.js'
+import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
+import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from './nip44.js'
+import { npubOf } from './npub.js'
+
+export type NostrTone = 'low' | 'medium' | 'high'
+
+interface KindInfo {
+  readonly name: string
+  readonly tone: NostrTone
+  /** What the event does once published, when that is more than saying something. */
+  readonly effect?: string
+  /** The content is ciphertext and says nothing to the person. */
+  readonly sealed?: true
+}
+
+const KINDS: ReadonlyMap<number, KindInfo> = new Map([
+  [0, { name: 'a profile update', tone: 'high', effect: 'It replaces the profile others see for this key.' }],
+  [1, { name: 'a note', tone: 'low' }],
+  [3, { name: 'a follow list', tone: 'high', effect: 'It replaces the list of accounts this key follows.' }],
+  [4, { name: 'an old-style private message', tone: 'medium', sealed: true }],
+  [5, { name: 'a deletion request', tone: 'high', effect: 'It asks relays to delete events.' }],
+  [6, { name: 'a repost', tone: 'low' }],
+  [7, { name: 'a reaction', tone: 'low' }],
+  [14, { name: 'a private chat message', tone: 'medium' }],
+  [10_002, { name: 'a relay list', tone: 'high', effect: 'It replaces the relays others use to reach this key.' }],
+  [22_242, { name: 'a relay login', tone: 'high', effect: 'It proves to a relay that this key is yours.' }]
+])
+
+const DELEGATION = 'It lets another key sign for this key.'
+const PREVIEW_CHARS = 80
+const TAG_NAMES_SHOWN = 6
+const TAG_NAME_CHARS = 8
+const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
+const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
+
+/** How loudly the confirmation speaks: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
+export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): NostrTone {
+  if (event.tags.some((tag) => tag[0] === 'delegation')) return 'high'
+  if (screenEvent(event) === 'silent') return 'low'
+  const tone = KINDS.get(event.kind)?.tone
+  return tone === undefined || tone === 'low' ? 'medium' : tone
+}
+
+/** The tone of a signing payload, or null when the payload is not an event. */
+export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
+  const event = readNostrEvent(payload)
+  return event === null ? null : nostrTone(event)
+}
+
+/** The start of `text` on one line, quoted, with nothing in it that hides or reorders what follows. */
+function preview (text: string): string {
+  const flat = text.replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim()
+  const letters = Array.from(flat)
+  return JSON.stringify(letters.length > PREVIEW_CHARS ? `${letters.slice(0, PREVIEW_CHARS).join('')}...` : flat)
+}
+
+function tagSummary (tags: NostrEventFields['tags']): string {
+  const counts = new Map<string, number>()
+  for (const tag of tags) {
+    const name = Array.from((tag[0] ?? '').replace(HIDDEN, ' ').trim()).slice(0, TAG_NAME_CHARS).join('') || '?'
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  const shown = [...counts].slice(0, TAG_NAMES_SHOWN).map(([name, count]) => `${name} x${count}`)
+  return `${shown.join(', ')}${counts.size > TAG_NAMES_SHOWN ? ', ...' : ''}`
+}
+
+function eventFacts (event: NostrEventFields): string {
+  const info = KINDS.get(event.kind)
+  const parts = [`Sign ${info?.name ?? 'an event'} (kind ${event.kind}).`]
+  if (info?.effect !== undefined) parts.push(info.effect)
+  if (event.tags.some((tag) => tag[0] === 'delegation')) parts.push(DELEGATION)
+  if (info?.sealed === true && NIP04_PAYLOAD.test(event.content)) parts.push('Its text is encrypted.')
+  else if (event.content.length > 0) parts.push(`Text: ${preview(event.content)}.`)
+  if (event.tags.length > 0) parts.push(`Tags: ${tagSummary(event.tags)}.`)
+  return parts.join(' ')
+}
+
+const ENCRYPT = 1
+const DECRYPT = 2
+
+/**
+ * The bytes the decoder reads for a private-message call, which has no signed payload: the direction, the peer's key
+ * and the text or payload. A signing payload begins with `{`, so the two never read alike.
+ */
+export function nostrCipherFactsPayload (direction: 'encrypt' | 'decrypt', peerPublicKey: Uint8Array, payload: Uint8Array): Uint8Array | null {
+  if (peerPublicKey.length !== 32) return null
+  const out = new Uint8Array(1 + peerPublicKey.length + payload.length)
+  out[0] = direction === 'encrypt' ? ENCRYPT : DECRYPT
+  out.set(peerPublicKey, 1)
+  out.set(payload, 1 + peerPublicKey.length)
+  return out
+}
+
+function cipherFacts (payload: Uint8Array): string | null {
+  const peer = npubOf(payload.subarray(1, 33))
+  const rest = payload.subarray(33)
+  if (peer === null || payload.length < 34) return null
+  if (payload[0] === DECRYPT) {
+    return rest.length >= MIN_PAYLOAD_CHARS && rest.length <= MAX_PAYLOAD_CHARS ? `Read a private message from ${peer}. Its text stays hidden until it is read.` : null
+  }
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(rest)
+  } catch {
+    return null
+  }
+  return rest.length >= 1 && rest.length <= MAX_PLAINTEXT_BYTES ? `Encrypt a private message to ${peer}. Text: ${preview(text)}.` : null
+}
+
+/** The facts of a Nostr signing payload or of a private-message call. */
+export const decodeNostr: BuiltinDecoder = (payload) => {
+  if (payload[0] === ENCRYPT || payload[0] === DECRYPT) return cipherFacts(payload)
+  const event = readNostrEvent(payload)
+  return event === null ? null : eventFacts(event)
+}

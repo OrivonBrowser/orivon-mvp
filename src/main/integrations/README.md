@@ -19,7 +19,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `egress-grant.ts` | `holdsEgress`: whether an installed integration may use the browser's sockets now (its type reaches the network, a row of it is on and its record holds the grant of that type), read at every call |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`, and the SQLite library from [`../libraries/`](../libraries/README.md)); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
 | `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
@@ -111,7 +111,9 @@ the row is rebuilt at each start.
 
 **The load order is the registry's one list.** The rows of the `data-gathering` type are the order a name's content is loaded
 in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended
-order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. The type counts its
+order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. A record type no
+built-in row gathers (`loadingGapsSource`) has a placeholder row in the list too, always Off and no source: it holds the place
+of the type until a source of it is installed (a new profile starts with it before HTTPS and HTTP, a stored order gains it last, `withBuiltIns`), `loadOrderOf` leaves it out, and `pageList` sends it as a gap. The type counts its
 `order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
 the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
 still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are

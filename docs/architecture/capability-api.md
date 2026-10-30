@@ -360,8 +360,9 @@ orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 // --- identity: named identities (cross-origin BY CONSENT) ---
 orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
 // IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
-// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the broker serialises and
-//   screens `kind`. Kinds 1/6/7 sign silently; 0, 3, 5, 22242 and any delegation PROMPT.
+// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
+//   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
+//   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
 
 // --- secrets: one origin-bound, keyring-backed secret (ADR-0033) ---
 orivon.secrets.available()           // => Promise<boolean>  false if ungranted, or the seed is session-only
@@ -766,14 +767,15 @@ spellings of one of them are two different identities, permanently.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
 
-The connect rule for named identities, wallet accounts included, once they are built (they are
-not: A111): they connect automatically only on a site at Web3 Score Level 4 (trustless); on any
-other site a one-click or broker grant is asked first; a value-bearing action (a signature that
-moves money, a send) always prompts, on every site.
+The connect rule for named identities, wallet accounts included: they connect automatically only on a site at Web3
+Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
+signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics, once named identities are built: injected in ordinary tabs; first
-`getPublicKey()` per site connects under the rule above; after connecting, signing is silent for that site (per-event prompts would
-make Nostr unusable). Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
+`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
+confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
+events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
 extension; the *data* is what sits behind consent (`security-model.md` T16).
 
 ### Deliberately **not** built

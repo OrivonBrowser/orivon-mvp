@@ -2,11 +2,12 @@
 // its source to BUILTIN_SOURCES, one line each.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
 import { linkSchemesSource } from './link-schemes.js'
-import { loadingSource } from './loading.js'
+import { loadingGapsSource, loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
@@ -31,6 +32,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   nameResolutionSource,
   tunnelsSource,
   loadingSource,
+  loadingGapsSource,
   dashboardSource,
   catalogueSource,
   extensionsSource,
@@ -38,6 +40,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   standardsSource,
   scoresSource,
   linkSchemesSource,
+  sqliteLibrarySource,
   passwordsSource
 ]
 

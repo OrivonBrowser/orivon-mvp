@@ -48,10 +48,25 @@ site's page has not. The network is the browser's alone: a type of the egress cl
 
 Which hosts run, and when:
 
-- **On demand.** Nothing starts a host at launch; one starts when something asks for it, and a crashed one is started again on
-  the supervisor's backoff.
+- **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
+  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits. Any other host starts
+  when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
+  stops is started again on the supervisor's backoff, one second doubling to a minute.
+- **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
+  ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
+  private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
 - **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
-  least recently to sleep, unless every live host asked to run in the background, in which case the fifth is refused.
+  least recently to sleep, never one that runs in the background; when every live host does, the fifth is refused and the
+  integration shows as needing setup, with that reason.
+- **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
+  the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
+  leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
+  every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
+  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
+  execution off ends the host that ran under it. In an ordered
+  group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
+  group in the Available networks popup say which integration and why; nothing is announced.
 - **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
   offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
 - **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
@@ -247,6 +262,12 @@ A component may also export `orivon:integration/background`, `run`, which keeps 
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
 `provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
 and its world is `integration`; one that has it is built against `integration-with-background`.
+
+The host's document starts the second instance when the host is up and the launch argument main sets says the switch is on, and starts it
+again each time it ends, after a wait of one second that doubles up to a minute and starts over after a run that lasted a minute. It
+tells the browser of every ending over the host's channel (`background-ended`, with the failure the run ended in or none), and the
+browser counts each as the host having stopped: the third in ten minutes makes the integration failing and puts its host to sleep, which
+ends both instances. The two instances are Workers of one document, so they are one host to the pool's cap.
 
 ## Errors
 

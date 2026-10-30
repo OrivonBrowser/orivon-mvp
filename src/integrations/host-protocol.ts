@@ -41,6 +41,8 @@ export type FromIntegration =
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
   | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
+  /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
+  | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
 
 export type Parsed<Message> =
   | { readonly ok: true, readonly message: Message }
@@ -131,6 +133,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id) || typeof data.ok !== 'boolean') return refuse(id, 'tunnel-opened names the stream it answers and whether it opened')
       return { ok: true, message: { type, id, ok: data.ok } }
+    }
+    case 'background-ended': {
+      const extra = keysOnly(data, ['type', 'failure'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (data.failure === undefined) return { ok: true, message: { type } }
+      if (typeof data.failure !== 'string' || !Object.hasOwn(CODES, data.failure)) return refuse(undefined, 'failure is one of the error codes')
+      return { ok: true, message: { type, failure: data.failure as OrivonErrorCode } }
     }
     default:
       return refuse(id, 'an unknown message type')
