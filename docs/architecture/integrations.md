@@ -441,8 +441,8 @@ Orivon `.eth` name about once a day, through the verifier and the route of Orivo
 What a list does, with no question to the person:
 
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
-  Orivon: <reason>'. A revoked active row of an exclusive group hands its place to the built-in beside it. A built-in is
-  never named.
+  Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
+  group hands its place to the built-in beside it. A built-in is never named.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any

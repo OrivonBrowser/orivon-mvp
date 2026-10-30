@@ -51,7 +51,7 @@ site's page has not. The network is the browser's alone: a type of the egress cl
 Which hosts run, and when:
 
 - **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
-  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits. Any other host starts
+  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
   when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
   stops is started again on the supervisor's backoff, one second doubling to a minute.
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
@@ -73,6 +73,12 @@ Which hosts run, and when:
   offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
 - **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
   exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **Gone when switched off.** An integration whose every row is off, by the person's switch or by Orivon's list, has its host put
+  to sleep at once, whether or not it has Background execution, and is not started again while it is off. Its session keeps what
+  the host stored and its grants stay: off is not removal. A request the host sends before it has exited is answered `denied`.
+  Switching a row on starts a Background host again at once, also after the browser restarted with the row off; any other starts
+  at its next call. A private session reads the rows and the list when it starts, so a host running there stays until that
+  session ends unless the row is switched off in that window.
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
 

@@ -26,6 +26,7 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
+import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -224,6 +225,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
+      // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
+      const offSwitch = createOffSwitch({
+        pool: made,
+        installed: installedPrincipals,
+        isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal),
+        resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
+        log: (message) => { console.warn(message) }
+      })
+      integrations.onChange(offSwitch.settle)
+      integrations.grants.onChange(offSwitch.settle)
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,
@@ -258,7 +269,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
             await made.end(principal, kind)
           } finally {
             if (kind === undefined || testing.get(principal)?.kind === kind) testing.delete(principal)
-            if (kind === undefined || specOf(principal) === null) kept.forget(principal)
+            if (kind === undefined || specOf(principal) === null) {
+              offSwitch.forget(principal)
+              kept.forget(principal)
+            }
           }
         },
         onFork: (observer) => { observers.push(observer) },

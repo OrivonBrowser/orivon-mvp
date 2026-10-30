@@ -177,8 +177,8 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           const fresh = entry.fresh ?? entry.resolve()
           entry.fresh = undefined
           if (fresh === null || fresh.principal !== entry.spec.principal) {
-            // Gone since the host last started (switched off, revoked): stop the supervisor, so nothing restarts it.
-            queueMicrotask(() => { entry.supervisor.stop() })
+            // Gone since the host last started (switched off, revoked): nothing restarts it, and a later acquire starts it afresh.
+            queueMicrotask(() => { entry.supervisor.idle() })
             return absentHost()
           }
           entry.spec = fresh
@@ -245,12 +245,20 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     entry.lastUsed = now()
     if (!wantsToRun(entry)) {
       // A host put to sleep is still leaving: its successor waits for it, so two never share a session.
-      if (holdsView(entry)) await exited(entry)
-      entry.spec = spec
+      let waited = false
+      if (holdsView(entry)) {
+        waited = true
+        await exited(entry)
+      }
       while ([...entries.values()].filter(counts).length >= MAX_LIVE_HOSTS) {
+        waited = true
         if (!await sleepOne(principal)) return refused('at-capacity')
       }
-      entry.fresh = spec
+      // A wait can outlast a switch-off: what is true after it decides, not what was true when the turn began.
+      const current = waited ? resolve() : spec
+      if (current === null) return refused('unknown')
+      entry.spec = current
+      entry.fresh = current
       entry.supervisor.start()
     }
     const adapter = entry.adapter
