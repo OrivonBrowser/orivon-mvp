@@ -329,6 +329,8 @@ orivon.site.*                        // => the same object as orivon.app
 // --- standard codes: what the browser provides, without naming who provides it ---
 orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
                                       //   order asked; one prompt for every code in the call
+orivon.pay({ amount, accepts, reference?, deadline? }) // => Promise<PaymentHandle>  (needs a click; the
+                                      //   person picks the route in the browser's sheet; handle.done => receipt)
 
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
@@ -358,8 +360,9 @@ orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 // --- identity: named identities (cross-origin BY CONSENT) ---
 orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
 // IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
-// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the broker serialises and
-//   screens `kind`. Kinds 1/6/7 sign silently; 0, 3, 5, 22242 and any delegation PROMPT.
+// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
+//   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
+//   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
 
 // --- secrets: one origin-bound, keyring-backed secret (ADR-0033) ---
 orivon.secrets.available()           // => Promise<boolean>  false if ungranted, or the seed is session-only
@@ -547,6 +550,89 @@ rejects `'denied'`, as every later call of that group does.
 **Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
 `WEB3_SCORE_0_1`, so the providers the person has on in Integrations answer, mixed, whichever name the page uses.
 
+### `orivon.pay`
+
+A site that wants money does not name a wallet, a facilitator or a route. It says how much and in which ways it
+can be paid, and the browser shows the person the routes that would pay it. The person picks one and the browser
+does the rest.
+
+```ts
+const payment = await orivon.pay({
+  amount: { value: '25.00', unit: 'USD' },
+  accepts: [
+    { code: 'ETH_0_1', asset: 'USDC', to: '0x12..ab' },
+    { code: 'BTC_0_1', to: 'bc1q..', lightning: 'lnbc..' }
+  ],
+  reference: 'order-1042',
+  deadline: '2026-10-18T20:00Z'
+})
+const receipt = await payment.done     // { accepted: 0, txid: '0x..' }
+```
+
+**The request** (`PaymentRequest`, `./pay.js`).
+
+- `amount` is a `value` (a plain decimal string, never a number) and a `unit` the browser lists. A fiat unit is a
+  price, not something received: what the site receives is always one of `accepts`.
+- `accepts` lists at least one and at most 8 (`PAY_LIMITS.accepts`) ways to be paid. Each names the `code` of the
+  receiving chain and the address `to` in that chain's own form, and may name an `asset` (absent: the chain's own
+  coin), a `chain` (absent: its main network) and, for a Bitcoin code, a `lightning` BOLT11 invoice (`lnbc..`) that is the same
+  payment by another way. When the invoice carries its own amount, `amount` still names the price and the route is
+  offered only if they agree. *Provisional*: `to` is required even with `lightning`, so a Lightning-only payee
+  cannot be expressed yet. There is no card entry: every entry names a code, and a card is not one.
+- `reference` is the site's own label, shown to the person and read by nothing else. `deadline` is an ISO 8601 UTC
+  time after which the site no longer accepts the payment: the browser offers no route it expects to finish after it
+  and pays nothing once it has passed.
+
+**The handle** (`PaymentHandle`) is returned as soon as the request is accepted for asking, before the person has
+answered, so a page that is slow, timed out or closed cannot ask a second time unaware that the first sheet is still
+on screen. `id` names the payment; it is unguessable and means something to the asking origin only. `status()` reads
+where the payment is, `done` settles with the receipt, and `close()` releases the page's view and nothing else: it
+does not withdraw a sheet that is open or stop a payment the person confirmed. After it, `done` still settles as it
+would have. `closed` resolves when `close()` is called or the payment reaches `'paid'`, `'denied'` or `'failed'`, and
+never rejects.
+
+| Status | Means |
+|---|---|
+| `'asking'` | The sheet is open, whatever it shows: routes to pick, a notice that nothing can pay this, a private window's notice, or the signing steps of a route just confirmed |
+| `'paying'` | The sheet is closed on a route the person confirmed and the payment has not completed. It can outlast the page |
+| `'paid'` | Complete. `done` resolved with a `PaymentReceipt` |
+| `'denied'` | The sheet closed and nothing was sent |
+| `'failed'` | The person confirmed a route and the payment did not complete. Funds may have moved; the person's wallet shows where |
+
+A `PaymentReceipt` names the entry that was paid (`accepted`, its index in `accepts`) and carries exactly one of
+`txid`, the transaction that paid the site on that entry's chain, and `preimage`, the proof a Lightning payment
+makes (64 lowercase hex characters).
+
+**What a page learns, and what it does not.** Every payment that ends unpaid after its sheet was shown ends the same
+way, and only when the person closes the sheet: `done` rejects `'denied'` with one message and no other field, and
+`status()` reads `'asking'` until then and `'denied'` after. A Cancel, an Escape, a sheet that said nothing could
+pay this and a private window all look alike. Neither the code nor the state tells the page whether the person could
+pay from any asset or is in a private window; the sheet alone tells the person why. A page that could tell would
+have a question worth one click each time (can this person pay 20? 21?), and would read the person's balances by
+bisecting the amount.
+
+**The call.**
+
+- Needs a transient user activation, as `fs.userSelected` does, and the person's permission for the site to ask for
+  payments, the first call from a site with no answer on record asks the person, in the panel, for the `request` group of
+  `PAY_0_1` before the sheet opens. A call without a transient activation, or from a site whose permission was
+  refused, rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever the person
+  granted: payments are asked through `orivon.pay` alone.
+- Rejects `'invalid'` for a request that breaks the shape above, a unit the browser does not list, a code it has no
+  address form for, or an address that is not in its chain's form; `'limit'` while the same tab's earlier payment still has its sheet open;
+  `'unavailable'` for a caller that cannot be shown a sheet at all, decided before anything about the person is
+  read.
+- A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'` with one
+  message and no `platformCode` or other field, so no engine detail names the route the person paid from.
+
+**Where it can be called from** (*provisional*: the first ported app whose payment logic must run in a child
+process settles it). `orivon.pay` works from a page and from a Worker the page itself started, a dedicated one or a
+`worker_threads` thread, as `orivon.use` does. A call from an app's child process (the child host of `ADR-0046`:
+fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
+no page's click. Widening this is additive.
+
+In this build the contract is declared and a page has no `orivon.pay` yet.
+
 ### `window.orivonIntegration`: the other side of `orivon.use`
 
 A page-hosted integration is the one that answers a code. It runs in a hidden page at its own origin,
@@ -681,14 +767,15 @@ spellings of one of them are two different identities, permanently.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
 
-The connect rule for named identities, wallet accounts included, once they are built (they are
-not: A111): they connect automatically only on a site at Web3 Score Level 4 (trustless); on any
-other site a one-click or broker grant is asked first; a value-bearing action (a signature that
-moves money, a send) always prompts, on every site.
+The connect rule for named identities, wallet accounts included: they connect automatically only on a site at Web3
+Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
+signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics, once named identities are built: injected in ordinary tabs; first
-`getPublicKey()` per site connects under the rule above; after connecting, signing is silent for that site (per-event prompts would
-make Nostr unusable). Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
+`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
+confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
+events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
 extension; the *data* is what sits behind consent (`security-model.md` T16).
 
 ### Deliberately **not** built

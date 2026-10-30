@@ -10,7 +10,7 @@ codes no integration may claim (`reserved.ts`). The messages a hosted integratio
 the checks on each, are `host-protocol.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
 [`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains), the type rules of
 [`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`

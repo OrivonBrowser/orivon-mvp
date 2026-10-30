@@ -41,7 +41,8 @@ import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import { createPublishedSlot } from './published-slot.js'
-import { integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, standardsSlot } from './registry-integrations.js'
+import { integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, standardsSlot } from './registry-integrations.js'
+import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
 
 export interface SubsystemContext extends IntegrationsContext {
@@ -328,6 +329,10 @@ class SubsystemContextImpl implements SubsystemContext {
     return integrationHealthSlot.get(this)
   }
 
+  get libraries (): LibraryStore | undefined {
+    return librariesSlot.get(this)
+  }
+
   get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
     return showNoticeSlot.get(this)
   }
@@ -447,6 +452,7 @@ export {
   publishIntegrationHost,
   publishIntegrationInstall,
   publishIntegrations,
+  publishLibraries,
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'

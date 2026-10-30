@@ -13,7 +13,7 @@ export interface FixtureEntry {
   readonly address: string
   readonly name: string
   readonly summary?: string
-  readonly provides?: { readonly codes?: readonly string[], readonly types?: readonly string[] }
+  readonly provides?: { readonly codes?: readonly string[], readonly recordTypes?: readonly string[], readonly types?: readonly string[] }
   readonly [extra: string]: unknown
 }
 

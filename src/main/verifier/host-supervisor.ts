@@ -22,6 +22,10 @@ export interface SupervisorEvents extends ProcessEvents {
   sourceHeld?: (notice: SourceHeldNotice) => void
   /** A resolution began or stopped waiting on a standard code (`code-wait`), whom it serves in the host's words. */
   codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
+  /** The host asks a source that runs as a page for one step of a load (`gather-call`); the answer goes back with `send`. */
+  gatherCall?: (message: Extract<FromHost, { type: 'gather-call' }>) => void
+  /** The host no longer waits for the answer to a `gather-call`. */
+  gatherCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
 }
@@ -115,6 +119,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
+      case 'gather-call': events.gatherCall?.(message); break
+      case 'gather-cancel': events.gatherCancel?.(message.id); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return

@@ -40,6 +40,7 @@ import type {
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
+import type { OrivonPay } from './pay.js'
 import type { OrivonTrust } from './trust.js'
 import type { OrivonUse } from './standards.js'
 
@@ -63,6 +64,8 @@ export interface Orivon {
   readonly trust: OrivonTrust
   /** Ask the browser for standard codes (`standards.ts`); the site never names who answers. */
   readonly use: OrivonUse
+  /** Ask the browser for a payment (`pay.ts`); the site never names a wallet, a facilitator or a route. */
+  readonly pay: OrivonPay
 }
 
 /**

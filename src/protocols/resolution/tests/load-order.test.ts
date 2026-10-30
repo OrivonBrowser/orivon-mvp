@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText, rowNameOf,
-  moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
+  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, badgeOfType, encodeLoadOrder, installedRowName, ipfsSourceOf, isLoadOrderText, isRowId, loadEntryId, loadTableOf, rowNameOf,
+  rowTypeOf, moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
 } from '../load-order.js'
+import type { InstalledRows, TableSource } from '../load-order.js'
 
 const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 
@@ -104,8 +105,9 @@ describe('editing the order', () => {
 })
 
 describe('the one name of the table', () => {
-  it('opens the row list of the Web3 page', () => {
-    expect(LOAD_ORDER_PLACE.settingsPath).toBe('/web3#web3-load-order')
+  it('opens the Loading view of the Integrations page', () => {
+    expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
+    expect(LOAD_ORDER_PLACE.words).toBe('Integrations, under Loading')
   })
 
   it.each(BUILTIN_ROW_IDS)('words the row %s, with a hint that names the table', (id) => {
@@ -130,5 +132,98 @@ describe('the one name of the table', () => {
   it('says Ask-row button text that stands alone and never repeats a badge in the row\'s name', () => {
     for (const id of BUILTIN_ROW_IDS) expect(ROW_WORDS[id].offer.endsWith('once')).toBe(true)
     expect(ROW_WORDS['ipfs-node'].name).toBe("Orivon's IPFS node")
+  })
+})
+
+const INSTALLED = 'https://arweave.example#gather'
+const FAST = 'https://fast.example#gateway'
+const FAST_ROWS: InstalledRows = { [FAST]: { type: 'ipfs', name: 'Fast gateway' }, 'https://bee.example#swarm': { type: 'bzz', name: 'Swarm - Bee' } }
+
+describe('the words of a row an installed source brought', () => {
+  it('puts the record type\'s badge before the declaration\'s name, once', () => {
+    expect(installedRowName({ type: 'ipfs', name: 'Fast gateway' })).toBe('IPFS Fast gateway')
+    expect(installedRowName({ type: 'ipfs', name: 'Fast IPFS gateway' })).toBe('Fast IPFS gateway')
+    expect(installedRowName({ type: 'bzz', name: 'Bee' })).toBe('Swarm Bee')
+    expect(badgeOfType('arw')).toBe('Arweave')
+    expect(badgeOfType('ddoc')).toBe('DDOC')
+  })
+
+  it('names an installed row by its words, a built-in by the table\'s, and anything else by itself', () => {
+    expect(rowNameOf(FAST, FAST_ROWS)).toBe('IPFS Fast gateway')
+    expect(rowNameOf(FAST)).toBe(FAST)
+    expect(rowNameOf('ipfs-node', FAST_ROWS)).toBe("Orivon's IPFS node")
+    expect(rowNameOf('constructor', FAST_ROWS)).toBe('constructor')
+  })
+
+  it('types a built-in row by the table and an installed row by what the integration gathers', () => {
+    expect(rowTypeOf('swarm-node')).toBe('bzz')
+    expect(rowTypeOf(FAST, FAST_ROWS)).toBe('ipfs')
+    expect(rowTypeOf(FAST)).toBeUndefined()
+    expect(rowTypeOf('toString', FAST_ROWS)).toBeUndefined()
+  })
+})
+
+describe('rows an installed source brings', () => {
+  it('accepts an installed row id beside the built-in rows, in the order and with the modes the text gives it', () => {
+    const text = `owner:on ipfs-node:on ${INSTALLED}:ask swarm-node:on ipfs-gateways:ask https:on http:off`
+    expect(parseLoadOrder(text)).toEqual([
+      { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: INSTALLED, mode: 'ask' }, { id: 'swarm-node', mode: 'on' },
+      { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+    ])
+    expect(encodeLoadOrder(parseLoadOrder(text) ?? [])).toBe(text)
+  })
+
+  it('names a source that gathers several record types by the row of each', () => {
+    expect(isRowId(`${INSTALLED}@arw`)).toBe(true)
+    expect(isRowId(`${INSTALLED}@Arw`)).toBe(false)
+  })
+
+  it.each([
+    ['an installed row twice', `${DEFAULT_TEXT} ${INSTALLED}:on ${INSTALLED}:off`],
+    ['an id with no declaration', `${DEFAULT_TEXT} https://arweave.example:on`],
+    ['an id that is not an origin', `${DEFAULT_TEXT} arweave#gather:on`],
+    ['an installed row and a built-in missing', `${INSTALLED}:on owner:on`],
+    ['a built-in that does not allow the mode', `owner:ask ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off ${INSTALLED}:on`]
+  ])('refuses %s', (_what, text) => {
+    expect(parseLoadOrder(text)).toBeUndefined()
+  })
+
+  it('lets an installed row take any mode, and leaves the others as they are', () => {
+    const rows = parseLoadOrder(`${DEFAULT_TEXT} ${INSTALLED}:on`) ?? []
+    expect(setMode(rows, INSTALLED, 'ask').at(-1)).toEqual({ id: INSTALLED, mode: 'ask' })
+    expect(setMode(rows, 'owner', 'ask')).toBe(rows)
+  })
+})
+
+describe('the table the registry holds', () => {
+  const row = (id: string, key: string, state: string, order: number, builtIn = true): TableSource & { name: string } => ({ id, key, type: 'data-gathering', state, order, builtIn, name: id })
+  const builtins = [
+    row(loadEntryId('owner'), 'contenthash', 'on', 0), row(loadEntryId('ipfs-node'), 'ipfs', 'on', 1), row(loadEntryId('swarm-node'), 'bzz', 'on', 2),
+    row(loadEntryId('ipfs-gateways'), 'ipfs', 'ask', 3), row(loadEntryId('https'), 'https', 'on', 4), row(loadEntryId('http'), 'http', 'off', 5)
+  ]
+
+  it('is the default order for the rows a fresh profile holds', () => {
+    expect(loadTableOf(builtins).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('follows the numbers the rows hold, not the order they are listed in, and ignores every other type', () => {
+    const shuffled = [...builtins].reverse()
+    expect(loadTableOf([...shuffled, { ...row('builtin:helios', 'ETH_NET_0_1_READONLY', 'on', 0), type: 'network-node' }]).map((each) => each.row)).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('names an installed row by its id, and by its id and record type when one source gathers several', () => {
+    const alone = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false)])
+    expect(alone.at(-1)?.row).toEqual({ id: INSTALLED, mode: 'on' })
+    const several = loadTableOf([...builtins, row(INSTALLED, 'arw', 'on', 6, false), row(INSTALLED, 'magnet', 'off', 7, false)])
+    expect(several.slice(-2).map((each) => each.row)).toEqual([{ id: `${INSTALLED}@arw`, mode: 'on' }, { id: `${INSTALLED}@magnet`, mode: 'off' }])
+  })
+
+  it('reads a mode a built-in row does not allow as Off, and leaves out a built-in this module does not define', () => {
+    const odd = [row(loadEntryId('owner'), 'contenthash', 'ask', 0), row('builtin:load-torrent', 'magnet', 'on', 1), row('builtin:other', 'ipfs', 'on', 2)]
+    expect(loadTableOf(odd).map((each) => each.row)).toEqual([{ id: 'owner', mode: 'off' }])
+  })
+
+  it('reads an idle row as Off', () => {
+    expect(loadTableOf([row(INSTALLED, 'arw', 'idle', 0, false)]).map((each) => each.row)).toEqual([{ id: INSTALLED, mode: 'off' }])
   })
 })

@@ -176,6 +176,7 @@ function checkSecretsVectors() {
 /** @type {ReadonlyArray<readonly [string, number]>} */
 export const REQUIRED_MODULES = [
   ['key-vectors.mjs', 90],
+  ['nostr-vectors.mjs', 141],
   ['eth-vectors.mjs', 32]
 ]
 

@@ -80,7 +80,7 @@ export function renderLoadedFrom (trust: SiteTrust | null, callbacks: LoadedFrom
     block.append(row)
   }
 
-  const chosen = trust.loading === undefined ? undefined : choiceNote(loaded, trust.loading.choice)
+  const chosen = trust.loading === undefined ? undefined : choiceNote(loaded, trust.loading.choice, trust.loading.installed)
   if (chosen !== undefined) {
     const row = document.createElement('p')
     row.className = 'loaded-choice'

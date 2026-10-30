@@ -131,7 +131,7 @@ async function * readRange (handle: FileHandle, start: number, end: number): Asy
  * if an install renames a new one over it; `identity` comes from that same
  * handle, so it always describes the bytes read.
  */
-async function openFile (path: string): Promise<OpenedAsset | undefined> {
+export async function openFile (path: string): Promise<OpenedAsset | undefined> {
   let handle: FileHandle
   try {
     handle = await open(path, 'r')

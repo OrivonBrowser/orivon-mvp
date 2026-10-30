@@ -2,7 +2,7 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { createBuiltinDecoders } from '../../../main/standards/builtin-decoders.js'
+import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
 import { MAX_FACTS_LINE } from '../eth-facts.js'
@@ -332,11 +332,10 @@ describe('a payload that cannot be read', () => {
 
 describe('the decoder as the browser registers it', () => {
   it('answers through the registry under its id, and the registry accepts what it returns', () => {
-    const decoders = createBuiltinDecoders()
-    expect(decoders.has('eth-0-1')).toBe(true)
-    const outcome = decoders.decode('eth-0-1', call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)))
+    expect(builtinDecoders.has('eth-0-1')).toBe(true)
+    const outcome = builtinDecoders.decode('eth-0-1', call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)))
     expect(outcome).toMatchObject({ ok: true })
-    expect(decoders.decode('eth-0-1', Uint8Array.from([9]))).toEqual({ ok: false, reason: 'invalid' })
+    expect(builtinDecoders.decode('eth-0-1', Uint8Array.from([9]))).toEqual({ ok: false, reason: 'invalid' })
   })
 
   it('returns at most the length the registry takes, with no character it refuses, for every kind of request', () => {

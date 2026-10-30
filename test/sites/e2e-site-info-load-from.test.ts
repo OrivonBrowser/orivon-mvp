@@ -7,7 +7,7 @@
 //     says so and that the person chose it; "Use my order" loads by the order again;
 //   - the cross-check switch is stored; a site with one source shows it disabled, with its note;
 //   - a source that cannot load the site is named by the block as the one that failed first;
-//   - the footer link opens Settings at the load order.
+//   - the footer link opens the load order in Integrations.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-info-load-from.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -123,9 +123,9 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       await popup.locator('#load-from-open').click()
       await popup.locator('#loading-page .radio-group').waitFor()
       const intro = await textOf(popup, '#loading-page .loading-intro')
-      check(`the page says where the order for every site is, by the place Settings is in (${intro})`, intro.includes(`the order for every site is in ${LOAD_ORDER_PLACE.short}.`))
+      check(`the page says where the order for every site is, by the place the table is in (${intro})`, intro.includes(`the order for every site is in ${LOAD_ORDER_PLACE.short}.`))
       const radios = await popup.locator('#loading-page [role="radio"]').evaluateAll((els) => els.map((el) => ({ text: (el as HTMLElement).innerText.replaceAll('\n', ' | '), checked: el.getAttribute('aria-checked'), row: (el as HTMLElement).dataset['row'] ?? '' })))
-      check(`the first radio is the person's order in Settings, lit (${JSON.stringify(radios)})`, radios[0]?.text === `Your order in ${LOAD_ORDER_PLACE.short}` && radios[0].checked === 'true')
+      check(`the first radio is the person's order in Integrations, lit (${JSON.stringify(radios)})`, radios[0]?.text === `Your order in ${LOAD_ORDER_PLACE.short}` && radios[0].checked === 'true')
       check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https']) && radios[4]?.text.includes('(off in your order)') === true && radios.slice(0, 4).every((radio) => !radio.text.includes('(off in your order)')), JSON.stringify(radios))
       check('a radio names the type, the source, the record and what the check proves', radios[2]?.text.includes(`${ROW_WORDS['swarm-node'].badge} · ${ROW_WORDS['swarm-node'].source}`) === true && radios[2].text.includes('verified'))
       check('only one radio is a Tab stop, the lit one', await popup.locator('#loading-page [role="radio"][tabindex="0"]').count() === 1 && await popup.locator('#loading-page [role="radio"][aria-checked="true"][tabindex="0"]').count() === 1)
@@ -166,11 +166,11 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       await popup.locator('#load-from-open').click()
       check('and off again', await popup.locator('#cross-check-switch').getAttribute('aria-checked') === 'false')
 
-      // The footer link goes to the load order in Settings.
+      // The footer link goes to the load order, in the Loading view of the Integrations page.
       await popup.locator('#open-load-order').click()
-      check('the footer link opens Settings at the load order row', await waitFor(async () => {
-        const settings = running.windows().find((w) => w.url().startsWith('orivon://settings'))
-        return settings !== undefined && settings.url().includes(LOAD_ORDER_PLACE.settingsPath.split('#')[0] as string) && await settings.locator('#row-web3-load-order').isVisible().catch(() => false)
+      check('the footer link opens the Loading view of Integrations', await waitFor(async () => {
+        const integrations = running.windows().find((w) => w.url().startsWith(LOAD_ORDER_PLACE.url))
+        return integrations !== undefined && await integrations.locator('.load-order .lo-row').first().isVisible().catch(() => false)
       }, 20_000), JSON.stringify(running.windows().map((w) => w.url())))
 
       // A name with one source cannot compare it with another.

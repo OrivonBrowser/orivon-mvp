@@ -27,6 +27,13 @@ export const developer: Section = {
       visible: (state) => state.value('developer.tools') === true
     },
     {
+      id: 'developer-eth-testnets',
+      label: 'Ethereum test networks in the wallet (Sepolia, Hoodi)',
+      help: "Off by default, for developers. When on, the wallet asks for Sepolia and Hoodi, which depend on the light client this build ships supporting them, so a network may answer that it cannot start. Each network gets a light client of its own, started the first time it is used and using about 150 to 200 MB of memory until it stops, and asks Orivon's test network servers, never the ones set under Web3. Test coins have no value. Turn it off to stop them and free the memory.",
+      keywords: ['ethereum', 'sepolia', 'hoodi', 'testnet', 'test network', 'wallet', 'light client', 'faucet'],
+      control: { type: 'toggle', key: 'developer.ethTestnets' }
+    },
+    {
       id: 'developer-mode',
       label: 'Developer mode',
       help: 'Set from outside the browser, never from a page or from here. When on, a local address can be treated as a Web3site for testing, and the shell\'s own pages can be inspected.',
