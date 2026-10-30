@@ -3,16 +3,19 @@
 // levels all come from this list.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider } from '../standards/standard-router.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
+import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
 import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
 import type { PriceNodeDeps } from './price-node.js'
 
 export const ESPLORA_NODE_ID = 'builtin:esplora'
+export const THORNODE_NODE_ID = 'builtin:thornode'
 export const PRICE_NODE_ID = 'builtin:chainlink-prices'
 
 /** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
@@ -22,6 +25,8 @@ export interface NodeSources {
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
   /** The Esplora servers, in the order they are asked; a test build names its own. */
   readonly esplora: readonly string[]
+  /** The THORNode origin, which a test build replaces; absent, the public one. */
+  readonly thornode?: string
 }
 
 export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
@@ -49,6 +54,14 @@ const ESPLORA: NetworkNode = {
   create: ({ report, ...env }) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora, ...(report === undefined ? {} : { report: report(ESPLORA_NODE_ID) }) })
 }
 
+const THORNODE: NetworkNode = {
+  providerId: THORNODE_PROVIDER_ID,
+  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
+  // A public server answers, and nothing checks what it says.
+  rating: { level: 1 },
+  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), endpoint: env.thornode ?? THORNODE_ENDPOINT, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
+}
+
 const PRICES: NetworkNode = {
   providerId: PRICE_PROVIDER_ID,
   // One row, listed with the Ether price: it answers the Bitcoin price too, and takes the Ethereum node's read for both.
@@ -58,7 +71,10 @@ const PRICES: NetworkNode = {
   create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES]
+export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE]
+
+/** Whether `rowId` is the row of a node the main process runs. */
+export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)
 
 /** The provider that answers for each node's row. */
 export const NETWORK_NODE_PROVIDERS: Readonly<Record<string, string>> = Object.fromEntries(NETWORK_NODES.map((node) => [node.row.id, node.providerId]))

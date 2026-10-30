@@ -10,6 +10,10 @@ import { passwordSaveOverlay, PROMPT_IDLE_MS } from '../password-overlays.js'
 import { FILL_OVERLAY, SUGGEST_OVERLAY } from '../window-forms.js'
 import { memoryVault } from '../vault.js'
 import type { PasswordVault } from '../vault.js'
+import { createVaultAccount, VAULT_ACCOUNT_ID, VAULT_SCHEME } from '../vault-account.js'
+import { accountHandle } from '../passwords-provider.js'
+import { VAULT_ACCOUNT_NAME } from '../../integrations/builtins/passwords.js'
+import { builtInRef, vaultCodeRig } from './vault-code-rig.js'
 
 const ORIGIN = 'https://site.example'
 
@@ -17,6 +21,8 @@ interface Rig {
   window: ShellWindow
   services: ShellServices
   vault: PasswordVault
+  /** The vault Accounts the password code asks; the built-in one first. */
+  refs: ReturnType<typeof vaultCodeRig>['refs']
   frame: { url: string }
   sends: unknown[]
   shows: Array<{ name: string, payload: unknown }>
@@ -27,7 +33,7 @@ interface Rig {
 }
 
 function rig (): Rig {
-  const vault = memoryVault()
+  const { vault, code, refs } = vaultCodeRig()
   const frame = { url: `${ORIGIN}/login` }
   const sends: unknown[] = []
   const shows: Rig['shows'] = []
@@ -54,8 +60,8 @@ function rig (): Rig {
     }
   } as unknown as ShellWindow
   const run = vi.fn()
-  const services = { passwords: vault, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
-  return { window, services, vault, frame, sends, shows, closes, overlaySends, active, run }
+  const services = { passwords: vault, passwordCode: code, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
+  return { window, services, vault, refs, frame, sends, shows, closes, overlaySends, active, run }
 }
 
 function attach (def: typeof passwordSaveOverlay, r: Rig): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, takeFocus: ReturnType<typeof vi.fn>, sent: unknown[] } {
@@ -227,7 +233,7 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string, username: string }>, generated: string | null }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, account: string, id: string, username: string }>, generated: string | null }
     expect(view.logins.map((row) => row.username).sort()).toEqual(['ada', 'grace'])
     expect(view.generated).toBeNull()
     expect(JSON.stringify(view)).not.toMatch(/pw-/)
@@ -237,32 +243,32 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r, true)
-    const view = handler.show?.(undefined) as { generated: string | null }
+    const view = (await handler.show?.(undefined)) as { generated: string | null }
     expect(view.generated).toMatch(/^.{20}$/)
     const bare = rig()
     const other = attach(passwordFillOverlay, bare)
     const forms = formsFor(bare.window, bare.services)
     forms.fields(sender(bare), { type: 'fields', hasPassword: true, signUp: true })
-    expect((other.handler.show?.(undefined) as { logins: unknown[], generated: string }).logins).toEqual([])
+    expect(((await other.handler.show?.(undefined)) as { logins: unknown[], generated: string }).logins).toEqual([])
   })
 
-  it('is never shown with nothing to choose from', () => {
+  it('is never shown with nothing to choose from', async () => {
     const r = rig()
     const { handler, close } = attach(passwordFillOverlay, r)
     formsFor(r.window, r.services).fields(sender(r), { type: 'fields', hasPassword: true, signUp: false })
-    expect(handler.show?.(undefined)).toBeUndefined()
+    expect(await handler.show?.(undefined)).toBeUndefined()
     expect(close).toHaveBeenCalled()
     r.active.id = null
-    expect(handler.show?.(undefined)).toBeUndefined()
+    expect(await handler.show?.(undefined)).toBeUndefined()
   })
 
   it('fills the chosen login into the page and closes', async () => {
     const r = rig()
     const { handler, close } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string, username: string }> }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string, username: string }> }
     const ada = view.logins.find((row) => row.username === 'ada')
-    expect(await handler.request({ type: 'fill', id: ada?.id })).toEqual({ ok: true })
+    expect(await handler.request({ type: 'fill', accountId: ada?.accountId, id: ada?.id })).toEqual({ ok: true })
     expect(r.sends).toContainEqual({ type: 'fill', username: 'ada', password: 'pw-ada', both: false })
     expect(close).toHaveBeenCalled()
   })
@@ -271,24 +277,122 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const foreign = r.vault.list('https://other.example')[0]
+    const accountId = accountHandle(builtInRef(r.vault))
     for (const id of [foreign?.id, 'memory-999', '', 7, null, undefined, {}]) {
-      const reply = await handler.request({ type: 'fill', id })
+      const reply = await handler.request({ type: 'fill', accountId, id })
       expect(reply === undefined || (reply as { ok: boolean }).ok === false).toBe(true)
     }
     expect(r.sends.filter((command) => (command as { type?: string }).type === 'fill')).toEqual([])
+    expect(r.vault.list('https://other.example')[0]?.used).toBe(0)
+  })
+
+  it('names each row by the Account that holds it and shows that Account\'s name', async () => {
+    const r = rig()
+    const { handler } = attach(passwordFillOverlay, r)
+    await onLoginPage(r)
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, account: string }> }
+    expect(view.logins.map(({ accountId, account }) => ({ accountId, account }))).toEqual(
+      [{ accountId: accountHandle(builtInRef(r.vault)), account: VAULT_ACCOUNT_NAME }, { accountId: accountHandle(builtInRef(r.vault)), account: VAULT_ACCOUNT_NAME }])
+  })
+
+  describe('with a second vault Account beside the built-in one', () => {
+    async function twoVaults (r: Rig): Promise<{ second: ReturnType<typeof memoryVault>, secondId: string }> {
+      const second = memoryVault()
+      const ref = { entryId: 'https://pm.example#vault', accountId: VAULT_ACCOUNT_ID, name: 'Password manager', scheme: VAULT_SCHEME, provider: createVaultAccount(second) }
+      r.refs.push(ref)
+      // Ids are only unique within an Account: this one starts past the built-in vault's, so no id of one is an id of the other.
+      for (const n of [1, 2, 3, 4]) await second.save({ origin: 'https://filler.example', username: `filler-${String(n)}`, password: 'x' })
+      await second.save({ origin: ORIGIN, username: 'ada@pm', password: 'pw-pm' })
+      await onLoginPage(r)
+      return { second, secondId: accountHandle(ref) }
+    }
+
+    it('lists the logins of both, each under its own Account, and fills the one chosen from the Account that holds it', async () => {
+      const r = rig()
+      const { handler } = attach(passwordFillOverlay, r)
+      const { secondId } = await twoVaults(r)
+      const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, account: string, id: string, username: string }> }
+      const row = view.logins.find((login) => login.username === 'ada@pm')
+      expect(row).toMatchObject({ accountId: secondId, account: 'Password manager' })
+      expect(view.logins).toHaveLength(3)
+      expect(await handler.request({ type: 'fill', accountId: row?.accountId, id: row?.id })).toEqual({ ok: true })
+      expect(r.sends).toEqual([{ type: 'fill', username: 'ada@pm', password: 'pw-pm', both: false }])
+    })
+
+    it('fills only a pair it listed: a listed id under the other Account, or an Account it did not list, fills nothing', async () => {
+      const r = rig()
+      const { handler } = attach(passwordFillOverlay, r)
+      const { second, secondId } = await twoVaults(r)
+      const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string, username: string }> }
+      const builtIn = view.logins.find((login) => login.username === 'ada')
+      const reveal = vi.spyOn(second, 'reveal')
+      const pairs = [
+        { accountId: secondId, id: builtIn?.id },
+        { accountId: 'https://evil.example#vault saved-passwords', id: builtIn?.id },
+        { accountId: builtIn?.accountId, id: second.list(ORIGIN)[0]?.id },
+        { id: builtIn?.id },
+        { accountId: builtIn?.accountId }
+      ]
+      for (const pair of pairs) {
+        const reply = await handler.request({ type: 'fill', ...pair })
+        expect(reply === undefined || (reply as { ok: boolean }).ok === false).toBe(true)
+      }
+      expect(r.sends).toEqual([])
+      expect(reveal).not.toHaveBeenCalled()
+    })
+  })
+
+  it('asks no vault in a private window, nor shows anything, before a single call of PASSWORD_0_1 is made', async () => {
+    const r = rig()
+    const { handler, close } = attach(passwordFillOverlay, r)
+    await onLoginPage(r)
+    const listed = vi.spyOn(r.services.passwordCode, 'listForSite')
+    ;(r.services as { isPrivate: boolean }).isPrivate = true
+    expect(await handler.show?.(undefined)).toBeUndefined()
+    expect(listed).not.toHaveBeenCalled()
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('shows nothing when the person moved to another tab while the vaults were answering', async () => {
+    const r = rig()
+    const { handler, close } = attach(passwordFillOverlay, r)
+    await onLoginPage(r)
+    const list = r.services.passwordCode.listForSite.bind(r.services.passwordCode)
+    r.services.passwordCode.listForSite = async (origin) => { const rows = await list(origin); r.active.id = 't2'; return rows }
+    expect(await handler.show?.(undefined)).toBeUndefined()
+    expect(close).toHaveBeenCalled()
+    expect(await handler.request({ type: 'fill', accountId: accountHandle(builtInRef(r.vault)), id: r.vault.list(ORIGIN)[0]?.id })).toBeUndefined()
+    expect(r.sends).toEqual([])
+  })
+
+  it('keeps no keys and fills nothing when the overlay closed while the vaults were answering', async () => {
+    const r = rig()
+    const { handler } = attach(passwordSuggestOverlay, r)
+    await onLoginPage(r)
+    const list = r.services.passwordCode.listForSite.bind(r.services.passwordCode)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    r.services.passwordCode.listForSite = async (origin) => { await gate; return await list(origin) }
+    const shown = handler.show?.(undefined)
+    handler.closed?.('blur')
+    release()
+    expect(await shown).toBeUndefined()
+    expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
+    expect(await handler.request({ type: 'fill', accountId: accountHandle(builtInRef(r.vault)), id: r.vault.list(ORIGIN)[0]?.id })).toBeUndefined()
+    expect(r.sends).toEqual([])
   })
 
   it('sends nothing to a page that moved to another origin between the choice and the fill', async () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string }> }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string }> }
     const reveal = r.vault.reveal.bind(r.vault)
     // The page navigates while the password is being read.
     r.vault.reveal = async (id) => { const password = await reveal(id); r.frame.url = 'https://evil.example/phish'; return password }
-    const reply = await handler.request({ type: 'fill', id: view.logins[0]?.id })
+    const reply = await handler.request({ type: 'fill', accountId: view.logins[0]?.accountId, id: view.logins[0]?.id })
     expect(reply).toEqual({ ok: false })
     expect(r.sends).toEqual([])
   })
@@ -297,9 +401,9 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string }> }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string }> }
     r.frame.url = 'https://evil.example/'
-    const reply = await handler.request({ type: 'fill', id: view.logins[0]?.id })
+    const reply = await handler.request({ type: 'fill', accountId: view.logins[0]?.accountId, id: view.logins[0]?.id })
     expect(reply).toEqual({ ok: false })
     expect(r.sends).toEqual([])
   })
@@ -308,9 +412,9 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string }> }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string }> }
     r.active.id = 't2'
-    expect(await handler.request({ type: 'fill', id: view.logins[0]?.id })).toEqual({ ok: false })
+    expect(await handler.request({ type: 'fill', accountId: view.logins[0]?.accountId, id: view.logins[0]?.id })).toEqual({ ok: false })
     expect(r.sends).toEqual([])
   })
 
@@ -318,18 +422,18 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    const view = handler.show?.(undefined) as { logins: Array<{ id: string }> }
+    const view = (await handler.show?.(undefined)) as { logins: Array<{ accountId: string, id: string }> }
     vi.spyOn(r.vault, 'state').mockReturnValue('unavailable')
-    expect(await handler.request({ type: 'fill', id: view.logins[0]?.id })).toEqual({ ok: false })
+    expect(await handler.request({ type: 'fill', accountId: view.logins[0]?.accountId, id: view.logins[0]?.id })).toEqual({ ok: false })
     expect(r.sends).toEqual([])
-    expect(handler.show?.(undefined)).toBeUndefined()
+    expect(await handler.show?.(undefined)).toBeUndefined()
   })
 
   it('fills the generated password into every password field, the one it showed', async () => {
     const r = rig()
     const { handler, close } = attach(passwordFillOverlay, r)
     await onLoginPage(r, true)
-    const view = handler.show?.(undefined) as { generated: string }
+    const view = (await handler.show?.(undefined)) as { generated: string }
     expect(await handler.request({ type: 'generate' })).toEqual({ ok: true })
     expect(r.sends).toEqual([{ type: 'fill', username: null, password: view.generated, both: true }])
     expect(close).toHaveBeenCalled()
@@ -339,7 +443,7 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r, false)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     expect(await handler.request({ type: 'generate' })).toBeUndefined()
     expect(r.sends).toEqual([])
   })
@@ -348,7 +452,7 @@ describe('the chooser', () => {
     const r = rig()
     const { handler, close } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     await handler.request({ type: 'manage' })
     expect(close).toHaveBeenCalled()
     expect(r.run).toHaveBeenCalledWith('passwords.open', r.window)
@@ -358,7 +462,7 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     expect(formsFor(r.window, r.services).chooserWanted('t1')).toBe(true)
     handler.closed?.('escape')
     expect(formsFor(r.window, r.services).chooserWanted('t1')).toBe(false)
@@ -368,7 +472,7 @@ describe('the chooser', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await onLoginPage(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     handler.closed?.('blur')
     expect(formsFor(r.window, r.services).chooserWanted('t1')).toBe(true)
   })
@@ -392,10 +496,10 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    const view = handler.show?.(undefined) as { logins: unknown[], mode: string }
+    const view = (await handler.show?.(undefined)) as { logins: unknown[], mode: string }
     expect(view.mode).toBe('field')
     expect(view.logins).toHaveLength(2)
-    const button = attach(passwordFillOverlay, r).handler.show?.(undefined) as { mode: string }
+    const button = (await attach(passwordFillOverlay, r).handler.show?.(undefined)) as { mode: string }
     expect(button.mode).toBe('button')
   })
 
@@ -403,7 +507,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler, sent } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'a')).toBe(false)
     expect(forms.keyFor('t1', 'Tab')).toBe(false)
@@ -418,7 +522,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const forms = formsFor(r.window, r.services)
     await handler.request({ type: 'hover', index: 7 })
     expect(forms.keyFor('t1', 'Enter')).toBe(false)
@@ -432,7 +536,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     expect(formsFor(r.window, r.services).keyFor('t2', 'ArrowDown')).toBe(false)
   })
 
@@ -440,7 +544,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler, close } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'Enter')).toBe(false)
     forms.keyFor('t1', 'ArrowDown')
@@ -457,7 +561,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler, close } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'Escape')).toBe(true)
     expect(close).toHaveBeenCalled()
@@ -468,7 +572,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     handler.closed?.('request')
     expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
   })
@@ -477,7 +581,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r, true)
-    const view = handler.show?.(undefined) as { generated: string }
+    const view = (await handler.show?.(undefined)) as { generated: string }
     const forms = formsFor(r.window, r.services)
     forms.keyFor('t1', 'ArrowDown')
     forms.keyFor('t1', 'Enter')
@@ -489,7 +593,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     const forms = formsFor(r.window, r.services)
     handler.focused?.()
     forms.blur(sender(r))
@@ -502,7 +606,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     handler.focused?.()
     formsFor(r.window, r.services).blur(sender(r))
     expect(r.closes).toEqual([SUGGEST_OVERLAY])
@@ -512,7 +616,7 @@ describe('the chooser under a focused box', () => {
     const r = rig()
     const { handler } = attach(passwordFillOverlay, r)
     await ready(r)
-    handler.show?.(undefined)
+    await handler.show?.(undefined)
     expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
   })
 })

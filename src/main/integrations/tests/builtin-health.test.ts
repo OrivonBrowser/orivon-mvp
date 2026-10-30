@@ -9,7 +9,7 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID, PRICE_NODE_ID } from '../../network-nodes/builtins.js'
+import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
@@ -356,5 +356,18 @@ describe('the health of the built-in nodes that ask a public service or the Ethe
     expect(of(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
     w.nodes.clear()
     expect(of(id)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of the built-in THORChain node', () => {
+  it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
+    const w = world()
+    const of = healthOver(w)
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.set(THORNODE_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.clear()
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
   })
 })

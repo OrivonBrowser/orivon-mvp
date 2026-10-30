@@ -9,6 +9,7 @@ import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integ
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
@@ -31,7 +32,7 @@ import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
-import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
+import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -68,7 +69,7 @@ export const integrationInstallSubsystem: Subsystem = {
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
-      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
       connectionOf: async (bundleHash) => {
         const id = connectionIdOf(bundleHash)
@@ -106,7 +107,7 @@ export const integrationInstallSubsystem: Subsystem = {
       startUpdateWatch({
         openOrigins: updates.origins,
         check: async (origin) => { await updates.check(origin) },
-        intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS,
+        intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
         paused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
         what: 'the integrations of a site'

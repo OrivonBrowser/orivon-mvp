@@ -20,14 +20,17 @@ export interface CodeGrantPromptDeps {
   readonly softeningFor?: SofteningLookup
   /** The enabled extensions whose host access reaches the site, named in the question (`./grant-prompt-extensions.ts`). */
   readonly extensionsOnSite?: (origin: string) => Promise<readonly string[]>
-  /** Asks the score providers to rate the connection of the first provider of each code, awaited before the facts are read (`./code-grant-facts.ts`). */
+  /** Asks the score providers to rate the connection of the first provider of each code, never awaited: the facts are read as they stand, and a rating that settles later is drawn by the next question (`./code-grant-facts.ts`). */
   readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
 }
 
 export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf }: CodeGrantPromptDeps): CodeGrantShow {
   return async (origin, plan, caller, signal) => {
-    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true), refreshConnections(plan.codes.map((entry) => entry.code)).catch(() => {})])
+    // Not awaited: a question that waited on the providers would open later for a code an installed integration provides, and the page could read that from its own blur time before any answer.
+    const codes = plan.codes.map((entry) => entry.code)
+    void (async () => { await refreshConnections(codes) })().catch(() => {})
+    const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true)])
     // The page may have left, or stopped waiting, while the score and the extensions were read: never show a question for a page the person no longer sees.
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
 

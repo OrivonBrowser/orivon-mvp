@@ -7,8 +7,8 @@ import type { Principal } from '../policy/principal.js'
 
 export type CodeGrantDuration = 'remembered' | 'this-time'
 
-/** Whether the source the site loaded from was one the person had checked when the grant was given. */
-export type GivenUnder = 'checked' | 'unchecked'
+/** Whether the source the site loaded from was one the person had checked when the grant was given, and for one that was not, over which transport. */
+export type GivenUnder = 'checked' | 'unchecked-https' | 'unchecked-http'
 
 /** One group of one standard code, given to one principal. */
 export interface CodeGrant {
@@ -38,6 +38,9 @@ export interface CodeGrantStorage {
   readonly listPrincipals: () => readonly Principal[]
 }
 
+/** A stored `unchecked`, from before the transport was recorded, is read as HTTPS: the stricter of the two. */
+const isGivenUnder = (value: unknown): value is GivenUnder | 'unchecked' => value === 'checked' || value === 'unchecked' || value === 'unchecked-https' || value === 'unchecked-http'
+
 function rowOf (value: unknown): PersistedCodeGrant | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
   const { code, group, grantedAt, askedAtInstall, givenUnder } = value as Record<string, unknown>
@@ -45,8 +48,8 @@ function rowOf (value: unknown): PersistedCodeGrant | null {
   if (typeof group !== 'string' || !isGroupId(group)) return null
   if (typeof grantedAt !== 'number' || !Number.isFinite(grantedAt)) return null
   if (askedAtInstall !== undefined && typeof askedAtInstall !== 'boolean') return null
-  if (givenUnder !== undefined && givenUnder !== 'checked' && givenUnder !== 'unchecked') return null
-  return { code, group, grantedAt, askedAtInstall: askedAtInstall === true, ...(givenUnder === undefined ? {} : { givenUnder }) }
+  if (givenUnder !== undefined && !isGivenUnder(givenUnder)) return null
+  return { code, group, grantedAt, askedAtInstall: askedAtInstall === true, ...(givenUnder === undefined ? {} : { givenUnder: givenUnder === 'unchecked' ? 'unchecked-https' : givenUnder }) }
 }
 
 /** The usable rows of a parsed list, first of each (code, group) and at most the per-principal cap; undefined when it is not a list. */

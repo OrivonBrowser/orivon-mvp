@@ -68,6 +68,30 @@ describe('verifierContentAddress', () => {
     expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ only: expect.anything() }), expect.any(Number))
   })
 
+  it('asks the name itself for a check, held to the pinned record as every check of the loader is', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { throw new Error('stop here') })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {}, pinnedRecordOf: async () => 'ipfs' })
+    await expect(requests.verifierContentAddress('https://app.eth', undefined, true)).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', only: 'ipfs', latest: true }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ latest: expect.anything() }), expect.any(Number))
+  })
+
+  it('asks the name itself for a check, held to the pinned record as every check of the loader is', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { throw new Error('stop here') })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {}, pinnedRecordOf: async () => 'ipfs' })
+    await expect(requests.verifierContentAddress('https://app.eth', undefined, true)).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', only: 'ipfs', latest: true }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ latest: expect.anything() }), expect.any(Number))
+  })
+
   it('asks nothing of the host for an origin no protocol serves', async () => {
     const { request, requests } = setup()
     expect(await requests.verifierContentAddress('https://example.com')).toBeUndefined()

@@ -87,7 +87,15 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'NOSTR_0_1.signEvent': 'free',
   'NOSTR_0_1.nip44Encrypt': 'free',
   'NOSTR_0_1.nip44Decrypt': 'free',
+  // Browser-only: no integration can use it, so these only keep the table whole.
+  'PASSWORD_0_1.listForSite': 'free',
+  'PASSWORD_0_1.reveal': 'free',
+  'PASSWORD_0_1.save': 'writes',
+  'PASSWORD_0_1.remove': 'writes',
   'SWARM_0_1.get': 'sends',
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }
 
@@ -98,6 +106,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
+  'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
 }
 

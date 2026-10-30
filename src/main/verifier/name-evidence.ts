@@ -195,11 +195,13 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
 /**
  * Whether the load behind `provenance` was one Orivon checked: its bytes were checked against hashes the name gave (a web server's files were not), and the
  * first pointer was not a node's word that it cannot prove. What a grant given during the load is recorded as, so that broad grants given while it was
- * checked are asked about again on the first load that is not.
+ * checked are asked about again on the first load that is not. A load that was not says over which transport: only a plain HTTP server is
+ * `unchecked-http`, and every other unchecked source reads as the stricter `unchecked-https`.
  */
 export function loadedUnder (provenance: SiteProvenance): GivenUnder {
   const checks = provenance.servedFrom?.checks
-  return checks === 'unchecked' || checks === 'unprotected' || unprovenNode(provenance) !== undefined ? 'unchecked' : 'checked'
+  if (checks !== 'unchecked' && checks !== 'unprotected' && unprovenNode(provenance) === undefined) return 'checked'
+  return provenance.servedFrom?.source === 'http' ? 'unchecked-http' : 'unchecked-https'
 }
 
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */

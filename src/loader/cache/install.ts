@@ -13,6 +13,7 @@ import type { DdocDeclaration } from '../ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadInstalled, LoadRejected } from '../index.js'
 import { leafOf } from '../leaf-hash.js'
 import { clearStagingOf } from './storage.js'
+import { linkPinnedModules } from './library-link.js'
 import type { LoaderStorage } from './storage.js'
 import { warnUndeclaredReferences } from '../fetch/undeclared-assets.js'
 
@@ -100,6 +101,9 @@ function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean
  * that only returns a prompt outcome; a failure there is logged, not
  * thrown (see `CreateLoaderOptions.onInstalled`).
  *
+ * Once the pin is written, each library module the manifest declares is linked to the shared copy when one is held
+ * (`library-link.ts`), so the module is on disk once; a link that cannot be made costs disk and never the install.
+ *
  * `existingPin`: the parsed pin this install replaces, `null` for one that
  * exists but did not parse, `undefined` when nothing was ever pinned (TOFU).
  */
@@ -130,6 +134,7 @@ export async function installAndNotify (
     })
     return { outcome: 'rejected', reason: `the bundle for ${canonicalOrigin} could not be written to local storage` }
   }
+  if (options.libraries !== undefined) await linkPinnedModules(options.storage, options.libraries, canonicalOrigin, manifest)
   let servingFailed = false
   if (options.onInstalled !== undefined) {
     try {

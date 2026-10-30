@@ -5,13 +5,14 @@
 // ended, with its session cleared, before the install goes on. No Electron.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { Integration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import type { NodeHosting, NodeRegistry } from '../integrations/node-hosting.js'
 import type { ChannelHub } from './channel-hub.js'
 import type { AcquireResult, HostSpec } from './host-pool.js'
-import { checkedHostSpec, functionsAnsweredBy } from './installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, libraryLinks } from './installed-host-spec.js'
 
 /** How long a vector may wait when its function names no deadline of its own. */
 const DEFAULT_DEADLINE_MS = 10_000
@@ -22,6 +23,8 @@ export interface NodeHostingDeps {
   readonly hub: () => Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined
   /** Where the host reads the origin's pinned bundle. */
   readonly storage: (origin: string) => LoaderStorage
+  /** The libraries the origin has added already, which a component under test links as it would once added. */
+  readonly libraries?: (origin: string) => readonly Integration[]
   readonly registry: NodeRegistry
   readonly now?: () => number
 }
@@ -31,10 +34,10 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   const now = deps.now ?? Date.now
   return {
-    async start ({ origin, declaration, bundleHash, registry = deps.registry }) {
+    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [] }) {
       const host = deps.host()
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry))
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]))
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.

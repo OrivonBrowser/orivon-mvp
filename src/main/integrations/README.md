@@ -55,8 +55,12 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `catalogue-sheet-source.ts` | the candidates a sheet lists for a need (a code, or a record type), and what choosing one does (the install question of that site) |
 | `find-source-sheet.ts` | the sheet a 'Find one' on a 'no source yet' row of Loading opens: the sources the catalogues list for a record type as a pick-one list with 'Not now' last, or a notice when none is listed or the window is private |
 | `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
+| `on-the-fly.ts` | `createOnTheFly`: the integrations a site marks `onTheFly` and runs for itself alone. What the sheet may offer (`offersFor`, only while the site has a page open and `checkDeclaration` passes), the remembered choice, the provider derived from it (`providersFor`, which hands a provider out only to the site's principal and its own on-the-fly integrations), the host's source and its checks before it starts (`prepare`), the end of a host with the site's last page, and what Delete and Clear data forget. No Electron |
+| `on-the-fly-choices.ts` | `createOnTheFlyChoices`: the remembered choices, by (origin, declaration id, declaration hash), in `integrations/on-the-fly.json`, or in memory only when the path is `null` (a private session) |
+| `on-the-fly-sheet-source.ts` | The entry the missing-provider sheet lists first and selected, "Use the site's own <name>", and what choosing it does |
+| `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
 
-**Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
+**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts` and `on-the-fly-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
 The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
@@ -177,7 +181,7 @@ read whose argument picks the party it reaches: a name lookup can be read at the
 reaches peers the argument chooses) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
 unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
-so a new official function is judged when it is added. The Ethereum read group counts as `free` on one condition: the calls an
+so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
 integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
 until that channel exists).
 

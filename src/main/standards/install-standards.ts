@@ -42,10 +42,10 @@ export interface InstallStandardsInputs {
 const SCORE_CODE = 'WEB3_SCORE_0_1'
 const NO_SCORE: WebsiteScore = { provider: null, level: null }
 
-/** The codes of the cryptocurrencies with a row that is on, in the registry as it is now. */
-function cryptoCodesOn (ctx: SubsystemContext): readonly string[] {
+/** The codes of the cryptocurrencies with a row that is on, in the registry as it is now. A browser-only code is no cryptocurrency, and a page is never told it exists. */
+function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => boolean): readonly string[] {
   const rows = ctx.integrations?.entries() ?? []
-  return [...new Set(rows.filter((row) => row.type === 'crypto' && row.state === 'on').map((row) => row.key))].sort()
+  return [...new Set(rows.filter((row) => row.type === 'crypto' && row.state === 'on' && !browserOnly(row.key)).map((row) => row.key))].sort()
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
@@ -72,7 +72,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     else standards.connectionLevels.follow(node.provider.id, followedProvider(standards, node.rating.follows))
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
-  standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
+  standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
   standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   rateBuiltins(standards.connectionLevels)
@@ -84,7 +84,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
     standards.providers.govern(table)

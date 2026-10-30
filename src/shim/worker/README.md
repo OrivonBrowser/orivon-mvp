@@ -9,7 +9,7 @@ page-side server and Worker-side client that carry the Worker's `orivon.*` calls
 (`sync-channel.ts`), `node-port.ts` (a web `MessagePort` in Node's shape: `worker_threads`'
 `parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker. A logic component has its own pair: `integration-component.ts`
 runs inside the Worker (its dependencies are `integration-component-runtime.ts`, and its files
-`integration-opfs.ts`, over the origin's private file system), `integration-component-host.ts`
+`integration-opfs.ts`, over the origin's private file system; `integration-libraries.ts` links the libraries its glue imports), `integration-component-host.ts`
 runs in the host document that owns the Worker (and `integration-component-net.ts` answers its sockets, which `socket-binding.ts` asks for), `integration-component-protocol.ts` is what they say
 to each other, and `integration-value.ts` turns the component's node tables into values and back.
 [`../child-process/`](../child-process/) is the one user today: `child.ts`'s `ChildProcess` and
