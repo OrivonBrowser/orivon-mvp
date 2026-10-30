@@ -6,7 +6,7 @@ import { compressedPublicKey } from '../keys/secp256k1.js'
 import { decodeAddress, hash160, scriptKind, scriptOfKey, xOnlyOf } from '../btc/btc-address.js'
 import { signSimple } from '../btc/bip322.js'
 import { readMessagePayload } from '../btc/message-frame.js'
-import { btcPath, coinOf, KIND_OF_PURPOSE, parseBtcPath, sameAccount, type BtcPath } from '../btc/btc-paths.js'
+import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
 import type { SignRequest } from '../account.js'
 
@@ -14,8 +14,7 @@ export const BTC_PSBT = 'btc-psbt'
 export const BTC_BIP322 = 'btc-bip322'
 export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322]
 
-export const ECDSA_SCHEME = 'secp256k1-ecdsa'
-export const SCHNORR_SCHEME = 'secp256k1-schnorr'
+export { ECDSA_SCHEME, SCHNORR_SCHEME }
 
 /** The keys the signing side holds: its seed's master fingerprint and a way to a private key the handler zeroes afterwards. */
 export interface BtcSigner {
@@ -30,7 +29,7 @@ export type BtcSignRefusal = 'unsupported' | 'unreadable' | 'unproven' | 'sighas
 export type BtcSignResult = { readonly ok: true, readonly signature: Uint8Array } | { readonly ok: false, readonly reason: BtcSignRefusal }
 
 const refuse = (reason: BtcSignRefusal): BtcSignResult => ({ ok: false, reason })
-const KIND_OF_SCHEME: Readonly<Record<string, 'p2wpkh' | 'p2tr'>> = { [ECDSA_SCHEME]: 'p2wpkh', [SCHNORR_SCHEME]: 'p2tr' }
+const SCHEMES: ReadonlySet<string> = new Set([ECDSA_SCHEME, SCHNORR_SCHEME])
 
 /** The fingerprint BIP-32 gives a key: the first four bytes of the hash160 of its public key, read big-endian. */
 export function fingerprintOf (masterPublicKey: Uint8Array): number {
@@ -43,7 +42,7 @@ function signMessage (request: SignRequest, signer: BtcSigner): BtcSignResult {
   const kind = decoded === null ? null : scriptKind(decoded.script)
   if (frame === null || decoded === null || (kind !== 'p2wpkh' && kind !== 'p2tr')) return refuse('unreadable')
   const parts = parseBtcPath(request.path)
-  if (parts === null || KIND_OF_PURPOSE[parts.purpose] !== kind || KIND_OF_SCHEME[request.scheme] !== kind || parts.coin !== coinOf(decoded.network)) return refuse('path')
+  if (parts === null || KIND_OF_PURPOSE[parts.purpose] !== kind || !SCHEMES.has(request.scheme) || parts.coin !== coinOf(decoded.network)) return refuse('path')
   const key = signer.privateKeyAt(request.path)
   if (key === null) return refuse('path')
   try {
@@ -89,8 +88,8 @@ function ownKey (entry: Derivation, view: InputView, kind: 'p2wpkh' | 'p2tr', re
 function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
   const tx = readPsbt(request.payload)
   const requested = parseBtcPath(request.path)
-  const kind = KIND_OF_SCHEME[request.scheme]
-  if (requested === null || kind === undefined || KIND_OF_PURPOSE[requested.purpose] !== kind) return refuse('path')
+  if (requested === null || !SCHEMES.has(request.scheme)) return refuse('path')
+  const kind = KIND_OF_PURPOSE[requested.purpose]
   if (tx === null) return refuse('unreadable')
   const views = viewInputs(tx)
   if (views.some((view) => view.contradictory)) return refuse('unproven')

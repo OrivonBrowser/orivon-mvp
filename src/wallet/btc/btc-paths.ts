@@ -5,6 +5,10 @@ import type { BtcNetwork } from './btc-address.js'
 
 const HARDENED = 0x80000000
 
+/** The words an Account's descriptors use for the two algorithms Bitcoin keys sign with. */
+export const ECDSA_SCHEME = 'secp256k1-ecdsa'
+export const SCHNORR_SCHEME = 'secp256k1-schnorr'
+
 export type BtcPurpose = 84 | 86
 
 export interface BtcPath {
@@ -42,3 +46,6 @@ export const coinOf = (network: BtcNetwork): 0 | 1 => (network === 'mainnet' ? 0
 export function sameAccount (a: BtcPath, b: BtcPath): boolean {
   return a.purpose === b.purpose && a.coin === b.coin && a.account === b.account
 }
+
+/** The algorithm a key of this purpose signs with: ECDSA for BIP-84, Schnorr for BIP-86. */
+export const schemeOfPurpose = (purpose: BtcPurpose): string => (purpose === 84 ? ECDSA_SCHEME : SCHNORR_SCHEME)

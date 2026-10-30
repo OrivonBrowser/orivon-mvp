@@ -1,0 +1,170 @@
+// The Crypto for BTC_0_1. It holds no key: it turns a public key into an address, a site's call into a request the
+// Account can sign, and the signature back into the answer. The facts a person confirms are never produced here.
+import { base64, hex } from '@scure/base'
+import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import type { SignRequest } from '../account.js'
+import { BTC_PSBT, BTC_BIP322 } from '../sign-payloads/btc.js'
+import { decodeAddress, encodeAddress, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
+import { BTC_CODE, parseFormat, type BtcFormat } from './btc-address-lists.js'
+import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
+import { coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from './btc-paths.js'
+import { messagePayload } from './message-frame.js'
+import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputs } from './psbt-inspect.js'
+
+export { BTC_CODE }
+
+/** The keys this Crypto will ask an Account for: the BIP-84 and BIP-86 subtrees, whatever the coin type. */
+export const BTC_REQUIRES: CryptoRequires = { scheme: ECDSA_SCHEME, capabilities: ['sign'], keyList: ['m/84\'/{*}', 'm/86\'/{*}'] }
+
+/** The chain word of a sign request's context. */
+export const BTC_CHAIN = 'bitcoin'
+const MAX_MESSAGE_BYTES = 65_536
+const MAX_OUTPUTS = 99
+const MAX_COINS = 1000
+
+export type BuildOutcome = { readonly ok: true, readonly result: PlainValue } | { readonly ok: false, readonly reason: CryptoRefusal }
+
+/** The Crypto plus `build`, the one operation that needs no signature and so has no place in `prepare` and `finish`. */
+export interface BtcCrypto extends CryptoProvider {
+  build: (args: readonly PlainValue[], from: SigningSource) => Promise<BuildOutcome>
+}
+
+const refuse = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
+const isRecord = (value: unknown): value is { readonly [key: string]: PlainValue } => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array)
+
+/** The network the site's chosen address is for, when it is a native segwit or taproot address the path agrees with. */
+function networkOfSource (from: SigningSource): BtcNetwork | null {
+  const decoded = decodeAddress(from.address)
+  const parts = parseBtcPath(from.path)
+  if (decoded === null || parts === null || decoded.legacy || KIND_OF_PURPOSE[parts.purpose] !== scriptKind(decoded.script) || coinOf(decoded.network) !== parts.coin) return null
+  return decoded.network
+}
+
+function contextFor (network: BtcNetwork): SignRequest['context'] {
+  return { chain: BTC_CHAIN, network }
+}
+
+function recipientOf (value: PlainValue, network: BtcNetwork): { recipient?: RecipientArg, data?: Uint8Array } | null {
+  if (!isRecord(value)) return null
+  const keys = Object.keys(value)
+  if (keys.length === 1 && keys[0] === 'data' && typeof value.data === 'string' && /^(?:[0-9a-f]{2})+$/.test(value.data) && value.data.length <= MAX_DATA_BYTES * 2) return { data: hex.decode(value.data) }
+  if (keys.length !== 2 || typeof value.address !== 'string' || typeof value.amountSats !== 'number' || !Number.isSafeInteger(value.amountSats) || value.amountSats <= 0) return null
+  const found = decodeAddress(value.address)
+  if (found === null || found.network !== network && !(found.legacy && network !== 'mainnet' && found.network !== 'mainnet')) return null
+  return { recipient: { script: found.script, amount: BigInt(value.amountSats) } }
+}
+
+function coinOfArg (value: PlainValue): CoinArg | null {
+  if (!isRecord(value) || Object.keys(value).length !== 4) return null
+  const { txid, index, sats, address } = value
+  if (typeof txid !== 'string' || typeof index !== 'number' || typeof sats !== 'number' || typeof address !== 'string') return null
+  return { txid, index, sats, address }
+}
+
+function buildInputOf (args: readonly PlainValue[], network: BtcNetwork): BuildInput | null {
+  const [outputs, feeRate, coins, ...extra] = args
+  if (extra.length > 0 || !Array.isArray(outputs) || typeof feeRate !== 'number' || !Array.isArray(coins) || outputs.length > MAX_OUTPUTS || coins.length > MAX_COINS) return null
+  const recipients: RecipientArg[] = []
+  let data: Uint8Array | null = null
+  for (const entry of outputs) {
+    const read = recipientOf(entry, network)
+    if (read === null) return null
+    if (read.recipient !== undefined) recipients.push(read.recipient)
+    else if (data === null && read.data !== undefined) data = read.data
+    else return null
+  }
+  const parsed = coins.map(coinOfArg)
+  if (parsed.some((coin) => coin === null)) return null
+  return { recipients, data, feeRate, coins: parsed as CoinArg[] }
+}
+
+function formatFor (request: AddressRequest): BtcFormat | null {
+  const parts = parseBtcPath(request.path)
+  if (parts === null) return null
+  const kind = KIND_OF_PURPOSE[parts.purpose]
+  if (request.format === undefined) return { kind, network: parts.coin === 0 ? 'mainnet' : 'testnet' }
+  const format = parseFormat(request.format)
+  return format === null || format.kind !== kind || coinOf(format.network) !== parts.coin ? null : format
+}
+
+/** The algorithm of the key at the chosen path: a Crypto states one scheme, so a taproot list is asked for with the path's own. */
+function schemeFor (from: SigningSource): string {
+  const parts = parseBtcPath(from.path)
+  return parts === null ? from.scheme : schemeOfPurpose(parts.purpose)
+}
+
+export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
+  const fillProofs = async (tx: NonNullable<ReturnType<typeof readPsbt>>): Promise<void> => {
+    let reads = 0
+    for (const view of viewInputs(tx)) {
+      if (reads >= MAX_PROOF_READS) return
+      if (view.proof !== 'none' || view.contradictory || view.kind === null || view.kind === 'p2tr') continue
+      const txid = tx.getInput(view.index).txid
+      if (txid === undefined) continue
+      reads += 1
+      const raw = await deps.getTransaction(hex.encode(txid))
+      if (raw !== null) attachProof(tx, view.index, raw)
+    }
+  }
+
+  const prepareTransaction = async (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): Promise<PrepareResult> => {
+    const psbt = args[0]
+    if (args.length !== 1 || !(psbt instanceof Uint8Array) || psbt.length > MAX_PSBT_BYTES) return refuse('bad-arguments')
+    const tx = readPsbt(psbt)
+    if (tx === null) return refuse('bad-arguments')
+    await fillProofs(tx)
+    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload: tx.toPSBT(0), context: contextFor(network) } }
+  }
+
+  const prepareMessage = (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): PrepareResult => {
+    const message = args[0]
+    if (args.length !== 1 || typeof message !== 'string') return refuse('bad-arguments')
+    const bytes = new TextEncoder().encode(message)
+    if (bytes.length > MAX_MESSAGE_BYTES) return refuse('bad-arguments')
+    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_BIP322, payload: messagePayload(from.address, bytes), context: contextFor(network) } }
+  }
+
+  return {
+    code: BTC_CODE,
+    requires: BTC_REQUIRES,
+
+    async addressFromKey (publicKey, request) {
+      const format = formatFor(request)
+      if (format === null) return null
+      const script = scriptOfKey(publicKey, format.kind)
+      return script === null ? null : encodeAddress(script, format.network)
+    },
+
+    async prepare (operation: CryptoOperation, from: SigningSource): Promise<PrepareResult> {
+      const network = networkOfSource(from)
+      if (network === null) return refuse('bad-arguments')
+      switch (operation.name) {
+        case 'signTransaction': return await prepareTransaction(operation.args, from, network)
+        case 'signMessage': return prepareMessage(operation.args, from, network)
+        default: return refuse('unsupported-operation')
+      }
+    },
+
+    async finish (operation, _carry, signature): Promise<FinishResult> {
+      if (!(signature instanceof Uint8Array) || signature.length === 0) return refuse('failed')
+      if (operation.name === 'signMessage') return { ok: true, result: base64.encode(signature) }
+      if (operation.name !== 'signTransaction') return refuse('unsupported-operation')
+      const tx = readPsbt(signature)
+      if (tx === null) return refuse('failed')
+      let txHex: string | null = null
+      try {
+        txHex = hex.encode(tx.extract())
+      } catch { /* not every input is signed yet */ }
+      return { ok: true, result: { psbt: signature, txHex } }
+    },
+
+    async build (args, from) {
+      const network = networkOfSource(from)
+      const input = network === null ? null : buildInputOf(args, network)
+      if (network === null || input === null) return refuse('bad-arguments')
+      const built = await buildTransaction(input, from.path, network, deps)
+      if (!built.ok) return refuse(built.reason === 'unavailable' || built.reason === 'failed' ? built.reason : 'bad-arguments')
+      return { ok: true, result: { psbt: built.psbt, feeSats: built.feeSats, changeSats: built.changeSats, changeAddress: built.changeAddress } }
+    }
+  }
+}

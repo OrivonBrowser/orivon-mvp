@@ -60,8 +60,7 @@ type Proven = { readonly script: Uint8Array, readonly amount: bigint } | 'contra
  * The output the previous transaction holds at the input's index, when its transaction id is the input's outpoint.
  * The id is taken from the serialisation without witnesses, which is what an outpoint names.
  */
-function previousOutput (input: PsbtInput): Proven {
-  const previous = input.nonWitnessUtxo
+function previousOutput (input: PsbtInput, previous: PsbtInput['nonWitnessUtxo']): Proven {
   if (previous === undefined) return null
   if (input.txid === undefined || input.index === undefined) return 'contradiction'
   const stripped = RawTx.encode({ ...previous, segwitFlag: false, witnesses: undefined })
@@ -73,11 +72,27 @@ function previousOutput (input: PsbtInput): Proven {
   return { script: output.script, amount: output.amount }
 }
 
+/**
+ * Attaches `raw`, the bytes of a previous transaction, as input `index`'s proof when it is the transaction the outpoint
+ * names and holds the output the input claims. Returns whether it did; the PSBT is left alone otherwise.
+ */
+export function attachProof (tx: Transaction, index: number, raw: Uint8Array): boolean {
+  try {
+    const previous = RawTx.decode(raw)
+    const proven = previousOutput(tx.getInput(index), previous)
+    if (proven === null || proven === 'contradiction') return false
+    tx.updateInput(index, { nonWitnessUtxo: raw }, true)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function viewInput (tx: Transaction, index: number): InputView {
   const input = tx.getInput(index)
   const outpoint = `${input.txid === undefined ? '' : hex.encode(input.txid)}:${String(input.index ?? -1)}`
   const base = { index, outpoint, sequence: input.sequence ?? 0xffffffff, sighashType: input.sighashType }
-  const proven = previousOutput(input)
+  const proven = previousOutput(input, input.nonWitnessUtxo)
   if (proven === 'contradiction') return { ...base, script: null, kind: null, amount: null, proof: 'none', contradictory: true }
   if (proven !== null) return { ...base, script: proven.script, kind: scriptKind(proven.script), amount: proven.amount, proof: 'previous-transaction', contradictory: false }
   const claimed = input.witnessUtxo

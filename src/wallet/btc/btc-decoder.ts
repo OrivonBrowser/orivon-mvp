@@ -191,7 +191,7 @@ function messageFacts (payload: Uint8Array): string | null {
   const subject = shown === '' && frame.message.length > 0
     ? `a message of ${String(frame.message.length)} bytes that is not plain text`
     : `the message ${JSON.stringify(shown.length > MAX_MESSAGE_SHOWN ? `${shown.slice(0, MAX_MESSAGE_SHOWN)}...` : shown)}${shown.length > MAX_MESSAGE_SHOWN ? ` (${String(shown.length)} characters)` : ''}`
-  return `Prove you control ${frame.address} by signing ${subject}. This moves no coins`
+  return `Prove you control ${frame.address} by signing ${subject}. This moves no coins.`
 }
 
 /** The decoder behind the code's `decoder` field: facts for a PSBT or a BIP-322 request, or null when it is neither. */

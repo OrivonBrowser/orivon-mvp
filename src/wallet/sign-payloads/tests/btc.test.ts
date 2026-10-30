@@ -141,12 +141,11 @@ describe('what it refuses to sign', () => {
     expect(signBtcPayload(psbtRequest(mixed.bytes), signerWith()).ok).toBe(true)
   })
 
-  it('refuses a path that is not a Bitcoin account path, a scheme that does not match it and an unknown payload type', () => {
+  it('refuses a path that is not a Bitcoin account path, a scheme that is not secp256k1 and an unknown payload type', () => {
     const built = buildPsbt([ownP2wpkh()], [{ script: destination, amount: 90_000n }])
     for (const path of ["m/44'/60'/0'/0/0", "m/84'/0'/0'", 'm', "m/84'/2'/0'/0/0", "m/84'/0'/0/0/0", "m/84'/0'/0'/2/0"]) {
       expect(signBtcPayload(psbtRequest(built.bytes, path), signerWith()), path).toEqual({ ok: false, reason: 'path' })
     }
-    expect(signBtcPayload(psbtRequest(built.bytes, BIP84(0), SCHNORR_SCHEME), signerWith())).toEqual({ ok: false, reason: 'path' })
     expect(signBtcPayload(psbtRequest(built.bytes, BIP84(0), 'ed25519'), signerWith())).toEqual({ ok: false, reason: 'path' })
     expect(signBtcPayload({ ...psbtRequest(built.bytes), payloadType: 'eth-transaction' }, signerWith())).toEqual({ ok: false, reason: 'unsupported' })
   })
@@ -178,6 +177,11 @@ describe('taproot inputs', () => {
     const script = ownScript(BIP86(0), 'p2tr')
     const digest = check.preimageWitnessV1(0, [script], SigHash.DEFAULT, [100_000n])
     expect(schnorr.verify(signature, digest, script.subarray(2))).toBe(true)
+  })
+
+  it('follows the path for the algorithm, because a Crypto states one scheme for all its lists', () => {
+    const built = buildPsbt([own()], [{ script: destination, amount: 90_000n }])
+    expect(signBtcPayload(psbtRequest(built.bytes, BIP86(0), ECDSA_SCHEME), signerWith()).ok).toBe(true)
   })
 
   it('does not touch a native segwit input when asked for taproot, nor the reverse', () => {
@@ -241,7 +245,7 @@ describe('signing a message for an address', () => {
     expect(signBtcPayload(request(ownAddress(BIP84(5), 'p2wpkh'), BIP84(4), ECDSA_SCHEME), signerWith())).toEqual({ ok: false, reason: 'path' })
     expect(signBtcPayload(request(ownAddress(BIP84(4, 0, 1), 'p2wpkh', 'testnet'), BIP84(4), ECDSA_SCHEME), signerWith())).toEqual({ ok: false, reason: 'path' })
     expect(signBtcPayload(request(address, BIP86(4), SCHNORR_SCHEME), signerWith())).toEqual({ ok: false, reason: 'path' })
-    expect(signBtcPayload(request(address, BIP84(4), SCHNORR_SCHEME), signerWith())).toEqual({ ok: false, reason: 'path' })
+    expect(signBtcPayload(request(address, BIP84(4), 'ed25519'), signerWith())).toEqual({ ok: false, reason: 'path' })
     expect(signBtcPayload(request('1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', BIP84(4), ECDSA_SCHEME), signerWith())).toEqual({ ok: false, reason: 'unreadable' })
   })
 

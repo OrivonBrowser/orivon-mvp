@@ -8,6 +8,7 @@
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
+import { decodeBtc } from '../../wallet/btc/btc-decoder.js'
 
 /** Why no facts came out: no decoder can run, or it refused the payload. */
 export type DecodeOutcome =
@@ -56,6 +57,7 @@ export function createBuiltinDecoders (): BuiltinDecoders {
     }
   }
   set.register('ipfs-store', decodeIpfsStore)
+  set.register('btc-0-1', decodeBtc)
   return set
 }
 

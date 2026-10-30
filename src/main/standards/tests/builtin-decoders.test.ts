@@ -9,6 +9,7 @@ describe('builtin decoders', () => {
   it('has a decoder registered for every builtin id an official module names', () => {
     const named = OFFICIAL_MODULES.flatMap((module) => module.decoder?.kind === 'builtin' ? [module.decoder.id] : [])
     expect(named).toContain('ipfs-store')
+    expect(named).toContain('btc-0-1')
     for (const id of named) expect(builtinDecoders.has(id), id).toBe(true)
   })
 
@@ -17,7 +18,7 @@ describe('builtin decoders', () => {
     decoders.register('plain', (payload) => `Got ${payload.byteLength} bytes`)
     expect(decoders.decode('plain', new Uint8Array(3))).toEqual({ ok: true, facts: 'Got 3 bytes' })
     expect(decoders.decode('absent', new Uint8Array())).toEqual({ ok: false, reason: 'unavailable' })
-    expect([...decoders.ids()].sort()).toEqual(['ipfs-store', 'plain'])
+    expect([...decoders.ids()].sort()).toEqual(['btc-0-1', 'ipfs-store', 'plain'])
   })
 
   it('refuses an id that is malformed or taken, so a later registration cannot replace a decoder', () => {
@@ -39,6 +40,12 @@ describe('builtin decoders', () => {
 
   it('decodes the IPFS store facts through the process-wide set', () => {
     expect(decodeBuiltin('ipfs-store', Uint8Array.from([1, 0, 0, 0x04, 0xd2]))).toEqual({ ok: true, facts: 'Keep 1.2 kB on this computer (IPFS)' })
+  })
+
+  it('decodes a Bitcoin message request through the process-wide set, and refuses what is not one', () => {
+    const request = new TextEncoder().encode('bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\nHello World')
+    expect(decodeBuiltin('btc-0-1', request)).toEqual({ ok: true, facts: 'Prove you control bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu by signing the message "Hello World". This moves no coins.' })
+    expect(decodeBuiltin('btc-0-1', text('not a Bitcoin payload'))).toEqual({ ok: false, reason: 'invalid' })
   })
 
   it('never runs a WebAssembly decoder in the main process', () => {

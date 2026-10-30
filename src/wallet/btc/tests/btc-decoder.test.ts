@@ -183,7 +183,7 @@ describe('a message request', () => {
   const request = (message: Uint8Array, to = address): Uint8Array => messagePayload(to, message)
 
   it('says which address it proves and which message, and that it moves no coins', () => {
-    expect(decodeBtc(request(new TextEncoder().encode('Hello World')))).toBe(`Prove you control ${address} by signing the message "Hello World". This moves no coins.`.replace(/\.$/, ''))
+    expect(decodeBtc(request(new TextEncoder().encode('Hello World')))).toBe(`Prove you control ${address} by signing the message "Hello World". This moves no coins.`)
     expect(btcPayloadRisk(request(new TextEncoder().encode('Hello World')))).toBe('medium')
   })
 

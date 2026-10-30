@@ -1,7 +1,7 @@
 import { hex } from '@scure/base'
 import { describe, expect, it } from 'vitest'
 import { dustLimit } from '../btc-address.js'
-import { derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, viewInput, viewInputs, viewOutputs } from '../psbt-inspect.js'
+import { attachProof, derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, viewInput, viewInputs, viewOutputs } from '../psbt-inspect.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, privateKeyAt } from './psbt-fixtures.js'
 
 const pay = { script: ownScript(BIP84(9), 'p2wpkh'), amount: 50_000n }
@@ -145,5 +145,24 @@ describe('outputs, sequences and sizes', () => {
     const b = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 1n }])
     expect(a.txid).toBe(b.txid)
     expect(a.txid).toHaveLength(64)
+  })
+})
+
+describe('attaching a proof', () => {
+  const script = ownScript(BIP84(0), 'p2wpkh')
+
+  it('attaches the previous transaction that proves the input, and only that one', () => {
+    const built = buildPsbt([{ script, amount: 100_000n }], [pay])
+    const tx = readPsbt(built.bytes) as NonNullable<ReturnType<typeof readPsbt>>
+    expect(viewInput(tx, 0).proof).toBe('none')
+    const right = funding([{ script, amount: 100_000n }], 1)
+    const wrongAmount = funding([{ script, amount: 99_999n }], 1)
+    const wrongTx = funding([{ script, amount: 100_000n }], 2)
+    expect(attachProof(tx, 0, wrongAmount.raw)).toBe(false)
+    expect(attachProof(tx, 0, wrongTx.raw)).toBe(false)
+    expect(attachProof(tx, 0, new Uint8Array(12))).toBe(false)
+    expect(viewInput(tx, 0).proof).toBe('none')
+    expect(attachProof(tx, 0, right.raw)).toBe(true)
+    expect(viewInput(tx, 0)).toMatchObject({ proof: 'previous-transaction', amount: 100_000n })
   })
 })
