@@ -58,7 +58,13 @@ manifest. The intersection of two match patterns is a single pattern in every ca
 site is a host with `/*` or a path prefix); where two path globs with inner wildcards have no single intersection the
 result is nothing, so a limit can only ever give the extension less than the list allows.
 
+The reload is what makes the new list bite, and it was measured rather than assumed: the library re-reads a content
+script's `matches` when the extension is removed and loaded again, so a page loaded after the reload runs the script
+only on a listed site, in a window that was already open before the reload as well as in a new one.
+
 ## Consequences
+
+- A page that is already open keeps the script it ran; the new list applies to the next page it loads.
 
 - An extension limited to a site list that is empty does nothing on any page until a site is added.
 - `chrome.permissions.contains` still reports a granted origin outside the list as held; the narrowed manifest and the
