@@ -211,14 +211,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
     id: source.row,
     checksDdoc: true,
     supports: (records) => record(records) !== undefined,
-    async mount (name, records, mountSignal, partition): Promise<MountedSite> {
+    async mount (name, records, mountSignal, partition, hints): Promise<MountedSite> {
       const named = record(records)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} is one ${source.name} loads`)
       const value = gatherValueOf(source.record, named.pointer) as string
       if (value.length > MAX_GATHER_VALUE) throw new ResolutionError('unsupported', `${name}'s ${source.record} record is longer than a source is asked about`)
       // A load with no profile space keeps nothing: a key that is new every time lets the source file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partition)
-      const party = partyOf(name)
+      const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
       const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal))
