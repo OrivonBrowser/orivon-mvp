@@ -36,4 +36,9 @@ describe('the order subsystems start in', () => {
     expect(at('integrationsSubsystem')).toBeGreaterThan(-1)
     expect(at('integrationsSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
   })
+
+  it('has the wallet below the broker, which the packages that sign through it read', () => {
+    expect(at('walletSubsystem')).toBeGreaterThan(-1)
+    expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
+  })
 })

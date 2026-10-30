@@ -80,6 +80,10 @@ export const conformanceFailed = (name: string, code: string, failed: number, ra
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)
 
+/** An update tests nothing through a host: its new files are not pinned until the checks pass, and a host serves only the pin. */
+export const nodeUpdateUnchecked = (): RunRefusal =>
+  refusal('node-unchecked', 'This version of Orivon cannot test an integration that runs as a page on a new version of its files yet, so nothing of this site was updated.')
+
 export const nodeNotStarted = (name: string): RunRefusal =>
   refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`)
 

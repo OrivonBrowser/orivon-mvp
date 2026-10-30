@@ -6,7 +6,7 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
-import { HELIOS, rootId } from '../../protocols/resolution/records.js'
+import { HELIOS, rootId, unprovenNodeOf } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { BUILTIN_ROW_IDS, CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
@@ -151,7 +151,7 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
 /** The Ethereum node that said where the name points without proving it, when the first hop came from one. */
 function unprovenNode (provenance: SiteProvenance): string | undefined {
   const first = provenance.pointers[0]
-  return first?.step === 'contenthash' && first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
+  return first?.step === 'contenthash' ? unprovenNodeOf(first.provenance) : undefined
 }
 
 /**

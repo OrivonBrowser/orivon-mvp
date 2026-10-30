@@ -8,11 +8,14 @@ with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, 
 `eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
 `eth-known.ts` (networks and tokens) and `eth-facts.ts` (the one-line form). `eth-address-lists.ts` holds the three Address
 lists. `eth-vectors.json` is the table of published and cross-checked values the code must reproduce, and `conformance.ts`
-runs the module's behaviour vectors against any implementation of the Crypto.
+runs the module's behaviour vectors against any implementation of the Crypto. `chainlink.ts` is the one file here that reads
+a price and signs nothing: the call a Chainlink feed takes (`latestRoundData()`), the two mainnet USD proxies with where each
+is listed, and the checks (positive, complete, no older than two hours, not ahead of the clock) that turn the answer into a
+price; [`src/main/network-nodes/`](../../main/network-nodes/README.md) makes the call through the person's Ethereum node.
 
 **What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
 the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and
-`viem` in `eth-crypto.ts` alone, to serialise a transaction.
+`viem` in `eth-crypto.ts`, to serialise a transaction, and in `chainlink.ts`, for the ABI of one feed call.
 
 **What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, the key layer
 (`keys/`) from non-test code, or another coin's folder. `viem` is imported by no file outside this folder, and by no payload

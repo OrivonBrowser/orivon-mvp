@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Capabilities } from '../../../contracts/index.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
+import { patternSetFromCapabilities, widensAskedLimits, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
 
 // update.ts's PatternSet convention (its own header): a capability KIND
 // present with an EMPTY array means "requested, carries no patterns" (fs,
@@ -178,5 +178,17 @@ describe('widensInvisibleLimits', () => {
 
   it('is false for a fresh manifest with none of the three fields declared', () => {
     expect(widensInvisibleLimits(undefined, {})).toBe(false)
+  })
+})
+
+describe('widensAskedLimits', () => {
+  it('reads a limit only for a kind that is asked about', () => {
+    const before = { fs: { quotaBytes: 1024 }, net: { concurrentSockets: 4 } }
+    const after = { fs: { quotaBytes: 4096 }, net: { concurrentSockets: 8 } }
+    expect(widensAskedLimits(before, after, { fs: [] })).toBe(true)
+    expect(widensAskedLimits(before, after, { 'tcp.connect': ['a.example:443'] })).toBe(true)
+    expect(widensAskedLimits(before, after, {})).toBe(false)
+    expect(widensAskedLimits(before, { fs: { quotaBytes: 4096 }, net: { concurrentSockets: 4 } }, { 'tcp.connect': ['a.example:443'] })).toBe(false)
+    expect(widensAskedLimits({ id: { curves: ['secp256k1'] } }, { id: { curves: ['secp256k1', 'P-256'] } }, { fs: [] })).toBe(false)
   })
 })

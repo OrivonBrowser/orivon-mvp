@@ -102,6 +102,18 @@ describe('pageList', () => {
     expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
   })
 
+  it('does not call a code unserved when a row listed under another key answers it', () => {
+    const modules: readonly ModuleFacts[] = [{ code: 'ETH_PRICE_0_1', title: 'Ether price', kind: 'network-node' }, { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node' }, { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }]
+    const prices = seeded(builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' }))
+    const groups = pageList(prices, modules).groups
+    expect(groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, answeredBy: 'Chainlink prices' })
+    expect(groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: true })
+    expect(groups.find((group) => group.key === 'ETH_PRICE_0_1')).not.toHaveProperty('answeredBy')
+    expect(pageList(prices, modules).rows[0]).toMatchObject({ note: 'through your Ethereum node' })
+    const off = prices.map((entry) => ({ ...entry, state: 'off' as const }))
+    expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true })
+  })
+
   it('offers the way back only when the group is not at the built-in already', () => {
     const before = pageList(entries, MODULES).groups.find((group) => group.key === 'IPFS_0_1')
     expect(before?.canGoBack).toBe(false)
