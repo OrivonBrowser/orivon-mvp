@@ -6,17 +6,19 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noIntegrations, notRunnable, onlyDatagrams, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -32,6 +34,8 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
   library: ['component'],
+  'name-resolution': ['page', 'component'],
+  'network-node': ['page'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
@@ -62,6 +66,20 @@ function runnableRefusal (declaration: Integration): Refusal | null {
   return null
 }
 
+/** Each namespace a resolver claims that the internet or Orivon keeps, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
+function namespaceRefusals (declaration: Integration): readonly Refusal[] {
+  if (declaration.type !== 'name-resolution') return []
+  return declaration.namespaces.flatMap((namespace): Refusal[] => {
+    if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
+    return installedNamesDescriptor([namespace], []) === undefined ? [unroutableNamespace(namespace)] : []
+  })
+}
+
+/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. */
+function pageRefusal (declaration: Integration): Refusal | null {
+  return declaration.type === 'network-node' && effectiveHosting(declaration) === 'page' && declaration.entry === undefined ? noPage(declaration.name) : null
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
@@ -69,9 +87,12 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
+  const page = pageRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
+    ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
   ]

@@ -159,7 +159,7 @@ is a `link`, shown and never loaded. A `ddoc` record is a check on the files, no
 or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort order. Every other record
 is one the person has chosen to accept. Its row is the first in the recommended order of Load sites from.
 
-**Source row**: one line of the table under Load sites from in Settings > Web3: the Site Owner Default,
+**Source row**: one line of the table under Loading in Integrations: the Site Owner Default,
 Orivon's IPFS node, Orivon's Swarm node, the public IPFS gateways, a site's server over HTTPS, a site's server
 over HTTP. A row has a mode, On, Ask or Off. A load tries the rows in the person's order and uses the first
 that serves a record of its type; Ask stops the load and offers the row for that one load. Surfaces name a row

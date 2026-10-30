@@ -1,0 +1,230 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Integration } from '../../../contracts/index.js'
+import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
+import { appRootDirectoryName } from '../../../loader/index.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { createInstallRunner } from '../install-runner.js'
+import type { InstallRunResult } from '../install-runner.js'
+import type { NodeHosting, NodeStart, StartedNode } from '../node-hosting.js'
+import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+
+const READONLY = 'ETH_NET_0_1_READONLY'
+const rigs: Rig[] = []
+const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const node = (id: string, codes: string[] = [READONLY], over: Record<string, unknown> = {}): Integration =>
+  ({ type: 'network-node', id, name: `Node ${id}`, codes, entry: 'node.html', ...over }) as Integration
+const files = { 'node.html': '<!doctype html><title>node</title>' }
+const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+const refusalCodes = (result: InstallRunResult): readonly string[] => result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []
+const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
+
+/** What a correct node does with the vectors that can be tried without a network: refuse the address that is none, and a range that is too wide. */
+const correct = async (_code: string, fn: string): Promise<unknown> => {
+  throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' })
+}
+
+interface Fake {
+  readonly nodes: NodeHosting
+  readonly started: NodeStart[]
+  readonly ended: string[]
+  readonly asked: string[]
+  /** What the registry, the records and the pinned bundle held when each host started. */
+  readonly seen: Array<{ readonly record: unknown, readonly pinned: string | undefined, readonly rows: number }>
+}
+
+function fakeNodes (made: Rig, answer: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown> = correct, over: { refuseStart?: boolean, failEnd?: boolean } = {}): Fake {
+  const started: NodeStart[] = []
+  const ended: string[] = []
+  const asked: string[] = []
+  const seen: Fake['seen'] = []
+  const nodes: NodeHosting = {
+    start: async (request): Promise<StartedNode> => {
+      started.push(request)
+      seen.push({ record: made.integrations.grants.get(principalOf(request.declaration.id)), pinned: await made.bundles.pinnedHash(request.origin), rows: made.integrations.entries().filter((entry) => !entry.builtIn).length })
+      if (over.refuseStart === true) return { ok: false, reason: 'at-capacity' }
+      return {
+        ok: true,
+        invokeFor: (code): ConformanceInvoke => async (fn, args) => { asked.push(`${request.declaration.id}:${code}.${fn}`); return await answer(code, fn, args) },
+        end: async () => {
+          ended.push(request.declaration.id)
+          if (over.failEnd === true) throw new Error('the host did not exit')
+        }
+      }
+    }
+  }
+  return { nodes, started, ended, asked, seen }
+}
+
+/** A runner whose gate is the production one and whose nodes are the fake. */
+function runnerOf (made: Rig, fake: Fake | undefined) {
+  return createInstallRunner({ ...made.deps, ...(fake === undefined ? {} : { nodes: fake.nodes }) })
+}
+
+/** Nothing of the install is left anywhere. */
+function expectUntouched (made: Rig): void {
+  expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  expect(made.integrations.grants.list()).toEqual([])
+  expect(made.ledger.granted(principalOf('a'))).toEqual([])
+  expect(existsSync(join(bundleDirectory(made), 'pin.json'))).toBe(false)
+  expect(existsSync(join(bundleDirectory(made), 'staging'))).toBe(false)
+}
+
+describe('what the question says about a node\'s connection', () => {
+  const ATTILA = { level: 2 as const, by: 'Attila' }
+
+  it('asks about the content the site published, before the question, and tells the person', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const asked: string[] = []
+    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } })
+    const result = await runner.install({ hintedUrl: ORIGIN })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toBe(result.outcome === 'installed' ? result.bundleHash : '')
+    expect(made.asked[0]?.facts).toContain('Connection: L2 by Attila')
+  })
+
+  it('says Not rated when nobody rated the content, when the answer fails, and when this build cannot ask', async () => {
+    for (const connectionOf of [async () => 'not rated' as const, async () => { throw new Error('offline') }, undefined]) {
+      const made = rig({ site: { integrations: [node('a')], files } })
+      await createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, ...(connectionOf === undefined ? {} : { connectionOf }) }).install({ hintedUrl: ORIGIN })
+      expect(made.asked[0]?.facts).toContain('Connection: Not rated')
+    }
+  })
+
+  it('does not ask about the content of an integration that is not a node, even when it brings files', async () => {
+    const file = tradeFile()
+    const made = rig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
+    const asked: string[] = []
+    await createInstallRunner({ ...made.deps, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } }).install({ hintedUrl: ORIGIN })
+    expect(asked).toEqual([])
+    expect(made.asked[0]?.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+  })
+})
+
+describe('adding a node that runs as a page', () => {
+  it('reads the file of an item checked after a node from the pin the node\'s tests made', async () => {
+    const trade = tradeFile()
+    const made = rig({ site: { integrations: [node('a'), standardDeclaration(trade)], files: { ...files, 'trade.json': trade } } })
+    const result = await runnerOf(made, fakeNodes(made)).install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed' })
+    expect(made.registry.view.lookup('TRADE_0_1@' + new URL(ORIGIN).hostname)).not.toBeNull()
+  })
+
+  it('starts its host over the pinned bundle before the question, runs the vectors of its groups through the host, ends the host, and records what passed', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const fake = fakeNodes(made)
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+    expect(fake.started).toHaveLength(1)
+    expect(fake.started[0]).toMatchObject({ origin: ORIGIN, bundleHash: result.outcome === 'installed' ? result.bundleHash : '' })
+    expect(fake.asked).toEqual([`a:${READONLY}.getBalance`, `a:${READONLY}.getLogs`])
+    expect(fake.ended).toEqual(['a'])
+    // The host ran with the bundle pinned, before any row or record of the node existed, and before anyone was asked.
+    expect(fake.seen).toEqual([{ record: undefined, pinned: fake.started[0]?.bundleHash, rows: 0 }])
+    expect(made.integrations.grants.get(principalOf('a'))?.conformance).toEqual({ passed: 2, answered: 0, ran: 2, skipped: 4, failed: [], at: 1234 })
+    expect(made.asked[0]?.facts).toContain('Checked: 2 tests passed')
+  })
+
+  it('says it passed its tests without the badge when it answered only refusals', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    await runnerOf(made, fakeNodes(made)).install({ hintedUrl: ORIGIN })
+    expect(isVerifiedImplementation(made.integrations.grants.get(principalOf('a'))?.conformance)).toBe(false)
+  })
+
+  it('runs the send vector too for a node declared for the whole code', async () => {
+    const made = rig({ site: { integrations: [node('a', ['ETH_NET_0_1'])], files } })
+    const fake = fakeNodes(made)
+    await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(fake.asked).toEqual(['a:ETH_NET_0_1.getBalance', 'a:ETH_NET_0_1.getLogs', 'a:ETH_NET_0_1.sendRawTransaction'])
+  })
+
+  it('refuses a node that fails a test, says which code, and leaves nothing behind: no host, no row, no record, no bundle', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const fake = fakeNodes(made, async () => ({ made: 'up' }))
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['conformance-failed'])
+    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe(`Node a did not pass the tests for ${READONLY}: 2 of 2 failed.`)
+    expect(fake.ended).toEqual(['a'])
+    expect(made.asked).toHaveLength(0)
+    expectUntouched(made)
+  })
+
+  it('keeps the bundle another integration of the site runs from when it refuses a node', async () => {
+    const made = rig({ site: { integrations: [node('a'), node('b')], files } })
+    const good = fakeNodes(made)
+    expect(await runnerOf(made, good).install({ hintedUrl: ORIGIN, ids: ['a'] })).toMatchObject({ outcome: 'installed' })
+    const pinned = await made.bundles.pinnedHash(ORIGIN)
+    const bad = fakeNodes(made, async () => 'wrong')
+    const result = await runnerOf(made, bad).install({ hintedUrl: ORIGIN, ids: ['b'] })
+    expect(refusalCodes(result)).toEqual(['conformance-failed'])
+    expect(bad.ended).toEqual(['b'])
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(existsSync(join(bundleDirectory(made), 'pin.json'))).toBe(true)
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#a`])
+    expect(made.integrations.grants.get(principalOf('b'))).toBeUndefined()
+  })
+
+  it('refuses the whole question when one of two nodes fails, and ends the host of the one that passed too', async () => {
+    const made = rig({ site: { integrations: [node('a'), node('b')], files } })
+    const fake = fakeNodes(made, async (code, fn) => fake.asked.at(-1)?.startsWith('b:') === true ? 'wrong' : await correct(code, fn))
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['conformance-failed'])
+    expect(fake.ended).toEqual(['a', 'b'])
+    expect(made.asked).toHaveLength(0)
+    expectUntouched(made)
+  })
+
+  it('refuses a node whose host does not start, with nothing left behind', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const fake = fakeNodes(made, correct, { refuseStart: true })
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['node-not-started'])
+    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe('Orivon could not start Node a to test it, so it is not added.')
+    expectUntouched(made)
+  })
+
+  it('refuses a node that passed but whose host would not leave, since its session could not be cleared', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const fake = fakeNodes(made, correct, { failEnd: true })
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['node-not-stopped'])
+    expectUntouched(made)
+  })
+
+  it('refuses a node when this build has no way to test it, rather than add it unchecked', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    const result = await runnerOf(made, undefined).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['node-unchecked'])
+    expectUntouched(made)
+  })
+
+  it('takes the host and the bundle back when the person says no', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    made.script.press = 0
+    const fake = fakeNodes(made)
+    expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
+    expect(fake.ended).toEqual(['a'])
+    expectUntouched(made)
+  })
+
+  it('takes the bundle back when a later step fails, as it does for every other integration', async () => {
+    const made = rig({ site: { integrations: [node('a')], files } })
+    made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
+    const fake = fakeNodes(made)
+    expect(refusalCodes(await runnerOf(made, fake).install({ hintedUrl: ORIGIN }))).toEqual(['not-saved'])
+    expect(fake.ended).toEqual(['a'])
+    expectUntouched(made)
+  })
+
+  it('starts no host for an integration that is not a page node', async () => {
+    const made = rig({ site: { integrations: [{ type: 'search', id: 'search', name: 'Search', url: 'https://search.example/?q=%s' }] } })
+    const fake = fakeNodes(made)
+    expect(await runnerOf(made, fake).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(fake.started).toEqual([])
+  })
+})
