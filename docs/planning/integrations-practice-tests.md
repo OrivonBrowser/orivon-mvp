@@ -2051,6 +2051,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
 
+````
+PT-S5-01-1  Two sites never share an address, whatever the person changes afterwards
+  Added:     2026-10-29, S5-01, branch wip/int-S5-01
+  Check:     That in the real wallet no two groups of addresses ever hold the same index of a code, through a separate address for a site, a change of list or account, a new default list, a list removed and installed again, a site forgotten, and an account removed and imported again
+  Why here:  The unit test drives the triage with fixtures; only the finished wallet shows the same property across its page, the site connections and the Account import, none of which exist in this change
+  Setup:     A build that has the wallet page, site connections and the recovery-phrase import; a fresh profile with the built-in Account; a fixture Web3site that asks for ETH_0_1 and BTC_0_1 from three origins (a.example, b.example, c.example) and an installed Address list for ETH_0_1 that is a derivation list on a path other than the built-in ones
+  Steps:     1. Connect a.example with the default address, b.example with Use a separate address for this site, and c.example with a separate address. Note each Ethereum address. 2. Switch b.example to the installed list, then to the other built-in list. 3. Make the installed list the default, then remove it and install it again. 4. Forget b.example, then connect it again with a separate address. 5. Remove the Account, import the same recovery phrase again, and connect a fourth origin with a separate address. 6. Read the signing addresses of every connected origin in the wallet page
+  Expected:  Every origin in a different group shows a different address at every step; a.example keeps the main address throughout; b.example's address changes only when it is connected again as a new group, never to one another origin holds; after step 5 the new group's address is not one handed out before; a list switch keeps the site's index
+  Failure:   Two origins showing one address: an index was handed out twice, which links the sites to anyone who compares addresses. A group whose address came back after being forgotten: a counter was lowered
+  Evidence:  The address of each origin after every step, and the triage file with the wallet closed
+  Status:    open
+````
+
 ### S5-02 Key layer: pinned noble/scure deps, @scure/btc-signer, independent key vectors in
 
 ### S5-03 Built-in Account keystore sealed by the OS keyring, created at first launch per profile
