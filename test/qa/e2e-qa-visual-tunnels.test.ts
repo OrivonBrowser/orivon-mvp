@@ -19,6 +19,8 @@ import { activateTunnel, LONG_TUNNEL_NAME, openTunnelPopup, seedInstalledTunnel,
 
 /** The address text of a page on a mapped name: its port changes on every run. */
 const NAMED_ADDRESS: Rect = { x: 240, y: 44, width: 300, height: 24 }
+/** The line under the popup's title that names the page's origin, port included. */
+const POPUP_ORIGIN: Rect = { x: 900, y: 106, width: 200, height: 20 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -79,7 +81,7 @@ for (const scheme of SCHEMES) {
         await state(check, app, `site-info-tunnels-integration-${scheme}`, {
           expected: 'The tunnel popup under the tunnel button of the address bar is open on its Tunnels page: a bold title "Tunnels" over the page\'s address, then three rounded rows, each with a round icon at the left, its name and a switch at the right, every switch off. The first reads "Nym" with its logo, the second "Your proxy" with the generic tunnel icon. The third has the generic tunnel icon and its long name "Onion relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a rule and the dim hint with the link to enforce a tunnel browser-wide. Nothing overlaps or is cut.',
           action: 'Visited a website on a mapped name in a profile that had a tunnel installed and active, and pressed the tunnel button.',
-          ignore: [NAMED_ADDRESS]
+          ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
         })
         await closeSiteInfo(app, popup)
       })
