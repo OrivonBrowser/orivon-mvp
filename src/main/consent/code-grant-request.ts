@@ -52,7 +52,9 @@ export function createCodeGrantAsker ({ plan, show, watch, inTab, turns = new Ma
     const caller = inTab === undefined ? requester : inTab(origin, requester)
     if (caller === undefined) throw fail('closed', 'no tab of this site is open to ask in')
     const left = watch?.(caller)
-    const stop = left === undefined ? abandoned : AbortSignal.any([abandoned, left.signal])
+    // The dispatcher records the answer only while the asking page is still there, so a hidden page that dies ends the question too.
+    const host = caller === requester ? undefined : watch?.(requester)
+    const stop = AbortSignal.any([abandoned, ...(left === undefined ? [] : [left.signal]), ...(host === undefined ? [] : [host.signal])])
     try {
       const answer = await withOriginTurn(origin, turns, async () => {
         // The turn came: the answer may have been given meanwhile, by another tab, and the page may have gone.
@@ -73,6 +75,7 @@ export function createCodeGrantAsker ({ plan, show, watch, inTab, turns = new Ma
       throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
     } finally {
       left?.dispose()
+      host?.dispose()
     }
   }
 }

@@ -18,6 +18,16 @@ async function go (): Promise<void> {
   await fs.writeFile('go.txt', 'go')
 }
 
+/** Whether the child has begun its ask: it writes asking.txt just before calling `orivon.use`. */
+async function asking (): Promise<boolean> {
+  try {
+    await fs.stat('asking.txt')
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** What the child's ask came to, or the empty string while it has not settled. */
 async function outcome (): Promise<string> {
   try {
@@ -27,4 +37,4 @@ async function outcome (): Promise<string> {
   }
 }
 
-;(globalThis as unknown as { childUse: { start: typeof start, go: typeof go, outcome: typeof outcome } }).childUse = { start, go, outcome }
+;(globalThis as unknown as { childUse: { start: typeof start, go: typeof go, asking: typeof asking, outcome: typeof outcome } }).childUse = { start, go, asking, outcome }

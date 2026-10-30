@@ -10,6 +10,8 @@ vi.mock('../../children/child-host.js', () => ({ isChildHostFor: (contents: { fo
 const { requestGrantSubsystem } = await import('../request-grant-subsystem.js')
 const { createSubsystemContext, publishBroker, publishOpenTabs } = await import('../../registry.js')
 const { stubBroker } = await import('../../../broker/transport/tests/ipc.test-helpers.js')
+const { askQuestion } = await import('../../shell/question/ask-question.js')
+const { manifestWith } = await import('../../../broker/tests/index.test-helpers.js')
 
 import type { App } from 'electron'
 import type { Broker } from '../../../broker/broker-contracts.js'
@@ -31,13 +33,26 @@ describe('requestGrantSubsystem', () => {
     expect(ctx.requestGrant).toBeTypeOf('function')
   })
 
-  it('refuses closed a request from an app\'s forked child while the app has no tab open, never drawing it in another site\'s tab', async () => {
+  it('resolves false for a request from an app\'s forked child while the app has no tab open, never drawing it in another site\'s tab', async () => {
     const ctx = createSubsystemContext(fakeApp)
     publishBroker(ctx, stubBroker([]) as unknown as Broker)
     await requestGrantSubsystem.afterReady?.(ctx)
     publishOpenTabs(ctx, { on: () => [], origins: () => [], open: () => {} })
     const child = { window: () => undefined, stillOn: () => true, contents: () => ({ forChild: true }) }
-    await expect(ctx.requestGrant?.('https://app.eth', { capability: 'id' }, child)).rejects.toMatchObject({ code: 'closed' })
+    expect(await ctx.requestGrant?.('https://app.eth', { capability: 'id' }, child)).toBe(false)
+    expect(askQuestion).not.toHaveBeenCalled()
+  })
+
+  it('draws the question of an app\'s forked child in the app\'s own tab, not the hidden page', async () => {
+    vi.mocked(askQuestion).mockClear()
+    const ctx = createSubsystemContext(fakeApp)
+    publishBroker(ctx, stubBroker([], { manifest: async () => manifestWith({ fs: { quotaBytes: 1024 } }), declinedCapabilitiesFor: async () => undefined }) as unknown as Broker)
+    await requestGrantSubsystem.afterReady?.(ctx)
+    const tab = { isDestroyed: () => false, mainFrame: { url: 'https://app.eth/', origin: 'https://app.eth' }, once: () => tab, removeListener: () => tab }
+    publishOpenTabs(ctx, { on: () => [tab as never], origins: () => [], open: () => {} })
+    const child = { window: () => undefined, stillOn: () => true, contents: () => ({ forChild: true }) }
+    await ctx.requestGrant?.('https://app.eth', { capability: 'fs' }, child)
+    expect(vi.mocked(askQuestion).mock.calls[0]?.[0]).toEqual({ contents: tab })
   })
 
   it('is not marked critical -- an unwired consent surface must never take the real browser down', () => {

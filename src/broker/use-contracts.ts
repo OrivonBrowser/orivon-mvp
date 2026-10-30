@@ -71,7 +71,7 @@ export interface CodeGrantCaller {
 
 /**
  * Main's prompt. Resolves the answer; rejects when the person never answers. `caller` is the page that asked: the question is
- * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. `abandoned`
+ * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. For a page nobody sees (an app's forked child) the asker draws the question in the site's own tab and ends it with that tab's page (`src/main/consent/hidden-page-caller.ts`); the dispatcher's check then covers only the hidden page. `abandoned`
  * aborts at the request's own budget, and the asker must settle then, because the frame's question place is held until it does;
  * it settles when the page leaves too, as that page no longer wants an answer. When a queued question's turn comes, re-run
  * `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile); the

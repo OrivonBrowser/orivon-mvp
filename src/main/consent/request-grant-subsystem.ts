@@ -24,7 +24,6 @@ import { softeningLookupFromContext } from './score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { join } from 'node:path'
-import { fail } from '../../broker/errors.js'
 import { FirstPromptNote, installFirstPromptNote } from './first-prompt-note.js'
 
 export const requestGrantSubsystem: Subsystem = {
@@ -62,7 +61,7 @@ export const requestGrantSubsystem: Subsystem = {
     const inTab = inSiteTabOf(ctx)
     publishRequestGrant(ctx, async (origin, request, requester, abandoned) => {
       const caller = requester === undefined ? undefined : inTab(origin, requester)
-      if (requester !== undefined && caller === undefined) throw fail('closed', 'no tab of this site is open to ask in')
+      if (requester !== undefined && caller === undefined) return false
       return await requestGrant(broker, consent, origin, request, pending, caller, prompts, abandoned)
     })
   }

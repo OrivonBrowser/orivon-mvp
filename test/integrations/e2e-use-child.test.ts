@@ -20,7 +20,7 @@ const APP = 'https://child-ask-e2e.orivon.test'
 const APP_TITLE = 'child ask fixture'
 const OTHER_TITLE = 'other site fixture'
 const page = (title: string, script = ''): Uint8Array => new TextEncoder().encode(`<!doctype html><html><head><title>${title}</title>${script}</head><body><h1>${title}</h1></body></html>`)
-/** How long a question that must not appear is given to appear. */
+/** How long a question that must not appear is given to appear, counted from the child's ask having begun. */
 const ABSENCE_SETTLE_MS = 2_500
 
 const manifest = (id: string, assets: string[]): Manifest => ({ orivonApiVersion: 0, id: `app.orivon.${id}`, name: id, version: '1.0.0', entry: 'index.html', assets, capabilities: { fs: { quotaBytes: 1_048_576 } } })
@@ -67,6 +67,7 @@ it('[app:use-from-a-forked-child] a forked child\'s orivon.use is asked in the a
 
     // The child asks while the app's tab is behind: nothing is drawn over the other site.
     await inAppTab(app, 'go()')
+    expect(await waitFor(async () => await inAppTab(app, 'asking()') === true, 20_000)).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
     expect(await questionGone(app)).toBe(true)
 

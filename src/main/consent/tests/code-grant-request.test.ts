@@ -168,7 +168,7 @@ describe('createCodeGrantAsker: a question from a page nobody sees', () => {
   const hidden: CodeGrantCaller = { window: () => undefined, stillOn: () => true, contents: () => ({ id: 'forked child' }) }
   const appTab: CodeGrantCaller = { window: () => undefined, stillOn: () => true, contents: () => ({ id: 'app tab' }) }
 
-  it('is shown in the tab of the site that asked, and that tab is the page it watches, so it ends with that page', async () => {
+  it('is shown in the tab of the site that asked, and that tab is a page it watches, with the hidden page, so it ends with either', async () => {
     const show = vi.fn<CodeGrantShow>(async () => allow)
     const watched: CodeGrantCaller[] = []
     const watch = (one: CodeGrantCaller): { signal: AbortSignal, dispose: () => void } => { watched.push(one); return { signal: new AbortController().signal, dispose: () => {} } }
@@ -178,7 +178,17 @@ describe('createCodeGrantAsker: a question from a page nobody sees', () => {
 
     expect(inTab).toHaveBeenCalledWith(ORIGIN, hidden)
     expect(show.mock.calls[0]?.[2]).toBe(appTab)
-    expect(watched).toEqual([appTab])
+    expect(watched).toEqual([appTab, hidden])
+  })
+
+  it('withdraws the question when the hidden page that asked dies while the app\'s tab stays', async () => {
+    const hostGone = new AbortController()
+    const watch = (one: CodeGrantCaller): { signal: AbortSignal, dispose: () => void } => ({ signal: one === hidden ? hostGone.signal : new AbortController().signal, dispose: () => {} })
+    const show: CodeGrantShow = (_origin, _plan, _caller, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('withdrawn')) }) })
+    const pending = createCodeGrantAsker({ plan, show, watch, inTab: () => appTab })(ORIGIN, asked, hidden, new AbortController().signal)
+    await tick()
+    hostGone.abort()
+    await expect(pending).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('hands the sheet that follows an allow the same tab', async () => {

@@ -101,7 +101,7 @@ helper across a boundary neither side should depend on.
 keyboard taken. `hidden-page-caller.ts`'s `inSiteTab` replaces such a caller with a caller for a live tab of the site the child runs for (the one in front first,
 `ctx.openTabs`), built by `hidden-page-wiring.ts`, before the question is watched: `code-grant-request.ts` does it for `orivon.use` and
 `request-grant-subsystem.ts` for `app.requestGrant`. The question is then drawn in that tab, waits for it when another tab is in front, and ends with that
-tab's page, as a page's own question does. With no tab of the site open the child is refused `closed` and nothing is drawn. Only a child host is
+tab's page, as a page's own question does. With no tab of the site open nothing is drawn: `orivon.use` rejects `closed` and `app.requestGrant` resolves false. Only a child host is
 replaced: another page that is not a tab keeps asking in the tab in front, as a caller that names none does.
 
 **The tab's page is held while its question is open, and the question can be withdrawn.** A page
