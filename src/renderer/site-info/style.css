@@ -561,7 +561,7 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .brings-row { flex-wrap: nowrap; }
 .brings-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .brings-name { font-weight: 500; }
-.brings-type { color: var(--wink-dim); }
+.brings-type, .brings-scope { color: var(--wink-dim); }
 .brings-add { flex: none; cursor: pointer; }
 .brings-private { flex: none; max-width: 45%; text-align: right; color: var(--wink-dim); font-size: 11px; }
 .brings-notice { margin: 6px 0 0; color: var(--wdanger); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }

@@ -263,6 +263,10 @@ export async function launchElectron ({
   if (env['ORIVON_SECURE_DNS'] === undefined) env['ORIVON_SECURE_DNS'] = 'off'
   // A spec that turns it on sends to a loopback address of its own, or to this closed port: never the real server.
   if (env['ORIVON_TELEMETRY_URL'] === undefined) env['ORIVON_TELEMETRY_URL'] = 'http://127.0.0.1:9/'
+  // And the built-in Account: a run has no OS keyring, so the first start would find none and show its card on every
+  // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
+  // instead. A spec of the first start sets the variable to an empty string.
+  if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory

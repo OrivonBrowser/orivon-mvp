@@ -12,6 +12,7 @@ import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
+import { integrationActionsOf } from '../networks/integration-actions.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
@@ -24,6 +25,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import type { SubsystemContext } from '../registry.js'
 import type { OverlayHostHandle } from '../overlays/overlay-host.js'
 import { extensionPopupPanel } from '../extensions/extension-popup-host.js'
+import { restackPanelViews } from '../integration-host/panel-view.js'
 import type { ShellServices } from './shell-services.js'
 import type { TabManager } from './tabs.js'
 import { openFromActiveTab } from './open-from-browser.js'
@@ -73,7 +75,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  })
+  }, integrationActionsOf(ctx))
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),
@@ -133,5 +135,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // An extension's popup is a view in this window: lifted above the bars with each state push, never closed by the host.
   const extensionPopup = extensionPopupPanel(win)
   overlays.adopt(extensionPopup, extensionPopup.restack)
+  // An integration's panel is a view in this window: lifted above the bars with each state push, never closed by the host.
+  overlays.adopt({ close: () => {} }, () => { restackPanelViews(win) })
   return { networks, siteInfo, siteInfoController }
 }

@@ -92,6 +92,7 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
       check(`the same component declared as a logic integration is refused at install, naming its sockets (${JSON.stringify(refused.refusals)})`,
         refused.outcome === 'refused' && refused.refusals?.[0]?.code === 'glue-refused' && /wasi:sockets\/tcp/.test(refused.refusals[0].words))
       const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['echo-standard', 'echo', 'echo2'])
+      if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
       check(`the node is installed with its network, twice, as two integrations of one site (${JSON.stringify(installed)})`, installed.outcome === 'installed')
       const profile = profileOf(app)
       check('and the refused site left no file behind', filesKept(profile, `https://${ECHO_LOGIC_SITE}`).length === 0)

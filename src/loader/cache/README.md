@@ -1,10 +1,12 @@
 # `src/loader/cache/`: writing and pruning what's on disk
 
 **What lives here.** `storage.ts` (the `LoaderStorage` interface), `node-storage.ts` (the
-`node:fs` implementation) and `install.ts` (commits staged files, pin and DDOC).
+`node:fs` implementation) and `install.ts` (commits staged files, pin and DDOC), and `library-link.ts`
+(makes a pinned library module the shared copy, by a hard link).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../leaf-hash.ts`](../leaf-hash.ts).
+`install.ts` and `library-link.ts` also import [`../library-modules.ts`](../library-modules.ts);
 `install.ts` imports [`../fetch/undeclared-assets.ts`](../fetch/undeclared-assets.ts);
 `../fetch/` imports only this folder's types back, so the value dependency between the two runs
 one way, through `install.ts`.
@@ -28,3 +30,9 @@ once per file identity ([`../serve/asset.ts`](../serve/asset.ts)). A path both p
 overwritten, so only its new bytes exist: the entry document and any unhashed file, which the
 reload fetches anyway. `restorePinnedServing` prunes to the verified pin, and clears any staging
 a crash left, at the next start, before any page can still need the old files.
+
+**A library module is linked, never copied over, and nothing writes through the link.** `stageCopy` stages a file as a
+hard link to an existing one (a copy where the filesystem refuses links) and `linkAsset` replaces a pinned file by a
+link to one, by a rename that happens only if the pinned file is still the one that was checked. A staged or
+pinned file is only renamed into place or deleted, never opened for writing, so a write to one name cannot reach another
+name of the same file ([`src/main/libraries/`](../../main/libraries/README.md) says what is shared and when).

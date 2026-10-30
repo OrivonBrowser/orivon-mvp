@@ -264,6 +264,13 @@ describe('the integrations that do not work', () => {
     ])
   })
 
+  it('names an integration that waits for the person to accept its publisher, with the two buttons that answer it', () => {
+    expect(integrationCards([fact('a', { status: 'needs-ok', reason: 'new publisher' })])).toEqual([
+      { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Needs your OK: new publisher', tone: 'busy', needsOk: true }
+    ])
+    expect(buildNetworksView(facts({ integrations: [fact('a', { status: 'needs-ok', reason: 'publisher not recorded' })] })).dot).toBe('amber')
+  })
+
   it('draws a declaration once, however many codes it answers', () => {
     const health = { status: 'failing', reason: 'stopped 3 times', since: 1, strikes: 3 } as const
     expect(integrationCards([fact('a', health), fact('a', health)])).toHaveLength(1)

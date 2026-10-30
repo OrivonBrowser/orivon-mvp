@@ -233,7 +233,8 @@ describe('a built-in survives every way a person has to remove an integration', 
       bundles: { release: vi.fn(async () => {}) },
       registry: { uninstall: vi.fn() },
       use: { forgetPrincipal: vi.fn(), forgetCodeEverywhere: vi.fn() },
-      endHost: async () => {}
+      endHost: async () => {},
+      forgetKept: async () => {}
     }, id)
     const domain = integrationsDomain({ service, modules: [], remove })
     expect(await domain.handle({ type: 'remove', id: 'builtin:a' }, caller)).toEqual({ ok: false, reason: 'built-in' })

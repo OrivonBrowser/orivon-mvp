@@ -99,8 +99,9 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   function boundsFor (slot: Slot): Electron.Rectangle {
     const { width, height } = deps.win.getContentBounds()
     const limits = { min: slot.def.height?.min ?? DEFAULT_HEIGHT.min, max: slot.def.height?.max ?? DEFAULT_HEIGHT.max }
-    const { kind } = slot.def.placement
-    const area = kind === 'area' || kind === 'pane' ? deps.paneArea?.() ?? deps.area() : deps.area()
+    const { placement } = slot.def
+    const inPane = placement.kind === 'area' || (placement.kind === 'pane' && placement.scope !== 'tab-area')
+    const area = inPane ? deps.paneArea?.() ?? deps.area() : deps.area()
     return overlayBounds(slot.def.placement, slot.anchor, { width, height, area }, slot.height, limits)
   }
 
@@ -297,7 +298,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   function restack (): void {
     if (disposed) return
     const joined = (layer: OverlayDef['layer']): Slot[] => openOrder.filter((other) => other.def.layer === layer && !other.attachWhenReady)
-    for (const slot of joined('cover')) slot.view?.attach(deps.contentView)
+    // A cover that blocks input goes last of the covers, so no other tab's cover lies over it.
+    for (const slot of [...joined('cover').filter((other) => other.def.blocksInput !== true), ...joined('cover').filter((other) => other.def.blocksInput === true)]) slot.view?.attach(deps.contentView)
     for (const slot of joined('bar')) slot.view?.attach(deps.contentView)
     for (const panel of adopted) {
       try { panel.restack?.() } catch (error) { console.error('[overlay] restacking an adopted panel failed', error) }
@@ -405,6 +407,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       for (const slot of openSlots()) {
         if (slot.def.closeOn.layout) closeSlot(slot, 'layout')
         else {
+          if (slot.def.height?.fillView === true) slot.height = slot.def.height.max ?? DEFAULT_HEIGHT.max
           slot.view?.setBounds(boundsFor(slot))
           try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
         }

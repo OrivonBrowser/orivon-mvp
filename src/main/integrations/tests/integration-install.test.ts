@@ -35,7 +35,7 @@ describe('the install of a profile', () => {
   it('holds a removal until an install that is waiting for its answer has ended', async () => {
     const made = createRig({ site: { integrations: [searchDeclaration()] } })
     rigs.push(made)
-    const service = createIntegrationInstall({ ...made.deps, endHost: async () => {} })
+    const service = createIntegrationInstall({ ...made.deps, endHost: async () => {}, forgetKept: async () => {} })
     const first = await service.install({ hintedUrl: ORIGIN })
     expect(first.outcome).toBe('installed')
     await service.remove(`${ORIGIN}#search`)

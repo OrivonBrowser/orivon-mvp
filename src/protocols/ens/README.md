@@ -29,9 +29,9 @@ still syncing) passes the name to the next; an answer about the name itself (`no
 `invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)
 are final, and a cancelled load stops the walk. When no node answers, the failure is the most
 specific one. Every record then carries `answeredBy` (the node's id and name, and whether it proves its answers; [the decision](../../../docs/decisions/ADR-TBD-integrations-use-each-other-through-codes.md)), and only a
-proven answer counts toward the proof of the name (`pointer-chain.ts`). In this build the selection holds Helios alone, in
-this process, which is the speed shortcut of two built-ins sharing one; a second entry is what the test for a node
-that cannot prove its answers stands in for. All nodes share the one offchain budget of a resolution.
+proven answer counts toward the proof of the name (`pointer-chain.ts`). The selection holds Helios, in this process, which is the speed shortcut of two built-ins sharing one, and any node the person ordered, which the verifier host reaches through main; an entry that `followsOffchain` is a node that follows EIP-3668 lookups itself. All nodes share the one offchain budget of a resolution, and each but the last is given a share of the time (`subDeadlineMs`), so a node that never answers leaves the next some.
+
+**A node that follows offchain lookups itself is asked in two steps.** The resolver turns its own CCIP-Read off for such an entry and sends every request with `ccipRead` (`Eip1193Request`): the multicall of all the records with `false`, and, only when that reverted with `OffchainLookup` (selector `0x556f1830`, read by `isOffchainLookup`), each record in a call of its own with `true`. A node follows at most four lookups in one call, and a record can need two, so the call for nine records could need more than it follows. An onchain name still takes one call. The records say `offchain` when a lookup took part, and name the node that answered with `proven: false` unless it is Helios.
 
 **A `.eth` name is shown under the scheme of where its content lives, not ENS's.** The descriptor
 names no scheme: the verifier host reports the scheme of the protocol whose gatherer it chose for the
@@ -46,6 +46,8 @@ could only matter for a name whose record changed in them.
 **Do not swap in viem's own ENS actions.** They read every Universal Resolver revert as "no
 record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from a failed offchain
 gateway or resolver (`unavailable`).
+
+**[`owner.ts`](owner.ts) reads who controls a name at the one block the light client has verified.** The registry's `owner(namehash)`, and, when that is the NameWrapper, the wrapper's `ownerOf(uint256)`, since a wrapped name keeps the wrapper as its registry owner when it is sold; the nodes are tried in the person's order as the name's records are, and a node that does not answer passes the name on while an answer about the name, or a failed proof, ends it. A name nobody owns is `not-found`, never an empty owner.
 
 **The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
 Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so

@@ -3,7 +3,7 @@
 
 import type { StandardCode } from '../contracts/index.js'
 
-export const HEALTH_STATUSES = ['working', 'starting', 'needs-setup', 'failing', 'off'] as const
+export const HEALTH_STATUSES = ['working', 'starting', 'needs-setup', 'needs-ok', 'failing', 'off'] as const
 export type HealthStatus = typeof HEALTH_STATUSES[number]
 
 export type IntegrationHealth =
@@ -11,6 +11,8 @@ export type IntegrationHealth =
   | { readonly status: 'starting' }
   /** It cannot answer until the person does something: a code with no provider, a node still syncing. */
   | { readonly status: 'needs-setup', readonly reason: string, readonly code?: StandardCode }
+  /** It is stopped until the person says yes to something it asks: the publisher of its site changed. */
+  | { readonly status: 'needs-ok', readonly reason: string }
   /** It answered wrongly or not at all `strikes` times since `since` (milliseconds since the epoch). */
   | { readonly status: 'failing', readonly reason: string, readonly since: number, readonly strikes: number }
   | { readonly status: 'off', readonly reason?: string }

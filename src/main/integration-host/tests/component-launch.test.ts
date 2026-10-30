@@ -15,6 +15,13 @@ describe('what a component\'s host document is told when it starts', () => {
     expect(parseComponentLaunch(['--no-sandbox', componentLaunchArgument(LAUNCH), '--other'])).toEqual(LAUNCH)
   })
 
+  it('carries an offline run only when it is one, and reads nothing from an offline that is not a boolean', () => {
+    const offline = { ...LAUNCH, offline: true }
+    expect(parseComponentLaunch([componentLaunchArgument(offline)])).toEqual(offline)
+    expect(parseComponentLaunch([componentLaunchArgument({ ...LAUNCH, offline: false })])).toEqual(LAUNCH)
+    expect(parseComponentLaunch([`--orivon-integration-component=${JSON.stringify({ ...LAUNCH, offline: 'yes' })}`])).toBeUndefined()
+  })
+
   it('carries the Background execution switch as it was written', () => {
     expect(parseComponentLaunch([componentLaunchArgument({ ...LAUNCH, background: true })])?.background).toBe(true)
     expect(parseComponentLaunch([componentLaunchArgument(LAUNCH)])?.background).toBe(false)

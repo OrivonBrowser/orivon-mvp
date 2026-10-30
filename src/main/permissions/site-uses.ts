@@ -4,6 +4,7 @@
 
 import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
 import type { Integration } from '../../contracts/index.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { registryIdOf } from '../integrations/cycle-check.js'
@@ -46,6 +47,8 @@ export interface BringsRow {
   readonly typeWords: string
   /** False in a private window: the row is listed and cannot be added there. */
   readonly addable: boolean
+  /** Present when the site lets the person run it for that site alone with no install: the first code it provides, which the row names. */
+  readonly onTheFly?: { readonly code: string }
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
@@ -141,7 +144,8 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
   for (const declaration of declared ?? []) {
     if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
     seen.add(declaration.id)
-    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable })
+    const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
+    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(code === undefined ? {} : { onTheFly: { code } }) })
   }
   return rows
 }

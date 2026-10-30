@@ -35,6 +35,22 @@ async function readAll (store: LibraryStore, sha256: string): Promise<Uint8Array
   }
 }
 
+describe('the file of a held copy', () => {
+  it('names the file while the copy is held whole, and nothing once it is removed, absent or not the size recorded', async () => {
+    const { root, store } = fresh()
+    const bytes = bytesOf('a pure module, of some length')
+    expect(store.pathOf(sha(bytes))).toBeUndefined()
+    await store.keep(refOf(bytes), A, sourceOf(bytes))
+    expect(store.pathOf(sha(bytes))).toBe(join(root, `${sha(bytes)}.wasm`))
+    writeFileSync(join(root, `${sha(bytes)}.wasm`), bytes.subarray(0, 6))
+    expect(store.pathOf(sha(bytes))).toBeUndefined()
+    writeFileSync(join(root, `${sha(bytes)}.wasm`), bytes)
+    expect(store.pathOf(sha(bytes))).toBeDefined()
+    await store.remove(sha(bytes))
+    expect(store.pathOf(sha(bytes))).toBeUndefined()
+  })
+})
+
 describe('keeping a library by its hash', () => {
   it('stores bytes that hash to the declared hash, as <sha256>.wasm, and serves them back whole', async () => {
     const { root, store } = fresh()

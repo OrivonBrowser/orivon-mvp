@@ -16,7 +16,7 @@ export const SITE = 'https://site.example'
 export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
   ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
 
-/** The code the specs list rows under: a price feed, which the browser ships no provider of, so a spec's rows are alone in their group. */
+/** The code the specs list rows under: a price feed whose group holds no row of the browser's own (Chainlink prices is listed with the Ether price), so a spec's rows are alone in their group. */
 export const CODE = 'BTC_PRICE_0_1'
 /** What the page heads that group with: the title of the code's module, then the code. */
 export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
@@ -119,6 +119,9 @@ export async function namesUnder (page: Page, heading: string): Promise<string[]
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
+  await page.locator('.irow', { hasText: name }).scrollIntoViewIfNeeded()
+  await page.locator('.irow', { hasText: onto }).scrollIntoViewIfNeeded()
   const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
   const target = await page.locator('.irow', { hasText: onto }).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')

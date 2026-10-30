@@ -14,7 +14,7 @@ was built with, and clears the session's own storage once closed.
 rather than leaving one an unregistered origin can no longer reach), caps one connect in flight
 per document, gets or creates that origin's host, and hands a fresh `MessageChannelMain` across
 (one end to the host, the other back to the tab). `children-subsystem.ts`: registers all of
-it, answers `CHILD_HOST_CONNECT_CHANNEL`, and logs rather than crashes the process should that
+it, exports the one `pageTracker` the rest of the main process counts a site's pages with (a site's own integration ends when its count reaches zero), answers `CHILD_HOST_CONNECT_CHANNEL`, and logs rather than crashes the process should that
 answer ever reject.
 
 The page's own side of the handshake is `../../preload/expose-child-host-connect.ts` and
@@ -28,7 +28,8 @@ types, `policy/origin.ts`, `grants/origin-hash.ts`, `transport/relay/port-transp
 `ControlEvent`/`PortDeliveryFrame`); [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts)
 (`liveCspHeaderFor`); [`../../loader/serve/csp.ts`](../../loader/serve/csp.ts) (`ISOLATION_HEADERS`);
 [`../shell/tab-view.ts`](../shell/tab-view.ts) (`partitionForTarget`); [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts);
-the top-level `channels.ts` and `registry.ts`. `watch-pages.ts` and `child-host.ts` import
+the top-level `channels.ts` and `registry.ts`. `children-subsystem.ts` also asks [`../integration-host/host-view.ts`](../integration-host/host-view.ts)'s
+`isIntegrationHost` which pages are no page of a site (an integration's panel). `watch-pages.ts` and `child-host.ts` import
 `electron` at module scope; `registry.ts` imports `MessageChannelMain` from it as a value too
 (everything else it needs is a type). `page-tracker.ts` is unit-tested under plain vitest, and
 `registry.ts`'s sender check is tested the same way with a synthetic `ControlEvent`.
