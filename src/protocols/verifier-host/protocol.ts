@@ -111,7 +111,7 @@ export interface LightClientConfig {
 
 /**
  * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
- * value lists the transports (`https`, `http` or `https,http`) over which the host then fetches nothing from a source it cannot check.
+ * value lists the transports (`https`, `http` and `node`, in that order, comma-joined) over which the host then fetches nothing from a source it cannot check.
  * Set or stripped on every request of a session, like the load-from header.
  */
 export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
