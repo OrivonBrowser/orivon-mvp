@@ -9,7 +9,7 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID, networkNodeRows } from '../../network-nodes/builtins.js'
+import { ESPLORA_NODE_ID, PRICE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 
@@ -271,15 +271,15 @@ describe('the health of an installed integration with a host', () => {
   })
 })
 
-describe('the health of the built-in Bitcoin node', () => {
-  it('works until its strikes make it failing, and then reads the failure, since it began; once it answers it works again', () => {
+describe('the health of the built-in nodes that ask a public service or the Ethereum node', () => {
+  it.each([ESPLORA_NODE_ID, PRICE_NODE_ID])('works until the strikes of the %s node make it failing, and then reads the failure, since it began; once it answers it works again', (id) => {
     const w = world()
-    w.entries = seeded(...describeBuiltins({ modules: [] }), ...networkNodeRows())
+    w.entries = seeded(...describeBuiltins({ modules: [] }))
     const of = healthOver(w)
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(ESPLORA_NODE_ID, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    expect(of(id)).toEqual({ status: 'working' })
+    w.nodes.set(id, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    expect(of(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
     w.nodes.clear()
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(id)).toEqual({ status: 'working' })
   })
 })
