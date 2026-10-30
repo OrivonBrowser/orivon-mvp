@@ -331,8 +331,11 @@ a declaration the site has changed since is refused with that reason.
 **One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
 site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
 
-**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
-removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+**Removing.** The integration's host is stopped first and waited for. Then what its code kept in the IPFS node is let go
+of (a node that cannot be asked is logged and does not stop the removal), its code grants are removed, and a standard it
+defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
+If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed,
+the standard leaves the live registry, and with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 

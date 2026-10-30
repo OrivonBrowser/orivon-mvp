@@ -15,7 +15,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly remove: (id: string) => Promise<RemoveResult>
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost'>): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'forgetKept'>): IntegrationInstall {
   const turns = createTurns()
   const { install } = createInstallRunner(deps, turns)
   return {
