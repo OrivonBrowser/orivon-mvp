@@ -78,6 +78,13 @@ describe('repartitionBeforeCommit', () => {
       expect(rig({ partition: 'persist:direct-profile' }).fire('will-navigate').preventDefault).not.toHaveBeenCalled()
     })
 
+    it('does not wait for the session to move a link out of an integration dashboard\'s sealed one, which answers no network', () => {
+      setSiteRoutes({ profileFor: () => undefined, sentLikeItsOwn: () => true })
+      partitionChanged.mockReturnValue({ to: undefined })
+      const { fire } = rig({ partition: 'persist:dashboard-x', isDashboardTab: true, dashboardUrl: 'https://dash.eth/home.html' })
+      expect(fire('will-navigate').preventDefault).toHaveBeenCalled()
+    })
+
     it('leaves a tab in a temporary routed session where it is', () => {
       differs()
       partitionChanged.mockReturnValue({ to: undefined })

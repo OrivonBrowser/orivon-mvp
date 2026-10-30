@@ -39,8 +39,9 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     const url = BUILTIN_ADDRESSES.servedUrl(event.url) ?? event.url
     const swap = partitionChanged(url, record.partition, record.tunnelChoice)
     if (swap === undefined) return
+    // An integration dashboard's sealed session answers no network, so the first request must not commit there either.
     // A move to the shared session waits for `did-navigate` when the tab's session sends the address as the shared one would (a popup then keeps its opener); when it would send it differently, as a direct profile or an app set to off does for an address on the tunnel, the first request must not commit there, so the tab moves now and a popup's opener is cut.
-    if (swap.to === undefined && (isTemporaryRoutePartition(record.partition) || sessionRoutesLike(record.partition, url))) return
+    if (swap.to === undefined && record.dashboardUrl === undefined && (isTemporaryRoutePartition(record.partition) || sessionRoutesLike(record.partition, url))) return
     const nextPartition = swap.to
     event.preventDefault()
     // Not in the event: a view closed from inside its own navigation event is not safe to close.
