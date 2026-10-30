@@ -66,7 +66,7 @@ export function createGrantPrompt (
     const facts = [...warningFacts(softening.warnings ?? []), ...(softened ? [softenedLine(display, softening.badge)] : [])]
     const release = holdCaller(caller)
     try {
-      const { response } = await askCaller(caller, {
+      const { response, clicked } = await askCaller(caller, {
         kind: 'consent',
         origin: display,
         warning: content.warning,
@@ -83,7 +83,9 @@ export function createGrantPrompt (
         ...(needsDoublePress([risk]) ? { doublePress: [0], doublePressNote: `Press Allow twice: this is a ${risk}-risk grant.` } : {}),
         focus: 'dialog'
       }, abandoned)
-      return response === 0
+      if (response === 0) return true
+      // Only a pressed Deny is a refusal to remember; the ways out answer with its index too (`QuestionResult.clicked`).
+      return clicked === true ? 'denied' : false
     } finally {
       release()
     }

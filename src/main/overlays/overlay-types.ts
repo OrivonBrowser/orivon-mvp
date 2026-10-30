@@ -41,8 +41,11 @@ export interface OverlayDef {
    * prewarm before then keeps it. `resident` keeps it for the life of the window: for an overlay the person types into
    * the moment it opens, which must never wait for a renderer to start. */
   readonly keep: 'fresh' | 'warm' | 'resident'
-  /** Content height in px, clamped to the room left: initial 180, min 120, max 460 by default. */
-  readonly height?: { initial?: number, min?: number, max?: number }
+  /**
+   * Content height in px, clamped to the room left: initial 180, min 120, max 460 by default. `fillView` is for a page whose own height
+   * follows the view's: a window resize asks for `max` again, so the view takes whatever room there is.
+   */
+  readonly height?: { initial?: number, min?: number, max?: number, fillView?: boolean }
   /** Runs once per window, on first use. */
   readonly attach: (win: OverlayWindow) => OverlayHandler
 }

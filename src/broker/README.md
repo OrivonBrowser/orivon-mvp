@@ -86,7 +86,7 @@ ledger changes through `handleTable`. Each capability's entry points are in
 dependencies, so `createBroker`'s shape and its stub tests do not change when one moves.
 [`assemble-teardown.ts`](assemble-teardown.ts) holds what takes a grant, a pick or a whole origin away
 (`revoke`, `revokePersisted`, `revokeUserSelectedPath`, `dropOrigin`, `endVisit`, `forgetCodeGrants`,
-`forgetOrigin`); `index.ts` passes it the ledgers, the handle table and the change emitter.
+`forgetAllSiteCodeGrants`, `forgetOrigin`); `index.ts` passes it the ledgers, the handle table and the change emitter.
 
 ### `use-contracts.ts` and `capabilities/use.ts`: `orivon.use` decides here and routes elsewhere
 

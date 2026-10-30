@@ -43,6 +43,8 @@ export interface NewBuiltIn {
   /** Where the row starts when the person has no remembered choice for it; `position` is a place in the one list of a one-list type (`ONE_LIST_TYPES`). */
   readonly state?: EntryState
   readonly position?: number
+  /** A row that holds a place and gathers nothing (`IntegrationEntry.placeholder`); it starts Off and cannot be switched. */
+  readonly placeholder?: true
   readonly installedAt: number
 }
 
@@ -161,7 +163,7 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
 }
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder'>
 
 /** Who the new row is, or why it cannot be a row of this type and key. */
 function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
@@ -171,6 +173,7 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
       id: input.id,
       name: input.name,
       builtIn: true,
+      ...(input.placeholder === true ? { placeholder: true as const } : {}),
       ...(input.provides === undefined ? {} : { provides: input.provides }),
       ...(input.uses === undefined ? {} : { uses: input.uses }),
       ...(input.library === undefined ? {} : { library: input.library })
@@ -243,6 +246,7 @@ export function moveInList (entries: readonly IntegrationEntry[], ref: EntryRef,
 export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
+  if (row.placeholder === true) return refuse('not-switchable')
   const group = GROUP_BY_TYPE[row.type]
   if (!STATES_BY_GROUP[group].includes(state)) return refuse('wrong-state')
   const rows = entriesOf(entries, row.type, row.key).map((member) => {
@@ -296,8 +300,9 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
   if (group === 'additive') return refuse('not-switchable')
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
-    const builtIns = members.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
-    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => !member.builtIn)]))
+    const sources = members.filter((member) => member.placeholder !== true)
+    const builtIns = sources.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
+    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn)]))
   }
   const target = members.find((member) => member.builtIn)
   const rows = members.map((member) => {
@@ -340,4 +345,41 @@ export function setPrivateWindows (entries: readonly IntegrationEntry[], id: str
   if (!entries.some((entry) => entry.id === id)) return refuse('unknown-entry')
   if (entries.some((entry) => entry.id === id && entry.type === 'payment')) return refuse('not-switchable')
   return done(entries.map((entry) => entry.id === id && entry.privateWindows !== allowed ? { ...entry, privateWindows: allowed } : entry))
+}
+
+/** The declaration an accepted update moves an installed integration to. */
+export interface UpdatedDeclaration {
+  readonly origin: string
+  readonly declaration: Integration
+  /** SHA-256 of `declaration`, which the caller computed. */
+  readonly declarationHash: string
+  readonly installedAt: number
+}
+
+/**
+ * Moves the rows of the installed integration `id` to `next`, the declaration the person accepted in an update. A row whose key the
+ * new declaration still lists stays where it is, in the state and with the answer to 'Allow in private windows' the person gave it;
+ * a key it no longer lists loses its row, and a new key gets one as an install gives it. An integration that is now of another
+ * type is a new integration under the same id: every row it had goes, and it is added as an install adds it.
+ */
+export function updateDeclaration (entries: readonly IntegrationEntry[], id: string, next: UpdatedDeclaration): RegistryEdit {
+  const rows = entries.filter((entry) => entry.id === id)
+  const first = rows[0]
+  if (first === undefined) return refuse('unknown-entry')
+  if (rows.some((row) => row.builtIn)) return refuse('built-in')
+  const { declaration, declarationHash, origin, installedAt } = next
+  if (integrationPrincipal(origin, declaration.id) !== first.principal || `${origin}#${declaration.id}` !== id) return refuse('invalid-principal')
+  if (!SHA256.test(declarationHash)) return refuse('invalid-entry')
+  const keys = keysOf(declaration)
+  const changedType = first.type !== declaration.type
+  let current: readonly IntegrationEntry[] = entries
+  for (const row of rows) if (changedType || !keys.includes(row.key)) current = withoutRow(current, row)
+  current = current.map((entry) => entry.id === id && !changedType ? { ...entry, name: declaration.name, declaration, declarationHash } : entry)
+  for (const key of keys) {
+    if (!changedType && rows.some((row) => row.key === key)) continue
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt })
+    if (!edit.ok) return edit
+    current = edit.entries
+  }
+  return done(current)
 }

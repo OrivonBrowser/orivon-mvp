@@ -181,13 +181,19 @@ The verifier host builds the order it walks from the registry, the Load from pag
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
 
-A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
-as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
-'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
+own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
+and its place as a gap, and the Loading view draws the place where it stands as a row that reads 'No source yet' with a 'Find one'
+button. The row has a grip and no mode, moves like any other and is kept in `builtins.json` with the rest of the order; the order
+the walk follows has no row for it, and it cannot be switched. A new profile starts with them right before the first row a
+server is trusted for (Arweave, then Torrent, ahead of HTTPS and HTTP), so a source of such a type that is checked is tried before a
+server that is only trusted; a profile whose stored order has none gains one for each such type after its other rows. The first source of the type that is installed lands right after the placeholder, which is the place the
+row held, and the placeholder is no longer drawn; it stays in the list, so the place is there again if the last source goes.
+'Find one' (`findSource`) matches the person's
 catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
 'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
 question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
-can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+can be added there.
 
 ### A data source that runs as a page
 
@@ -290,7 +296,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
-| Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
+| Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
@@ -304,7 +310,7 @@ the adapter that tells an asker only 'unavailable', so a node passes by refusing
 that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
 ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
-host refuses the node rather than add it unchecked.
+host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
 
 A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
 
@@ -417,8 +423,8 @@ Orivon `.eth` name about once a day, through the verifier and the route of Orivo
 What a list does, with no question to the person:
 
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
-  Orivon: <reason>'. A revoked active row of an exclusive group hands its place to the built-in beside it. A built-in is
-  never named.
+  Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
+  group hands its place to the built-in beside it. A built-in is never named.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any

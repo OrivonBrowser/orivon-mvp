@@ -17,6 +17,7 @@ import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIn
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { leaveBitcoinUnprovided } from './use-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -115,6 +116,8 @@ it('offers an installed integration that cannot answer the built-in instead, on 
 it('opens the sheet that finds a provider for the code when Find one is pressed', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDS_DESCRIBED, CODE)]) } })
   try {
+    // The built-in Bitcoin node answers this code unless it is switched off.
+    await leaveBitcoinUnprovided(app)
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).includes('Find one'))).toBe(true)
     await card(page, NEEDY_ID).getByRole('button', { name: 'Find one' }).click()

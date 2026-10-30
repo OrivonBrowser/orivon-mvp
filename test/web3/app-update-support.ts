@@ -82,6 +82,8 @@ export async function startRig (sites: Record<string, Record<string, string | Ui
 export interface PhaseOptions {
   /** Name -> where it points: a site of the rig, `dnslink://<domain>` or `ar://<transaction id>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
   readonly names: Record<string, string | Record<string, string>>
+  /** Name -> the account that controls it (a 0x address), which the verifier answers an owner read with as proven. A name without one is controlled by a fixed account. */
+  readonly owners?: Record<string, string>
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
@@ -92,14 +94,19 @@ export interface PhaseOptions {
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, reuse, env = {}, seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') ? target : `ipfs://${rig.gateway.roots[target]!}`
-  const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)]))]))
+  const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
+    const owner = owners[name]
+    return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
+  }
+  const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, ownedBy(name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)])))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
     ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
+    ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })

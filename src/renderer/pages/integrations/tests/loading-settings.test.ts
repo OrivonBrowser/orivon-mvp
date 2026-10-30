@@ -63,11 +63,11 @@ const row = (id: string, key: string, order: number, state: IntegrationRow['stat
   id, key, type: 'data-gathering', name: id, builtIn, state, order, isDefault: false, privateWindows: false, health: { status: 'working' }
 })
 
-function tableOver (rows: readonly IntegrationRow[], reply: unknown = { ok: true }): { table: ReturnType<typeof registryTable>, request: ReturnType<typeof vi.fn>, say: ReturnType<typeof vi.fn>, refresh: ReturnType<typeof vi.fn> } {
+function tableOver (rows: readonly IntegrationRow[], reply: unknown = { ok: true }, gaps: Snapshot['gaps'] = []): { table: ReturnType<typeof registryTable>, request: ReturnType<typeof vi.fn>, say: ReturnType<typeof vi.fn>, refresh: ReturnType<typeof vi.fn> } {
   const request = vi.fn(async () => await Promise.resolve(reply))
   const say = vi.fn()
   const refresh = vi.fn()
-  const snapshot: Snapshot = { rows, groups: [] }
+  const snapshot: Snapshot = { rows, groups: [], gaps }
   const ctx = { snapshot, request, say, refresh } as unknown as PageContext
   return { table: registryTable(ctx, { value: () => undefined }), request, say, refresh }
 }
@@ -119,3 +119,45 @@ describe('the table the Loading view draws from the registry', () => {
     expect(request).not.toHaveBeenCalled()
   })
 })
+
+describe('the table with the places of record types no source gathers', () => {
+  // The registry's list: owner, node, the Arweave place (a source of it is installed, so it is not drawn), that source, https, the Torrent place.
+  const rows = [
+    row(loadEntryId('owner'), 'contenthash', 0, 'on'),
+    row(loadEntryId('ipfs-node'), 'ipfs', 1, 'on'),
+    row('https://site.example#mine', 'arw', 3, 'on', false),
+    row(loadEntryId('https'), 'https', 4, 'on')
+  ]
+  const arweave = { id: 'builtin:no-source-arw', key: 'arw', order: 2 }
+  const torrent = { id: 'builtin:no-source-magnet', key: 'magnet', order: 5 }
+
+  it('draws a place for a type with no source as an Off row that names the type, and none for a type a source gathers', () => {
+    const { table } = tableOver(rows, { ok: true }, [arweave, torrent])
+    expect(table.rows().map(({ id, mode, gap }) => `${id}:${mode}${gap === undefined ? '' : `:${gap}`}`)).toEqual([
+      'owner:on', 'ipfs-node:on', 'https://site.example#mine:on', 'https:on', 'builtin:no-source-magnet:off:magnet'
+    ])
+    expect(table.rows().at(-1)).toMatchObject({ name: 'Torrent', builtIn: false })
+  })
+
+  it('moves a place of a type with no source like a row, to a place counted among the rows drawn', async () => {
+    const { table, request } = tableOver(rows.slice(0, 2), { ok: true }, [arweave, torrent])
+    await table.move('builtin:no-source-magnet', 1)
+    expect(request).toHaveBeenCalledWith('moveInList', { id: 'builtin:no-source-magnet', key: 'magnet', toIndex: 1 })
+  })
+
+  it('counts a move past the places that are not drawn, so a row lands where it was dropped', async () => {
+    const { table, request } = tableOver(rows, { ok: true }, [arweave, torrent])
+    // Drawn without the Torrent place: owner, node, mine, https. Dropped before `mine`, which the registry has two places later than the node.
+    await table.move('builtin:no-source-magnet', 2)
+    expect(request).toHaveBeenLastCalledWith('moveInList', { id: 'builtin:no-source-magnet', key: 'magnet', toIndex: 3 })
+    await table.move('https', 2)
+    expect(request).toHaveBeenLastCalledWith('moveInList', { id: loadEntryId('https'), key: 'https', toIndex: 3 })
+  })
+
+  it('does not switch a place of a type with no source', async () => {
+    const { table, request } = tableOver(rows, { ok: true }, [arweave, torrent])
+    await expect(table.setMode('builtin:no-source-magnet', 'on')).resolves.toBe('That integration is no longer here.')
+    expect(request).not.toHaveBeenCalled()
+  })
+})
+

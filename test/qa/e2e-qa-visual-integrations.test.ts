@@ -40,7 +40,7 @@ import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { feedCid, feedText } from '../integrations/catalogue-support.js'
-import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
+import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, leaveBitcoinUnprovided, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
@@ -659,6 +659,7 @@ for (const scheme of SCHEMES) {
     const served = await startAppServer()
     try {
       await stubNativeDialogs(app)
+      await leaveBitcoinUnprovided(app)
       await runPhase('visual states of the Uses page', async (check) => {
         const site = underName(served)
         await registerBareSite(app, site.origin, 'visual-uses')

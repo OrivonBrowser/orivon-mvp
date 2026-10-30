@@ -15,7 +15,7 @@ const PLAIN_BUT_BROAD: ReadonlySet<CapabilityKind> = new Set(['secrets', 'id', '
 
 const CONNECT_PATTERNS: Pattern[][] = [
   [], ['example.com:443'], ['example.com:1024-2048'], ['a.example:443', 'b.example:80'], hosts(32), hosts(MAX_PATTERNS / 2 - 1), hosts(MAX_PATTERNS / 2),
-  ['*:*'], ['*:443'], ['example.com:443', '*:80'], ['*:*', '192.168.1.5:22'], ['192.168.1.5:22'], ['127.0.0.1:8080', 'a.example:443'], ['[::1]:8080'], ['169.254.169.254:80'],
+  ['*:*'], ['*:443'], ['example.com:443', '*:80'], ['*:*', '192.168.1.5:22'], ['192.168.1.5:22'], ['127.0.0.1:8080', 'a.example:443'], ['[::1]:8080'], ['169.254.169.254:80'], ['localhost:8080'], ['localhost:*'], ['LOCALHOST:5432', 'a.example:443'], ['localhost.example.com:443'], ['app.localhost:443'],
   ['8.8.8.8:53'], ['*:6697'], ['*:25', '*:443']
 ]
 const OTHER_PATTERNS: Pattern[][] = [[], ['8080'], ['8080', '9090'], ['https://example.com'], ['*'], ['http://*.localhost:8123'], ['vendor=2c97'], ['https://a.example', 'https://b.example']]

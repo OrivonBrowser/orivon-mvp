@@ -11,7 +11,7 @@ interface ContextReply {
   readonly canFindSource: boolean
 }
 
-const EMPTY: Snapshot = { rows: [], groups: [] }
+const EMPTY: Snapshot = { rows: [], groups: [], gaps: [] }
 
 export class PageState {
   isPrivate = false
@@ -36,7 +36,7 @@ export class PageState {
   /** Reads the registry again. A reply that is not a list leaves what the page holds. */
   async fetch (): Promise<void> {
     const list = await this.bridge.request('integrations', { type: 'list' }) as Snapshot | undefined
-    if (list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups)) this.snapshot = list
+    if (list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups) && Array.isArray(list.gaps)) this.snapshot = list
   }
 
   async request<T> (type: string, body: object = {}): Promise<T> {

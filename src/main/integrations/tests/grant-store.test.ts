@@ -155,3 +155,67 @@ describe('a stored record', () => {
     expect(parseGrants('x')).toEqual({ grants: [], dropped: 0 })
   })
 })
+
+describe('the publisher and the stop a record carries', () => {
+  const owner = `0x${'a'.repeat(40)}`
+
+  it('keeps the publisher the person accepted and the stop that waits for them, and reads both back', () => {
+    const userData = profile()
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const grant = grantFor(monero, undefined, { publisher: { kind: 'ens', owner, key: 'k1' }, stopped: { reason: 'new-publisher', at: 5, seen: { kind: 'ens', owner: `0x${'b'.repeat(40)}` } } })
+    store.put(grant)
+    expect(new GrantStore(userData, { writable: true, log: quiet }).get(grant.principal)).toEqual(grant)
+  })
+
+  it('names the principals that wait, the same set until a record changes, and none for a record with no stop', () => {
+    const store = new GrantStore(profile(), { writable: true, log: quiet })
+    const waiting = grantFor(monero, undefined, { stopped: { reason: 'not-recorded', at: 1 } })
+    const other = grantFor(cryptoDeclaration('other', ['BTC_0_1']))
+    store.put(waiting)
+    store.put(other)
+    const first = store.stopped()
+    expect([...first]).toEqual([waiting.principal])
+    expect(store.stopped()).toBe(first)
+    const { stopped: _stopped, ...cleared } = waiting
+    store.put(cleared)
+    expect(store.stopped().size).toBe(0)
+  })
+
+  it('keeps several records in one write, or none of them', () => {
+    const userData = profile()
+    const store = new GrantStore(userData, { writable: true, log: quiet })
+    const first = grantFor(monero)
+    const second = grantFor(cryptoDeclaration('other', ['BTC_0_1']))
+    store.putAll([first, second])
+    expect(new GrantStore(userData, { writable: true, log: quiet }).list()).toHaveLength(2)
+    const moved = { ...first, bundleHash: 'sha256:new' }
+    expect(() => store.putAll([moved, { ...second, principal: first.principal.replace(/.$/, 'x') as typeof second.principal }])).toThrow()
+    expect(store.get(first.principal)?.bundleHash).toBeUndefined()
+  })
+
+  it('reads a principal as stopped while the disk refuses its stop, until a record is kept for it', () => {
+    const store = new GrantStore(profile(), { writable: true, log: quiet })
+    const grant = grantFor(monero)
+    store.put(grant)
+    store.forceStopped(grant.principal)
+    expect(store.stopped().has(grant.principal)).toBe(true)
+    store.put(grant)
+    expect(store.stopped().has(grant.principal)).toBe(false)
+  })
+
+  it('drops a record whose publisher or stop is not what this build writes', () => {
+    const base = stored(grantFor(monero))
+    expect(grantOf({ ...base, publisher: { kind: 'ens', owner: 'not an address' } })).toBeNull()
+    expect(grantOf({ ...base, publisher: 'someone' })).toBeNull()
+    expect(grantOf({ ...base, stopped: { reason: 'tired', at: 1 } })).toBeNull()
+    expect(grantOf({ ...base, stopped: { reason: 'new-publisher' } })).toBeNull()
+    expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'ens', owner: 'x' } } })).toBeNull()
+  })
+
+  it('reads a record written before a publisher was recorded as one with no baseline', () => {
+    const record = grantOf(stored(grantFor(monero)))
+    expect(record).not.toBeNull()
+    expect(record?.publisher).toBeUndefined()
+    expect(record?.stopped).toBeUndefined()
+  })
+})

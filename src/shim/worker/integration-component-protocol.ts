@@ -31,6 +31,11 @@ export interface ComponentStart {
   readonly base: string
   /** Whether the component's type holds its egress grant now, which is the only thing that lets its glue name sockets and gives it any. */
   readonly egress: boolean
+  /**
+   * Set for a Worker that serves a run before any grant exists: its glue may name sockets and each one it opens is refused, so the
+   * component can be started and tested without reaching anything. A Worker with `egress` has the browser's sockets instead.
+   */
+  readonly offline?: boolean
 }
 
 export interface ComponentCall {

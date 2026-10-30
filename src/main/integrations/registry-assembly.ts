@@ -11,7 +11,7 @@ import type { Log } from './stored-file.js'
 
 export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
 
-/** The built-in as the browser describes it, standing where the person put it and in the state they chose; without a choice, `fresh` is the place `add` gave it. */
+/** The built-in as the browser describes it, standing where the person put it and in the state they chose (a placeholder has none to choose); without a choice, `fresh` is the place `add` gave it. */
 function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): IntegrationEntry {
   if (choice === undefined) return fresh
   const { isDefault: _, privateWindows: __, ...rest } = fresh
@@ -19,19 +19,24 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
   return {
     ...rest,
     order: choice.order,
-    state: states.includes(choice.state) ? choice.state : fresh.state,
+    state: states.includes(choice.state) && fresh.placeholder !== true ? choice.state : fresh.state,
     ...(choice.isDefault === true ? { isDefault: true } : {}),
     ...(choice.privateWindows === undefined ? {} : { privateWindows: choice.privateWindows })
   }
 }
 
+const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
+
 /**
  * `entries` with each of `builtIns` in it. A built-in already there is refreshed from the description, keeping the
  * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key.
+ * A new placeholder takes the place its description names only on a profile with no order of its type yet; a profile that
+ * has kept one gains it after the rows it has, so nothing the person ordered moves.
  */
 export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], choices: ReadonlyMap<string, BuiltInChoice>, log: Log): IntegrationEntry[] {
   let rows = [...entries]
   const fresh: NewBuiltIn[] = []
+  const ordered = new Set(builtIns.filter((each) => each.placeholder !== true && choices.has(choiceKey(each))).map((each) => each.type))
   for (const description of builtIns) {
     const made = add([], description)
     const row = made.ok ? made.entries[0] : undefined
@@ -43,6 +48,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
     else if (choice !== undefined) rows.push(placed(row, choice))
+    else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }
   for (const description of fresh) {
@@ -52,8 +58,11 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
   return repaired(rows)
 }
 
-/** The groups of a file read from disk, made to hold: one active row of an exclusive group, one default of a key that keeps one. */
-export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
+/**
+ * The groups of a file read from disk, made to hold: one active row of an exclusive group, one default of a key that keeps one.
+ * `closeLists: false` leaves the numbering of a one-list type to a later call, for rows that are not yet the whole list.
+ */
+export function repaired (entries: readonly IntegrationEntry[], options: { readonly closeLists?: boolean } = {}): IntegrationEntry[] {
   const groups = new Set(entries.map((entry) => `${entry.type}\n${entry.key}`))
   const fixed = new Map<IntegrationEntry, IntegrationEntry>()
   for (const group of groups) {
@@ -70,7 +79,7 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
     }
   }
   // A one-list type is numbered along its whole list, whatever numbers a file held: ties and gaps close, in the order the numbers and then the file give.
-  for (const type of ONE_LIST_TYPES) {
+  for (const type of options.closeLists === false ? [] : ONE_LIST_TYPES) {
     for (const [index, row] of entriesOfType(entries, type).entries()) {
       if (row.order !== index) fixed.set(row, { ...(fixed.get(row) ?? row), order: index })
     }

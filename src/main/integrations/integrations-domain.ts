@@ -59,6 +59,11 @@ export interface IntegrationsDomainDeps {
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
+  /** The node runner of an installed network node: whether an integration has one the browser can open now, and opening it in a sheet over the page that asked. Without it the page offers none. */
+  readonly runner?: {
+    readonly has: (id: string) => boolean
+    readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
+  }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
@@ -250,6 +255,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
           deps.findOne(request.code, caller)
           return { ok: true }
+        }
+        case 'runner':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, runner: deps.runner?.has(request.id) === true } : INVALID
+        case 'openRunner': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
+          return await deps.runner.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

@@ -116,7 +116,10 @@ export interface LoadNeedsCapabilityPrompt {
   readonly entries: readonly StagedAsset[]
   readonly declaration: DdocDeclaration | undefined
   readonly content: ContentAddress | undefined
-  /** What the new manifest asks for -- the prompt's own job to render, not this file's. */
+  /**
+   * What the new manifest declares, without a kind the person switched off and holds nothing of: the question is about
+   * these kinds, and accepting grants these and no other. The prompt's own job to render, not this file's.
+   */
   readonly requestedPatterns: PatternSet
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DataGatheringIntegration, Integration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
@@ -203,7 +203,7 @@ describe('installedHostSpec for a component', () => {
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
-      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, background: false, codes: { [CODE]: ['add', 'multiply'] } }
     })
   })
 
@@ -216,7 +216,59 @@ describe('installedHostSpec for a component', () => {
     expect(calcSpec({ ...calc, module: 'https://elsewhere.example/calc.wasm' })).toBeNull()
   })
 
+  it('tells the document to run the background instance only when the host runs in the background', () => {
+    const asking: Integration = { ...calc, background: true }
+    const withSwitch = (declaration: Integration, on: boolean): ReturnType<typeof installedHostSpec> => {
+      const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on }] })
+      const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+      return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functions)
+    }
+    expect(withSwitch(asking, true)?.component?.background).toBe(true)
+    expect(withSwitch(asking, true)?.background).toBe(true)
+    expect(withSwitch(asking, false)?.component?.background).toBe(false)
+    expect(withSwitch(calc, true)?.component?.background).toBe(false)
+  })
+
   it('never takes the egress path: a component is started without the sockets world', () => {
     expect(calcSpec()?.component?.egress).toBe(false)
+  })
+})
+
+describe('checkedHostSpec for a component', () => {
+  const CODE = 'CALC_0_1@site.example'
+  const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CODE], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
+  const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+
+  it('is the host document of its own over the bundle just pinned, with no network granted and none asked for, its sockets refused', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({
+      principal: integrationPrincipal(ORIGIN, 'wasm'),
+      origin: ORIGIN,
+      declarationId: 'wasm',
+      kind: 'install-check',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      tunnel: false,
+      entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
+      source: { storage: BUNDLES, bundleHash: 'c'.repeat(64), component: { module: 'node/calc.wasm', hash: HASH } },
+      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, offline: true, background: false, codes: { [CODE]: ['add', 'multiply'] } }
+    })
+  })
+
+  it('has none when a code it provides has no function the browser knows, a module that is no .wasm of the origin, or no module', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'node/calc.js' }, BUNDLES, HASH, functions)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'https://elsewhere.example/calc.wasm' }, BUNDLES, HASH, functions)).toBeNull()
+    const { module: _module, ...bare } = wasm
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH, functions)).toBeNull()
+  })
+
+  it('is told no sockets even for a type that reaches the network, which an installed host of the same node is', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component).toMatchObject({ egress: false, offline: true })
+    const grant = grantFor(wasm, ORIGIN, { bundleHash: HASH })
+    const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+    const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions)
+    expect(installedSpec?.component?.egress).toBe(true)
+    expect(installedSpec?.component).not.toHaveProperty('offline')
   })
 })

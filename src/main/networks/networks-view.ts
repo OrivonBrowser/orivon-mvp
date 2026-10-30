@@ -1,6 +1,8 @@
-// What the Available networks popup shows: one card per node Orivon runs on this computer, in words. Pure: the
-// facts come in (networks-source.ts gathers them), nothing here reads a process, a setting or a clock.
+// What the Available networks popup shows: one card per node Orivon runs on this computer, in words, and under them a card
+// for each installed integration that is failing or waits for the person. Pure: the facts come in (networks-source.ts
+// gathers them), nothing here reads a process, a setting or a clock.
 
+import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
@@ -34,9 +36,34 @@ export interface NetworkCard {
   readonly metrics: readonly Metric[]
 }
 
+/** An installed integration that does not work now: the one card the popup gives it, with a button into the Integrations page. */
+export interface IntegrationCard {
+  /** The row's id, `<origin>#<declarationId>`. */
+  readonly id: string
+  readonly name: string
+  /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
+  readonly typeWords: string
+  /** `Failing: did not answer 3 times` or `Needs setup: no Bitcoin node`. */
+  readonly state: string
+  /** `bad` for a failing integration, `busy` for one that waits for the person. */
+  readonly tone: 'bad' | 'busy'
+  /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
+  readonly needsOk?: true
+}
+
 export interface NetworksView {
   readonly cards: readonly NetworkCard[]
+  /** Empty while every installed integration works, which is most of the time. */
+  readonly integrations: readonly IntegrationCard[]
   readonly dot: Dot
+}
+
+/** One installed integration as the registry and its health describe it. */
+export interface IntegrationFacts {
+  readonly id: string
+  readonly name: string
+  readonly typeWords: string
+  readonly health: IntegrationHealth
 }
 
 /** What `app.getAppMetrics()` and the supervisor say of one process; a field not known is absent. */
@@ -58,6 +85,8 @@ export interface NodeFacts {
 
 export interface NetworkFacts {
   readonly now: number
+  /** Every installed integration row: built-in rows have the cards above. */
+  readonly integrations: readonly IntegrationFacts[]
   readonly lightClient: {
     readonly view: LightClientView
     /** The person's switch (`web3.lightClient`). */
@@ -218,14 +247,35 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
 
 /**
  * The toolbar button's dot, from the cards a person has switched on: red when one of them failed, amber while one starts
- * or syncs, green when one runs, none when nothing does (a node that sleeps or is off shows nothing).
+ * or syncs or while an integration card shows, green when one runs, none when nothing does (a node that sleeps or is off
+ * shows nothing).
  */
-export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>): Dot {
+export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>, integrations: readonly unknown[] = []): Dot {
   const live = cards.filter((card) => card.on)
   if (live.some((card) => card.tone === 'bad')) return 'red'
-  if (live.some((card) => card.tone === 'busy')) return 'amber'
+  if (integrations.length > 0 || live.some((card) => card.tone === 'busy')) return 'amber'
   if (live.some((card) => card.tone === 'ok')) return 'green'
   return 'none'
+}
+
+/** The integrations that do not work: failing, or waiting for something the person must do. One card for each declaration, however many codes it answers. */
+export function integrationCards (facts: readonly IntegrationFacts[]): IntegrationCard[] {
+  const seen = new Set<string>()
+  return facts.flatMap((fact): IntegrationCard[] => {
+    if (seen.has(fact.id)) return []
+    const { health } = fact
+    if (health.status !== 'failing' && health.status !== 'needs-setup' && health.status !== 'needs-ok') return []
+    seen.add(fact.id)
+    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : `Needs setup: ${health.reason}`
+    return [{
+      id: fact.id,
+      name: fact.name,
+      typeWords: fact.typeWords,
+      state,
+      tone: health.status === 'failing' ? 'bad' : 'busy',
+      ...(health.status === 'needs-ok' ? { needsOk: true as const } : {})
+    }]
+  })
 }
 
 export function buildNetworksView (facts: NetworkFacts): NetworksView {
@@ -235,5 +285,6 @@ export function buildNetworksView (facts: NetworkFacts): NetworksView {
     nodeCard('swarm', facts.swarm, facts.now),
     nymCard(facts.nym, facts.now)
   ]
-  return { cards, dot: dotOf(cards) }
+  const integrations = integrationCards(facts.integrations)
+  return { cards, integrations, dot: dotOf(cards, integrations) }
 }
