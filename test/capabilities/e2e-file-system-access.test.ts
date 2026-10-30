@@ -14,7 +14,7 @@
 // the same check handler with the same details a picked one does, so the
 // drop exercises the gate itself; only the dialog is left out.
 //
-// Hermetic: one throwaway server on loopback and one temp directory.
+// Hermetic: one throwaway server on loopback and one scratch directory.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
