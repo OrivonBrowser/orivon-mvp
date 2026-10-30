@@ -1,8 +1,10 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
-// which the call tracker records as the calls they stand for, the calls to the Ethereum nodes that only main reaches, the calls to the
-// sources that run as pages, which main answers through the standards, and the checkpoint a test network's light client asks for when it
-// starts. Each is forgotten when the host that made it is gone.
+// which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
+// main reaches, the calls to the sources that run as pages, which main answers through the standards, and the checkpoint a test network's
+// light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
+import { entryUses } from '../../integrations/dependency-graph.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
@@ -13,6 +15,8 @@ import { createEthereumNodes } from './ethereum-nodes.js'
 import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
+import { createNameResolvers } from './name-resolvers.js'
+import type { NameResolvers } from './name-resolvers.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -25,8 +29,9 @@ export interface HostAsksOptions {
 }
 
 export interface HostAsks {
-  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered by `send` unless the host that asked has been replaced meanwhile), a call to an Ethereum node, a test network's light client's ask for a checkpoint, the host no longer waits for a call. */
-  events: (send: (reply: ToHost) => void) => {
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a test network's light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
+  events: (reply: (message: ToHost) => void) => {
+    integrationNames: () => ReadonlySet<string>
     codeWait: (wait: CodeWait) => void
     codeCall: (call: CodeCall) => void
     codeCancel: (id: number) => void
@@ -36,10 +41,14 @@ export interface HostAsks {
   }
   /** The Ethereum nodes the host reads names through, in the person's order. */
   readonly ethereumNodes: EthereumNodes
+  /** The installed name resolvers the host asks, in the person's order. */
+  readonly nameResolvers: NameResolvers
   /** The standards service of the process, once it exists. */
   standardsFrom: (standards: () => StandardsService | undefined) => void
   /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
   nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
+  /** The rows of the registry of integrations, read when the name resolvers are listed. */
+  integrationsFrom: (entries: () => readonly IntegrationEntry[]) => void
   sourcesFrom: (sourceOf: SourceOf) => void
   /** A host starts: the mounts of an earlier one are read by no other. */
   hostStarting: () => void
@@ -53,6 +62,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
   let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
+  let integrations: () => readonly IntegrationEntry[] = () => []
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
   const ethereumNodes = createEthereumNodes({
     standards: () => {
@@ -62,7 +72,13 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     send: (providers) => { send({ type: 'eth-providers', providers }) },
     stateOf: (id) => nodeState(id)
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, reply: send })
+  const nameResolvers = createNameResolvers({
+    providers: () => standards()?.providers,
+    // A resolver whose declaration uses other codes leaves by routes that are not a tunnel's.
+    reaches: (providerId) => integrations().some((row) => row.principal === providerId && entryUses(row).length > 0),
+    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
+  })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, reply: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -74,7 +90,9 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   return {
     ethereumNodes,
+    nameResolvers,
     events: (reply) => ({
+      integrationNames: nameResolvers.names,
       codeWait: (wait) => { waits.note(wait) },
       codeCall: (call) => { calls.answer(call) },
       codeCancel: (id) => { calls.cancel(id) },
@@ -95,6 +113,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     }),
     standardsFrom: (found) => { standards = found },
     nodeStateFrom: (found) => { nodeState = found },
+    integrationsFrom: (found) => { integrations = found },
     sourcesFrom: (found) => { sourceOf = found },
     hostStarting () {
       generation++

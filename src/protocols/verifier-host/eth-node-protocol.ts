@@ -1,6 +1,9 @@
 // What the verifier host and main say to each other about the Ethereum nodes a name is read through: the code their reads wait on, the
 // bounds of the list and of a call, the shape of a node as the host is told of it, and the messages that carry a call and its answer.
-// `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
+// The same messages carry a call to an installed name resolver (`name-resolver-protocol.ts`). `protocol.ts` re-exports it, so the host's
+// whole vocabulary stays one import.
+
+import type { NAMES_CODE } from './name-resolver-protocol.js'
 
 /** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
@@ -33,7 +36,7 @@ export type EthProviderEntry =
 export type EthNodeState = 'syncing' | 'starting'
 export const ETH_NODE_STATES: readonly EthNodeState[] = ['syncing', 'starting']
 
-/** Why a call to a node got no answer: the codes a call through the standards ends in. */
+/** Why a call to a node or a resolver got no answer: the codes a call through the standards ends in. */
 export type CodeCallFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
 export const CODE_CALL_FAILURES: readonly CodeCallFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
 
@@ -46,13 +49,14 @@ export type CodeReplyMessage =
   | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
 /**
- * The host asks the Ethereum node `provider` (a handle main gave it) to answer one function of the read-only code, for the load `onBehalfOf` names,
- * within `deadlineMs`. Main answers with `code-reply` of the same `id`, and only for a handle it last sent; it never walks on to another node.
+ * The host asks the Ethereum node `provider` (a handle main gave it) to answer one function of the read-only code, or an installed name
+ * resolver to answer `NAMES_0_1.resolve` for one name of its namespace, for the load `onBehalfOf` names, within `deadlineMs`. Main answers
+ * with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider.
  */
 export interface CodeCallMessage {
   readonly type: 'code-call'
   readonly id: number
-  readonly code: typeof ETH_READONLY_CODE
+  readonly code: typeof ETH_READONLY_CODE | typeof NAMES_CODE
   readonly fn: string
   readonly args: readonly unknown[]
   readonly deadlineMs: number

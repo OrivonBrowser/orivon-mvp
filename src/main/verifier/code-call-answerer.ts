@@ -1,13 +1,17 @@
-// Answers the verifier host's calls to an Ethereum node it cannot reach itself: the host walks the person's order, and for a node
-// that is not the light client it asks main, which makes the call through the standards as the verifier. The host also runs the
-// parsers that read a node's answers, so it is treated as one that may lie: it can name only a node main gave it a handle for, only the
-// read-only code, only a party that is a load, and at most `MAX_OPEN_CODE_CALLS` calls at a time. A node it names is the only one asked.
+// Answers the verifier host's calls to a provider it cannot reach itself: the host walks the person's order of Ethereum nodes, and for a
+// node that is not the light client it asks main; it walks the installed name resolvers of a name's namespace, and asks main for each.
+// Main makes the call through the standards as the verifier. The host also runs the parsers that read an answer, so it is treated as one
+// that may lie: it can name only a provider main gave it a handle for (for that kind of provider), only the read-only code of a node, only
+// `NAMES_0_1.resolve` of a resolver, only a party that is a load (of that very name, for a resolver), a name only of the namespace of the
+// resolver it names, and at most `MAX_OPEN_CODE_CALLS` calls at a time. The provider it names is the only one asked: the router never walks
+// on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
 
-import { CODE_CALL_FAILURES, ETH_READONLY_CODE } from '../../protocols/verifier-host/protocol.js'
+import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import type { CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { isOnBehalfOfLoad } from './host-messages.js'
+import type { NamesRoute } from './name-resolvers.js'
 
 export type CodeCall = Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>
 type CodeReply = Extract<ToHost, { type: 'code-reply' }>
@@ -20,8 +24,10 @@ const FORWARDED: ReadonlySet<string> = new Set<string>(CODE_CALL_FAILURES)
 export interface CodeCallDeps {
   /** The standards' router; undefined until the standards exist. */
   readonly router: () => Pick<StandardRouter, 'callInternal'> | undefined
-  /** The provider behind a handle, from the list main last sent the host. */
+  /** The Ethereum node's provider behind a handle, from the list main last sent the host. */
   readonly providerOf: (handle: string) => string | undefined
+  /** The installed name resolver's provider and namespace behind a handle, from the list main last sent the host. */
+  readonly resolverOf: (handle: string) => NamesRoute | undefined
   readonly reply: (message: CodeReply) => void
 }
 
@@ -33,9 +39,26 @@ export interface CodeCallAnswerer {
   hostGone: () => void
 }
 
+/** The name a call to an installed resolver asks about, when the call is no more than that: `NAMES_0_1.resolve` of one name, for the load of that name, within the longest a resolver may be waited on. */
+function nameAsked (call: CodeCall): string | undefined {
+  const [name, ...more] = call.args
+  const fair = call.fn === NAMES_RESOLVE_FN && more.length === 0 && typeof name === 'string' && call.onBehalfOf === `load of ${String(name)}` && call.deadlineMs <= MAX_NAMES_CALL_MS
+  return fair ? name as string : undefined
+}
+
 function failureOf (error: unknown): CodeCallFailure {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   return typeof code === 'string' && FORWARDED.has(code) ? code as CodeCallFailure : 'unavailable'
+}
+
+/** The light client answers inside the host wherever it sits in the order; a call that names it is not one main made a handle for. */
+function providerOfNode (provider: string | undefined): string | undefined {
+  return provider === ETH_NET_PROVIDER_ID ? undefined : provider
+}
+
+/** The resolver's provider when `name` is a name of its own namespace and not the namespace itself. */
+function providerOfResolver (route: NamesRoute | undefined, name: string): string | undefined {
+  return route !== undefined && name.endsWith(route.namespace) && name.length > route.namespace.length ? route.provider : undefined
 }
 
 interface OpenCall { readonly controller: AbortController, readonly timer: ReturnType<typeof setTimeout> }
@@ -56,11 +79,11 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const { id } = call
       // The id of a call still open is the host's to keep unique: answering a second under it would settle the first.
       if (open.has(id)) return
-      if (call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
+      const name = call.code === NAMES_CODE ? nameAsked(call) : undefined
+      if (call.code === NAMES_CODE ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
       if (open.size >= MAX_OPEN_CODE_CALLS) return refuse(id, 'limit')
-      const provider = deps.providerOf(call.provider)
-      // The light client answers inside the host wherever it sits in the order; a call that names it is not one main made a handle for.
-      if (provider === undefined || provider === ETH_NET_PROVIDER_ID) return refuse(id, 'invalid')
+      const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name)
+      if (provider === undefined) return refuse(id, 'invalid')
       const router = deps.router()
       if (router === undefined) return refuse(id, 'unavailable')
       const controller = new AbortController()

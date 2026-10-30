@@ -1,0 +1,143 @@
+// A name resolver for a namespace of its own, installed from a site at a fixture .eth name, serves the names of that namespace after
+// the restart the install asked for: a page opens at site.fixturens from the content the resolver named, the site info says the
+// resolver said so and that nothing proves it (and the Delivery level stays below the proven name's), and a site that is allowed
+// NAMES_0_1 and asks for a name of the namespace is answered by the same resolver.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { visit } from '../support/qa-helpers.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { askUseTracked, callCode, registerBareSite, startAppServer } from './use-support.js'
+
+const SITE = 'fixturens-resolver.eth'
+const ORIGIN = `https://${SITE}`
+const NAME = 'site.fixturens'
+const PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>third-party names fixture</title><body>opened from a resolver\'s answer</body>' }
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 360_000
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+interface Hook {
+  readonly outcomes: Array<{ outcome: string, restartFor?: readonly string[] }>
+}
+
+async function installOutcomes (app: ElectronApplication): Promise<Hook['outcomes']> {
+  return await app.evaluate(() => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: Hook }).__orivonDevIntegrationInstall
+    if (hook === undefined) throw new Error('the install test hook is not in this build')
+    return [...hook.outcomes]
+  })
+}
+
+/** The content identifier the fixture gateway gives `PAGE`: the same for the same files, so the resolver's table can name it before the rig that serves both exists. */
+async function pageIdentifier (): Promise<string> {
+  const probe = await startFixtureGateway({ page: PAGE }, {})
+  try {
+    return probe.roots['page']!
+  } finally {
+    await probe.close()
+  }
+}
+
+const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
+
+interface Readings {
+  readonly web3Text: string
+  readonly deliveryHeading: string
+  readonly deliveryMet: string[]
+  readonly nameLine: string
+}
+
+/** The site info of the active tab: the Web3 Score page's text and Delivery level, then, behind its back arrow, the name line of the main page. */
+async function readSiteInfo (app: ElectronApplication, chrome: Page): Promise<Readings> {
+  await chrome.waitForTimeout(600)
+  await chrome.click('#web3-score-btn')
+  if (!await waitFor(() => findPopup(app) !== undefined, 8_000)) throw new Error('the site-info popup did not open')
+  const popup = findPopup(app) as Page
+  await popup.locator('#web3-page .level-list').first().waitFor({ timeout: 8_000 })
+  const page = await popup.evaluate(() => ({
+    web3Text: document.body.innerText,
+    deliveryHeading: document.querySelector('.delivery-list')?.previousElementSibling?.textContent ?? '',
+    deliveryMet: [...document.querySelectorAll('.delivery-list .rung.met .rung-badge')].map((badge) => badge.textContent ?? '')
+  }))
+  await popup.locator('#web3-page .back-row').click({ timeout: 8_000 })
+  await popup.locator('#main-page .site-header').waitFor({ timeout: 8_000 })
+  const nameLine = await popup.locator('.name-line').innerText({ timeout: 8_000 })
+  await chrome.click('#web3-score-btn')
+  await waitFor(() => findPopup(app) === undefined, 5_000)
+  return { ...page, nameLine }
+}
+
+it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-answers-code] a site under an installed resolver\'s namespace opens from what the resolver said, the site info says it is not proven, and a site that asks NAMES_0_1 for the name is answered by that resolver', async () => {
+  await runPhase('third-party-names', async (check) => {
+    const cid = await pageIdentifier()
+    const content = `ipfs://${cid}`
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: content } } } }))
+    const rig = await startRig({ resolver, page: PAGE }, {})
+    const site = await startAppServer()
+    try {
+      check('the rig serves the page at the identifier the resolver names', rig.gateway.roots['page'] === cid)
+
+      // The run that installs the resolver: nothing is routed yet, so the install asks for a restart and the profile keeps the row.
+      let app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      await stubNativeDialogs(app)
+      const profile = profileOf(app)
+      await app.evaluate((_, url) => {
+        (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
+      }, `${ORIGIN}/`)
+      const asking = await waitQuestion(app, 90_000)
+      await asking.waitForSelector('.q:not(.arming)')
+      await answerQuestion(app, 'Add to browser')
+      const restart = await waitQuestion(app, 90_000)
+      await restart.waitForSelector('.q:not(.arming)')
+      await answerQuestion(app, 'Later')
+      check('the resolver is added and the restart is asked for', await waitFor(async () => (await installOutcomes(app)).some((outcome) => outcome.outcome === 'installed'), 90_000))
+      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+      // The next start on the same profile: the namespace reaches the verifier, which asks the installed resolver.
+      app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, reuse: profile })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      await clickAddressBarRetrying(chrome, `https://${NAME}/`)
+      const opened = await waitForTab(chrome, { title: 'third-party names fixture' }, 60_000)
+      check(`the name opens (${JSON.stringify(opened.info)})`, opened.ok)
+      const [view] = tabViews(app, chrome)
+      const body = view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
+      check(`the page the resolver named opens (${body})`, body.includes("opened from a resolver's answer"))
+
+      const shown = await readSiteInfo(app, chrome)
+      check(`the name row says the resolver said it, and that nothing proves it (${shown.web3Text.slice(0, 400)})`, shown.web3Text.includes('As Fixture names said, not proven'))
+      check(`the name line on the main page names the resolver and says the name is not verified (${shown.nameLine})`, shown.nameLine.includes('Fixture names') && /not verified/i.test(shown.nameLine))
+      check(`the Delivery level stays below the proven name's D2 (${shown.deliveryHeading}; met ${shown.deliveryMet.join(',')})`, shown.deliveryHeading === 'Delivery level D1' && shown.deliveryMet.join(',') === 'D1')
+      check('the words never claim the name was proven by anyone', !/Proven by/.test(shown.web3Text))
+
+      // A site the person lets look up names is answered by the same resolver for a name of its namespace.
+      await registerBareSite(app, site.origin, 'third-party-names-asks')
+      const asker = await visit(app, chrome, `${site.origin}/`)
+      const asked = askUseTracked(site, asker, ['NAMES_0_1'])
+      await waitQuestion(app)
+      await answerQuestion(app, 'Allow on this site')
+      await asked.outcome
+      const answer = await callCode(site, asker, 'NAMES_0_1', 'resolve', [NAME])
+      check(`the resolver answers the site's call with the default it holds (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { ownerDefault?: unknown }).ownerDefault) === JSON.stringify({ type: 'ipfs', value: content }))
+      check(`and its own provenance says who answered, unproven (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
+      const unknown = await callCode(site, asker, 'NAMES_0_1', 'resolve', ['nobody.fixturens'])
+      check(`a name the table lacks is answered with nothing, not an error (${JSON.stringify(unknown)})`, 'value' in unknown && (unknown.value as { ownerDefault: unknown }).ownerDefault === null)
+      check('no question and no native dialog beyond the ones answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
+      await closeElectronApp(app)
+    } finally {
+      await site.close()
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

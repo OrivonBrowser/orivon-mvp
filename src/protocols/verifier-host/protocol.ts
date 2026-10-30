@@ -12,11 +12,13 @@ import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './check
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { NameOwnerAnswer } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
+import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
+export * from './name-resolver-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -134,7 +136,7 @@ export interface EndpointSource {
   readonly name: string
 }
 
-export interface HostConfig {
+export interface HostConfig extends NameResolverConfig {
   readonly port: number
   /**
    * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
@@ -444,6 +446,7 @@ export type ToHost =
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   | EthProvidersMessage
+  | NameResolversMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
