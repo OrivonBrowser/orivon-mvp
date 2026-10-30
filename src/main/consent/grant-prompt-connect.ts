@@ -16,7 +16,7 @@
 import type { Pattern } from '../../contracts/index.js'
 import { MAX_PORT, normalizeHost } from '../../broker/policy/canonical-host.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect.js'
-import { hostSpecKind, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
+import { LOCALHOST, hostSpecKind, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
 import { RESERVED_PORTS, patternNamesPortExactly } from '../../broker/policy/reserved-ports.js'
 import { covers as patternCovers } from '../../broker/policy/update.js'
 import { classifyAddress, isPublicUnicast, type AddressClass } from '../../broker/policy/address.js'
@@ -114,23 +114,27 @@ interface ConnectPatternInfo {
    * reach to any public address on that basis alone. */
   readonly hostIsWildcard: boolean
   /** A197: non-null only for an ADDRESS-LITERAL pattern reaching
-   * outside ordinary public unicast space (T12) -- the ONLY way such an
-   * address becomes reachable at all (`hostMatches`, connect-patterns.ts:
-   * a hostname never authorises a private address, even its own). Null for
-   * an ordinary hostname and for a literal that IS public space, so both
-   * keep rendering exactly as before. */
+   * outside ordinary public unicast space (T12), or for the name
+   * `localhost` -- the only ways such an address becomes reachable at all
+   * (`hostMatches`, connect-patterns.ts: every other hostname never
+   * authorises a private address, even its own). Null for an ordinary
+   * hostname and for a literal that IS public space, so both keep
+   * rendering exactly as before. */
   readonly nonPublicAddressClass: AddressClass | null
 }
 
-/** `hostSpecKind(host) === 'address-literal'` and `isPublicUnicast` says no
- * -- the one shape `hostMatches` will actually honour for a private
- * address (an app-controlled hostname never resolves onto one, by
- * design). `isPublicUnicast` is the gate, reused rather than
+/** `hostSpecKind(host) === 'address-literal'` and `isPublicUnicast` says no,
+ * or the name `localhost` in any spelling `hostMatches` reads as it -- the
+ * two shapes `hostMatches` will actually honour for a private address (any
+ * other app-controlled hostname never resolves onto one, by design, but
+ * `localhost` is never resolved and names the loopback literals as plainly
+ * as declaring them). `isPublicUnicast` is the gate, reused rather than
  * reimplemented (code-guidelines.md Rule 3); `classifyAddress`, the same
- * file, supplies which class it is in for the wording below. */
+ * file, supplies which class an address literal is in for the wording below. */
 function nonPublicAddressClassOf (host: string): AddressClass | null {
-  if (hostSpecKind(host) !== 'address-literal') return null
   const address = normalizeHost(host)
+  if (address === LOCALHOST) return 'loopback'
+  if (hostSpecKind(host) !== 'address-literal') return null
   return isPublicUnicast(address) ? null : classifyAddress(address)
 }
 
