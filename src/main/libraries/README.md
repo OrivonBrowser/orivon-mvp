@@ -12,7 +12,12 @@ it and its size) and the facts the page's `libraries` and `removeLibrary` comman
 **Tied to Electron?** Only `libraries-subsystem.ts`, which reads `userData` and publishes into the subsystem context.
 `library-store.ts` and `library-rows.ts` take their folder and clock as parameters and run under plain vitest.
 
-**What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy) and
+`builtin-sqlite.ts` is the SQLite library Orivon ships: the pinned id, version and hash of the engine's `sqlite3.wasm`, and the
+registry row that says this build ships it. The hash is the one the shim's bundler plugin states in a port's declaration
+(`shimAssets()` in [`src/shim/bundler/`](../../shim/bundler/README.md)), and its test fails when the engine package changes, so a new
+engine release is a decision about every port's declaration and never a silent one.
+
+**What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy), [`src/integrations/`](../../integrations/) (the type of a registry row) and
 [`src/loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts) (`openFile`, how a stored file is read as a
 loader asset).
 

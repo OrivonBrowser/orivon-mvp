@@ -2312,6 +2312,19 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 
 ### S9-03 sqlite3.wasm as the first shared library
 
+````
+PT-S9-03-1  The Lounge port loads with the shared sqlite3.wasm after the port is updated to declare it
+  Added:     2026-10-30, S9-03, branch wip/int-S9-03
+  Check:     The Lounge, built from a checkout of orivon-ports whose manifest declares the library the shim's bundler plugin states for sqlite3.wasm, loads and opens its scrollback database in a profile that holds the shared copy and in one that does not, and a second port that declares the same library is not given a second copy
+  Why here:  The unit and end-to-end tests prove a fixture site shaped as a port; only the real port, with its server forked as a child and its database kept in the app's files, shows that the declared path is the one the engine fetches and that the copy served by hash is the file the child's engine accepts. The manifest of the port is updated at release, in orivon-ports, so this cannot run before then
+  Setup:     A build of this branch on a fresh profile, the Lounge built from orivon-ports with the manifest update (`sqliteLibraryDeclaration()` added to its integrations) and served the way the ports checkout runs it. A second port that carries the same engine, declared the same way, if one is built by then
+  Steps:     1. With the profile's libraries folder absent, open the Lounge, pin it by visiting it and answering the question, visit it again, and join a channel so the scrollback database is written. 2. Look at the libraries folder: it should hold one .wasm file named by its hash, and orivon://integrations, Libraries, should read "sqlite3 3.53.4-build1 used by 1 Web3site". 3. Quit, start again, open the Lounge, and read the scrollback written in step 1. 4. Remove the copy from Libraries (two presses), open the Lounge again and read the scrollback. 5. Open the second port, if there is one, and read the Libraries row
+  Expected:  The Lounge starts and shows its scrollback in steps 1, 3 and 4; step 2 shows one file and the row; step 4 puts the copy back after the visit (the site brings its own again); step 5 reads "used by 2 Web3sites" and the folder still holds one file
+  Failure:   A Lounge that fails to start with the declaration but starts without it: the served file is not what the child's engine fetched (check the module path in the declaration against where the bundle's directory is served). A second .wasm in the folder: the two ports declare different hashes, so one carries another engine build
+  Evidence:  The folder listing after steps 2, 4 and 5, a screenshot of the Libraries row, the scrollback read in steps 3 and 4
+  Status:    open
+````
+
 ### S9-04 Step 9 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
 ### S10-01 Dashboard type: built-in new tab registered; an integration dashboard can replace it

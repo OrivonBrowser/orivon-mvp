@@ -2,6 +2,7 @@
 // its source to BUILTIN_SOURCES, one line each.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
@@ -36,7 +37,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   searchSource,
   standardsSource,
   scoresSource,
-  linkSchemesSource
+  linkSchemesSource,
+  sqliteLibrarySource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */
