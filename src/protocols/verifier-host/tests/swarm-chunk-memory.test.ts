@@ -21,6 +21,7 @@ import { A, TEST_KEY, TOPIC, fakeSwarm, text } from '../../swarm/tests/swarm.tes
 import { SwarmChunkDatabase } from '../swarm-chunk-database.js'
 import { swarmChunkFile } from '../swarm-chunk-files.js'
 import { KeptChunkMemory } from '../swarm-chunk-memory.js'
+import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 
 const SALT = 'ab'.repeat(32)
 const SITE = 'https://one.example'

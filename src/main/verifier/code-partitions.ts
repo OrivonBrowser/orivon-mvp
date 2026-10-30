@@ -112,6 +112,11 @@ export class CodePartitions {
     return this.loaded().kept.has(principal)
   }
 
+  /** Whether the principal's code has read Swarm content since the record was last emptied or the principal retired. */
+  hasRead (principal: string): boolean {
+    return this.loaded().read.has(principal)
+  }
+
   /** The principals that run for `origin` and whose files Delete forgets: the site's own, and each integration of it that asked the node to keep something or read Swarm content. */
   principalsOf (origin: string): string[] {
     const { kept, read } = this.loaded()
@@ -313,9 +318,11 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
 export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: string, profile: Profile) => Promise<void> {
   return async (principal, profile) => {
     const partitions = deps.partitions()
+    const kept = partitions.hasKept(principal)
+    if (!kept && !partitions.hasRead(principal)) return
     let remains: Remains | undefined
     try {
-      if (partitions.hasKept(principal)) remains = await letGoOfPins(principal, profile, deps)
+      if (kept) remains = await letGoOfPins(principal, profile, deps)
     } finally {
       partitions.retire(principal, profile)
     }
