@@ -2235,11 +2235,11 @@ PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is see
 
 PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a checkpoint the browser fetches when it starts (the shipped one when the beacon servers cannot be asked), and the time it takes is recorded, on Windows and macOS
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
-  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the shipped checkpoint and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the pinned Helios refuses a network, or the consensus server cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
-  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. The pinned Helios (0.11.1) refuses hoodi and cannot read Sepolia's current bootstrap, and Sepolia's consensus server answers a bootstrap only for a checkpoint finalized in the last minutes; Helios 0.12.0 syncs Hoodi from the shipped checkpoint and Sepolia from a fresh one in about two seconds on a developer machine. Only a run against the real networks says how long the first verified block takes on each system, and whether the Helios release and the checkpoint rule in use settle it
+  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the checkpoint the host chooses (Sepolia only from one fetched moments before; Hoodi also from the shipped one) and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the server is behind the chain or cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
+  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. Helios 0.12.0 syncs Hoodi from the shipped checkpoint or a fresh one in about a second and Sepolia from a fresh one in about a second, but Sepolia's consensus server (Lodestar) publishes a finality update once an epoch and bootstraps only the checkpoint finalized last, and Helios refuses a newest block over 60 seconds old, so Sepolia syncs only in the minute after an update. Only a run against the real networks says how long the first verified block takes on each system, and whether that window is what a person meets
   Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. The browser fetches a fresh checkpoint itself; `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` refresh the shipped fallback. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
   Steps:     1. Launch and switch the row on. 2. Ask eth_chainId and a balance on Sepolia and note the time to the first answer. 3. Do the same on Hoodi. 4. Block the test networks' beacon servers and use a build whose shipped checkpoints are over 14 days old
-  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with "invalid network" or "not available" in the reason and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
+  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with the light client's reason (for Sepolia, "out of sync" or that a server is behind the chain until its server publishes a finality update; "syncCommitteeWitness not available" when the checkpoint is older than an epoch) and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
   Failure:   A hang of more than two minutes with no reason: the sync was not given up. A chain id of another network: the endpoints of two networks are mixed
   Evidence:  The time to the first verified block for each network and system, the reasons seen, and the live test's output
   Status:    open
@@ -3133,3 +3133,32 @@ PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes
   Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
   Status:    open
 ````
+### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
+
+````
+PT-FX-47-1  Helios 0.12.0 proves a .eth name and starts a Hoodi and a Sepolia light client in the verifier host, on Windows and macOS
+  Added:     2026-10-30, FX-47, branch wip/int-FX-47
+  Check:     In a test build with a fresh profile, a .eth name loads as verified by the light client, and with Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a read of Hoodi is answered by Hoodi's light client with chain id 560048 and a read of Sepolia is answered with chain id 11155111 or says why its client is not up to date, while the verified read of the name goes on working
+  Why here:  The light client is WebAssembly run in the verifier host, a utility process: whether version 0.12.0 initialises there and keeps its timers, its clock and its requests inside the host's wrappers depends on the system's Electron build, and the unit tests run the WebAssembly in Node on Linux only. The live tests (ORIVON_LIVE_ETH=1) cover the servers, not the host
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection that reaches the networks, run through the headless launcher; a name that resolves to a Web3site on mainnet (vitalik.eth works), the light client on and Orivon's own servers chosen in Settings > Web3. Test-network reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network named, as PT-S5-08b-3 does
+  Steps:     1. Open the .eth name and wait for the shield. 2. Switch the test networks row on and ask eth_chainId on Hoodi. 3. Switch the row off and on, ask eth_chainId on Sepolia, and if it is unavailable repeat the off and on and the ask every 30 seconds for up to 7 minutes. 4. Open the name again
+  Expected:  Step 1: the name loads with the verified shield. Step 2: 0x88bb0 within a minute. Step 3: 0xaa36a7 when the start falls in the window after a finality update, otherwise unavailable with the light client's reason, never an answer of another chain. Step 4: the name loads verified as before
+  Failure:   The name unverified or "cannot verify" after the bump: a wrapper no longer holds on that system. "invalid network" on Hoodi: the old light client is still in the build. A crash of the verifier host, or its restart in a loop, when a test network starts
+  Evidence:  The shield after steps 1 and 4, the answers of steps 2 and 3 with the time each took, and the verifier host's lines in the main log
+  Status:    open
+````
+### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
+
+````
+PT-FX-43-1  The place a person gives a record type nobody gathers survives a restart, and a source added through the real flow takes it
+  Added:     2026-10-30, FX-43, branch wip/int-FX-43
+  Check:     The Arweave "No source yet" row dragged above the public gateways is still there after the browser is quit and opened again, and the data gathering integration added for Arweave records through "Find one" lands on that row's place, not at the end of the list
+  Why here:  The end-to-end spec installs the row through the registry's own install call and reads the page it draws; only a real catalogue entry, the real install question and a real restart show that the place is written to the profile and that the install flow lands the row where the registry puts it
+  Setup:     The branch's build on a fresh profile. A catalogue the profile holds whose feed lists, for Arweave records, a data gathering integration offered by a real Web3site, so that "Find a source for Arweave records" has one entry to add
+  Steps:     1. Open orivon://integrations/loading and read the table. 2. Drag the Arweave "No source yet" row by its grip above the "Public gateways" row. 3. Quit the browser and open it again; open Loading. 4. Press "Find one" on the Arweave row, choose the entry, Continue, and answer the install question with "Add to browser". 5. Read the table
+  Expected:  Step 1 draws the Arweave row and the Torrent row, in that order, between "Public gateways" and HTTPS. Step 3 draws the Arweave row between "Swarm" and "Public gateways". Step 5 draws the added source in that place with its On | Ask | Off control, no Arweave "No source yet" row, and the Torrent row still between "Public gateways" and HTTPS
+  Failure:   Either row after HTTP in step 1: the rows were added at the end of the order of a new profile. The Arweave row back between the gateways and HTTPS after step 3: the place was not kept. The added source after the gateways or at the end of the list in step 5: it did not take the place of the row
+  Evidence:  A screenshot of the table after steps 1, 3 and 5
+  Status:    open
+````
+

@@ -111,7 +111,9 @@ the row is rebuilt at each start.
 
 **The load order is the registry's one list.** The rows of the `data-gathering` type are the order a name's content is loaded
 in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended
-order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. The type counts its
+order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. A record type no
+built-in row gathers (`loadingGapsSource`) has a placeholder row in the list too, always Off and no source: it holds the place
+of the type until a source of it is installed (a new profile starts with it before HTTPS and HTTP, a stored order gains it last, `withBuiltIns`), `loadOrderOf` leaves it out, and `pageList` sends it as a gap. The type counts its
 `order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
 the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
 still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are
