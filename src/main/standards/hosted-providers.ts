@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
+import { integrationNotOff } from '../integration-host/integration-off.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { SubsystemContext } from '../registry.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -56,6 +57,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return declaration === undefined ? undefined : { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
+    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     log

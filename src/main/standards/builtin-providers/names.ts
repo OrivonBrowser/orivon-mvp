@@ -17,8 +17,8 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
     keys: ['.eth'],
     async call (_code, fn, args, context) {
       if (fn !== 'resolve') throw fail('unavailable', 'no provider can answer this call now')
-      const { caller } = servedForHost(env, context)
-      const reply = await verifier.verifierNameRecords(originOf(caller) ?? caller, args[0] as string, msLeft(env, context), context.signal)
+      const { caller, sender } = servedForHost(env, context)
+      const reply = await verifier.verifierNameRecords(originOf(caller) ?? caller, args[0] as string, msLeft(env, context), context.signal, sender)
       if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
       // Rebuilt field by field: what the page is handed is the module's shape and not whatever else a reply carried.
       const { ownerDefault, records, provenance } = reply

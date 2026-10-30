@@ -27,6 +27,7 @@ import { clearHostPartition } from './host-session.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
+import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -187,28 +188,47 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
       const testing = new Map<Principal, HostSpec>()
       const specOf = (principal: Principal): HostSpec | null => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
+      const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
         specOf,
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
-        installed: () => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))],
+        installed: installedPrincipals,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
       lifetime = manager
       const kept = manager
-      // The person switched Background execution on or off for an integration whose host is up: the host leaves, and starts again if it still has the grant.
+      // The person switched Background execution on or off for an integration already known: a host that is up under the other setting leaves,
+      // and one that now has the grant starts. An integration seen for the first time (an install) starts with the next launch, as before.
+      const lastBackground = new Map<Principal, boolean>()
       const settleBackground = (): void => {
-        for (const principal of made.live()) {
-          const forked = backgroundAtFork.get(principal)
+        const live = new Set(made.live())
+        for (const principal of new Set([...live, ...installedPrincipals()])) {
           const current = specOf(principal)?.background
-          if (forked === undefined || current === undefined || forked === current) continue
+          if (current === undefined) {
+            lastBackground.delete(principal)
+            continue
+          }
+          const before = backgroundAtFork.get(principal) ?? lastBackground.get(principal)
+          lastBackground.set(principal, current)
+          if (before === undefined || before === current) continue
           kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] applying the background setting of a host failed: ${String(error)}`) })
         }
       }
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
+      // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
+      const offSwitch = createOffSwitch({
+        pool: made,
+        installed: installedPrincipals,
+        isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal),
+        resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
+        log: (message) => { console.warn(message) }
+      })
+      integrations.onChange(offSwitch.settle)
+      integrations.grants.onChange(offSwitch.settle)
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,
@@ -242,11 +262,15 @@ export function createIntegrationHostSubsystem (): Subsystem {
             await made.end(principal)
           } finally {
             testing.delete(principal)
+            offSwitch.forget(principal)
             kept.forget(principal)
           }
         },
         onFork: (observer) => { observers.push(observer) },
-        launch: kept.launch,
+        launch: async () => {
+          settleBackground()
+          await kept.launch()
+        },
         functionsFrom: (read) => { functionsOf = read },
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,

@@ -183,6 +183,8 @@ export interface PortDeliveryFrame extends SenderFrameLike {
  * re-established by reloading it mid-call.
  */
 export interface ControlSender {
+  /** The web contents id (Electron's `WebContents.id`). */
+  readonly id?: number
   readonly mainFrame: PortDeliveryFrame | null
   readonly session: unknown
   reload: () => void

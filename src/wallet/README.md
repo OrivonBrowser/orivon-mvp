@@ -10,13 +10,14 @@ says whether a descriptor can serve a Crypto and a list may be used with them. `
 derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
 `compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
 `sign-payloads/index.ts` is the one list of payload types an Account signs. [`nostr/`](nostr/README.md) is the Nostr coin: the
-Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. The design is in
+Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
+Crypto of `ETH_0_1`, its decoder and its three lists. The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
 rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
-except [`keys/`](keys/README.md), the key layer, and [`nostr/`](nostr/README.md), which also depend on the pinned noble and
-scure packages, `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` on the
+except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md) and [`eth/`](eth/README.md), which also depend on the pinned noble and
+scure packages (and `eth/` on `viem`), `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` and `eth/` on the
 types of [`src/standards/`](../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
