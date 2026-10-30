@@ -12,15 +12,16 @@ one sentence on what the node does for the person, and the figures known of it. 
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()` |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
 | `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
+| `integration-actions.ts` | what Review and Remove do on the card of an integration that waits for the person to accept its publisher: Review is the update service's, Remove asks first and then removes |
 
-**Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts` and `networks-panel.ts` import `electron`; the other three are pure and run under
+**Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`; the other three are pure and run under
 plain vitest.
 
 **What it depends on.** [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
 `../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
-[`../integrations/`](../integrations/) (the registry, the health and the mirrors it starts) and [`../wallet/wallet-health.ts`](../wallet/wallet-health.ts) (how the built-in Account is doing).
+[`../integrations/`](../integrations/) (the registry, the health and the mirrors it starts), [`../wallet/wallet-health.ts`](../wallet/wallet-health.ts) (how the built-in Account is doing), and, for `integration-actions.ts`, [`../consent/ask-caller.ts`](../consent/ask-caller.ts) and `ctx.integrationInstall`.
 
 **What it must never import.** The broker, the loader, or anything that opens a connection: it reads what the nodes
 report and writes a setting, nothing else; `builtins-runner.ts` also starts the registry's mirrors of settings and extensions, which write rows of the

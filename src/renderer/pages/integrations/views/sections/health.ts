@@ -7,7 +7,7 @@ import { command } from '../command.js'
 import { frame } from './frame.js'
 import { stateControl } from './state-control.js'
 
-const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', failing: 'danger', off: 'idle' } as const
+const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
 export const healthSection: EntrySection = {
   id: 'health',

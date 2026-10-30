@@ -19,6 +19,14 @@ export type NetworksCommand =
   | { type: 'close' }
   /** The button on an integration's card: the popup gives way to the Integrations page, at its Health view. No argument. */
   | { type: 'openIntegrations' }
+  /** The Review or Remove button on a card of an integration that waits for the person to accept its publisher. `id` is the row's id, `<origin>#<declarationId>`. */
+  | { type: 'integrationAction', id: string, action: IntegrationAction }
+
+/** What a card of a stopped integration offers. */
+export type IntegrationAction = 'review' | 'remove'
+const INTEGRATION_ACTIONS: readonly unknown[] = ['review', 'remove']
+/** The longest row id a card can name: an origin, a `#` and a declaration id. */
+const MAX_ROW_ID = 2200
 
 /** How often the figures (memory, CPU, bytes) are pushed while the popup is open. */
 export const REFRESH_MS = 2_000
@@ -52,7 +60,8 @@ export function registerNetworksIpc (
   onContentHeight: (height: number) => void = () => {},
   closePanel: () => void = () => {},
   timers: NetworksTimers = REAL_TIMERS,
-  openIntegrations: () => void = () => {}
+  openIntegrations: () => void = () => {},
+  integrationAction: (id: string, action: IntegrationAction) => void = () => {}
 ): () => void {
   let lastPush = Number.NEGATIVE_INFINITY
   const push = (): void => {
@@ -89,6 +98,10 @@ export function registerNetworksIpc (
       case 'openIntegrations':
         // The page is fixed in the main process: the popup says only that the button was pressed.
         setImmediate(openIntegrations)
+        return
+      case 'integrationAction':
+        // Typed on the wire, not trusted: the renderer picks the payload, and main finds the integration by this id alone.
+        if (typeof command.id === 'string' && command.id.length <= MAX_ROW_ID && INTEGRATION_ACTIONS.includes(command.action)) setImmediate(() => { integrationAction(command.id, command.action) })
         return
     }
   })
