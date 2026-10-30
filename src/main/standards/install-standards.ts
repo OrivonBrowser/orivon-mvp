@@ -11,7 +11,10 @@ import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
-import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
+import { createNetworkNodes } from '../network-nodes/builtins.js'
+import { nodeConditions } from '../network-nodes/node-conditions.js'
+import type { NodeSources } from '../network-nodes/builtins.js'
+import { BUILTIN_ROW_PROVIDERS, RATER, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
@@ -29,6 +32,8 @@ export interface InstallStandardsInputs {
   /** The Web3 Score providers' side of an installed provider's connection level. */
   readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'>
   readonly verifier: BuiltinVerifier
+  /** How the nodes of the main process reach the network; without it they do not answer. */
+  readonly nodes?: NodeSources
   readonly now?: () => number
 }
 
@@ -42,7 +47,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -57,6 +62,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
+  }
+  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile } })
+  for (const node of made) {
+    standards.providers.add(node.provider)
+    standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
@@ -73,6 +83,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
+    for (const node of made) table.bind(node.rowId, node.provider.id)
     standards.providers.govern(table)
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },

@@ -10,7 +10,8 @@ import { ETH_NET_PROVIDER_ID } from './eth-net.js'
 import { IPFS_PROVIDER_ID } from './ipfs.js'
 import { SWARM_PROVIDER_ID } from './swarm.js'
 
-const RATER = 'Orivon'
+/** Who rates what the browser ships. */
+export const RATER = 'Orivon'
 
 export const BUILTIN_CONNECTION: Readonly<Record<string, ConnectionLevel>> = {
   [ETH_NET_PROVIDER_ID]: 2,

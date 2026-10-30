@@ -113,7 +113,7 @@ describe('installing the standards', () => {
   it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal))
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined)
   })
 
   it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
@@ -139,7 +139,7 @@ describe('installing the standards', () => {
     const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt']), never)).toEqual({ bytes: new Uint8Array([9]), identity: `arw:${TXID}` })
-    expect(verifier.verifierRecordFetch).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 4 * 1024 * 1024, expect.any(Number), SITE, expect.any(AbortSignal))
+    expect(verifier.verifierRecordFetch).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 4 * 1024 * 1024, expect.any(Number), SITE, expect.any(AbortSignal), undefined)
     expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'mount', ['arw', TXID, 'key']), never))).toBe('denied')
     expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['https', 'https://example.com/']), never))).toBe('invalid')
     expect(verifier.verifierRecordFetch).toHaveBeenCalledOnce()
@@ -151,7 +151,7 @@ describe('installing the standards', () => {
   it('looks a .eth name up as the site that asked, and lists no cryptocurrency code before an integration brings one', async () => {
     const { standards, verifier } = setup()
     expect(await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })
-    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal))
+    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
@@ -169,7 +169,7 @@ describe('installing the standards', () => {
     vi.mocked(verifier.verifierEthRpc).mockResolvedValueOnce({ ok: true, result: hash, answeredBy: { provider: 'helios', proven: false } })
     expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(hash)
     expect(verifier.verifierEthRpc).toHaveBeenCalledOnce()
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal))
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined)
   })
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
