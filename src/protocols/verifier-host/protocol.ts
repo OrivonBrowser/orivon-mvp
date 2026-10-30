@@ -448,6 +448,8 @@ export type ToHost =
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
+  /** The answer to `checkpoint-wanted` `id`: a finalized block root for that network's light client to start from, absent when the shell has none to give. */
+  | { readonly type: 'checkpoint-given', readonly id: number, readonly root?: string }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -490,3 +492,5 @@ export type FromHost =
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
+  /** A test network's light client is starting, or starting again: main answers with `checkpoint-given` of the same `id`, and only while the person has test networks on. */
+  | { readonly type: 'checkpoint-wanted', readonly id: number, readonly network: EthTestNetwork }

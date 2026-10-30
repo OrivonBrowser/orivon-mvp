@@ -102,6 +102,10 @@ function main (): void {
       host?.then((running) => { running.gatherReply(message) }, () => {})
       return
     }
+    if (message.type === 'checkpoint-given') {
+      host?.then((running) => { running.checkpointGiven(message) }, () => {})
+      return
+    }
     if (message.type === 'cancel') {
       requests.cancel(message.id)
       return

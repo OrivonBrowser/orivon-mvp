@@ -3,6 +3,7 @@
 // only while the host was given `ethTestnets`; without it every read of one is answered `unavailable`. A read leaves by the route the page's
 // does: a website in a tunnel's profile through that tunnel's own client, any other through the browser's, as a mainnet read does.
 
+import type { CheckpointAsker } from './checkpoint-asker.js'
 import { DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import { fixtureEthSource, offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
@@ -15,7 +16,13 @@ import { pageCcipDeps } from './protocols.js'
 import type { HostDeps } from './service.js'
 import { tunnelCcipDeps } from './tunnel-protocols.js'
 
-function sourceOf (network: EthTestNetwork, tunnel: TunnelRoute | undefined, config: HostConfig, deps: HostDeps): EthSource {
+/**
+ * The longest wait between two tries of a test network's client that failed to start. Sepolia's consensus server gives a client what it needs for
+ * about a minute in every epoch of 6.4 minutes, so tries five minutes apart would find that minute by luck; each try asks for a new checkpoint.
+ */
+const RETRY_MS = 30_000
+
+function sourceOf (network: EthTestNetwork, tunnel: TunnelRoute | undefined, config: HostConfig, deps: HostDeps, checkpoints: CheckpointAsker): EthSource {
   const testnets = config.ethTestnets
   if (testnets === undefined) return offEthSource(TESTNETS_OFF_REASON)
   const fetch = tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel)
@@ -27,19 +34,20 @@ function sourceOf (network: EthTestNetwork, tunnel: TunnelRoute | undefined, con
   if ('off' in reach) return offEthSource(`the ${network} servers cannot be used: ${reach.off}`)
   const pace = paceOn(routeFor(tunnel !== undefined || config.front !== undefined))
   // The shell stores the checkpoint and shows the state of the mainnet client alone, so a test network's client reports nothing.
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(client, reach.send, () => {}, tunnel, { syncWaitMs: pace.syncWaitMs, startAfterMs: 0 }))
+  // The checkpoint in the config was fetched when the host started: the client asks for a newer one each time it starts, as its server holds only the latest.
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(client, reach.send, () => {}, tunnel, { syncWaitMs: pace.syncWaitMs, startAfterMs: 0, maxRetryMs: RETRY_MS }, async () => await checkpoints.ask(network)))
   const ccip = tunnel === undefined ? pageCcipDeps(config, deps) : tunnelCcipDeps(fetch)
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
 }
 
 /** The source of a test network on a route, made once for each pair so its client is. */
-export function testnetSources (config: HostConfig, deps: HostDeps): (network: EthTestNetwork, tunnel: TunnelRoute | undefined) => EthSource {
+export function testnetSources (config: HostConfig, deps: HostDeps, checkpoints: CheckpointAsker): (network: EthTestNetwork, tunnel: TunnelRoute | undefined) => EthSource {
   const made = new Map<string, EthSource>()
   return (network, tunnel) => {
     const key = `${tunnel ?? 'direct'}/${network}`
     let source = made.get(key)
     if (source === undefined) {
-      source = sourceOf(network, tunnel, config, deps)
+      source = sourceOf(network, tunnel, config, deps, checkpoints)
       made.set(key, source)
     }
     return source
