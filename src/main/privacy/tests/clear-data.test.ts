@@ -83,6 +83,39 @@ describe('clearing browsing data', () => {
     expect(forgetLoadChoices).toHaveBeenCalledTimes(2)
   })
 
+  it('forgets the integrations sites were let run for themselves with site settings and with all history, and not with the cache, site data or a part of history', async () => {
+    const forgetOnTheFly = vi.fn(async () => {})
+    const { deps } = setup()
+    const withOwn = { ...deps, forgetOnTheFly }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withOwn)
+    expect(forgetOnTheFly).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withOwn)
+    expect(forgetOnTheFly).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withOwn)
+    expect(forgetOnTheFly).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends the hosts of the integrations sites run for themselves when site data is cleared, and keeps their choices', async () => {
+    const endOnTheFlyHosts = vi.fn(async () => {})
+    const forgetOnTheFly = vi.fn(async () => {})
+    const { deps } = setup()
+    await clearBrowsingData({ ...NOTHING, cache: true, history: 'week' }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })
+    expect(endOnTheFlyHosts).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })
+    expect(endOnTheFlyHosts).toHaveBeenCalledTimes(1)
+    expect(forgetOnTheFly).not.toHaveBeenCalled()
+  })
+
+  it('reports the site data when a host cannot be ended, and the integrations when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings, websites } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const endOnTheFlyHosts = vi.fn(async () => { throw new Error('did not exit') })
+    const forgetOnTheFly = vi.fn(async () => { throw new Error('did not exit') })
+    expect(await clearBrowsingData({ ...NOTHING, siteData: true, siteSettings: true }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })).toEqual({ ok: false, failed: ['siteData', 'onTheFly'] })
+    expect(websites.clearData).toHaveBeenCalled()
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the load choices when forgetting them fails, and still clears the rest', async () => {
     const { deps, siteSettings } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

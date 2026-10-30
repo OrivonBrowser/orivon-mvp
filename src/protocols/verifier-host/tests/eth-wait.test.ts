@@ -36,6 +36,18 @@ describe('the wait on Ethereum a resolution reports', () => {
     expect(new Set(ids).size).toBe(2)
   })
 
+  it('reports nothing while the predicate says another reports the wait, and reads the predicate at each resolution', async () => {
+    const { sent, post } = posts()
+    let reporting = false
+    const inner: NameResolver = { id: 'ens', namespaces: ['.eth'], resolve: async () => [] }
+    const resolver = reportingEthWait(inner, post, () => reporting)
+    await resolver.resolve('a.eth')
+    expect(sent).toEqual([])
+    reporting = true
+    await resolver.resolve('b.eth')
+    expect(states(sent)).toEqual(['start ETH_NET_0_1_READONLY load of b.eth', 'end ETH_NET_0_1_READONLY load of b.eth'])
+  })
+
   it('wraps a resolver so each resolution is a wait, and keeps its answer and its failure', async () => {
     const { sent, post } = posts()
     const inner: NameResolver = { id: 'ens', namespaces: ['.eth'], resolve: async (name) => { if (name === 'no.eth') throw new ResolutionError('not-found', 'no'); return [] } }

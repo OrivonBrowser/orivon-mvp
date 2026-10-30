@@ -19,7 +19,9 @@ of its own. The session is named by the declaration, `persist:integration-<64 he
 `<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
 browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
 channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
-integration is added, and each host of the origin reads it, read-only, at the hash the person accepted.
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
 
 A host:
 
@@ -273,6 +275,17 @@ afterwards never runs, and one changed before it is refused. The document's prel
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
+**Libraries.** A component may link libraries its site declares (`type: library`, whose `module` is a component and whose jco output sits
+beside it, as a component's does). Its world imports `orivon:lib/<name>@<version>`, a WIT interface, and the browser links it to the
+library declared as `lib.<name>@<version>`: the library is instantiated from its own output, in the component's Worker, and what it exports
+is handed to the component as that import. The library has its own memory and no grants of its own: it is given the clocks, the random
+numbers and the stream types of the component's host and nothing else, never its files, command line or sockets, and it cannot call a
+code. Its output is held and checked at the host's start as the component's is (each file against its leaf in the pin, the module against its
+declared hash), and an install refuses a library whose glue names a socket, a file, the command line, http or a code. A library is
+transpiled with nothing asynchronous (`jco transpile lib.wasm --name lib -o lib.p2 --instantiation async --async-mode sync --no-nodejs-compat`),
+because it answers where it is called; a function it exports that would answer later is refused when the component starts. A site that
+declares no library for an import leaves the component unstarted, with the id it lacks in the log.
+
 **Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
 
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
@@ -297,8 +310,13 @@ the practice tests. The component has no listener and no datagram socket at any 
 makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there.
-In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
-conformance vectors run through the component runner.
+An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
+but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
+reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
+reads as `PermissionDenied`. Glue that names `wasi:http` is refused there as everywhere. The vectors of the node's codes go through
+the host's channel, so a vector that expects an answer from the network fails the node unless the author marked it `live`, which an
+install skips. The host is ended and its storage cleared before the install goes on, and a component that fails a vector is never
+added.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving

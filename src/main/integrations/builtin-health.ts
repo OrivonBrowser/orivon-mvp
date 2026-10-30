@@ -7,12 +7,16 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { STOP_WORDS } from '../../integrations/publisher.js'
+import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
-import { ESPLORA_NODE_ID } from '../network-nodes/builtins.js'
+import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
+import type { AccountHealth } from '../wallet/wallet-health.js'
+import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
@@ -26,9 +30,13 @@ export interface HealthSources {
   readonly ipfs: { readonly state: () => LocalNodeState }
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
+  /** The built-in Account's condition; without it the Account works. */
+  readonly wallet?: { readonly account: () => AccountHealth }
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
+  /** Why an installed integration is stopped until the person accepts its publisher, or undefined when it is not (`GrantStore.get(principal)?.stopped`). */
+  readonly stopOf?: (principal: Principal) => PublisherStop | undefined
   /** Whether the router has a provider for a code (`UseRouter.hasProvider`). */
   readonly hasProvider: (code: string, caller: Principal) => boolean
   /** How an installed integration's host is doing, when it is not simply working (`IntegrationLifetime.conditionOf`). */
@@ -129,12 +137,12 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case HELIOS_ID: return lightClientHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
-    case ESPLORA_NODE_ID: return nodeFailing(entry, sources)
-    default: return hostedHealth(entry, sources)
+    case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
+    default: return isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
   }
 }
 
-/** A node of the main process works until three calls inside ten minutes found no server to answer them, and works again once it answers. */
+/** A node of the main process works until three calls inside ten minutes found no server (or, for the price node, no Ethereum read) to answer them, and works again once it answers. */
 function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
   const failure = sources.nodeCondition?.(entry.id)
   return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
@@ -167,6 +175,11 @@ export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
   return {
     onChange: sources.onChange,
     healthOf (entry) {
+      const stop = entry.builtIn || entry.principal === undefined ? undefined : sources.stopOf?.(entry.principal)
+      if (stop !== undefined && sources.revocationOf(entry) === undefined) {
+        failingSince.delete(entry.id)
+        return { status: 'needs-ok', reason: STOP_WORDS[stop.reason] }
+      }
       const turnedOff = sources.revocationOf(entry)
       if (turnedOff !== undefined) {
         failingSince.delete(entry.id)

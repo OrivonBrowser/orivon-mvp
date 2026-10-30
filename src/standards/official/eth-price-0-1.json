@@ -83,7 +83,7 @@
     }
   },
   "behaviour": {
-    "text": "price answers the price of one ether in the currency as a decimal string, the time it was taken in milliseconds since 1970, and the number of independent sources that agreed. A provider asks its sources in order and moves to the next when one does not answer within 5 seconds. The answer is the median of the sources that answered; when two of them differ by more than 2 percent, or fewer than 2 answer, the call fails with unavailable. These limits are provisional until the first provider implements the code.",
+    "text": "price answers the price of one ether in the currency as a decimal string, the time it was taken in milliseconds since 1970, and the number of independent sources that agreed. A provider that asks several sources asks them in order and moves to the next when one does not answer within 5 seconds. The answer is the median of the sources that answered; when two of them differ by more than 2 percent, or fewer than 2 answer, the call fails with unavailable. A provider whose one source is an on-chain feed that many operators report to answers with 1 source, refuses an update older than 2 hours, and fails with unavailable for a currency it has no feed for. These limits are provisional until a provider that asks several sources implements the code.",
     "vectors": [
       {
         "fn": "price",

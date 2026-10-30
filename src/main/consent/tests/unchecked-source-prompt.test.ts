@@ -1,14 +1,17 @@
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeCapabilityGrant } from '../grant-prompt-render.js'
 import { formatOriginForDisplay } from '../grant-prompt-origin.js'
 import { grantKey } from '../broad-grants.js'
+import { liveDoublePress } from '../../shell/question/question-rows.js'
 
 // askAboutUncheckedSource asks through askQuestion, replaced first, as install-consent-prompt.test.ts does: the spec
 // that reaches the panel and the way an answer is read are this suite's job; how the panel draws a spec is the shell's.
 
 const askQuestion = vi.fn()
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
-vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
+const holdNavigation = vi.fn(() => () => {})
+vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation }))
 
 const { askAboutUncheckedSource, uncheckedSourceQuestion } = await import('../unchecked-source-prompt.js')
 const { normaliseSpec, viewOf } = await import('../../shell/question/question-spec.js')
@@ -31,6 +34,19 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.message).toBe('Orivon cannot check what pick.example.org sends, and the server can change it at any time. pick.eth holds permissions you gave it while its files were checked.')
     expect(spec.warning).toBe(true)
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+  })
+
+  it('names the Ethereum node instead of a server when the node chose what the name points to', () => {
+    const spec = uncheckedSourceQuestion(facts({ node: 'dRPC' }))
+    expect(spec.title).toBe('pick.eth now loads what dRPC says')
+    expect(spec.message).toBe('dRPC is an Ethereum node you use, and it does not prove its answers, so Orivon cannot tell that what it says pick.eth points to is what its owner chose. pick.eth holds permissions you gave it while its files were checked.')
+    expect(spec.message).not.toContain('pick.example.org')
+    expect(spec.buttons).toEqual(['Not now', 'Load what the node says'])
+    expect(spec.choicesNote).toBe('Switch off what it should not keep when it loads what the node says.')
+    expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.doublePress).toEqual([LOAD])
+    expect(spec.doublePressNote).toBe('Press Load what the node says twice: it keeps every permission still switched on.')
   })
 
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
@@ -63,11 +79,25 @@ describe('uncheckedSourceQuestion', () => {
     }
   })
 
-  it('makes Load a double press while a broad grant is switched on, and Not now never one', () => {
+  it('makes Load a double press whatever the rows are, and Not now never one', () => {
     const spec = uncheckedSourceQuestion(facts())
-    expect(spec.doublePressWhenRisky).toEqual([LOAD])
-    expect(spec.doublePress).toBeUndefined()
+    expect(spec.doublePress).toEqual([LOAD])
+    expect(spec.doublePressNote).toBe('Press Load from the server twice: it keeps every permission still switched on.')
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+  })
+
+  it('needs the second press when the only grant is a camera or a microphone, which the table calls medium', () => {
+    for (const capability of ['media.camera', 'media.microphone'] as const) {
+      const only = { key: grantKey(capability, []), capability, patterns: [] }
+      const spec = uncheckedSourceQuestion(facts({ grants: [only] }))
+      expect(spec.choices?.[0]?.risk).toBe('medium')
+      expect(liveDoublePress(spec, undefined)).toEqual([LOAD])
+      expect(liveDoublePress(spec, new Set(['0']))).toEqual([LOAD])
+    }
+  })
+
+  it('keeps the second press with every row switched off, so it never depends on which rows are left', () => {
+    expect(liveDoublePress(uncheckedSourceQuestion(facts()), new Set())).toEqual([LOAD])
   })
 
   it('styles a grant as a warning although its own wording does not, because it is broad', () => {
@@ -186,6 +216,70 @@ describe('askAboutUncheckedSource', () => {
     askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
     const controller = new AbortController()
     await askAboutUncheckedSource(undefined, facts(), controller.signal)
-    expect(askQuestion.mock.calls[0]?.[2]).toEqual({ signal: controller.signal })
+    const given = (askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal
+    expect(given.aborted).toBe(false)
+    controller.abort()
+    expect(given.aborted).toBe(true)
+  })
+})
+
+describe('askAboutUncheckedSource, about the page the tab shows', () => {
+  class Tab extends EventEmitter {
+    isDestroyed (): boolean { return false }
+  }
+  const SITE = 'https://pick.eth'
+  /** A tab that is on `origin` until `leave` is called; the question panel closes as an Escape would when its signal aborts. */
+  function rig () {
+    const contents = new Tab()
+    let now = SITE
+    const caller = { window: () => undefined, stillOn: (origin: string) => origin === now, contents: () => contents }
+    askQuestion.mockReset()
+    holdNavigation.mockClear()
+    return { contents, caller, leave: (to: string) => { now = to; contents.emit('did-navigate') } }
+  }
+  const pendingUntilAborted = async (_target: unknown, _spec: unknown, options: { signal?: AbortSignal }): Promise<Record<string, unknown>> =>
+    await new Promise((resolve) => { options.signal?.addEventListener('abort', () => { resolve({ response: NOT_NOW, checkboxChecked: false }) }, { once: true }) })
+
+  it('holds the tab where it is while the question is open, and lets go after it', async () => {
+    const { caller, contents } = rig()
+    const release = vi.fn()
+    holdNavigation.mockReturnValueOnce(release)
+    askQuestion.mockImplementationOnce(async () => { expect(release).not.toHaveBeenCalled(); return pressed(NOT_NOW) })
+    await askAboutUncheckedSource(caller as never, facts())
+    expect(holdNavigation).toHaveBeenCalledWith(contents)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('withdraws the question when the tab moves to another site, and loads nothing', async () => {
+    const { caller, leave } = rig()
+    askQuestion.mockImplementationOnce(pendingUntilAborted)
+    const asked = askAboutUncheckedSource(caller as never, facts())
+    leave('https://other.eth')
+    expect(await asked).toEqual({ load: false, kept: [], dropped: [] })
+    expect((askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal.aborted).toBe(true)
+  })
+
+  it('stays open when the tab shows a new page of the same site, which is what its own reload is', async () => {
+    const { caller, leave, contents } = rig()
+    askQuestion.mockImplementationOnce(pendingUntilAborted)
+    const asked = askAboutUncheckedSource(caller as never, facts())
+    leave(SITE)
+    expect((askQuestion.mock.calls[0]?.[2] as { signal: AbortSignal }).signal.aborted).toBe(false)
+    contents.emit('destroyed')
+    expect(await asked).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('loads nothing for a press that arrives after the tab left the site', async () => {
+    const { caller, leave } = rig()
+    askQuestion.mockImplementationOnce(async () => { leave('https://other.eth'); return pressed(LOAD, ['0', '1']) })
+    expect(await askAboutUncheckedSource(caller as never, facts())).toEqual({ load: false, kept: [], dropped: [] })
+  })
+
+  it('stops watching the tab once it is answered', async () => {
+    const { caller, contents } = rig()
+    askQuestion.mockResolvedValueOnce(pressed(NOT_NOW))
+    await askAboutUncheckedSource(caller as never, facts())
+    expect(contents.listenerCount('did-navigate')).toBe(0)
+    expect(contents.listenerCount('destroyed')).toBe(0)
   })
 })

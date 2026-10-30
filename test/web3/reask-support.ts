@@ -135,7 +135,7 @@ export async function heldQuestion (app: ElectronApplication, name: string, time
   return found
 }
 
-/** Waits out the guard of the panel and presses the button with this label, twice for the one that asks for a double press (Load from the server, while a grant is high or severe). The panel may close under the click. */
+/** Waits out the guard of the panel and presses the button with this label, twice for the one that asks for a double press (Load from the server). The panel may close under the click. */
 export async function pressHeld (panel: Page, label: string): Promise<void> {
   try {
     await panel.waitForSelector('.q:not(.arming)', { timeout: 10_000 })

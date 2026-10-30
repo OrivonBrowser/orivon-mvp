@@ -98,8 +98,24 @@ function main (): void {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
+    if (message.type === 'eth-providers') {
+      host?.then((running) => { running.ethProviders(message.providers) }, () => {})
+      return
+    }
+    if (message.type === 'name-resolvers') {
+      host?.then((running) => { running.nameResolvers(message.resolvers) }, () => {})
+      return
+    }
+    if (message.type === 'code-reply') {
+      host?.then((running) => { running.codeReply(message) }, () => {})
+      return
+    }
     if (message.type === 'gather-reply') {
       host?.then((running) => { running.gatherReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'checkpoint-given') {
+      host?.then((running) => { running.checkpointGiven(message) }, () => {})
       return
     }
     if (message.type === 'cancel') {

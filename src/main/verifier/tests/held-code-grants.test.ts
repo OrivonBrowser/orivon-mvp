@@ -53,34 +53,40 @@ function rig (initial: CodeGrant[]) {
   return { held, revoked, choices, reloads, source, notify: (scope?: 'code') => { for (const listener of listeners) listener(ORIGIN, scope) } }
 }
 
-const grant = (code: string, group: string, givenUnder?: 'checked' | 'unchecked'): CodeGrant => ({ principal: ORIGIN, code, group, grantedAt: 0, duration: 'remembered', askedAtInstall: false, ...(givenUnder === undefined ? {} : { givenUnder }) })
+const grant = (code: string, group: string, givenUnder?: 'checked' | 'unchecked-https' | 'unchecked-http'): CodeGrant => ({ principal: ORIGIN, code, group, grantedAt: 0, duration: 'remembered', askedAtInstall: false, ...(givenUnder === undefined ? {} : { givenUnder }) })
 const keyOf = (code: string, group: string): string => `use:${code}:${group}`
 
 beforeEach(() => { askAbout.mockReset() })
 
 describe('the code grants a site is asked about again', () => {
   it('holds a site with a group at risk 8 or above given while its files were checked', () => {
-    expect(rig([grant(SIGN, 'sign', 'checked')]).source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig([grant(SIGN, 'sign', 'checked')]).source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   it('holds for a group with no record of the page it was given on, since nothing says the person saw an unchecked one', () => {
-    expect(rig([grant(SIGN, 'sign')]).source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig([grant(SIGN, 'sign')]).source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
-  it('does not hold for a group given while the page was already unchecked, or for one below risk 8', () => {
-    expect(rig([grant(SIGN, 'sign', 'unchecked')]).source.holds(ORIGIN)).toEqual([])
+  it('does not hold for a group below risk 8', () => {
     expect(rig([grant(SIGN, 'public', 'checked'), grant(READ, 'read', 'checked')]).source.holds(ORIGIN)).toEqual([])
+  })
+
+  it('does not hold over the transport a group was given under, or a stronger one, and holds over a weaker one', () => {
+    expect(rig([grant(SIGN, 'sign', 'unchecked-https')]).source.holds(ORIGIN)).toEqual(['http', 'node'])
+    expect(rig([grant(SIGN, 'sign', 'unchecked-http')]).source.holds(ORIGIN)).toEqual(['node'])
   })
 
   it('does not hold for a code no module describes now', () => {
     expect(rig([grant('GONE_0_1', 'x', 'checked')]).source.holds(ORIGIN)).toEqual([])
   })
 
-  it('stops holding once the group is confirmed over both transports', () => {
+  it('stops holding once the group is confirmed over every transport', () => {
     const { source, choices } = rig([grant(SIGN, 'sign', 'checked')])
     choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'https')
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
     choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'http')
+    expect(source.holds(ORIGIN)).toEqual(['node'])
+    choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'node')
     expect(source.holds(ORIGIN)).toEqual([])
   })
 
@@ -90,6 +96,41 @@ describe('the code grants a site is asked about again', () => {
     rigged.held.set(ORIGIN, [])
     rigged.notify('code')
     expect(rigged.choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+  })
+})
+
+describe('a group given on an unchecked page, over the transport it was given under', () => {
+  const HTTP = { ...NOTICE, row: 'http' }
+
+  it('is asked about again when the site next loads over plain HTTP, and not when it loads over HTTPS', async () => {
+    const { source } = rig([grant(SIGN, 'sign', 'unchecked-https')])
+    askAbout.mockResolvedValue({ load: false, kept: [], dropped: [] })
+    await source.held(NOTICE)
+    expect(askAbout).not.toHaveBeenCalled()
+    await source.held(HTTP)
+    expect(askAbout.mock.calls[0]?.[1]).toMatchObject({ scheme: 'http', others: [{ key: keyOf(SIGN, 'sign') }] })
+  })
+
+  it('is confirmed for the transport it was asked over, and stays held over the ones it was not', async () => {
+    const { source, choices } = rig([grant(SIGN, 'sign', 'unchecked-https')])
+    askAbout.mockResolvedValue({ load: true, kept: [keyOf(SIGN, 'sign')], dropped: [] })
+    await source.held(HTTP)
+    expect(choices.confirmedGrants(ORIGIN, 'http')).toEqual([keyOf(SIGN, 'sign')])
+    expect(source.holds(ORIGIN)).toEqual(['node'])
+  })
+
+  it('keeps a confirmation of a held group while it is held over either transport', () => {
+    const rigged = rig([grant(SIGN, 'sign', 'unchecked-https')])
+    rigged.choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'http')
+    rigged.notify('code')
+    expect(rigged.choices.confirmedGrants(ORIGIN, 'http')).toEqual([keyOf(SIGN, 'sign')])
+  })
+
+  it('is never asked about when it was given over plain HTTP, on either server transport', async () => {
+    const { source } = rig([grant(SIGN, 'sign', 'unchecked-http')])
+    await source.held(NOTICE)
+    await source.held(HTTP)
+    expect(askAbout).not.toHaveBeenCalled()
   })
 })
 
@@ -119,7 +160,7 @@ describe('the question for a site that holds code grants', () => {
     await source.held(NOTICE)
     expect(revoked).toEqual([])
     expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([keyOf(SIGN, 'sign')])
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
   })
 
   it('on Not now changes nothing', async () => {
@@ -128,6 +169,6 @@ describe('the question for a site that holds code grants', () => {
     await source.held(NOTICE)
     expect(revoked).toEqual([])
     expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
-    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 })

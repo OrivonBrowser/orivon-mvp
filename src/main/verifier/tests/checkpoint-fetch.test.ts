@@ -337,7 +337,7 @@ describe('CheckpointFetcher', () => {
   const success: FetchOutcome = { ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A, B] } }
   const failure: FetchOutcome = { ok: false, problem: 'disagree' }
 
-  function fetcher (outcomes: Array<FetchOutcome | Error | Promise<FetchOutcome>>): { fetcher: CheckpointFetcher, clock: { now: number }, runs: () => number } {
+  function fetcher (outcomes: Array<FetchOutcome | Error | Promise<FetchOutcome>>, backoff?: { firstMs: number, maxMs: number }): { fetcher: CheckpointFetcher, clock: { now: number }, runs: () => number } {
     const clock = { now: 1_000_000 }
     let runs = 0
     const instance = new CheckpointFetcher({
@@ -346,7 +346,8 @@ describe('CheckpointFetcher', () => {
         if (next instanceof Error) throw next
         return await next!
       },
-      now: () => clock.now
+      now: () => clock.now,
+      ...(backoff !== undefined && { backoff })
     })
     return { fetcher: instance, clock, runs: () => runs }
   }
@@ -370,6 +371,25 @@ describe('CheckpointFetcher', () => {
     expect(await f.renew()).toEqual(failure)
     expect(runs()).toBe(1)
     expect(f.lastProblem()).toBe('disagree')
+  })
+
+  it('waits the time it was given after a failure, doubling to the longest, instead of the ordinary wait', async () => {
+    const { fetcher: f, clock, runs } = fetcher([failure, failure, failure, success], { firstMs: 10_000, maxMs: 25_000 })
+    await f.renew()
+    clock.now += 9_999
+    expect(f.mayAttempt()).toBe(false)
+    clock.now += 1
+    expect(f.mayAttempt()).toBe(true)
+    await f.renew()
+    clock.now += 19_999
+    expect(f.mayAttempt()).toBe(false)
+    clock.now += 1
+    await f.renew()
+    clock.now += 24_999
+    expect(f.mayAttempt(), 'the third wait is cut to the longest').toBe(false)
+    clock.now += 1
+    expect(f.mayAttempt()).toBe(true)
+    expect(runs()).toBe(3)
   })
 
   it('asks again once the wait has passed, and forgets the failure after a success', async () => {

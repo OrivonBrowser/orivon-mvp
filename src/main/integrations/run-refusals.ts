@@ -103,3 +103,16 @@ export const tooMany = (names: readonly string[]): RunRefusal =>
 
 export const notSaved = (): RunRefusal =>
   refusal('not-saved', 'Orivon could not save the change, so nothing was added.')
+
+/**
+ * The refusal of a check, in words about an update: the checks of an install and of an update are the same, and the words of the ones
+ * that start a host say the integration is not added.
+ */
+export function inUpdate (refused: RunRefusal): RunRefusal {
+  switch (refused.code) {
+    case 'node-unchecked': return refusal('node-unchecked', 'This version of Orivon cannot test an integration of this site that runs as a page, so nothing of this site was updated.')
+    case 'node-not-started': return refusal('node-not-started', 'Orivon could not start an integration of this site to test it, so nothing of this site was updated.')
+    case 'node-not-stopped': return refusal('node-not-stopped', 'Orivon could not stop an integration of this site after testing it, so nothing of this site was updated.')
+    default: return refused
+  }
+}

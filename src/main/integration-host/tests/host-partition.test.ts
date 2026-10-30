@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { profileOfPartition, profilePartition } from '../../route/site-partition.js'
-import { hostKey, hostPartition, isHostPartition } from '../host-partition.js'
+import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind } from '../host-partition.js'
 
 const ORIGIN = 'https://offer.example'
 
@@ -37,9 +37,10 @@ describe('hostPartition', () => {
 describe('isHostPartition', () => {
   const key = 'a'.repeat(64)
 
-  it('accepts exactly the two forms', () => {
+  it('accepts exactly the three forms', () => {
     expect(isHostPartition(`persist:integration-${key}`)).toBe(true)
     expect(isHostPartition(`integration-${key}`)).toBe(true)
+    expect(isHostPartition(`integration-otf-${key}`)).toBe(true)
   })
 
   it.each([
@@ -50,7 +51,8 @@ describe('isHostPartition', () => {
     `persist:integration-${'a'.repeat(65)}`,
     `persist:integration-${'A'.repeat(64)}`,
     `persist:integration-otf-${key}`,
-    `integration-otf-${key}`,
+    `integration-otf-${'a'.repeat(63)}`,
+    `integration-otf-${key}-x`,
     `persist:integration-${key}-x`,
     `x-persist:integration-${key}`,
     'persist:integration-tunnel-profile',
@@ -71,5 +73,22 @@ describe('isHostPartition', () => {
         expect(profileOfPartition(name)).toBe(profile)
       }
     }
+  })
+})
+
+describe('onTheFlyPartition', () => {
+  it('is in memory for every origin, with the key of the declaration', () => {
+    expect(onTheFlyPartition(ORIGIN, 'node')).toBe(`integration-otf-${hostKey(ORIGIN, 'node') ?? ''}`)
+    expect(onTheFlyPartition('http://127.0.0.1:8080', 'node')).toBe(`integration-otf-${hostKey('http://127.0.0.1:8080', 'node') ?? ''}`)
+  })
+
+  it('is never the partition of an installed host of the same declaration', () => {
+    expect(onTheFlyPartition(ORIGIN, 'node')).not.toBe(hostPartition(ORIGIN, 'node'))
+    expect(partitionOfKind('installed', ORIGIN, 'node')).toBe(hostPartition(ORIGIN, 'node'))
+    expect(partitionOfKind('on-the-fly', ORIGIN, 'node')).toBe(onTheFlyPartition(ORIGIN, 'node'))
+  })
+
+  it('is null for a declaration that is not valid', () => {
+    expect(onTheFlyPartition(ORIGIN, 'No Good')).toBeNull()
   })
 })

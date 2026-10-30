@@ -49,6 +49,8 @@ export type KeepResult =
 export interface LibraryStore {
   /** The copy with this hash, opened for reading; undefined when none is held or its file is not the size recorded. */
   open: (sha256: string) => Promise<OpenedAsset | undefined>
+  /** The file of the copy with this hash, for a pinned file to be linked to; undefined when none is held or its file is not the size recorded. */
+  pathOf: (sha256: string) => string | undefined
   /** Keeps the bytes of `source` as the copy `ref` names, for the site at `origin`, when they hash to `ref.sha256`. */
   keep: (ref: LibraryRef, origin: string, source: ByteSource) => Promise<KeepResult>
   /** Records that the site at `origin` was served the copy with this hash. A copy not held is ignored. */
@@ -195,6 +197,10 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
         return undefined
       }
       return opened
+    },
+    pathOf: (sha256) => {
+      const record = records.get(sha256)
+      return record !== undefined && intact(record) ? fileOf(sha256) : undefined
     },
     keep: async (ref, origin, source) => await turn(async () => {
       const held = records.get(ref.sha256)

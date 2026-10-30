@@ -4,6 +4,7 @@
 import type { ConnectionLevel, ConnectionLevels } from '../connection-levels.js'
 import { ENS_ID } from '../../integrations/builtins/name-resolution.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../../integrations/builtins/network-nodes.js'
+import { PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID } from '../../integrations/builtins/passwords.js'
 import { ENS_PROVIDER_ID } from './names.js'
 import { ETH_NET_PROVIDER_ID } from './eth-net.js'
 import { IPFS_PROVIDER_ID } from './ipfs.js'
@@ -24,7 +25,8 @@ export const BUILTIN_ROW_PROVIDERS: Readonly<Record<string, string>> = {
   [HELIOS_ID]: ETH_NET_PROVIDER_ID,
   [ENS_ID]: ENS_PROVIDER_ID,
   [IPFS_NODE_ID]: IPFS_PROVIDER_ID,
-  [SWARM_NODE_ID]: SWARM_PROVIDER_ID
+  [SWARM_NODE_ID]: SWARM_PROVIDER_ID,
+  [PASSWORDS_CRYPTO_ID]: PASSWORDS_PROVIDER_ID
 }
 
 export function rateBuiltins (levels: ConnectionLevels): void {

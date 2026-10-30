@@ -45,11 +45,12 @@ function written (pointer: ContentPointer): { readonly protocol: string, readonl
 const fits = (value: string): boolean => value.length <= MAX_NAME_RECORD_VALUE
 
 /** The source a record's provenance names; an unproven one for what only a test build or DNS says. */
-function sourceOf (provenance: Provenance): NameRecordsAnswer['provenance'] {
+export function sourceOf (provenance: Provenance): NameRecordsAnswer['provenance'] {
   switch (provenance.via) {
     case 'chain': return { by: provenance.answeredBy.provider.slice(0, MAX_ANSWERED_BY), proven: provenance.answeredBy.proven, block: provenance.block }
     case 'dns': return { by: 'DNS', proven: false }
     case 'fixture': return { by: 'fixture', proven: false }
+    case 'integration': return { by: provenance.provider.slice(0, MAX_ANSWERED_BY), proven: false }
     case 'address': return { by: 'the address', proven: true }
   }
 }
