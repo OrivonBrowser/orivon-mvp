@@ -1,0 +1,80 @@
+# `src/wallet/btc/`: the Bitcoin Crypto, and what a person confirms before it signs
+
+**What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
+it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
+signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists, `coin-select.ts`
+chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest), and
+`btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
+one reader of a PSBT in the wallet. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
+`bip322.ts` and `message-frame.ts` sign and verify BIP-322 simple message signatures and frame the request for the Account.
+`conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-vectors.json` is the
+table of published values the code must reproduce; `scripts/vectors/btc-vectors.mjs` recomputes it with `node:crypto` alone.
+The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), the module is
+[`../../standards/official/btc-0-1.json`](../../standards/official/btc-0-1.json).
+
+**What it depends on.** `@scure/btc-signer`, `@scure/base`, `@noble/hashes` and `@noble/curves`, as exact direct dependencies of
+`package.json`, and the types of [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts) and
+[`../address-list.ts`](../address-list.ts). `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/preload/`, or anything that opens a
+connection. What a build reads from the network (`getTransaction`) and from the Account (`publicKey`) is passed in as functions,
+so a test hands it fakes and the owner of the connection counts the reads. No file here but the signing handler touches a
+private key.
+
+**Tied to Electron?** No: pure functions over bytes and strings. `btc-decoder.ts` keeps one module-level setting, the context the
+wallet installs with `setBtcDecoderContext`; everything else is stateless.
+
+**Owner stream.** `broker`, as for [`src/wallet/`](../README.md).
+
+## Design notes
+
+**An input's amount counts only when a previous transaction proves it.** A SegWit v0 signature commits to the amount of its own
+input and to nothing else, so a PSBT that lies about the amount of another input makes the fee on the sheet false while every
+signature stays valid. `psbt-inspect.ts` therefore takes an amount from `nonWitnessUtxo` only, after hashing it (without witnesses)
+to the input's outpoint and comparing the output at that index with any `witnessUtxo` the PSBT also claims. A Taproot input is the
+exception, because BIP-341 signs every input's amount and a false one makes the signature invalid instead of the fee wrong, so
+its `witnessUtxo` is enough. `prepare` fills a missing proof from the injected `getTransaction` (at most `MAX_PROOF_READS` reads
+a call), the signing handler refuses a v0 input of the person's that has none, and the decoder computes the fee from proven
+amounts only: with a foreign input unproven it says the fee cannot be checked and rates the payment severe. The library's own
+check is skipped for a transaction with non-final inputs, which is why `attachProof` and `previousOutput` hash it themselves.
+
+**The handler signs an input only when the key is provably the person's.** A PSBT is the site's, so its key origins are claims.
+An input is signed when its derivation entry names a key whose path is `m/84'` or `m/86'` plus coin, account, chain and index, in
+the same account as the request's path, and the key the signer derives at that path is the key the entry names and the key the
+input's own script pays to. The entry's fingerprint must be the seed's or zero, and that is only a filter: a builder is not told
+the master fingerprint (the path `m` is outside the Crypto's key list), so a PSBT it builds writes zero, and the ownership proof
+is the public key, not the fingerprint. Anything else in the PSBT is left unsigned, and a request that leaves nothing to sign
+is refused. The sighash must be ALL (ECDSA) or DEFAULT or ALL (Taproot); `tapMerkleRoot` and a foreign `tapInternalKey` are
+refused, since this wallet signs only the BIP-86 key path. Private keys are zeroed after each request.
+
+**The path picks the algorithm.** A Crypto states one `requires.scheme`, and the triage hands over the scheme of the first
+descriptor that serves a list, so a Taproot list reaches `prepare` with the ECDSA scheme. `prepare` therefore asks for the scheme
+of the path's purpose (84 is ECDSA, 86 is Schnorr), and the handler accepts either secp256k1 scheme word and chooses by purpose.
+
+**The decoder reads the payload alone, and the wallet tells it who the person is.** `decodeBtc` takes bytes and nothing else, as
+a built-in decoder must. Which outputs are the person's own, so that change is not shown as a payment, and which network the
+addresses are written for are what only the wallet knows; it installs them with `setBtcDecoderContext({ owns, network })`. With no
+context every output is a payment on mainnet. Up to three payments are listed in full and the rest are totalled. A fee above a
+tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output is shown as text only when it prints safely, and an
+output that burns coins is named as such; replaceability and a locktime are stated. A message request ends "This moves no coins."
+
+**Coin selection looks for an exact fit, then accumulates.** `coin-select.ts` searches for a combination that leaves no change
+(branch and bound, bounded by `MAX_SEARCH_TRIES`), and otherwise adds the largest coins first. Change below the dust limit of its
+own script (294 sats for P2WPKH, 330 for P2TR) is paid to the miners. The fee is the rate times the real size of the transaction,
+rounded up; a coin that costs more to spend than it holds is never chosen. The change address is the account's next internal index
+(`nextChangeIndex`, or the one after the highest change index among the coins).
+
+**A message is signed over the address it claims.** `messagePayload` frames the request as `address`, a line feed and the message.
+The handler derives the script of its own key at the request's path and signs only when that script is the address's, so a request
+cannot name an address the person does not control. The answer is the base64 of the witness stack, without the optional `smp` prefix,
+which the verifier accepts either way. A Taproot signature draws fresh auxiliary randomness, so only its validity, not its bytes,
+can be compared with a published one.
+
+**Testnet and regtest are told apart by the list's format.** Both use coin type 1 and base58 versions are shared, so the path alone
+cannot say which. `p2wpkh-testnet` and `p2tr-regtest` are the `format` of the six lists; `addressFromKey` reads it, and `prepare`
+takes the network from the address the site chose, after checking that its script kind and coin type agree with the path.
+
+**Why `@scure/btc-signer` is held at arm's length.** Version 1.8.1 rejects `allowUnknownVersion` with a numeric version (the check
+is inverted), so a BIP-322 transaction uses version 0 without the flag; `preimageWitnessV0` and `preimageWitnessV1` already return
+the digest to sign, so no second hash is taken; and `tx.id` throws on a transaction that is not final. Each of these is pinned by a
+test that reproduces a published vector byte for byte.

@@ -9,17 +9,19 @@ written in the one path grammar of `key-list.ts`, which every reader of a deriva
 says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
 derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
 `compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
-`sign-payloads/index.ts` is the one list of payload types an Account signs. The design is in
+`sign-payloads/index.ts` is the one list of payload types an Account signs. [`btc/`](btc/README.md) is the Bitcoin Crypto, its
+Address lists, its decoder and the PSBT and BIP-322 handler it signs through (`sign-payloads/btc.ts`). The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
 rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
-except [`keys/`](keys/README.md), the key layer, which also depends on the pinned noble and scure packages.
+except [`keys/`](keys/README.md), the key layer, and [`btc/`](btc/README.md), the Bitcoin Crypto, which also depend on the pinned noble and scure packages
+(`@scure/btc-signer` among them).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
 `src/broker/` but the code grammar named above. A principal is checked by a function main passes in
 (`ParseOptions.acceptPrincipal`), because a principal is authority and only main builds one. A coin library (`viem`)
-is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer.
+is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer; a coin's signing library (`@scure/btc-signer`) likewise stays inside its folder and `sign-payloads/`.
 
 **Tied to Electron?** No: pure data and decisions. Every type that crosses a channel is plain data.
 

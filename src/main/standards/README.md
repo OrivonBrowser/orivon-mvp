@@ -46,9 +46,8 @@ and [`../integration-host/`](../integration-host/) for a hosted integration's ch
 chain, and only code that holds the router can learn them. It gives the channel the context the call serves; the channel sends the integration the
 call's depth and deadline and nothing of the parties, so a provider the browser does not ship learns no more than `ProviderContext` carries.
 
-**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
-decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
-it.
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` but the decoder files `builtin-decoders.ts` registers by id, or anything that opens a connection. Those files
+read a payload and nothing else, so importing one gives this directory no reach into the wallet.
 
 **Owner stream.** `broker`.
 
@@ -102,6 +101,11 @@ which a provider cannot write to.
 **Core providers are listed apart.** The provider book keeps the browser's own providers in a list an
 integration's provider cannot join, so a coreAnswered code is never routed to an integration whatever order the
 person chose.
+
+**The wallet's decoders are registered here, by id.** `builtin-decoders.ts` imports each coin's decoder from its own folder under
+`src/wallet/` (`decodeBtc` for `btc-0-1`) and registers it beside the browser's own, so a module's `{ kind: 'builtin', id }` resolves
+in every process that builds the set. A wallet decoder is a pure function of the payload; what only the wallet knows (which outputs are
+the person's) reaches it through a setting the wallet installs, never through an argument this directory could forge.
 
 **A WebAssembly decoder is never run here.** A third party's decoder is code, so `decodeFacts` answers
 `unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by

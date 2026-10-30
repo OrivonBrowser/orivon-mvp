@@ -337,6 +337,7 @@ and the spec replaces the line.
 
 | Code | Proven by rows |
 |---|---|
+| `BTC_0_1` | not covered: no spec drives the code from a page; its Crypto, signing and decoder are proven by unit tests and the Account that signs for it is not reachable from a page yet |
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
