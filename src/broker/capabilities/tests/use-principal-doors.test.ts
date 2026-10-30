@@ -73,7 +73,7 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(SITE, NET, 'read')).toBe(true)
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])
     expect(() => { use.grantPrincipal(principal, plan, allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
@@ -130,7 +130,7 @@ describe('the doors that read and authorize as an integration', () => {
     use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://a.example').release()
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j', (principal) => {
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j', (principal) => {
     const { use } = build()
     expect(() => use.handleForPrincipal(principal, NET, { provided: true })).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => use.authorizePrincipal(principal, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'internal' }))
