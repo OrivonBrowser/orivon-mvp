@@ -1,0 +1,299 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NOSTR_0_1",
+  "kind": "crypto",
+  "title": "Nostr",
+  "waitWords": "your Nostr key",
+  "description": "Know your Nostr public key, sign Nostr events and encrypt private messages.",
+  "groups": {
+    "public-key": {
+      "words": "Know your Nostr public key",
+      "risk": 3,
+      "section": "addresses",
+      "learns": "nothing: the browser answers with a key it derives for the site",
+      "privacy": "your Nostr public key for this site, which anyone who sees it can recognise you by wherever it is used"
+    },
+    "sign": {
+      "words": "Ask you to sign Nostr events",
+      "risk": 8,
+      "section": "account",
+      "learns": "the event to be signed",
+      "privacy": "that the key signed it, in your name, as anyone can check"
+    },
+    "encrypt": {
+      "words": "Encrypt and read private messages",
+      "risk": 8,
+      "section": "account",
+      "learns": "the key of the other person and the text of the message",
+      "privacy": "who you write to and what you write, and the private messages sent to you that you let this site read"
+    }
+  },
+  "functions": {
+    "getPublicKey": {
+      "group": "public-key",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "hex": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "npub": {
+            "kind": "string",
+            "maxLength": 63
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "signEvent": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "event",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "createdAt": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "kind": {
+                "kind": "integer",
+                "min": 0,
+                "max": 65535
+              },
+              "tags": {
+                "kind": "array",
+                "items": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string",
+                    "maxLength": 4096
+                  },
+                  "maxItems": 32
+                },
+                "maxItems": 2048
+              },
+              "content": {
+                "kind": "string",
+                "maxLength": 100000
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "id": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "pubkey": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "createdAt": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "kind": {
+            "kind": "integer",
+            "min": 0,
+            "max": 65535
+          },
+          "tags": {
+            "kind": "array",
+            "items": {
+              "kind": "array",
+              "items": {
+                "kind": "string",
+                "maxLength": 4096
+              },
+              "maxItems": 32
+            },
+            "maxItems": 2048
+          },
+          "content": {
+            "kind": "string",
+            "maxLength": 100000
+          },
+          "sig": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
+    },
+    "nip44Encrypt": {
+      "group": "encrypt",
+      "args": [
+        {
+          "name": "peerPublicKey",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "plaintext",
+          "type": {
+            "kind": "string",
+            "maxLength": 65535
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 87472
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
+    },
+    "nip44Decrypt": {
+      "group": "encrypt",
+      "args": [
+        {
+          "name": "peerPublicKey",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "payload",
+          "type": {
+            "kind": "string",
+            "maxLength": 87472
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 65535
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
+    }
+  },
+  "decoder": {
+    "kind": "builtin",
+    "id": "nostr-0-1"
+  },
+  "behaviour": {
+    "text": "getPublicKey answers the site's Nostr public key as 64 hexadecimal characters and as an npub. signEvent takes an unsigned event of createdAt (NIP-01's created_at), kind, tags and content, and answers it with its id, pubkey and BIP-340 signature added, as NIP-01 defines them; an event with another field, a character NIP-01 does not write as it is, or more than the limits is refused as invalid. nip44Encrypt answers the NIP-44 version 2 payload of a text of 1 to 65535 bytes for the x-only key of the other person, and nip44Decrypt answers the text of such a payload, or is refused as invalid when the payload is not one that key can read. Every signature and every private message is confirmed by the person, whatever the site's grants.",
+    "vectors": [
+      {
+        "fn": "getPublicKey",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "signEvent",
+        "args": [
+          {
+            "createdAt": 1700000000,
+            "kind": 1,
+            "tags": [
+              [
+                "t",
+                "orivon"
+              ]
+            ],
+            "content": "hello nostr"
+          }
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "signEvent",
+        "args": [
+          {
+            "createdAt": 1700000000,
+            "kind": 70000,
+            "tags": [],
+            "content": "hello"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signEvent",
+        "args": [
+          {
+            "createdAt": 1700000000,
+            "kind": 1,
+            "tags": [],
+            "content": "hello",
+            "pubkey": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signEvent",
+        "args": [
+          {
+            "createdAt": 1700000000,
+            "kind": 1,
+            "tags": [],
+            "content": "bell \u0007"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "nip44Encrypt",
+        "args": [
+          "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+          "a private message"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "nip44Encrypt",
+        "args": [
+          "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+          ""
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "nip44Decrypt",
+        "args": [
+          "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+          "this is not a payload"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

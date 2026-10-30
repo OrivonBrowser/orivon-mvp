@@ -43,10 +43,15 @@ answer kept per extension in `extension-prefs.ts`'s `media`, and the details pag
 rules say what the page's `navigator.permissions.query` reads for the camera and the microphone (`query`: `prompt` while
 the page would be asked), which is what a wallet's webcam check goes by before it asks.
 
+The list of sites an extension is limited to: `site-access-patterns.ts` (what a person types as a site, and the
+intersection of two match patterns), `manifest-stage-site-access.ts` (the stage that cuts the manifest down to the list),
+`site-access-host-rule.ts` (the host-access rule that holds the list at once) and `details-site-access.ts` (the details
+page's "Site access" card and its `setSiteAccess` request).
+
 **What it depends on.** `electron` (every file except `side-panel-api.ts`, `side-panel-behavior-file.ts`,
 `side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
 `extension-popup-geometry.ts`, `extension-window-geometry.ts`, `profile-demand.ts`,
-`details-media.ts`, `details-optional.ts`, `details-private-windows.ts`, `dnr-action-options.ts`, `extension-data.ts`, `dnr-api.ts`, `dnr-match-log.ts`,
+`details-media.ts`, `details-optional.ts`, `details-private-windows.ts`, `details-site-access.ts`, `dnr-action-options.ts`, `extension-data.ts`, `dnr-api.ts`, `dnr-match-log.ts`,
 `effective-manifest.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-commands.ts`,
 `extension-host-access.ts`, `extension-known-permissions.ts`, `extension-permission-check.ts`,
 `extension-media.ts`, `extension-prefs-runner.ts`, `extension-prefs.ts`, `extension-sender-id-check.ts`,
@@ -58,7 +63,7 @@ the page would be asked), which is what a wallet's webcam check goes by before i
 `install-lifecycle.ts`, `install-private.ts`, `install-store-runner.ts`,
 `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`,
 `permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`,
-`shortcuts-page.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
+`shortcuts-page.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
 `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
 [`../route/site-partition.ts`](../route/site-partition.ts) (durable: which profile a session name stands for, and the names of the two profile sessions), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts)'s `webRequestOwnerFor`/
@@ -124,6 +129,7 @@ extension allowed there, and keeps every change in memory.
 | File | Layer |
 |---|---|
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts` | The decision -- no `electron`, unit-tested under plain vitest |
+| `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `details-site-access.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `request-frames.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
 | `extension-commands-runner.ts`, `install-extension-commands.ts`, `shortcuts-page.ts` | The keys of extension commands: the table and what a key runs (fakes for everything it reaches), the real session, registry and shell behind it, and what the shortcuts page may ask |
 | `extension-install-prompt.ts`, `extensions-picker-runner.ts` | The install question, asked into the panel of the tab it belongs to through `askQuestion`, and the native file and folder pickers (`dialog.showOpenDialog`), parented to the extensions page's window |
@@ -200,6 +206,15 @@ extension is open, and at the next launch when that never happens). A feature ad
 `MANIFEST_STAGES` (`manifest-stage-granted.ts`, `manifest-stage-site-access.ts`). A store update is
 judged against the base copy, so a choice that narrowed the loaded manifest never makes an update
 look like it asks for more.
+
+**A site-access list only narrows what an extension loads.** With "Only these sites" chosen,
+`manifest-stage-site-access.ts` keeps of each host permission and each content script's `matches` the part a listed
+site covers (`site-access-patterns.ts`), and drops a content script no site covers. A listed site is one http or
+https host, so an entry that is wider (a wildcard over a top-level name such as `*.com` included), has a port or names another scheme is refused, and a stored one is dropped.
+`site-access-host-rule.ts` answers no for a URL outside the list ahead of the reload and over a grant. "When you
+click" is not offered, because the library holds no activeTab grant for page access, and a stored `click` limits like
+the list. Two path globs with inner wildcards and no cover between them intersect to nothing: the extension then holds
+less than the list allows, never more.
 
 **An extension's popup is a view inside the window, so Orivon decides where it goes.** The library
 builds a `WebContentsView` and never attaches it (UPSTREAM.md patch 68); `extension-popup-host.ts`

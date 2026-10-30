@@ -8,7 +8,7 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
-import type { GatherCall, GatherConfig, GatherFailure } from './gather-protocol.js'
+import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 
 export * from './gather-protocol.js'
 
@@ -48,6 +48,8 @@ export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+/** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
+export const MAX_CONTENT_TYPE = 128
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
@@ -404,6 +406,12 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /**
+   * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
+   * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
+   * Only a record that names its content by its hash is read; a mutable one is refused.
+   */
+  | { readonly kind: 'record-fetch', readonly recordType: GatherRecordType, readonly value: string, readonly path?: string, readonly partition: string, readonly party: string, readonly route?: TunnelRoute, readonly maxBytes: number }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -418,6 +426,13 @@ export interface HostReplies {
   /** `removed`: the chunk rows deleted. */
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
+  'record-fetch': CodeReply<{
+    readonly bytes: Uint8Array
+    readonly contentType?: string
+    readonly identity: string
+    /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
+    readonly servedBy?: string
+  }>
 }
 
 export type ToHost =

@@ -164,9 +164,9 @@ describe('the sources that run as pages', () => {
   it('names the provider and the record type behind a row the host may call, for On and for Ask', () => {
     const made = withPage()
     const provider = integrationPrincipal('https://source.example', 'page') ?? ''
-    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw' })
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'on' })
     expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'ask'))).ok).toBe(true)
-    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw' })
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'ask' })
   })
 
   it('names none for a row set Off, a row that loads by asking a server, a built-in row or a row nobody installed', () => {

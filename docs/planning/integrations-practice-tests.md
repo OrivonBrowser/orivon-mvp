@@ -1664,6 +1664,30 @@ PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a p
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
+```
+PT-S2-15b-1  A real page with known trackers and uBlock Origin on: the provider's list and uBlock Origin both block, and the page works
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     on a real news page that loads dozens of trackers and ads, with a Web3 Score provider whose block list names some of the hosts the page asks for and uBlock Origin on with its default lists, both cancel their share, the page still reads and scrolls, and the site info counts only what the provider's list cancelled
+  Why here:  the end-to-end spec serves a handful of fixture hosts from this machine; how a real page behaves with a third of its scripts missing (layout, a consent wall that waits for a blocked script, a video that stalls), and whether the count reads as plausible next to uBlock Origin's own badge, is only seen on a real page
+  Setup:     the branch's build; a provider on a public https host that publishes a `filters.json` of a few hundred rules, among them the host-suffix rules of two ad networks and one analytics host a chosen news page loads; the provider installed in Integrations, under Scores, with "Use its block list" on; uBlock Origin installed and pinned (the default profile has it); a private window is not used
+  Steps:     1. Open the chosen news page with the provider's block list switched off, and note the page and uBlock Origin's badge. 2. Switch "Use its block list" on, in Scores, and open the page again. 3. Read uBlock Origin's badge and the page. 4. Open the key and read the line about blocked requests. 5. Open the page's address in a window of the tunnel profile (the site's tunnel switch on) and repeat steps 3 and 4. 6. Switch the provider's block list off again and reload
+  Expected:  step 2 the page reads and scrolls as in step 1, with the ads and the trackers of the two networks missing; step 3 uBlock Origin's badge is as in step 1 or lower by the requests the provider's list took first; step 4 "Blocked N requests (Web3 Score block lists)" with N at least 1 and no more than the requests of the three hosts; step 5 the same blocked, in the profile's session; step 6 the line is gone and the page loads the three hosts again
+  Failure:   the page shows a blank or a stuck consent wall that the same page does not show with uBlock Origin alone, the count includes requests uBlock Origin cancelled, the tunnel profile blocks nothing, or the line stays after the list is switched off
+  Evidence:  screenshots of the page, uBlock Origin's badge and the key's line for steps 1, 3, 5 and 6
+  Status:    open
+
+PT-S2-15b-2  A provider's largest list costs a page load nothing a person notices
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     with a provider whose `filters.json` holds the 20,000 rules the format allows, loading a request-heavy page takes as long as with no list, and the browser answers while the list is read
+  Why here:  the unit test times the matcher alone on this machine; the load a real list adds to a page that makes several hundred requests, and the cost of reading and indexing a 1 MiB file in the first seconds after start on a slow computer, are only seen on a real run
+  Setup:     the branch's build; a provider on a public https host with a 20,000-rule `filters.json` close to 1 MiB (half host suffixes, half address prefixes); a request-heavy page such as a large news front page; a computer of the slowest class the project supports
+  Steps:     1. Start the browser with the provider on and its block list off, open the page three times and note the load time. 2. Switch the block list on, wait a minute, open the page three times and note the load time. 3. Quit and start the browser with the list on and open the page within the first 20 seconds, then again after a minute
+  Expected:  the load times of step 2 are within the noise of step 1 (a few percent); the window stays responsive while the list is read; step 3 the page opens at once, with the list in force only after the first ask, which is about 20 seconds after start
+  Failure:   a page load takes visibly longer with the list, the address bar stutters when the list is read or indexed, or a page opened right after start is not blocked after the list has been read until it is reloaded (it need not be: a reload then blocks)
+  Evidence:  the three load times for each step and the time the list was read, from the log line "[score-filters] <provider>: a block list of N rules"
+  Status:    open
+```
+
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
@@ -2141,6 +2165,45 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
+````
+PT-S5-07-1  The Nostr key a recovery phrase gives in Orivon is the key an independent NIP-06 client gives from the same phrase, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     The public key (hex and npub) that a page gets from getPublicKey for the Account's first Nostr address equals the one a separate NIP-06 implementation derives from the same recovery phrase at m/44'/1237'/0'/0/0
+  Why here:  The vectors in the unit tests are two published rows run by Orivon's own code and by an independent checker on the machine that runs the tests; only a second program on the real computer, fed the phrase a person would type, shows the whole path from the phrase to the npub agrees on each system
+  Setup:     A test build of this branch with the wallet, a site connection and a window.nostr page on a Windows and a macOS computer, each with a fresh profile and the throwaway phrase "leader monkey parrot ring guide accident before fence cannon height naive bean" imported as the Account (published NIP-06 test phrase, no value on it). A second NIP-06 tool that does not share Orivon's code, for example a browser-based key tool run offline or another Nostr client with its own import. A fixture page that calls window.nostr.getPublicKey() and prints the answer
+  Steps:     1. Open the fixture page in a tab and answer the connection question with a separate address for this site off. 2. Read the key the page prints. 3. In the independent tool, import the same phrase and read the key at account index 0. 4. Compare the two npubs and the two hex keys
+  Expected:  Both tools show 17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917 as the hex key and the npub that encodes it, and the page prints the same pair. The connection question names the Nostr address, not a hex string alone
+  Failure:   A different key from the same phrase: the derivation path or the x-only conversion differs from the standard, and every client that reads a note signed here sees another author. An npub that does not match its hex key: the bech32 encoding is wrong
+  Evidence:  The page's printed pair, the independent tool's pair, and the phrase used
+  Status:    open
+````
+
+````
+PT-S5-07-2  A private message written by a real Nostr client is read in Orivon, and the reverse, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A NIP-44 message that a real client encrypts to Orivon's Nostr key decrypts in Orivon to the same text, and one that Orivon encrypts to that client's key decrypts in the client, with an accented letter and an emoji in the text
+  Why here:  The unit tests check the published NIP-44 vectors and Orivon's own round trips; whether another maintained implementation, with its own handling of padding and of the version byte, accepts what Orivon writes and the reverse, is only seen against a real client
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer. A real Nostr client or library that offers NIP-44 version 2 (not NIP-04) with a key of its own, and a fixture page that calls window.nostr.nip44.encrypt(peer, text) and window.nostr.nip44.decrypt(peer, payload) with the client's public key as peer
+  Steps:     1. In the real client, encrypt "grüße 🌍 from the client" to Orivon's Nostr public key and copy the payload. 2. On the fixture page decrypt that payload with the client's key as peer; the question appears: read it before answering and answer Allow. 3. On the page encrypt "grüße 🌍 from Orivon" to the client's key; read the question, answer Allow, copy the payload. 4. Decrypt that payload in the real client. 5. Cancel the question on one more decrypt call
+  Expected:  Step 2 prints the client's text exactly and the question named a private message from the client's npub without showing its text. Step 3's question shows the text to be encrypted and the recipient's npub. Step 4 prints the Orivon text exactly. Step 5 gives the page an error and no text
+  Failure:   A refusal of the client's payload in step 2: a difference in padding or in the version byte from the standard. A client that cannot read step 3's payload while Orivon can read its own: the same difference on the writing side. A question that shows the hidden text of a message to be read: the facts leak what the person has not chosen to read
+  Evidence:  Both payloads, the texts read at each end, and the two questions
+  Status:    open
+````
+
+````
+PT-S5-07-3  Signing a Nostr event asks every time and shows what the event is, whatever its kind, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A page that signs a note (kind 1), a profile (kind 0), a follow list (kind 3) and a deletion (kind 5) is asked before each signature, the question names the kind and its effect with the text or tag counts, and the strongest kinds read as warnings; the signed event a real client verifies is the one that was shown
+  Why here:  The unit tests decode the facts from the payload bytes and check the tone for each kind; how the question reads in the real window, in both systems' fonts and with a long text, and that a real client accepts the signature, is only judged on the finished build
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer, with the fixture page of the second. A real Nostr client or a relay tool that verifies an event's id and signature. The page signs, one after the other, a note of 2000 characters with a newline, an empty profile object, a follow list of 3 people, and a deletion of one event
+  Steps:     1. Run the four calls one at a time from the page; for each read the question before answering and note its wording and tone. 2. Answer Allow to each and copy the event the page gets. 3. Verify each event in the real client or relay tool. 4. Run the note call again and answer Deny. 5. Open the signing log in the wallet page
+  Expected:  Four separate questions appear, one per call, none skipped after the first Allow. The note is the quietest and names a short note with the start of its text; the profile, the follow list and the deletion each say in a sentence what they change and read louder. Every event verifies (id and signature) in the real tool. Step 4 gives the page an error and no event. The log lists the site, the account, the operation and the time of each call and none of the texts
+  Failure:   A call that signs with no question after the first Allow: the per-call confirmation of the account section was bypassed. A question that shows nothing of the event: the facts were not decoded from the signed bytes. An event the real tool refuses: the id or the serialization differs from NIP-01. A text in the log: the log keeps what it must not
+  Evidence:  The four questions as screenshots, the events as signed, the real tool's verification and the log page
+  Status:    open
+````
+
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
 
 ````
@@ -2292,6 +2355,24 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
 
 ### S7-04 Extension site-access list enforced
 
+````
+PT-S7-04-1  uBlock Origin limited to two sites blocks only there
+  Added:     2026-10-29, S7-04, branch wip/int-S7-04
+  Check:     With uBlock Origin set to "Only these sites" and two sites listed, its blocking and cosmetic filtering act on those two sites and on no other.
+  Why here:  The fixture extension proves a content script stops running off the list; whether a real filter engine (request blocking and cosmetic filters, both read from the loaded manifest's host access) stays quiet elsewhere needs the real extension and pages with real ads.
+  Setup:     A fresh profile with the bundled uBlock Origin on. Two fixture pages on two names, each loading a script and an image from a third name the default filter lists block (the profile-run specs under test/extensions show the names). `node scripts/run-headless.mjs` only.
+  Steps:     1. Open both pages; note that the blocked requests are blocked on both (the extension's badge counts them).
+             2. Open orivon://extensions, the details of uBlock Origin; under "Site access" choose "Only these sites" and add the first page's name and the second page's name. Wait for the reload.
+             3. Open both pages again; read the badge and the page's own count of loaded resources.
+             4. Add a third page on another name that loads the same resources; open it.
+             5. Remove the second page's name from the list; open the second page again.
+             6. Choose "All sites"; open the third page.
+  Expected:  Step 3: blocking works on both listed pages, as in step 1. Step 4: nothing is blocked on the third page and the badge is empty. Step 5: nothing is blocked on the second page. Step 6: blocking is back on the third page. The card reads "Changing this reloads the extension." and the list keeps its entries when "All sites" is chosen.
+  Failure:   Blocking on an unlisted page means a consumer of the extension's access still reads the wider manifest (check the loaded manifest's host_permissions and whether a rule answers for the request); nothing blocked on a listed page means the cut-down patterns do not match what the engine asks for (MV2 and MV3 builds spell their host access differently).
+  Evidence:  A screenshot of the details card with two sites, the badge on a listed and an unlisted page, and the loaded manifest's host_permissions read through the main process.
+  Status:    open
+````
+
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
 
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
@@ -2350,6 +2431,19 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 ### S9-02 Library linking in the socketless component runner
 
 ### S9-03 sqlite3.wasm as the first shared library
+
+````
+PT-S9-03-1  The Lounge port loads with the shared sqlite3.wasm after the port is updated to declare it
+  Added:     2026-10-30, S9-03, branch wip/int-S9-03
+  Check:     The Lounge, built from a checkout of orivon-ports whose manifest declares the library the shim's bundler plugin states for sqlite3.wasm, loads and opens its scrollback database in a profile that holds the shared copy and in one that does not, and a second port that declares the same library adds no second file to the libraries folder
+  Why here:  The unit and end-to-end tests prove a fixture site shaped as a port; only the real port, with its server forked as a child and its database kept in the app's files, shows that the declared path is the one the engine fetches and that the copy served by hash is the file the child's engine accepts. The manifest of the port is updated at release, in orivon-ports, so this cannot run before then
+  Setup:     A build of this branch on a fresh profile, the Lounge built from orivon-ports with the manifest update (`sqliteLibraryDeclaration()` added to its integrations) and served the way the ports checkout runs it. A second port that carries the same engine, declared the same way, if one is built by then
+  Steps:     1. With the profile's libraries folder absent, open the Lounge, pin it by visiting it and answering the question, visit it again, and join a channel so the scrollback database is written. 2. Look at the libraries folder: it should hold one .wasm file named by its hash, and orivon://integrations, Libraries, should read "sqlite3 3.53.4-build1 used by 1 Web3site". 3. Quit, start again, open the Lounge, and read the scrollback written in step 1. 4. Remove the copy from Libraries (two presses), open the Lounge again and read the scrollback. 5. Open the second port, if there is one, and read the Libraries row
+  Expected:  The Lounge starts and shows its scrollback in steps 1, 3 and 4; step 2 shows one file and the row; step 4 puts the copy back after the visit (the site brings its own again); step 5 reads "used by 2 Web3sites" and the folder still holds one file
+  Failure:   A Lounge that fails to start with the declaration but starts without it: the served file is not what the child's engine fetched (check the module path in the declaration against where the bundle's directory is served). A second .wasm in the folder: the two ports declare different hashes, so one carries another engine build
+  Evidence:  The folder listing after steps 2, 4 and 5, a screenshot of the Libraries row, the scrollback read in steps 3 and 4
+  Status:    open
+````
 
 ### S9-04 Step 9 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
@@ -3010,17 +3104,32 @@ PT-FX-37-2  Delete while the verifier host sleeps leaves the rows until the host
   Status:    open
 ````
 
-### S4-09a Third-party data sources: the gather protocol, and the install gate for a source that runs as a page
+### S4-09a Third-party data sources: the gather protocol, and the install gate lifted for a source that runs as a page
 
 ````
 PT-S4-09a-1  A real Arweave source integration loads a known arw site; the site info names the source and arw:<id>
   Added:     2026-10-29, S4-09a, branch wip/int-S4-09a
   Check:     With a real data-gathering integration for Arweave records installed from a public https site, a name whose only record is an `ar://` transaction of a known site loads that site through the integration, and the site info names the integration as the source, while the page is assessed under the identity `arw:<transaction id>` the source reported
   Why here:  The e2e spec serves the transaction from a store on loopback and the source is a fixture page; only a real source integration reading a real Arweave gateway shows that its identity answer, its ranges and its type guesses hold for content nobody wrote for the test
-  Setup:     The branch's build on a fresh profile, with a network. The developer install seam of a test build, since the install does not yet run a page-hosted data gatherer (the plain Add to browser is refused as not runnable); a public https site that offers a data-gathering integration for `arw` records whose entry is a page implementing the gather group of `DATA_GATHERING_0_1` over a public Arweave gateway; a `.eth` name (or a developer fixture name, `ORIVON_TEST_ETH_FIXTURES`) whose `content.arw` record is the `ar://` transaction id of a static site whose files are all in that one transaction's manifest; `ORIVON_TEST_INTEGRATION_LOOPBACK` is not set
+  Setup:     The branch's build on a fresh profile, with a network. A public https site that offers a data-gathering integration for `arw` records whose entry is a page implementing the gather group of `DATA_GATHERING_0_1` over a public Arweave gateway; a `.eth` name (or a developer fixture name, `ORIVON_TEST_ETH_FIXTURES`) whose `content.arw` record is the `ar://` transaction id of a static site whose files are all in that one transaction's manifest; `ORIVON_TEST_INTEGRATION_LOOPBACK` is not set
   Steps:     1. Open the site that offers the integration and add it (Add to browser). 2. In Settings under Web3, Load sites from, read that the source's row is On. 3. Open the name. 4. Open the site info and read the Loaded from block. 5. Open a folder of the site with no index file, and a path the site does not have
   Expected:  Step 3 shows the site's own page with its stylesheet and images, at the name's own origin. Step 4 reads the integration's name after "Loaded from", and the Record line names the name's `content.arw` record (or the owner's own record). The Web3 Score request in the report page's Network list asks for the bucket of `arw:<transaction id>`. Step 5 reads the source's own not-found answer as a not-found page, not a blank one
   Failure:   A blank tab or an error page naming the source: its mount or its ranges did not match the protocol (read the report page's host log for the source). A Loaded from block that names no source: the load did not go through the integration. A Web3 Score request for no `arw:` bucket: the source answered no identity, and the page then has nothing to be assessed under
   Evidence:  A screenshot of the loaded page, the site info's text, and the Network list of the report page (the Web3 Score bucket asked and the gateway the source reached)
+  Status:    open
+````
+
+### S4-09b A page fetches a record by its address through the person's sources
+
+````
+PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes checked against it from the installed source; the Uses page lists the code
+  Added:     2026-10-30, S4-09b, branch wip/int-S4-09b
+  Check:     With the real Arweave source integration of the previous practice test installed, a page on an ordinary https site that holds the fetch group of `DATA_GATHERING_0_1` calls `fetch('arw', <transaction id>, '/<a file of the known site>')` and is answered the file's bytes, with the identity `arw:<transaction id>` and no field that names the source; a record the page cannot fetch (an IPNS name, a web address) is refused
+  Why here:  The e2e spec reads a store on loopback through a fixture source; only a real source reading a real Arweave gateway shows that the ranges, the file types and the identity it answers hold for content nobody wrote for the test, and that a page on a real origin is metered and partitioned as the spec's loopback page is
+  Setup:     The branch's build on the profile of the previous practice test (the Arweave source installed and On), with a network; a page on a public https site you control, whose script calls `orivon.use('DATA_GATHERING_0_1')` and then `fetch` for the transaction id of a site whose files you know, once for a file that exists, once for one that does not, once for `('ipfs', '/ipns/<key>')` and once for `('https', 'https://example.com/')`, writing each answer or error code to the page
+  Steps:     1. Open the page and read the question: the row reads "Fetch content by its address (IPFS, Swarm, Arweave, torrent)" and is Low. 2. Allow on this site. 3. Read what the page wrote. 4. Open the site info and the Uses page. 5. Open the Arweave source's host log in the report page
+  Expected:  The page wrote the file's exact bytes and `arw:<transaction id>` for the first call, `unavailable` for the missing file, and `invalid` for the other two. The answer holds `bytes` and `identity` and nothing else a source could be read from. The Uses page lists the code with the fetch group on, and its provider line ends with "last answered by" and the name of the Arweave source. The host log shows one mount and the reads of the file, filed under a key that is not the key of any website that loaded the same transaction, and no request for the IPNS name
+  Failure:   The first call answered `unavailable`: the source vouched for no identity, or its ranges did not match (read the host log). A key in the host log equal to the key of a site loaded earlier: the page was served from that site's space. A request for the IPNS name anywhere: a mutable address was looked up
+  Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
   Status:    open
 ````

@@ -73,6 +73,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
   'NAMES_0_1.resolve': 'sends',
+  'NOSTR_0_1.getPublicKey': 'free',
+  'NOSTR_0_1.signEvent': 'free',
+  'NOSTR_0_1.nip44Encrypt': 'free',
+  'NOSTR_0_1.nip44Decrypt': 'free',
   'SWARM_0_1.get': 'sends',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }

@@ -16,6 +16,20 @@ export const MAX_GATHER_MS = 60_000
 export const MAX_GATHER_HOPS = 4
 export const MAX_GATHER_REFUSALS = 16
 
+/** The party the calls a page's fetch makes to a source are on behalf of: "fetch for example.com", the page's site as a host. */
+export const FETCH_PARTY = /^fetch for [a-z0-9.-]{1,253}$/
+
+/** The party for a fetch the page of `origin` asked for, cut down to what a metering key and a progress line may carry; a caller with no origin is a page all the same. */
+export function fetchPartyOf (origin: string | undefined): string {
+  let host = ''
+  try {
+    host = origin === undefined ? '' : new URL(origin).hostname
+  } catch {
+    host = ''
+  }
+  return `fetch for ${host.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'a-page'}`
+}
+
 /**
  * A source an installed integration brought that runs as a page: the browser calls it to mount a record, to read the site's files in chunks
  * and to report how it checked them (`integration-source.ts`). `row` is the registry's id for it, as `EndpointSource.row` is.

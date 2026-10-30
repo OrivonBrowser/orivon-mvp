@@ -27,6 +27,31 @@ export interface ProviderBook extends ProviderTable {
   govern (table: ProviderTable | undefined): void
 }
 
+/** Which source answered a site's last call of a group, for the Uses page. It is the person's to read and never a page's: a call's answer does not carry it. */
+export interface ServedNotes {
+  note (origin: string, code: string, group: string, name: string): void
+  of (origin: string, code: string, group: string): string | undefined
+}
+
+/** The most sites remembered at once, and the longest name kept. */
+export const MAX_SERVED_ORIGINS = 256
+const MAX_SERVED_NAME = 120
+
+export function createServedNotes (): ServedNotes {
+  const held = new Map<string, Map<string, string>>()
+  return {
+    note (origin, code, group, name) {
+      const own = held.get(origin) ?? new Map<string, string>()
+      // Re-inserted last: the site that asked most recently is the one kept longest.
+      held.delete(origin)
+      held.set(origin, own)
+      if (held.size > MAX_SERVED_ORIGINS) held.delete(held.keys().next().value as string)
+      own.set(`${code}\n${group}`, name.slice(0, MAX_SERVED_NAME))
+    },
+    of: (origin, code, group) => held.get(origin)?.get(`${code}\n${group}`)
+  }
+}
+
 export interface StandardsService {
   /** The installing side belongs to the integrations installer; everyone else reads `view`. */
   readonly registry: LiveRegistry
@@ -37,6 +62,7 @@ export interface StandardsService {
   readonly tracker: CallTracker
   readonly connectionLevels: ConnectionLevels
   readonly providers: ProviderBook
+  readonly served: ServedNotes
   /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
   observe (outcomes: ProviderOutcomes | undefined): void
 }
@@ -110,6 +136,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     tracker,
     connectionLevels: createConnectionLevels(),
     providers,
+    served: createServedNotes(),
     observe: (outcomes) => { watching = outcomes }
   }
 }

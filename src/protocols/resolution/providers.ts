@@ -121,4 +121,6 @@ export interface MountHints {
    * before taking it, so that one nobody serves hands the walk on to the next instead of becoming a site whose files cannot be read.
    */
   readonly fallback?: boolean
+  /** Whom the mount is for when it is not a load of the name, as a progress line says it ("fetch for example.com"): a gatherer that asks a source on someone's behalf names this party. */
+  readonly party?: string
 }

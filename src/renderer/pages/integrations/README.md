@@ -31,7 +31,7 @@ need more than a name, a state and a switch (Accounts, Crypto, Address lists) ge
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
-`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, and for one integration's page `entry`, `override`,
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setScoreFilter`, and for one integration's page `entry`, `override`,
 `setGrant`, `setPrivateWindows`, `restart`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
