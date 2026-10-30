@@ -2435,6 +2435,30 @@ PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
 
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
 
+````
+PT-S5-09b-1  Chainlink price through a synced Helios matches a public quote within 1%
+  Added:     2026-10-30, S5-09b, branch wip/int-S5-09b
+  Check:     With the Ethereum light client synced, ETH_PRICE_0_1 and BTC_PRICE_0_1 answer the dollars of the two real Chainlink feeds, and each is within 1% of a public quote taken at the same minute
+  Why here:  The unit tests and the spec read a fixture endpoint that answers the two feeds from a table; only a synced light client proves a read of the real proxies (the pinned addresses, the real heartbeat and decimals), and only a public quote says the number is right
+  Setup:     The ordinary build with Settings > Web3 > light client on and Synced, a site allowed ETH_PRICE_0_1 and BTC_PRICE_0_1 (a page that calls price('USD') on both), and an exchange's or an aggregator's page for the two pairs open beside it
+  Steps:     1. Call price('USD') on both handles and read the quotes at the same minute. 2. Compare each price with its quote. 3. Compare `at` with the clock. 4. Open the site's Uses page and read which source answered
+  Expected:  Both calls answer inside the 15 s deadline with a decimal string, `sources` 1 and an `at` no more than two hours old (usually minutes). Each price is within 1% of its quote. The Uses page names Chainlink prices, 'through your Ethereum node', at the level of the light client (Connection L2 · Orivon)
+  Failure:   A price off by more than 1%: a wrong proxy address or decimals. An `unavailable` while the light client is synced: the nested read is refused (the principal or the group) or the answer is older than the limit. A different level on the Uses page: the level does not follow the answering node
+  Evidence:  The two answers, the two quotes with their times, and a screenshot of the Uses page
+  Status:    open
+
+PT-S5-09b-2  Cold-Helios price read time (popover shows 'verifying...')
+  Added:     2026-10-30, S5-09b, branch wip/int-S5-09b
+  Check:     The first price asked right after launch, while the light client is still syncing, either answers inside the call's deadline or ends `unavailable` or `timeout`, and the status popover says 'verifying...' while it waits
+  Why here:  A fixture answers at once; only a light client that has to fetch a checkpoint and prove a block shows how long a verified read takes cold, and whether a wallet that asks a price at launch is held up or told
+  Setup:     The ordinary build with a profile whose light client is switched on, nothing cached from an earlier run (a fresh profile folder or the light client's stored state deleted), a site allowed ETH_PRICE_0_1, and a stopwatch
+  Steps:     1. Start the browser and open the site at once. 2. Call price('USD') and start the stopwatch; open the status popover while it waits. 3. Note when the call settles and how. 4. Call it again straight after
+  Expected:  The popover names the wait as the Ethereum node verifying, not as a failure. The first call settles inside 15 s with a price, or with `unavailable` or `timeout` once the deadline passes; the second answers in a second or two. A call that gives up leaves no half answer
+  Failure:   A first call that takes longer than its deadline with no word in the popover: the wait is not shown. A price shown before the light client proved the block: the read was not verified
+  Evidence:  The time of each call, a screenshot of the popover while it waited, and the light client's state at each step
+  Status:    open
+````
+
 ### S5-10 Three-part confirmation sheet: shell frame, decoder facts strip, guarded
 
 ````
@@ -3406,7 +3430,6 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Status:    open
 ````
 
-
 ### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
 
 ````
@@ -3474,3 +3497,40 @@ PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunn
   Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
   Status:    open
 ````
+### FX-58 Removing an integration, an extension or a standard forgets what it left: pins, profile and lower-minor grants
+
+````
+PT-FX-58-1  An integration that pinned files in the real node leaves none after its removal, and added again finds none
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     After an installed integration that pinned files in the IPFS node is removed in the Integrations page, the real node lists no pin for its partition and its pin count falls by the number it pinned; the same integration added again lists no pin and reads none of the blocks it had cached
+  Why here:  The unit test gives the removal a node that answers from a table keyed by the partition name; only the shipped node shows that the unpin of a pin listed under an integration's key lets go of it, and that the renamed partition cannot read the blocks cached under the old name
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. A test page on an http origin that resolves to this computer (a host resolver rule) offering one page integration that uses the store group of IPFS_0_1 and, when it starts, adds and pins 20 different random strings, and lists its pins and fetches a known identifier on request. A second integration of another test page that pins 5 strings
+  Steps:     1. Add both integrations (Add to browser), answering the question with the store group on. 2. Let each pin its strings; read the first one's list of pins (20) and the node's own pin count (25). 3. In Orivon's Integrations page, remove the first integration. 4. Read the node's pin count and the second integration's list of pins. 5. Add the first integration again from its page and ask it for its list of pins and to fetch one of the identifiers it pinned in step 2
+  Expected:  Step 4: the node's pin count is 5 and the second integration lists 5. Step 5: the list is empty and the fetch of the old identifier is not answered from the cache (it is fetched from the network again or fails as the network allows)
+  Failure:   A count of 25 after step 3: the removal did not reach the node (the log names "may remain" after the integration's principal). A list of 20 in step 5: the partition was not named anew. The second integration lists fewer than 5: the forget reached a partition that is not the removed integration's
+  Evidence:  The node's pin count before step 3 and after step 4, the first integration's two lists as text, and the log line, if any
+  Status:    open
+
+PT-FX-58-2  Uninstalling an extension that pinned in the real node leaves its pins gone, and the same extension installed again reads none
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     After an extension granted the store group of IPFS_0_1 pins files and is uninstalled, the real node lists no pin for it and its pin count falls by the number pinned; the extension installed again from the same folder gets the same id, is granted the group again and lists no pin
+  Why here:  The unit tests give the uninstall a function that records the principal it was handed; only the shipped node and a real extension id show that the pins kept under the extension's partition are let go of and that the reinstall into the same slot starts in an empty one
+  Setup:     The rebuilt IPFS node as PT-FX-58-1. A test extension in a folder whose manifest asks for the store group in orivon.codes and whose background pins 10 different random strings and lists its pins on a message from its page; the folder is installed from Extensions (Load unpacked) with the install question answered Add
+  Steps:     1. Install the extension and let it pin; read its list of pins (10) and the node's pin count. 2. Uninstall it from the Extensions page. 3. Read the node's pin count. 4. Install the same folder again, answer the question, and ask the extension for its list of pins
+  Expected:  Step 3: the node's pin count has fallen by 10. Step 4: the extension has the same id as in step 1 and lists no pin
+  Failure:   The count unchanged after step 3: the uninstall did not reach the node (the log names "may remain" after the extension's id). A list of 10 in step 4: the partition was not named anew
+  Evidence:  The two ids, the node's pin count after steps 1 and 3, and the extension's lists as text
+  Status:    open
+
+PT-FX-58-3  A standard Orivon turned off cannot be redefined under the same code, and removing it lets the code be defined again
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     With a standard installed and Orivon's revocation list naming only the hash of its module, a second declaration of the same code with another module is refused with the words that tell the person to remove the first, and after the first is removed the same second declaration is accepted and no site's earlier grant on the code answers
+  Why here:  The unit tests read the plan with a list and rows made for the test; only the real list in force, the real Integrations page and the real install question show that the refusal reaches the person in the page they use and that the removal clears the grants a site was given
+  Setup:     The test build with ORIVON_TEST_REVOCATIONS_URL naming a list the tester serves, a test page offering a standard (code NAME_1_0@host, module A) and a second declaration of the same code on a second path with module B, and a second test page that holds a remembered grant on the code
+  Steps:     1. Add the standard from the first declaration and let the second page use it (a grant on one of its groups). 2. Serve a list that names the hash of module A only and wait for it to be read; open the Integrations page and read the row. 3. Try to add the second declaration. 4. Remove the first row. 5. Add the second declaration, and let the second page use the code again
+  Expected:  Step 2: the row reads as turned off by Orivon. Step 3: the install question is not drawn, and the refusal reads that an integration that defined the code is installed and turned off and to remove it first. Step 5: the install is accepted, and the second page is asked for the group again instead of being answered
+  Failure:   The second declaration is accepted in step 3: the redefinition check did not see the turned-off row. The second page is answered in step 5 without a question: the grants outlived the removal
+  Evidence:  A screenshot of the Integrations row after step 2, the refusal text of step 3, and the question of step 5
+  Status:    open
+````
+

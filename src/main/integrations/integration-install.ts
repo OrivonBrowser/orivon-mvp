@@ -19,7 +19,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'forgetKept'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
   const turns = createTurns()
   const updates = deps.updateExtras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...deps.updateExtras }, turns)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)

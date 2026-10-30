@@ -11,8 +11,9 @@ derivation state and its edits, `triage-state.ts` reads the file that state is k
 `compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
 `sign-payloads/index.ts` is the one list of payload types an Account signs. [`nostr/`](nostr/README.md) is the Nostr coin: the
 Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
-Crypto of `ETH_0_1`, its decoder and its three lists. [`btc/`](btc/README.md) is the Bitcoin coin: the Crypto of `BTC_0_1`, its
-Address lists, its decoder and the PSBT and BIP-322 handler it signs through (`sign-payloads/btc.ts`). The design is in
+Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
+the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and the PSBT and BIP-322 handler it signs through
+(`sign-payloads/btc.ts`). The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
