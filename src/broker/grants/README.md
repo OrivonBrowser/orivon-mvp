@@ -69,10 +69,11 @@ and `app.requestGrant` stays a separate door.
 
 **`CodeGrantLedger` is a second authority store beside `GrantLedger`, keyed by principal.** A row is
 `(principal, code, group)`: a site, an integration it offers and an internal caller are different keys, so
-a grant never crosses from one to another. Every path that forgets a site reaches both stores:
-`forgetOrigin` (taking an app away) does, and so does `forgetCodeGrants` for a path that is not an app (a
-local file whose data is deleted, or a path nobody recorded). Clear data and deleting a Web3site do not
-reach the code store yet: each must call `forgetOrigin` or `forgetCodeGrants` when it lands.
+a grant never crosses from one to another. Taking an app away reaches both stores through `forgetOrigin`, and so does `forgetCodeGrants` for a path that
+is not an app (a local file whose data is deleted, or a path nobody recorded). Deleting a Web3site reaches
+both through `forgetOrigin`. Clear browsing data's site settings reach only the code store, through
+`forgetAllSiteCodeGrants`, which forgets the rows of every site and never an integration's; capability grants
+stay.
 
 - **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
   atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
