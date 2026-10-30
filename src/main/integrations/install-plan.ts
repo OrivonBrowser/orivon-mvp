@@ -37,7 +37,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   library: ['component'],
   'data-gathering': ['page'],
   'name-resolution': ['page', 'component'],
-  'network-node': ['page'],
+  'network-node': ['page', 'component'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
