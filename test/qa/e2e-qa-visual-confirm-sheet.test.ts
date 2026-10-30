@@ -11,7 +11,7 @@ import { closeElectron, assertNoElectronSurvivors } from '../support/launch-elec
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
+import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -25,6 +25,9 @@ afterAll(async () => {
   for (const server of servers) await server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** The address text of the fixture page: its port changes on every run. */
+const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Bisq exchange</title>
 <body style="margin:0;font:16px sans-serif;background:#f4f1ea;color:#222"><h1 style="padding:24px">Bisq exchange</h1><p style="padding:0 24px">Your open offers appear here.</p>
@@ -99,7 +102,8 @@ for (const scheme of SCHEMES) {
           checkState(check, await captureState(app, shape.name, {
             expected: shape.expected,
             action: `Opened a page and put a ${shape.name.split('-')[2] ?? ''} confirmation to it, then waited out the sheet's guard.`,
-            audit: { pages: [sheet], verticalScroll: 'forbid' }
+            audit: { pages: [sheet], verticalScroll: 'forbid' },
+            ignore: [FIXTURE_ADDRESS]
           }))
           await finishConfirm(app, n)
           check(`${shape.name}: the sheet and its wash are gone`, await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
