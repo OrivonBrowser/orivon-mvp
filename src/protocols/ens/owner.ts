@@ -51,7 +51,7 @@ async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal):
  */
 export async function readNameOwner (host: string, ethNet: EthNetSelection, signal: AbortSignal = new AbortController().signal): Promise<NameOwner> {
   const name = ensNameFromHost(host)
-  const nodes = ethNet()
+  const nodes = ethNet({ host })
   if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
   const failures: ResolutionError[] = []
   for (const entry of nodes) {
