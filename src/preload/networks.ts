@@ -40,6 +40,10 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     openIntegrations: (): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'openIntegrations' } satisfies NetworksCommand)
     },
+    /** The Review or Remove button on the card of an integration that waits for the person to accept its publisher: main asks the person, in the tab in front. */
+    integrationAction: (id: string, action: 'review' | 'remove'): void => {
+      void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'integrationAction', id, action } satisfies NetworksCommand)
+    },
     /** Tells main how tall the rendered content is, so the popup sizes to it. Fire-and-forget: a popup that failed to resize is cosmetic, and must never break rendering the cards. */
     reportHeight: (height: number): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'contentHeight', height } satisfies NetworksCommand)

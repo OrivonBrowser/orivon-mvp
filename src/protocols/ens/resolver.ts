@@ -113,7 +113,7 @@ export function causes (error: unknown): unknown[] {
 }
 
 /** A ResolutionError the provider threw (the verifier host reports "not synced" and failed proofs that way) survives viem's wrapping. */
-function failureOf (error: unknown): ResolutionError {
+export function failureOf (error: unknown): ResolutionError {
   const own = causes(error).find((e): e is ResolutionError => e instanceof ResolutionError)
   if (own !== undefined) return own
   if (error instanceof BaseError) {
@@ -136,7 +136,7 @@ function failureOf (error: unknown): ResolutionError {
  * recent blocks, so a call there fails whenever finality lags past the
  * RPC's proof window. README.md's Design notes say what that trades away.
  */
-async function provenBlock (provider: Eip1193Provider): Promise<bigint> {
+export async function provenBlock (provider: Eip1193Provider): Promise<bigint> {
   const block = await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
   const number = (block as { number?: unknown } | null)?.number
   if (typeof number !== 'string' || !/^0x[0-9a-f]+$/i.test(number)) throw new ResolutionError('unavailable', 'the provider returned no verified block')
@@ -249,7 +249,7 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
 }
 
 /** A node that did not answer (`unavailable`, `not-synced`) passes the name to the next of the person's order. Every other failure is final: an answer about the name itself (`not-found`, `invalid-name`, `unsupported`), and a failed proof (`unverifiable`), which is a detected lie that answering from the next node would hide. */
-const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
+export const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
 
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER

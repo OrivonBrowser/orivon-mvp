@@ -11,21 +11,20 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
-import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostKey } from '../../src/main/integration-host/host-partition.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
+import { bundleDirectory, outcome, rowIds, seam, startInstall } from './install-seam-support.js'
 import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
 
@@ -42,37 +41,6 @@ afterAll(async () => {
 
 const principalOf = (origin: string): string => integrationPrincipal(origin, 'node') ?? ''
 
-interface Outcome { readonly outcome: string, readonly ids?: readonly string[], readonly bundleHash?: string, readonly refusals?: ReadonlyArray<{ code: string, words: string }> }
-
-async function outcomes (app: ElectronApplication): Promise<Outcome[]> {
-  return await app.evaluate(() => {
-    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: { outcomes: unknown[] } }).__orivonDevIntegrationInstall
-    if (hook === undefined) throw new Error('the install test hook is not in this build')
-    return [...hook.outcomes] as Outcome[]
-  })
-}
-
-async function startInstall (app: ElectronApplication, origin: string): Promise<void> {
-  await app.evaluate((_, url) => {
-    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
-  }, `${origin}/`)
-}
-
-async function outcome (app: ElectronApplication, count: number): Promise<Outcome> {
-  expect(await waitFor(async () => (await outcomes(app)).length === count, 90_000)).toBe(true)
-  return (await outcomes(app))[count - 1]!
-}
-
-async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
-
-const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
-const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
 /** Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. */
 function holdsMarker (directory: string, marker: string): boolean {
   if (!existsSync(directory)) return false

@@ -407,6 +407,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       for (const slot of openSlots()) {
         if (slot.def.closeOn.layout) closeSlot(slot, 'layout')
         else {
+          if (slot.def.height?.fillView === true) slot.height = slot.def.height.max ?? DEFAULT_HEIGHT.max
           slot.view?.setBounds(boundsFor(slot))
           try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
         }

@@ -34,6 +34,9 @@ import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
+import { nameOwner } from './name-owner.js'
+import { fixtureOwnerOf } from './fixture-resolver.js'
+import { heliosOnly } from '../ens/eth-net-selection.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
@@ -187,6 +190,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
+      case 'name-owner': {
+        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
+        const held = fixtures === undefined ? undefined : fixtures[request.name.toLowerCase()]
+        return await nameOwner(request, {
+          ethNet: heliosOnly((request.route === undefined ? eth : tunnelSet(request.route).eth).provider),
+          registry: request.route === undefined ? registry : tunnelSet(request.route).registry,
+          ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
+        }, cancelled)
+      }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
