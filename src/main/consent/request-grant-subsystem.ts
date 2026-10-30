@@ -18,11 +18,13 @@ import { publishRequestGrant } from '../registry.js'
 import { requestGrant } from './request-grant.js'
 import type { PendingGrantPrompts, PendingGrantRequests } from './request-grant.js'
 import { createGrantPrompt } from './request-grant-prompt.js'
+import { inSiteTabOf } from './hidden-page-wiring.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningLookupFromContext } from './score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { join } from 'node:path'
+import { fail } from '../../broker/errors.js'
 import { FirstPromptNote, installFirstPromptNote } from './first-prompt-note.js'
 
 export const requestGrantSubsystem: Subsystem = {
@@ -56,6 +58,12 @@ export const requestGrantSubsystem: Subsystem = {
     // a page cannot stack one dialog per capability it asks for at once --
     // see PendingGrantPrompts's own doc.
     const prompts: PendingGrantPrompts = new Map()
-    publishRequestGrant(ctx, async (origin, request, caller, abandoned) => await requestGrant(broker, consent, origin, request, pending, caller, prompts, abandoned))
+    // A forked child asks from a page nobody sees: its question is drawn in the site's own tab, and refused when the site has none.
+    const inTab = inSiteTabOf(ctx)
+    publishRequestGrant(ctx, async (origin, request, requester, abandoned) => {
+      const caller = requester === undefined ? undefined : inTab(origin, requester)
+      if (requester !== undefined && caller === undefined) throw fail('closed', 'no tab of this site is open to ask in')
+      return await requestGrant(broker, consent, origin, request, pending, caller, prompts, abandoned)
+    })
   }
 }

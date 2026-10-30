@@ -163,6 +163,49 @@ describe('createCodeGrantAsker', () => {
   })
 })
 
+describe('createCodeGrantAsker: a question from a page nobody sees', () => {
+  const plan = (origin: string): CodeGrantPlan => planOf(origin, [entry('ETH_NET_0_1', ['read'])])
+  const hidden: CodeGrantCaller = { window: () => undefined, stillOn: () => true, contents: () => ({ id: 'forked child' }) }
+  const appTab: CodeGrantCaller = { window: () => undefined, stillOn: () => true, contents: () => ({ id: 'app tab' }) }
+
+  it('is shown in the tab of the site that asked, and that tab is the page it watches, so it ends with that page', async () => {
+    const show = vi.fn<CodeGrantShow>(async () => allow)
+    const watched: CodeGrantCaller[] = []
+    const watch = (one: CodeGrantCaller): { signal: AbortSignal, dispose: () => void } => { watched.push(one); return { signal: new AbortController().signal, dispose: () => {} } }
+    const inTab = vi.fn((_origin: string, one: CodeGrantCaller): CodeGrantCaller | undefined => one === hidden ? appTab : one)
+
+    await createCodeGrantAsker({ plan, show, watch, inTab })(ORIGIN, asked, hidden, new AbortController().signal)
+
+    expect(inTab).toHaveBeenCalledWith(ORIGIN, hidden)
+    expect(show.mock.calls[0]?.[2]).toBe(appTab)
+    expect(watched).toEqual([appTab])
+  })
+
+  it('hands the sheet that follows an allow the same tab', async () => {
+    const afterAllow = vi.fn()
+    await createCodeGrantAsker({ plan, show: async () => allow, afterAllow, inTab: () => appTab, defer: (run) => { run() } })(ORIGIN, asked, hidden, new AbortController().signal)
+    await tick()
+    expect(afterAllow).toHaveBeenCalledExactlyOnceWith(ORIGIN, ['ETH_NET_0_1'], appTab)
+  })
+
+  it('is refused closed, with nothing shown, planned or watched, when the site has no tab open', async () => {
+    const show = vi.fn<CodeGrantShow>(async () => allow)
+    const planned = vi.fn(plan)
+    const watch = vi.fn()
+    const ask = createCodeGrantAsker({ plan: planned, show, watch, inTab: () => undefined })
+    await expect(ask(ORIGIN, asked, hidden, new AbortController().signal)).rejects.toMatchObject({ code: 'closed' })
+    expect(show).not.toHaveBeenCalled()
+    expect(planned).not.toHaveBeenCalled()
+    expect(watch).not.toHaveBeenCalled()
+  })
+
+  it('leaves a caller that is a tab as it is', async () => {
+    const show = vi.fn<CodeGrantShow>(async () => allow)
+    await createCodeGrantAsker({ plan, show, inTab: (_origin, one) => one })(ORIGIN, asked, appTab, new AbortController().signal)
+    expect(show.mock.calls[0]?.[2]).toBe(appTab)
+  })
+})
+
 describe('createCodeGrantAsker: after an allow', () => {
   const plan = (origin: string): CodeGrantPlan => planOf(origin, [entry('ETH_NET_0_1', ['read'])])
   const waiting: Array<() => void> = []

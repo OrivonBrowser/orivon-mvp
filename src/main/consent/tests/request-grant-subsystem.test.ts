@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 // the subsystem imports around it (same reasoning as tabs.test.ts).
 vi.mock('electron', () => ({}))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn(async () => ({ response: 1, checkboxChecked: false })) }))
+vi.mock('../../children/child-host.js', () => ({ isChildHostFor: (contents: { forChild?: boolean }) => contents.forChild === true }))
 
 const { requestGrantSubsystem } = await import('../request-grant-subsystem.js')
-const { createSubsystemContext, publishBroker } = await import('../../registry.js')
+const { createSubsystemContext, publishBroker, publishOpenTabs } = await import('../../registry.js')
 const { stubBroker } = await import('../../../broker/transport/tests/ipc.test-helpers.js')
 
 import type { App } from 'electron'
@@ -28,6 +29,15 @@ describe('requestGrantSubsystem', () => {
     await requestGrantSubsystem.afterReady?.(ctx)
 
     expect(ctx.requestGrant).toBeTypeOf('function')
+  })
+
+  it('refuses closed a request from an app\'s forked child while the app has no tab open, never drawing it in another site\'s tab', async () => {
+    const ctx = createSubsystemContext(fakeApp)
+    publishBroker(ctx, stubBroker([]) as unknown as Broker)
+    await requestGrantSubsystem.afterReady?.(ctx)
+    publishOpenTabs(ctx, { on: () => [], origins: () => [], open: () => {} })
+    const child = { window: () => undefined, stillOn: () => true, contents: () => ({ forChild: true }) }
+    await expect(ctx.requestGrant?.('https://app.eth', { capability: 'id' }, child)).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('is not marked critical -- an unwired consent surface must never take the real browser down', () => {
