@@ -18,7 +18,7 @@ describe('builtin decoders', () => {
     decoders.register('plain', (payload) => `Got ${payload.byteLength} bytes`)
     expect(decoders.decode('plain', new Uint8Array(3))).toEqual({ ok: true, facts: 'Got 3 bytes' })
     expect(decoders.decode('absent', new Uint8Array())).toEqual({ ok: false, reason: 'unavailable' })
-    expect([...decoders.ids()].sort()).toEqual(['btc-0-1', 'ipfs-store', 'plain'])
+    expect([...decoders.ids()].sort()).toEqual(['ipfs-store', 'plain'])
   })
 
   it('refuses an id that is malformed or taken, so a later registration cannot replace a decoder', () => {

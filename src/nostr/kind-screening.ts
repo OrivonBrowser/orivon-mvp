@@ -1,11 +1,9 @@
 // Orivon's own signing policy layered on top of NIP-01, not a NIP itself.
-// src/nostr/README.md: "Kinds 1/6/7 sign silently after the connect prompt;
-// 0, 3, 5, 22242 and any delegation prompt every time." This table is that
-// rule, made explicit and exhaustive rather than left as an inferred pattern
-// -- a Nostr client that expects silent signing for a kind this table gets
-// wrong is a real product bug, and the failure direction that matters is
-// getting it backwards: an unscreened kind must default to 'prompt', never
-// 'silent'.
+// src/nostr/README.md: every signature asks the person, and the kind only
+// sets how loud the question is. This table sets that tone and never skips
+// the question, made explicit and exhaustive rather than left as an inferred
+// pattern -- the failure direction that matters is getting it backwards: an
+// unscreened kind must default to the louder tone, never the quieter one.
 //
 // NOT THE ENFORCEMENT BOUNDARY. IdentityHandle.signEvent(event: object) is
 // documented (capability-api.ts) as serialising and screening `kind` itself,

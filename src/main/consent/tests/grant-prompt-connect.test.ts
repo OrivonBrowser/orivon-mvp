@@ -170,6 +170,35 @@ describe('describeCapabilityGrant -- A197: a private/loopback/link-local address
     expect(summary.explanation).toContain('your own device')
   })
 
+  it('words the name `localhost`, in every spelling a grant reads as it, as the loopback literal it reaches', () => {
+    for (const kind of ['tcp.connect', 'https.connect', 'udp.send'] as const) {
+      for (const port of ['*', '5432', '1024-2048']) {
+        const literal = describeCapabilityGrant(kind, [`127.0.0.1:${port}`])
+        expect(literal.warning).toBe(true)
+        for (const spelling of ['localhost', 'LOCALHOST', 'localhost.', '[localhost]']) {
+          const summary = describeCapabilityGrant(kind, [`${spelling}:${port}`])
+          const host = spelling.replace(/^\[|\]$/g, '')
+          expect(summary.warning, `${kind} ${spelling}:${port}`).toBe(true)
+          expect(summary.message, `${kind} ${spelling}:${port}`).toBe(literal.message.replace('127.0.0.1', host))
+          expect(summary.explanation, `${kind} ${spelling}:${port}`).toBe(literal.explanation?.replace('127.0.0.1', host))
+        }
+      }
+    }
+  })
+
+  it('names `localhost` beside a public host without folding it into the count of other sites', () => {
+    const summary = describeCapabilityGrant('tcp.connect', ['api.example.com:443', 'cdn.example.com:443', 'localhost:9000'])
+
+    expect(summary.warning).toBe(true)
+    expect(summary.message).toContain('localhost')
+    expect(summary.explanation).toContain('localhost is your own device')
+  })
+
+  it('does not warn about a name that only contains `localhost`', () => {
+    expect(describeCapabilityGrant('tcp.connect', ['localhost.example.com:443']).warning).toBe(false)
+    expect(describeCapabilityGrant('tcp.connect', ['app.localhost:443']).warning).toBe(false)
+  })
+
   it('names a private RFC 1918 address and calls it a computer on the local network, not a website', () => {
     const summary = describeCapabilityGrant('https.connect', ['192.168.1.1:443'])
 

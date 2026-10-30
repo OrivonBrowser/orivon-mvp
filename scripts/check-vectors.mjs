@@ -174,7 +174,12 @@ function checkSecretsVectors() {
  * applies; the higher of the two is the floor.
  */
 /** @type {ReadonlyArray<readonly [string, number]>} */
-export const REQUIRED_MODULES = [['key-vectors.mjs', 90], ['btc-vectors.mjs', 61]]
+export const REQUIRED_MODULES = [
+  ['key-vectors.mjs', 90],
+  ['nostr-vectors.mjs', 141],
+  ['eth-vectors.mjs', 32],
+  ['btc-vectors.mjs', 61]
+]
 
 const VECTORS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'vectors')
 const MODULE_NAME = /-vectors\.mjs$/

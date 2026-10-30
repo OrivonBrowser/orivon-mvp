@@ -14,6 +14,18 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true })).toMatchObject({ ok: true })
   })
 
+  it('reads the end of a background run with the failure it ended in, or with none', () => {
+    expect(parseFromIntegration({ type: 'background-ended' })).toEqual({ ok: true, message: { type: 'background-ended' } })
+    expect(parseFromIntegration({ type: 'background-ended', failure: 'timeout' })).toEqual({ ok: true, message: { type: 'background-ended', failure: 'timeout' } })
+  })
+
+  it('refuses an end of a background run that names a failure that is not an error code, or carries anything else', () => {
+    expect(parseFromIntegration({ type: 'background-ended', failure: 'oops' })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'background-ended', failure: 3 })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'background-ended', failure: 'constructor' })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'background-ended', restarts: 4 })).toMatchObject({ ok: false })
+  })
+
   it('reads a ready that says the tunnel opener is registered, and refuses any other value of that field', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: true })).toEqual({ ok: true, message: { type: 'ready', provides: [], tunnel: true } })
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: false })).toMatchObject({ ok: false })

@@ -80,6 +80,21 @@ describe('pageList', () => {
     expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'https', 'http'])
   })
 
+  it('keeps the place of a record type no source gathers out of every group, and sends it as a gap at its place in the list', () => {
+    const list = seeded(
+      builtIn('load-ipfs-node', 'data-gathering', 'ipfs', { position: 0 }),
+      builtIn('load-https', 'data-gathering', 'https', { position: 1 }),
+      builtIn('no-source-arw', 'data-gathering', 'arw', { state: 'off', placeholder: true, position: 1 }),
+      builtIn('no-source-magnet', 'data-gathering', 'magnet', { state: 'off', placeholder: true })
+    )
+    const { rows, groups, gaps } = pageList(list, MODULES)
+    expect(rows.map((row) => row.id)).toEqual(['builtin:load-ipfs-node', 'builtin:load-https'])
+    expect(gaps).toEqual([{ id: 'builtin:no-source-arw', key: 'arw', order: 1 }, { id: 'builtin:no-source-magnet', key: 'magnet', order: 3 }])
+    const emptied = (key: string): boolean | undefined => groups.find((group) => group.type === 'data-gathering' && group.key === key)?.empty
+    expect([emptied('arw'), emptied('magnet'), emptied('ipfs'), emptied('https')]).toEqual([true, true, false, false])
+    expect(groups.find((group) => group.key === 'arw')).toMatchObject({ canGoBack: false })
+  })
+
   it('lists a code the browser knows and no row answers as an empty group', () => {
     const { groups } = pageList(entries, MODULES)
     const empty = groups.filter((group) => group.empty && group.type === 'network-node').map((group) => group.key)

@@ -57,6 +57,17 @@ describe('Teardown and code grants', () => {
     expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
   })
 
+  it('forgetAllSiteCodeGrants removes the code grants of every site and leaves every integration', async () => {
+    const { codeGrants, teardown } = build()
+    codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    codeGrants.grant('https://other.eth', 'BTC_0_1', ['read'], { duration: 'this-time' })
+    codeGrants.grant(INTEGRATION, 'BTC_0_1', ['read'], { duration: 'remembered' })
+    await teardown.forgetAllSiteCodeGrants()
+    expect(codeGrants.granted(SITE)).toEqual([])
+    expect(codeGrants.granted('https://other.eth')).toEqual([])
+    expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
+  })
+
   it('endVisit ends Only this time and Not now, and keeps a remembered grant and the integration', async () => {
     const { codeGrants, teardown } = build()
     codeGrants.grant(SITE, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })

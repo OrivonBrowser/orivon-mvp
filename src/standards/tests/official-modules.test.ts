@@ -83,10 +83,12 @@ describe('the official modules', () => {
     for (const module of OFFICIAL_MODULES) expect(module.waitWords.startsWith('your '), module.code).toBe(true)
   })
 
-  it('only the codes that sign or keep files name a decoder, and it is a built-in one', () => {
-    expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder]).sort()).toEqual([
-      ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }],
-      ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }]
+  it('only the codes that sign or store a payload name a decoder, and each is a built-in one', () => {
+    expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
+      ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
+      ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
+      ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
+      ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]
     ])
   })
 

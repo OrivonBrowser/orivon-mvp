@@ -44,7 +44,7 @@ export function hostProvides (declaration: Integration, functionsOf: FunctionsOf
 }
 
 /** What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has none. */
-function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf): ComponentLaunch | null {
+function componentLaunch (origin: string, modulePath: string, declaration: Integration, background: boolean, functionsOf: FunctionsOf): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
   for (const code of providesOf(declaration)) {
     const names = functionsOf(code)
@@ -52,7 +52,7 @@ function componentLaunch (origin: string, modulePath: string, declaration: Integ
     codes[code] = names
   }
   if (Object.keys(codes).length === 0) return null
-  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', codes }
+  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', background, codes }
 }
 
 /**
@@ -86,7 +86,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting === 'component') {
     if (declaration.module === undefined || declaration.hash === undefined) return null
     const modulePath = modulePathOf(parsed.origin, declaration.module)
-    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, functionsOf)
+    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, common.background, functionsOf)
     if (launch === null) return null
     return { ...common, entryUrl: `${parsed.origin}${COMPONENT_DOCUMENT_PATH}`, source: { storage: bundles, bundleHash: grant.bundleHash, component: { module: declaration.module, hash: declaration.hash } }, component: launch }
   }
