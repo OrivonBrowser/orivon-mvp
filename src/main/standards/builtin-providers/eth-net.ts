@@ -1,19 +1,19 @@
-// ETH_NET_0_1 answered by the light client Orivon ships, through the verifier host's reads of Ethereum. A read only:
-// a broadcast is not among the functions, so a call to it is `unavailable` here and left to a provider that has a node to
-// send it to. Each function says which JSON-RPC method it asks and how the reply becomes what the module declares.
+// ETH_NET_0_1 answered by the light client Orivon ships, through the verifier host's requests to Ethereum: the reads of the
+// module and `sendRawTransaction`, which the host sends once to one execution server. Each function says which JSON-RPC method it
+// asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
-import { array, bytes, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
+import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
 
 type Args = readonly unknown[]
 
-interface EthRead {
+interface EthFunction {
   readonly request: (args: Args) => { readonly method: string, readonly params: readonly unknown[], readonly ccipRead?: false }
   readonly answer: (result: unknown) => unknown
 }
@@ -22,7 +22,7 @@ const latest = (block: unknown): unknown => block ?? 'latest'
 const asIs = (result: unknown): unknown => text(result)
 const BLOCK_HASH = /^0x[0-9a-f]{64}$/i
 
-const reads: Readonly<Record<string, EthRead>> = {
+const functions: Readonly<Record<string, EthFunction>> = {
   chainId: { request: () => ({ method: 'eth_chainId', params: [] }), answer: integer },
   blockNumber: { request: () => ({ method: 'eth_blockNumber', params: [] }), answer: integer },
   getBalance: { request: ([address, block]) => ({ method: 'eth_getBalance', params: [address, latest(block)] }), answer: asIs },
@@ -110,6 +110,7 @@ const reads: Readonly<Record<string, EthRead>> = {
     request: ([filter]) => ({ method: 'eth_getLogs', params: [Object.fromEntries(Object.entries(record(filter)).filter(([, field]) => field !== undefined))] }),
     answer: (result) => array(result, log)
   },
+  sendRawTransaction: { request: ([transaction]) => ({ method: 'eth_sendRawTransaction', params: [hexOf(transaction as Uint8Array)] }), answer: asIs },
   getProof: {
     request: ([address, keys, block]) => ({ method: 'eth_getProof', params: [address, keys, latest(block)] }),
     answer: (result) => {
@@ -149,7 +150,25 @@ function callAnswer (reply: EthRpcReply): unknown {
     if (reply.failure === 'reverted') return { data: null, revert: bytes(reply.data ?? '0x'), offchainLookup: null }
     return failedAs('call', reply)
   }
-  return reply.offchainLookup === undefined ? reads['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
+  return reply.offchainLookup === undefined ? functions['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
+}
+
+/**
+ * A send's reply. The router tries the next provider when this one is `unavailable`, which for a broadcast would send the
+ * transaction twice, so that code is for a reply that says nothing was sent. A send whose outcome is not known, and a host
+ * that stays silent, are a `timeout`: the page reads the transaction by its hash.
+ */
+async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
+  let reply: EthRpcReply
+  try {
+    reply = await ask()
+  } catch {
+    throw fail('timeout', 'the call took too long')
+  }
+  if (reply.ok) return functions['sendRawTransaction']?.answer(reply.result)
+  if (reply.failure === 'unavailable') return failedWith('unavailable')
+  if (reply.failure === 'refused' || reply.failure === 'rejected') return failedWith('invalid')
+  throw fail('timeout', 'the call took too long')
 }
 
 export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
@@ -159,11 +178,13 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
     async call (_code, fn, args, context) {
-      const read = Object.hasOwn(reads, fn) ? reads[fn] : undefined
+      const read = Object.hasOwn(functions, fn) ? functions[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       const { caller } = servedForHost(env, context)
       const { method, params, ccipRead } = read.request(args)
-      const reply = await verifier.verifierEthRpc(originOf(caller) ?? caller, method, params, msLeft(env, context), ccipRead, context.signal)
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(originOf(caller) ?? caller, method, params, msLeft(env, context), ccipRead, context.signal)
+      if (fn === 'sendRawTransaction') return await sent(ask)
+      const reply = await ask()
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }

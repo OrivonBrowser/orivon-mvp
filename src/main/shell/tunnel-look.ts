@@ -33,7 +33,8 @@ export interface PageFacts {
 export function pageTunnelLook (routes: LookRoutes, page: PageFacts): TunnelLook {
   const { hub } = routes
   const byTab = page.choice !== undefined && !page.temporary && canTunnel(page.origin) && !hub.isApp(page.origin)
-  const own = byTab ? tunnelForTab(page.choice, page.origin, hub.profileFor(page.origin)) : hub.kindOf(page.origin)
+  const kept = byTab ? tunnelForTab(page.choice, page.origin, hub.profileFor(page.origin)) : undefined
+  const own = !byTab ? hub.kindOf(page.origin) : page.choice === 'direct' && kept !== undefined ? hub.kindOf(page.origin) : kept
   const state = !byTab ? hub.state(page.origin) : own === undefined ? 'off' : hub.state(profileOrigin(own))
   return tunnelLookFor({ state, temporary: page.temporary, own, session: routes.controller.tunnelOf(page.holder) })
 }

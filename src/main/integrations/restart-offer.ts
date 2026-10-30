@@ -1,0 +1,57 @@
+// A resolver added for a namespace this run does not route works from the next start: Chromium maps names once, at launch,
+// so the install offers the person that restart. Plain TypeScript; the restart itself is handed in.
+import type { DialogCaller } from '../consent/request-grant.js'
+import type { QuestionSpec, QuestionResult } from '../shell/question/question-spec.js'
+import type { PlanItem } from './install-plan.js'
+
+/** The buttons, by index. */
+export const LATER = 0
+export const RESTART_NOW = 1
+
+/** What the install is handed to offer the restart: whether this run's address table routes a namespace, and how the browser starts again. */
+export interface RestartOffer {
+  readonly routed: (namespace: string) => boolean
+  readonly restart: () => void
+}
+
+/** The namespaces the items added that this run does not route, each once, in the order they were declared. */
+export function namespacesToRestartFor (items: readonly PlanItem[], routed: (namespace: string) => boolean): readonly string[] {
+  const unrouted = new Set<string>()
+  for (const item of items) {
+    if (item.declaration.type !== 'name-resolution') continue
+    for (const namespace of item.declaration.namespaces) if (!routed(namespace)) unrouted.add(namespace)
+  }
+  return [...unrouted]
+}
+
+const listed = (namespaces: readonly string[]): string => namespaces.length < 2 ? namespaces.join('') : `${namespaces.slice(0, -1).join(', ')} and ${namespaces[namespaces.length - 1] ?? ''}`
+
+export function restartQuestion (namespaces: readonly string[]): QuestionSpec {
+  return {
+    kind: 'notice',
+    title: namespaces.length === 1 ? 'Name resolver added' : 'Name resolvers added',
+    message: `Restart Orivon to open ${listed(namespaces)} names.`,
+    detail: 'Orivon sets up the names it opens when it starts, so a new one works after a restart.',
+    buttons: ['Later', 'Restart now'],
+    cancelId: LATER,
+    // Restarting closes every window: a key meant for the page must land on no button.
+    guarded: [RESTART_NOW],
+    focus: 'dialog'
+  }
+}
+
+/**
+ * Tells the person, once the items are added, which namespaces open after a restart, and restarts when they press Restart now.
+ * Returns those namespaces. A question that cannot be shown leaves the install as it was: the rows are added whatever the answer.
+ */
+export async function offerRestart (offer: RestartOffer, ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>, items: readonly PlanItem[], caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<readonly string[]> {
+  const namespaces = namespacesToRestartFor(items, offer.routed)
+  if (namespaces.length === 0) return namespaces
+  try {
+    const answer = await ask(caller, restartQuestion(namespaces), signal)
+    if (answer.clicked === true && answer.response === RESTART_NOW && signal?.aborted !== true) offer.restart()
+  } catch (error) {
+    console.warn(`[integrations] the offer to restart could not be shown: ${String(error)}`)
+  }
+  return namespaces
+}

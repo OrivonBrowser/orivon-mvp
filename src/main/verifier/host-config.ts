@@ -30,6 +30,8 @@ export interface HostConfigInputs {
   readonly installedSources: Pick<InstalledSources, 'forHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
+  /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
+  readonly namespaces: () => readonly string[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -69,6 +71,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const endpointSources = inputs.installedSources.forHost()
   return {
     port: loopbackPort(),
+    namespaces: inputs.namespaces(),
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),

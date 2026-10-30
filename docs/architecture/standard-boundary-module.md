@@ -326,8 +326,10 @@ that tunnel.
   `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
   answer however it is asked.
 - **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
-  amounts as hexadecimal strings and counts as integers. It has no `sendRawTransaction`: a broadcast is
-  `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
+  amounts as hexadecimal strings and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
+  signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
+  same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
+  never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
