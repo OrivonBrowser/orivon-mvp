@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HostLoadChoice } from '../../../protocols/verifier-host/protocol.js'
+import type { RouteService } from '../../route/route-service.js'
+import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { createSiteEvidence } from '../site-evidence.js'
 
@@ -20,5 +22,42 @@ describe('siteProvenance', () => {
     const { request, evidence } = evidenceWith(() => ({}))
     await evidence.siteProvenance('https://plain.eth')
     expect(request).toHaveBeenCalledWith({ kind: 'provenance', host: 'plain.eth', partition: 'https://plain.eth' })
+  })
+})
+
+describe('the route and profile of a website a tab with a tunnel choice shows', () => {
+  const routes = { hub: { profileFor: (origin: string) => origin === 'https://own.eth' ? 'socks5' : origin === 'https://off.eth' ? 'direct' : undefined } } as unknown as RouteService
+  function inTab (choice: TabTunnelChoice | undefined) {
+    const request = vi.fn(async () => null)
+    const evidence = createSiteEvidence({ supervisor: () => ({ request }) as unknown as HostSupervisor, routesOf: () => routes, tabChoiceOf: () => choice, choiceOf: () => ({}), summary: () => '' })
+    return { request, evidence }
+  }
+
+  it('is the tab\'s tunnel ahead of the website\'s own entry, off or the other tunnel included', () => {
+    const { evidence } = inTab('nym')
+    for (const origin of ['https://plain.eth', 'https://off.eth', 'https://own.eth']) {
+      expect(evidence.profileOf(origin), origin).toBe('nym')
+      expect(evidence.routeOf(origin), origin).toEqual({ route: 'nym' })
+    }
+  })
+
+  it('is the website\'s own entry when a direct tab shows a website that has a tunnel, and the direct profile for any other', () => {
+    const { evidence } = inTab('direct')
+    expect(evidence.routeOf('https://own.eth')).toEqual({ route: 'socks5' })
+    expect(evidence.profileOf('https://plain.eth')).toBe('direct')
+    expect(evidence.routeOf('https://plain.eth')).toEqual({})
+  })
+
+  it('is the website\'s own entry when no tab has a choice', () => {
+    const { evidence } = inTab(undefined)
+    expect(evidence.profileOf('https://own.eth')).toBe('socks5')
+    expect(evidence.profileOf('https://plain.eth')).toBeUndefined()
+    expect(evidence.routeOf('https://plain.eth')).toEqual({})
+  })
+
+  it('asks about the mount in the tunnel the page was mounted in, so the popover finds what the tab loaded', async () => {
+    const { request, evidence } = inTab('nym')
+    await evidence.siteProvenance('https://plain.eth')
+    expect(request).toHaveBeenCalledWith({ kind: 'provenance', host: 'plain.eth', partition: 'https://plain.eth', route: 'nym' })
   })
 })

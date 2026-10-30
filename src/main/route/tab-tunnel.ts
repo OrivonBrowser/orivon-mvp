@@ -1,4 +1,4 @@
-// What a tab's own tunnel choice means for the websites it shows. Pure, apart from the two answers the shell supplies once.
+// What a tab's own tunnel choice means for the websites it shows. Pure, apart from the three answers the shell supplies once.
 //
 // A tab can carry a choice (a tunnel or `direct`) that holds for every website opened in it until it closes, and is never
 // written as a website's entry. It decides which profile each website runs in, ahead of the website's own entry:
@@ -85,6 +85,8 @@ export interface TabTunnelSource {
   readonly choiceOfContents: (webContentsId: number) => TabTunnelChoice | undefined
   /** The tunnel a tab with a tunnel choice goes through, when one shows, or is loading, a page at `origin`. */
   readonly kindShowing: (origin: string) => TunnelKind | undefined
+  /** The choice of a tab that shows, or is loading, a page at `origin`, `direct` included: a tab with a tunnel choice before one with `direct`. An installed app is none. */
+  readonly choiceShowing: (origin: string) => TabTunnelChoice | undefined
 }
 
 let source: TabTunnelSource | undefined
@@ -102,4 +104,9 @@ export function tabChoiceOfContents (webContentsId: number): TabTunnelChoice | u
 /** The tunnel a tab with a tunnel choice sends the website at `origin` through, while one shows or loads it. */
 export function tabKindShowing (origin: string): TunnelKind | undefined {
   return source?.kindShowing(origin)
+}
+
+/** The choice of a tab that shows, or is loading, the website at `origin`: what a read made for that page must follow, as the page's own session does (`profileForTab`). */
+export function tabChoiceShowing (origin: string): TabTunnelChoice | undefined {
+  return source?.choiceShowing(origin)
 }

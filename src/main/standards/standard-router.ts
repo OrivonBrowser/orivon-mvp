@@ -71,6 +71,8 @@ export interface InternalCallOptions {
 export interface ServedParties {
   readonly caller: Principal
   readonly onBehalfOf?: string
+  /** The web contents of the page the chain serves, when a page started it. */
+  readonly sender?: number
 }
 
 export interface StandardRouter extends UseRouter {
@@ -343,7 +345,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }) }
+      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }), ...(served.sender === undefined ? {} : { sender: served.sender }) }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
     async callInternal (principal, code, fn, args, options) {
