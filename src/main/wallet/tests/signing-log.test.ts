@@ -1,0 +1,169 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SigningLogEntry } from '../../../wallet/signing-log-entry.js'
+
+const atomic = vi.hoisted(() => ({ calls: [] as Array<{ path: string, text: string }>, fail: false }))
+vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../broker/adapters/atomic-write.js')>()
+  return {
+    ...original,
+    writeFileAtomic: (path: string, text: string | Uint8Array, mode?: number) => {
+      atomic.calls.push({ path, text: String(text) })
+      if (atomic.fail) throw new Error('the machine lost power')
+      original.writeFileAtomic(path, text, mode)
+    }
+  }
+})
+const { MAX_LOG_LINES, ROTATE_EVERY, SIGNING_LOG_FILE, SigningLog } = await import('../signing-log.js')
+
+const entry = (over: Partial<SigningLogEntry> = {}): SigningLogEntry => ({
+  at: 1_700_000_000_000, principal: 'https://shop.example', accountEntryId: 'builtin:orivon-mnemonic', accountId: 'main', kind: 'sign',
+  operation: 'eth-transaction', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed', headline: 'Send 0.1 ETH to 0xabc', ...over
+})
+
+let dir: string
+let warn: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'orivon-signing-log-'))
+  atomic.calls.length = 0
+  atomic.fail = false
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+  vi.restoreAllMocks()
+})
+
+const linesOf = (): string[] => readFileSync(join(dir, SIGNING_LOG_FILE), 'utf8').split('\n').filter((line) => line !== '')
+
+describe('what a line holds', () => {
+  it('is origin, account, payload type, headline and time, and the scheme, path and outcome that name the key used', () => {
+    const log = new SigningLog({ dir })
+    expect(log.append(entry())).toBe(true)
+    expect(JSON.parse(linesOf()[0] ?? '')).toEqual(entry())
+  })
+
+  it('never holds payload bytes, entropy or a text, whatever the caller handed in', () => {
+    const log = new SigningLog({ dir })
+    const hostile = { ...entry(), payload: new Uint8Array([1, 2, 3]), entropyHex: 'ab'.repeat(16), plaintext: 'the secret words', ciphertext: 'AgQ', phrase: 'abandon abandon', seed: [1, 2] }
+    expect(log.append(hostile as unknown as SigningLogEntry)).toBe(true)
+    const text = readFileSync(join(dir, SIGNING_LOG_FILE), 'utf8')
+    for (const secret of ['the secret words', 'abababab', 'AgQ', 'abandon', '"payload"', '"seed"']) expect(text, secret).not.toContain(secret)
+    expect(Object.keys(JSON.parse(linesOf()[0] ?? '') as object).sort()).toEqual(['accountEntryId', 'accountId', 'at', 'headline', 'kind', 'operation', 'outcome', 'path', 'principal', 'scheme'])
+  })
+
+  it('has no headline for a cipher call, and names the operation, never either text', () => {
+    const log = new SigningLog({ dir })
+    log.append(entry({ kind: 'cipher', operation: 'decrypt', scheme: 'nip44-v2', headline: 'a message from alice that says hello' }))
+    const kept = JSON.parse(linesOf()[0] ?? '') as Record<string, unknown>
+    expect(kept['headline']).toBeUndefined()
+    expect(kept).toMatchObject({ kind: 'cipher', operation: 'decrypt' })
+    expect(JSON.stringify(kept)).not.toContain('hello')
+  })
+
+  it('cuts a headline to a line of 200 characters without control, format or direction characters', () => {
+    const log = new SigningLog({ dir })
+    log.append(entry({ headline: `Send‮ 1 ETH\n\u0000to ${'x'.repeat(400)}` }))
+    const headline = (JSON.parse(linesOf()[0] ?? '') as { headline: string }).headline
+    expect(headline.length).toBeLessThanOrEqual(200)
+    expect(headline).not.toMatch(/[\u0000-\u001f‮]/)
+    expect(headline.startsWith('Send')).toBe(true)
+  })
+
+  it('refuses a line that names no real outcome, kind, operation or time, and writes nothing for it', () => {
+    const log = new SigningLog({ dir })
+    for (const bad of [
+      entry({ outcome: 'maybe' as never }), entry({ kind: 'other' as never }), entry({ at: Number.NaN }), entry({ at: -1 }), entry({ principal: '' }),
+      entry({ kind: 'cipher', operation: 'send' }), entry({ operation: 'Not A Word' }), entry({ path: 'm/\n1' }), entry({ accountId: 'x'.repeat(65) })
+    ]) expect(log.append(bad)).toBe(false)
+    expect(existsSync(join(dir, SIGNING_LOG_FILE))).toBe(false)
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('is read back newest first, and a line it cannot read is skipped', () => {
+    const log = new SigningLog({ dir })
+    log.append(entry({ at: 1 }))
+    log.append(entry({ at: 2, operation: 'btc-psbt' }))
+    writeFileSync(join(dir, SIGNING_LOG_FILE), `${readFileSync(join(dir, SIGNING_LOG_FILE), 'utf8')}not json\n{"at":3}\n`)
+    log.append(entry({ at: 4 }))
+    expect(log.recent().map((each) => each.at)).toEqual([4, 2, 1])
+    expect(log.recent(2).map((each) => each.at)).toEqual([4, 2])
+  })
+})
+
+describe('where it is kept', () => {
+  it('appends to <dir>/signing-log.jsonl, a line at a time, in a file only its owner reads', () => {
+    const log = new SigningLog({ dir: join(dir, 'wallet') })
+    log.append(entry({ at: 1 }))
+    log.append(entry({ at: 2 }))
+    const text = readFileSync(join(dir, 'wallet', SIGNING_LOG_FILE), 'utf8')
+    expect(text.split('\n')).toHaveLength(3)
+    expect(text.endsWith('\n')).toBe(true)
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'wallet', SIGNING_LOG_FILE)).mode & 0o077).toBe(0)
+  })
+
+  it('is memory only when it is given no folder: nothing is written or made, and it still reads back', () => {
+    const log = new SigningLog({})
+    log.append(entry({ at: 1 }))
+    log.append(entry({ at: 2 }))
+    expect(log.persisted).toBe(false)
+    expect(log.recent().map((each) => each.at)).toEqual([2, 1])
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('keeps the newest 10000 lines in memory', () => {
+    const log = new SigningLog({ maxLines: 5 })
+    for (let at = 1; at <= 9; at += 1) log.append(entry({ at }))
+    expect(log.recent().map((each) => each.at)).toEqual([9, 8, 7, 6, 5])
+  })
+
+  it('carries on after a crash that left a half line, on a line of its own', () => {
+    writeFileSync(join(dir, SIGNING_LOG_FILE), `${JSON.stringify(entry({ at: 1 }))}\n{"at":2,"princi`)
+    const log = new SigningLog({ dir })
+    log.append(entry({ at: 3 }))
+    expect(log.recent().map((each) => each.at)).toEqual([3, 1])
+  })
+})
+
+describe('rotation', () => {
+  it('keeps the newest lines through an atomic write once the file passes the limit by a slack', () => {
+    const log = new SigningLog({ dir, maxLines: 20, rotateEvery: 5 })
+    for (let at = 1; at <= 24; at += 1) log.append(entry({ at }))
+    expect(atomic.calls).toHaveLength(0)
+    expect(linesOf()).toHaveLength(24)
+    log.append(entry({ at: 25 }))
+    expect(atomic.calls).toHaveLength(1)
+    expect(atomic.calls[0]?.path).toBe(join(dir, SIGNING_LOG_FILE))
+    expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual(Array.from({ length: 20 }, (_, at) => at + 6))
+    log.append(entry({ at: 26 }))
+    expect(linesOf()).toHaveLength(21)
+  })
+
+  it('keeps the whole old log when the rotation fails, and tries again with the next line', () => {
+    const log = new SigningLog({ dir, maxLines: 4, rotateEvery: 2 })
+    for (let at = 1; at <= 5; at += 1) log.append(entry({ at }))
+    atomic.fail = true
+    log.append(entry({ at: 6 }))
+    expect(atomic.calls).toHaveLength(1)
+    expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(readdirSync(dir)).toEqual([SIGNING_LOG_FILE])
+    atomic.fail = false
+    log.append(entry({ at: 7 }))
+    expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual([4, 5, 6, 7])
+  })
+
+  it('counts the lines already in the file when it opens one, so the limit holds across restarts', () => {
+    writeFileSync(join(dir, SIGNING_LOG_FILE), Array.from({ length: 8 }, (_, at) => JSON.stringify(entry({ at: at + 1 }))).join('\n') + '\n')
+    const log = new SigningLog({ dir, maxLines: 5, rotateEvery: 2 })
+    log.append(entry({ at: 9 }))
+    expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual([5, 6, 7, 8, 9])
+  })
+
+  it('has the limits the signing log promises', () => {
+    expect(MAX_LOG_LINES).toBe(10_000)
+    expect(ROTATE_EVERY).toBeGreaterThan(0)
+  })
+})
+

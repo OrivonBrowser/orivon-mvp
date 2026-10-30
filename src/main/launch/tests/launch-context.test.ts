@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
-import { PROFILE_ID, flagsFor, flavourSwitch, parseLaunch, switchesOf, urlsFromArgv, withoutAddresses } from '../launch-context.js'
+import { PROFILE_ID, borrowedKeystoreOf, flagsFor, flavourSwitch, parseLaunch, switchesOf, urlsFromArgv, withoutAddresses } from '../launch-context.js'
 
 const HOME = '/home/person/.config/orivon'
 const parse = (...argv: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/usr/bin/orivon', '--no-sandbox', ...argv], HOME)
@@ -58,6 +58,38 @@ describe('a private session held to a tunnel', () => {
     const session = flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym' })
     expect(parseLaunch(['x', ...session], HOME)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym' } })
     expect(flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf' })).not.toContain('--orivon-private-tunnel=nym')
+  })
+})
+
+describe('the keystore a private session signs from', () => {
+  const KEYSTORE = '/home/person/.config/orivon/wallet/keystore.json'
+  const parse = (...flags: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/opt/Orivon/orivon', ...flags], HOME)
+
+  it('is named by the opener as an absolute path of a keystore.json, and read back whole', () => {
+    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null, keystore: KEYSTORE } })
+    const flags = flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym', keystore: KEYSTORE })
+    expect(parseLaunch(['x', ...flags], HOME)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym', keystore: KEYSTORE } })
+    expect(flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf' }).some((flag) => flag.startsWith('--orivon-private-keystore'))).toBe(false)
+  })
+
+  it('is refused for a path that is not absolute, not a keystore.json, named twice or named with no value', () => {
+    for (const flag of ['--orivon-private-keystore=keystore.json', '--orivon-private-keystore=/home/p/wallet/other.json', '--orivon-private-keystore=', '--orivon-private-keystore=wallet/keystore.json', '--orivon-private-keystore']) {
+      expect(parse('--orivon-private', flag).ok, flag).toBe(false)
+    }
+    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`, `--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
+  })
+
+  it('is only for a private session, and not asked for by a link after the end of the switches', () => {
+    expect(parse(`--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
+    expect(parse('--orivon-profile=a1b2c3d4e5f6', `--orivon-private-keystore=${KEYSTORE}`).ok).toBe(false)
+    expect(parse('--orivon-private', '--', `--orivon-private-keystore=${KEYSTORE}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
+  })
+
+  it('is found on a command line by borrowedKeystoreOf, and nowhere else', () => {
+    expect(borrowedKeystoreOf(['orivon', '.', '--orivon-private', `--orivon-private-keystore=${KEYSTORE}`])).toBe(KEYSTORE)
+    expect(borrowedKeystoreOf(['orivon', '.', '--orivon-private'])).toBeUndefined()
+    expect(borrowedKeystoreOf(['orivon', '.', `--orivon-private-keystore=${KEYSTORE}`])).toBeUndefined()
+    expect(borrowedKeystoreOf([])).toBeUndefined()
   })
 })
 

@@ -56,8 +56,10 @@ export interface KeystoreOptions {
   /** `<userData>/wallet`. */
   readonly dir: string
   readonly storage: SafeStorageLike
-  /** A private runtime creates and imports nothing and copies no key material into its directory: it refuses every change. Signing there from the opening profile's keystore is the signer package's, so until then it reads no file and reveals nothing. */
+  /** A private runtime creates and imports nothing and copies no key material into its directory: it refuses every change. With no `borrowedFrom` it reads no file and reveals nothing. */
   readonly privateSession: boolean
+  /** A private runtime's way to sign: the opening profile's keystore file, handed over by the process that opened it. It is read and never written, set aside or sealed anew, and only a private runtime may be given one. */
+  readonly borrowedFrom?: string
   readonly platform?: NodeJS.Platform
   readonly log?: (message: string) => void
   readonly now?: () => number
@@ -100,6 +102,7 @@ const validLabel = (label: unknown): label is string => typeof label === 'string
 export class Keystore {
   readonly #options: KeystoreOptions
   readonly #path: string
+  readonly #borrowed: boolean
   readonly #listeners = new Set<() => void>()
   readonly #locked = new Set<string>()
   #opening: Promise<KeystoreOpening> | undefined
@@ -109,7 +112,8 @@ export class Keystore {
 
   constructor (options: KeystoreOptions) {
     this.#options = options
-    this.#path = join(options.dir, KEYSTORE_FILE)
+    this.#borrowed = options.privateSession && options.borrowedFrom !== undefined
+    this.#path = this.#borrowed ? options.borrowedFrom as string : join(options.dir, KEYSTORE_FILE)
   }
 
   /** Reads the file once. Idempotent. */
@@ -174,7 +178,7 @@ export class Keystore {
 
   /** The phrase of an account, opened with the keyring. A seal the keyring will not open marks the account locked and changes nothing on disk. */
   async phraseOf (id: string): Promise<PhraseResult> {
-    if (this.#options.privateSession) return { ok: false, reason: 'private-session' }
+    if (this.#options.privateSession && !this.#borrowed) return { ok: false, reason: 'private-session' }
     await this.open()
     const account = this.#held.find((each) => each.id === id)
     if (account === undefined) return { ok: false, reason: 'unknown-account' }
@@ -193,7 +197,7 @@ export class Keystore {
       return this.#lock(id)
     }
     if (this.#locked.delete(id)) this.#announce()
-    if (opened.shouldReEncrypt) await this.#serialized(async () => { await this.#reseal(id, phrase) })
+    if (opened.shouldReEncrypt && !this.#borrowed) await this.#serialized(async () => { await this.#reseal(id, phrase) })
     return { ok: true, phrase }
   }
 
@@ -240,6 +244,7 @@ export class Keystore {
 
   /** Writes every sealed account of `next`, each as it is now held, whole and atomically. */
   #write (next: readonly Held[]): void {
+    if (this.#borrowed) throw new Error('a borrowed keystore is never written')
     const accounts = next.flatMap((account): StoredAccount[] => account.sealed === undefined
       ? []
       : [{ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed }])
@@ -254,7 +259,7 @@ export class Keystore {
   }
 
   #read (): KeystoreOpening {
-    if (this.#options.privateSession) return 'private'
+    if (this.#options.privateSession && !this.#borrowed) return 'private'
     let text: string
     try {
       if (statSync(this.#path).size > MAX_FILE_BYTES) return this.#setAside()
@@ -271,6 +276,7 @@ export class Keystore {
   }
 
   #hasAside (): boolean {
+    if (this.#borrowed) return false
     try {
       return readdirSync(this.#options.dir).some((name) => name.startsWith(ASIDE_PREFIX))
     } catch {
@@ -280,6 +286,10 @@ export class Keystore {
 
   /** An unusable keystore is renamed, never deleted and never written over. */
   #setAside (): KeystoreOpening {
+    if (this.#borrowed) {
+      this.#log('[wallet] the opening profile\'s keystore is not one this build can read; it is left as it is')
+      return 'unreadable'
+    }
     const name = `${ASIDE_PREFIX}${String((this.#options.now ?? Date.now)())}-${randomBytes(4).toString('hex')}`
     try {
       renameSync(this.#path, join(this.#options.dir, name))

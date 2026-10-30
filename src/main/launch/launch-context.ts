@@ -2,14 +2,14 @@
 // session. A process is exactly one of them for its whole life, because one
 // process holds one broker, one grant ledger and one set of stores, all under
 // one data directory. Pure: reading the command line, and no more.
-import { join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 
 /** `home` is where the default profile keeps what it keeps: the directory Electron chose for the app. Other profiles sit inside it. */
 export type Launch =
   | { readonly kind: 'default', readonly home: string, readonly dir: string }
   | { readonly kind: 'profile', readonly id: string, readonly home: string, readonly dir: string }
   /** `dir` is a fresh directory the session owns, made by the browser that opened it (with a copy of its settings in it); null when nothing made one. */
-  | { readonly kind: 'private', readonly home: string, readonly dir: string | null, readonly tunnel?: PrivateTunnel }
+  | { readonly kind: 'private', readonly home: string, readonly dir: string | null, readonly tunnel?: PrivateTunnel, readonly keystore?: string }
 
 /** What a private session is forced to send everything through, from its first instant to its end. Absent: the session follows the settings it began with. */
 export type PrivateTunnel = 'nym'
@@ -22,6 +22,9 @@ const PROFILE_FLAG = '--orivon-profile='
 const PRIVATE_FLAG = '--orivon-private'
 const PRIVATE_DIR_FLAG = '--orivon-private-dir='
 const PRIVATE_TUNNEL_FLAG = '--orivon-private-tunnel='
+/** The opening profile's `keystore.json`, which a private session may sign from and never write: an absolute path the opener names, never one the session works out. */
+const PRIVATE_KEYSTORE_FLAG = '--orivon-private-keystore='
+const KEYSTORE_FILE_NAME = 'keystore.json'
 /** What a package tagged for an app passes on its first launch (`../flavour/`): the id of an allowlisted app, never an address. */
 export const FLAVOUR_FLAG = '--orivon-flavour='
 
@@ -47,13 +50,18 @@ export function parseLaunch (command: readonly string[], home: string): LaunchPa
   // The bare switch and a value given as a separate argument are tunnel requests that name none, and are refused with the rest.
   const tunnels = argv.filter((argument) => argument === PRIVATE_TUNNEL_FLAG.slice(0, -1) || argument.startsWith(PRIVATE_TUNNEL_FLAG))
   if (tunnels.length > 0 && !isPrivate) return { ok: false, problem: 'a tunnel for the whole session is only for a private session' }
+  const keystores = argv.filter((argument) => argument.startsWith(PRIVATE_KEYSTORE_FLAG) || argument === PRIVATE_KEYSTORE_FLAG.slice(0, -1))
+  if (keystores.length > 0 && !isPrivate) return { ok: false, problem: 'a keystore to sign from is only for a private session' }
+  if (keystores.length > 1) return { ok: false, problem: 'more than one keystore was named' }
+  const keystore = keystores[0]?.slice(PRIVATE_KEYSTORE_FLAG.length)
+  if (keystore !== undefined && (!isAbsolute(keystore) || basename(keystore) !== KEYSTORE_FILE_NAME)) return { ok: false, problem: 'the keystore to sign from must be the absolute path of a keystore.json' }
   if (isPrivate) {
     const dir = argv.find((argument) => argument.startsWith(PRIVATE_DIR_FLAG))?.slice(PRIVATE_DIR_FLAG.length)
     if (tunnels.length > 1) return { ok: false, problem: 'more than one tunnel was named' }
     const named = tunnels[0]?.slice(PRIVATE_TUNNEL_FLAG.length)
     // A tunnel this build does not know is refused, never read as none: the session was asked to stay inside one.
     if (named !== undefined && named !== 'nym') return { ok: false, problem: `"${named}" is not a tunnel a private session can be held to` }
-    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: 'nym' as const }) } }
+    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: 'nym' as const }), ...(keystore === undefined ? {} : { keystore }) } }
   }
   const named = profiles[0]?.slice(PROFILE_FLAG.length)
   if (named === undefined || named === DEFAULT_PROFILE_ID) return { ok: true, launch: { kind: 'default', home, dir: home } }
@@ -70,9 +78,15 @@ export function flavourSwitch (command: readonly string[]): string | undefined {
 }
 
 /** The flags that start another process as `launch`, for the peer spawn. */
-export function flagsFor (launch: { kind: 'profile', id: string } | { kind: 'private', dir: string, tunnel?: PrivateTunnel }): string[] {
+export function flagsFor (launch: { kind: 'profile', id: string } | { kind: 'private', dir: string, tunnel?: PrivateTunnel, keystore?: string }): string[] {
   if (launch.kind === 'profile') return [`${PROFILE_FLAG}${launch.id}`]
-  return [PRIVATE_FLAG, `${PRIVATE_DIR_FLAG}${launch.dir}`, ...(launch.tunnel === undefined ? [] : [`${PRIVATE_TUNNEL_FLAG}${launch.tunnel}`])]
+  return [PRIVATE_FLAG, `${PRIVATE_DIR_FLAG}${launch.dir}`, ...(launch.tunnel === undefined ? [] : [`${PRIVATE_TUNNEL_FLAG}${launch.tunnel}`]), ...(launch.keystore === undefined ? [] : [`${PRIVATE_KEYSTORE_FLAG}${launch.keystore}`])]
+}
+
+/** The keystore a private session was told to sign from, or undefined: none given, or this command line is not a private session's. */
+export function borrowedKeystoreOf (command: readonly string[]): string | undefined {
+  const parsed = parseLaunch(command, '')
+  return parsed.ok && parsed.launch.kind === 'private' ? parsed.launch.keystore : undefined
 }
 
 const ADDRESS_ARGUMENT = /^https?:\/\//i
