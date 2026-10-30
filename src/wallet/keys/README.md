@@ -15,7 +15,7 @@ grammar. Nothing else.
 `src/main/`, `src/broker/` or `src/preload/`, or a coin's own folder. A test reads every import of this folder
 ([`tests/imports.test.ts`](tests/imports.test.ts)). The packages above are the only ones that sign.
 
-**Tied to Electron?** No: pure functions over bytes. The signer process that holds a seed calls them; no function here keeps a
+**Tied to Electron?** No: pure functions over bytes. Its caller holds the seed; no function here keeps a
 key between calls.
 
 **Owner stream.** `broker`, as for [`src/wallet/`](../README.md).
