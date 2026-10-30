@@ -32,7 +32,13 @@ import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts
  * prompt (breadth visible, a rendered manifest) needs to replace; nothing
  * about `requestGrant`'s own logic changes when it does.
  */
-export type ConsentPrompt = (origin: string, capability: CapabilityKind, patterns: readonly Pattern[], caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>
+export type ConsentPrompt = (origin: string, capability: CapabilityKind, patterns: readonly Pattern[], caller?: DialogCaller, abandoned?: AbortSignal) => Promise<ConsentAnswer>
+
+/**
+ * `true` is an Allow. `'denied'` is a Deny the person pressed: a refusal, remembered like the one the key's switch
+ * records. `false` is no answer that counts: Escape, a withdrawn question, a page that left. Nothing is remembered for it.
+ */
+export type ConsentAnswer = boolean | 'denied'
 
 /**
  * What a dialog needs to know about the page that asked, without owning an
@@ -197,11 +203,12 @@ async function requestGrantOnce (
   const decision = decideGrantRequest(manifest, request.capability, request.patterns)
   if (!decision.allowed) return false
 
-  // Decision 10: a capability declined earlier THIS RUN resolves false with
-  // no prompt at all, however often a page calls requestGrant for it.
-  // `install-consent.ts`'s own all-or-nothing accept, and this file's own
-  // `clearDeclinedCapability` below, are the only ways off this list -- an
-  // old "no" here is retired by a "yes", never by asking again.
+  // Decision 10: a capability the person refused (a pressed Deny here, or the
+  // site-info switch) resolves false with no prompt at all, however often a
+  // page calls requestGrant for it. `install-consent.ts`'s own accept, an
+  // update prompt's Allow for it, and `clearDeclinedCapability` below are the
+  // only ways off this list -- an old "no" is retired by a "yes", never by
+  // asking again.
   const declined = await broker.declinedCapabilitiesFor(origin)
   if (declined?.includes(request.capability) === true) return false
 
@@ -211,15 +218,25 @@ async function requestGrantOnce (
   // then, so showing a dialog for it now would parent one to a call nobody
   // is still waiting on. Checked right as this call's turn starts, never
   // earlier: `abandoned` can fire at any point while this sat queued.
-  const askConsent = async (): Promise<boolean> => {
+  const askConsent = async (): Promise<ConsentAnswer> => {
     if (abandoned?.aborted === true) return false
-    if (caller === undefined) return await consent(origin, request.capability, decision.patterns)
+    // A Deny pressed for an earlier call of this turn queue (the same capability at other patterns, or from another tab)
+    // refuses this one too: read again now that its turn has come, not only when it was queued.
+    if ((await broker.declinedCapabilitiesFor(origin))?.includes(request.capability) === true) return false
     // The signal travels with the question: a question drawn in a tab that is
     // not in front waits for the tab, and the origin's turn is held meanwhile,
     // so a call that gave up has to be able to take its question back.
-    return abandoned === undefined
-      ? await consent(origin, request.capability, decision.patterns, caller)
-      : await consent(origin, request.capability, decision.patterns, caller, abandoned)
+    const answer = caller === undefined
+      ? await consent(origin, request.capability, decision.patterns)
+      : abandoned === undefined
+        ? await consent(origin, request.capability, decision.patterns, caller)
+        : await consent(origin, request.capability, decision.patterns, caller, abandoned)
+    // A pressed Deny is a refusal like the one the site-info switch records, and read the same way above: without it a
+    // page could redraw this question after every Deny until the person gave in. Written inside the turn, so the call
+    // queued behind this one finds it. Escape and a withdrawn question are not a Deny (`false`), and a page that has left
+    // was not the one denied: they record nothing.
+    if (answer === 'denied' && (caller === undefined || caller.stillOn(origin))) await addDeclinedCapability(broker, origin, request.capability)
+    return answer
   }
   const accepted = prompts === undefined ? await askConsent() : await withOriginTurn(origin, prompts, askConsent)
 
@@ -228,12 +245,9 @@ async function requestGrantOnce (
   // waited for an answer (A153) -- either way, whatever `accepted` says,
   // nobody who can still see this origin actually answered it. Treated like
   // a decline for what happens next (nothing is granted), but NOT recorded
-  // as one: nothing in this function ever writes a decline for a `false`
-  // consent() answer regardless (that only happens through the site-info
-  // popover, ../permissions/site-switches.js), so a later, genuine ask for
-  // this origin still prompts.
+  // as one: a later, genuine ask for this origin still prompts.
   if (caller !== undefined && !caller.stillOn(origin)) return false
-  if (!accepted) return false
+  if (accepted !== true) return false
 
   // A153 (docs/open-questions.md): `consent` above can await a real dialog
   // for up to 120 seconds, and installFromHint (./app-install.ts) can
@@ -371,9 +385,14 @@ export async function requestGrant (
  * A172(3) reasoning `requestGrant` above already applies to itself.
  */
 export async function clearDeclinedCapability (broker: Broker, origin: string, capability: CapabilityKind): Promise<void> {
+  await clearDeclinedCapabilities(broker, origin, [capability])
+}
+
+/** `clearDeclinedCapability` for several kinds in one read and one write of the record; every other kind in it stays. */
+export async function clearDeclinedCapabilities (broker: Broker, origin: string, capabilities: readonly CapabilityKind[]): Promise<void> {
   const declined = await broker.declinedCapabilitiesFor(origin)
-  if (declined === undefined || !declined.includes(capability)) return
-  const remaining = declined.filter((existing) => existing !== capability)
+  if (declined === undefined || !declined.some((existing) => capabilities.includes(existing))) return
+  const remaining = declined.filter((existing) => !capabilities.includes(existing))
   if (remaining.length === 0) await broker.clearDeclinedConsent(origin)
   else await broker.recordDeclinedConsent(origin, remaining)
 }
