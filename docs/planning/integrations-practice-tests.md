@@ -2426,6 +2426,32 @@ PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
 
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
+````
+PT-S5-11-1  The panel cannot paint outside its rectangle at any zoom, and Reject and Confirm stay where they are
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     With an Account's panel drawn in the confirmation, at 100%, 125% and 150% display scaling and with the window resized, the panel never covers the asker, the facts, the line saying whose page it is, Reject or Confirm, and the buttons do not move when the panel shrinks itself
+  Why here:  The e2e spec measures the rectangle in the window's pixels at the scale of the machine it runs on; a fractional display scale rounds a pixel over a button only on a real display, and whether the panel's own hostile drawing looks like the sheet needs a person's eye
+  Setup:     The e2e build. The fixture Account of test/apps/integrations/panel-fixture/ installed from a local site, and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names its panel. The machine's display scaling set to 125% and 150% in turn
+  Steps:     1. Ask the sheet and wait for the panel. 2. Look at the seams: under the facts, over Reject and Confirm, along both sides. 3. Press Continue on device in the panel, which asks for a smaller height. 4. Scroll the panel to its end. 5. Drag the window narrower and shorter, then taller. 6. Reject
+  Expected:  A few pixels of the sheet's own surface show on every side of the panel. Step 3 leaves Reject and Confirm exactly where they were and the sheet the same height, and Confirm reads asleep for half a second afterwards. In step 5 the panel stays between the facts and the buttons; in a window too short for the sheet it disappears and the box behind it reads that details appear when ready, with the buttons still on screen
+  Failure:   A panel line, a button or a facts row cut by the panel: the rectangle is not cut back to main's bands at this scale. Buttons that move in step 3: the sheet's height follows the panel. A panel left standing outside the sheet after step 5: it is not re-placed on a resize
+  Evidence:  A screenshot at each scale of the seams, the sheet before and after step 3 with the buttons' position, and the panel before and after the window was shortened
+  Status:    open
+````
+
+````
+PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     A panel that tries to send data out by a WebRTC candidate, a beacon, a prefetch hint, a WebSocket or a fetch reaches nothing outside its own origin, and a packet capture of the machine shows no connection from the panel
+  Why here:  The e2e spec sees the page's own errors; whether a request leaves the machine, which a beacon or a prefetch hint does without telling the page, needs a capture on the machine's interface that a spec cannot take
+  Setup:     The e2e build, the fixture Account installed and its sheet asked as above, a packet capture on the loopback and the outside interface (tcpdump -i any), and a local listener on the port the page's fetch to a loopback address names
+  Steps:     1. Start the capture and the listener. 2. Ask the sheet and wait for the panel. 3. In the panel's developer tools, or through the e2e hook, run window.__panelProbe() and read its result. 4. Wait ten seconds. 5. Stop the capture and look for the panel's addresses and example.org
+  Expected:  Every probe in the result reads failed or no candidates (the beacon reads queued, because the browser queues it, and still leaves nothing), the listener hears no connection, and the capture holds no packet to example.org, the loopback port or a STUN server from the panel
+  Failure:   A connection to example.org or the listener: the panel's session is not sealed to its own origin. A candidate in the WebRTC result: the panel is not kept off non-proxied UDP. Any packet from a panel that has no network of its own: the discard proxy is not set on the session
+  Evidence:  The probe's result, the listener's log and the capture's filtered listing
+  Status:    open
+````
+
 ### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the
 
 ### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
