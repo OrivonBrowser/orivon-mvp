@@ -32,6 +32,10 @@ Integrations keep their own look at the site that offered them.
   session is cleared, as a removal does); standards are replaced, and a code whose definition changed loses every grant on it; the
   bundle is pinned; code grants, records and rows follow, the rows last. The press moves the version that was asked about: when
   the name moved while the question was open, it is asked again.
+- **A site that offers an integration which runs as a page is not updated yet (provisional).** Such an integration is tested through
+  a host over the pinned bundle, and an update pins the new files only after its checks pass, so none can be tested: the update is
+  refused whole, says so, and starts no host. It is settled when the old files stay on disk while any record names them, so the new
+  files can be pinned and tested before anything moves.
 - **The publisher is a baseline, recorded when an integration is added.** For a `.eth` name it is the account that controls the name
   (the owner the NameWrapper holds when the registry names the wrapper, so a sale inside the wrapper is seen) and, when the contenthash
   is an IPNS key, that key, both read through the verifier at the newest block the light client has verified. An `ipfs://`, `ipns://`
