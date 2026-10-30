@@ -23,6 +23,11 @@ is served that file instead of keeping its own.
   whether this computer holds it, and the load does the same local reads and the same hashing whether the copy is held or not.
 - **Online sites and private windows load their own file.** A site that is not served from its pin loads its own copy as before.
   A private session starts no store, reads none and writes none, and "Allow in private windows" does not apply to libraries.
+- **A component links a library through the interface it imports.** A library a component links is a component of its own, with
+  jco's output beside its module, and the component's world imports `orivon:lib/<name>@<version>`. The browser instantiates the library
+  in the component's Worker with only the clocks, random numbers and stream types the component's host holds, and hands what it
+  exports to the component as that import. Glue that names a socket, a file, the command line, http or a code is refused, so a library
+  borrows no power from its caller beyond what is harmless to share.
 - **A person can see and remove them.** `orivon://integrations`, Libraries, lists each copy with the sites that use it and its
   size; removing one needs two presses and every site that used it loads its own copy again.
 
