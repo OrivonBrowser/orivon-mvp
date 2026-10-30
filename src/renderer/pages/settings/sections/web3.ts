@@ -1,5 +1,6 @@
 import type { Section } from '../model.js'
-import { ipfsNodeInUse, renderLoadOrder } from '../load-order-view.js'
+import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-view.js'
+import { endpointListControl } from '../controls/endpoint-list.js'
 
 export const web3: Section = {
   id: 'web3',
@@ -42,6 +43,29 @@ export const web3: Section = {
       control: { type: 'toggle', key: 'web3.ethGatewayRedirect' }
     },
     {
+      id: 'web3-eth-servers',
+      label: 'Ethereum servers',
+      help: "Orivon's servers are the public Ethereum servers Orivon asks by default. With your own, yours are asked instead of Orivon's, and Orivon's are not tried when yours fail: a .eth name waits until yours answer again, and the light client's state below says which one broke. Every answer is still checked on this computer, so a server can stop a .eth site from loading but never make one show the wrong site. A server learns the names you open; an address with a key in it ties them to your account there, even through a tunnel. A server on this computer or your home network is reached directly, never through a tunnel. In a private window that runs through Nym, Orivon's servers are always used. A change applies at once.",
+      keywords: ['ethereum', 'ens', 'eth', 'rpc', 'node', 'infura', 'alchemy', 'drpc', 'custom', 'own', 'server', 'servers', 'beacon', 'privacy', 'helios', 'light client'],
+      control: { type: 'choice', key: 'web3.ethServers', locked: (state) => state.isHeld('web3.ethServers') }
+    },
+    {
+      id: 'web3-eth-rpcs',
+      label: 'Your Ethereum servers',
+      help: 'Up to four addresses, asked in the order listed. An address on the internet starts with https://, like https://mainnet.infura.io/v3/your-key. For a node on this computer or your home network, type its address, like http://127.0.0.1:8545 or http://192.168.1.20:8545. A key in an address is hidden here, in the logs and in bug reports. Leave the list empty to keep asking Orivon\'s servers.',
+      keywords: ['rpc', 'ethereum', 'node', 'infura', 'alchemy', 'drpc', 'custom', 'url', 'address', 'key', 'local', 'dappnode'],
+      control: endpointListControl('web3.ethRpcs', { kind: 'execution', max: 4, placeholder: 'Add an address, like https://rpc.example.com/key', empty: "No address added: Orivon's Ethereum servers are asked.", label: 'Add an Ethereum server address', full: 'You can list up to 4 addresses' }),
+      visible: (state) => state.value('web3.ethServers') === 'custom'
+    },
+    {
+      id: 'web3-eth-beacon',
+      label: 'Your beacon server',
+      help: 'Optional. The light client starts from a recent checkpoint, which this server must be able to give. An address has no ? part. Leave it empty to keep asking Orivon\'s beacon server.',
+      keywords: ['beacon', 'consensus', 'ethereum', 'node', 'custom', 'url', 'address', 'checkpoint'],
+      control: endpointListControl('web3.ethBeacon', { kind: 'beacon', max: 1, placeholder: 'Add an address, like https://beacon.example.com', empty: "No address added: Orivon's beacon server is asked.", label: 'Add a beacon server address', full: 'Remove the address to add another' }),
+      visible: (state) => state.value('web3.ethServers') === 'custom'
+    },
+    {
       id: 'web3-state',
       label: 'The light client',
       keywords: ['status', 'syncing', 'synced', 'state'],
@@ -50,9 +74,9 @@ export const web3: Section = {
     {
       id: 'web3-load-order',
       label: 'Load sites from',
-      help: "Orivon tries these in order and loads a site from the first that has it. A name can carry several records: its owner's default (contenthash) and content.ipfs, content.bzz, content.https or content.http. Each row is one kind of record through one source. Ask: Orivon uses that row only after you say yes on the page, for that one load. A change applies to the next page you open.",
-      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns'],
-      control: { type: 'custom', wide: true, render: renderLoadOrder }
+      help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
+      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
+      control: { type: 'action', label: 'Change in Integrations', shows: loadOrderSummary, wrap: true, run: async (state) => { await state.openPage('integrations', '/loading') } }
     },
     {
       id: 'web3-ipfs-lookup',

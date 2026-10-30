@@ -35,6 +35,11 @@ export interface ConnectionLevels {
   refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
 }
 
+/** The line shown beside a provider: "Connection L2 · Orivon". */
+export function connectionLine (rating: ConnectionRating | 'not rated'): string {
+  return rating === 'not rated' ? 'Connection not rated' : `Connection L${String(rating.level)} · ${rating.by}`
+}
+
 export const isConnectionLevel = (value: unknown): value is ConnectionLevel => value === 1 || value === 2 || value === 3 || value === 4
 
 export function createConnectionLevels (): ConnectionLevels {

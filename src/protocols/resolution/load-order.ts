@@ -109,13 +109,13 @@ export function setMode (rows: readonly LoadRow[], id: string, mode: LoadMode): 
 
 /**
  * The one name of the table, for every hint and link that points a person at it. `words` goes in sentences
- * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `settingsPath` is
- * the path the site info command opens, anchored on the table's row list.
+ * ("set its row to On in <words>"), `short` in short labels ("Your order in <short>"), and `url` is the address
+ * a link opens: the Loading view of the Integrations page.
  */
 export const LOAD_ORDER_PLACE = {
-  words: 'Settings under Web3 (Load sites from)',
-  short: 'Settings',
-  settingsPath: '/web3#web3-load-order'
+  words: 'Integrations, under Loading',
+  short: 'Integrations',
+  url: 'orivon://integrations/loading'
 } as const
 
 /** The words every surface uses for a row, so Settings, site info and the error pages never word one differently. */

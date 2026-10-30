@@ -410,10 +410,10 @@ PT-P2-07-1  A profile that chose public gateways loads from the gateways after t
   Check:     A settings file written by the previous release with web3.ipfsSource set to gateways loads ipfs:// pages straight from the gateways, the Networks IPFS card reads Off, and Settings shows the gateways row On and the node row Off
   Why here:  The unit tests read a parsed file and the e2e specs start from the default order; only a real profile directory shows the migration end to end, through the store, the verifier host and both doors
   Setup:     A profile directory whose settings.json holds {"version":2,"values":{"web3.ipfsSource":"gateways"}}, a build that reaches the network, and an ipfs:// page that public gateways serve
-  Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Settings under Web3. 5. Switch the IPFS card on and off again, then read settings.json
-  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; Settings shows the IPFS node row Off and the Public gateways row On in Load sites from; after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
+  Steps:     1. Launch through node scripts/run-headless.mjs with that profile. 2. Open the ipfs:// page and note that no IPFS node process starts. 3. Open the Available networks popup. 4. Open Integrations, under Loading. 5. Switch the IPFS card on and off again, then read settings.json
+  Expected:  The page loads from a gateway; the IPFS card reads Off with "ipfs:// pages load through public gateways"; the Loading view shows the IPFS node row Off and the Public gateways row On; after step 5 settings.json holds web3.loadOrder with ipfs-node:off and ipfs-gateways:on and no web3.ipfsSource
   Failure:   The page starts the node: the migration did not run, so look for web3.loadOrder after the first start. The key still in the file after step 5: the retired key is being written back, which would revert the choice at the next start once the order returns to the default
-  Evidence:  The settings.json before and after, a screenshot of the card and of the Settings row
+  Evidence:  The settings.json before and after, a screenshot of the card and of the Loading view
   Status:    open
 ````
 
@@ -493,25 +493,25 @@ PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Added:     2026-10-26, P2-11b, branch wip/int-P2-11b
   Check:     A name with an IPFS contenthash and a content.bzz record loads from Swarm when the IPFS node row of Load sites from is Off, within the mount deadline, and no public gateway is asked.
   Why here:  The unit tests give the walk fake sources; only a real Swarm node reading a real site shows the time a load takes when the IPFS rows leave the walk nothing to try before the Swarm record.
-  Setup:     A build with the Ethereum light client on, the Swarm node running, the IPFS node row of Settings under Web3 (Load sites from) set to Off and every other row at its default (the gateways row on Ask), and a name whose contenthash is IPFS content and whose content.bzz is a Swarm site. The IPFS switch of Available networks is not used: switching it off also turns the gateways row On, and a public gateway would then serve the contenthash before Swarm is asked.
+  Setup:     A build with the Ethereum light client on, the Swarm node running, the IPFS node row of Integrations, under Loading, set to Off and every other row at its default (the gateways row on Ask), and a name whose contenthash is IPFS content and whose content.bzz is a Swarm site. The IPFS switch of Available networks is not used: switching it off also turns the gateways row On, and a public gateway would then serve the contenthash before Swarm is asked.
   Steps:     1. Open the name in a tab.
              2. Watch the tab until a page replaces the loading screen, and note how long it took.
              3. Open the site info and read "Loaded from", "Record" and whether a "Tried first" line is there.
-  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Settings under Web3 (Load sites from), "Record" reads "its content.bzz record", and there is no "Tried first" line, because an Off row is skipped and never tried. No gateway was asked.
+  Expected:  The Swarm site loads within the mount deadline at https://<name>, the address bar reads bzz://<name>, "Loaded from" names the Swarm node row in the words of Integrations, under Loading, "Record" reads "its content.bzz record", and there is no "Tried first" line, because an Off row is skipped and never tried. No gateway was asked.
   Failure:   A loading screen that never ends, a "could not be verified within N s" page, or a page that names the wrong row means the walk did not move on to the Swarm record. A page that loads from a public gateway means the gateways row was On. A "Tried first" line naming Orivon's IPFS node means its row was On and the node failed: read the reason in the line. A running IPFS node that holds nothing is not this case: the walk has already handed it the site, and its page ends in the offer of public gateways.
   Evidence:  A screenshot of the loaded page with the time it took, and the site info open on its source rows.
   Status:    open
 ````
 
-### P2-12 Settings > Web3: the 'Load sites from' drag table
+### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````
-PT-P2-12-1  Drag feel in Settings > Web3 > Load sites from
+PT-P2-12-1  Drag feel in Integrations > Loading
   Added:     2026-10-26, P2-12, branch wip/int-P2-12
   Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
   Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
-  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Settings open under Web3.
-  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in a second Settings tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
   Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
   Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
   Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
@@ -547,7 +547,7 @@ PT-P2-13-3  A real http record with HTTP On shows the red Unprotected mark and t
   Added:     2026-10-27, P2-13, branch wip/int-P2-13
   Check:     A name whose content.http record names a plain-HTTP site refuses to load with the HTTP row Off, and with it On loads, wears the red Unprotected mark and says why in the site info
   Why here:  The e2e proves the mark's colour and the row's default on a loopback server; only a real plain-HTTP host on port 80 shows the pinned dial and what a person reads
-  Setup:     A test build with a test .eth name whose content.http is a real site served over plain HTTP on port 80, no other record. A fresh profile, once with the default order and once with the http row turned On in Settings under Web3
+  Setup:     A test build with a test .eth name whose content.http is a real site served over plain HTTP on port 80, no other record. A fresh profile, once with the default order and once with the http row turned On in Integrations, under Loading
   Steps:     1. Open the name with the default order. 2. Turn the http row On. 3. Open the name again. 4. Click the mark. 5. Open the site info
   Expected:  Step 1 shows the page "This kind of site is not supported" and the site's server is not contacted (its access log is empty); after step 3 the page loads at the name, the mark is white on red and reads Unprotected, and step 5 reads "HTTP The site's server (<host>) · unprotected" on the Loaded from line and says the connection is not secure, and the Web3 Score card says anyone on the network could have changed it
   Failure:   The page loads with the row Off, or the server's log shows a request from step 1: the default order was not applied. The mark reads Web2: the record's scheme did not reach the mark. A page that offers the server ("Cannot check this site right now") in step 3 instead of loading it: the name's origin already holds data in this browser, which a plain HTTP page is not loaded over without the person's yes, so repeat on a fresh profile
@@ -625,9 +625,9 @@ PT-FX-07-1  A name that serves a judged app's files from its own server shows Le
 ````
 PT-FX-07-2  Site info for a page that came over plain HTTP says so, offers no Certificate, and reads the same with a DDOC tree
   Added:     2026-10-27, FX-07, branch wip/int-FX-07
-  Check:     A name whose only usable record is content.http, with the HTTP row of Load sites from turned On, opens, and its site info reads "Connection is not secure: this page came over plain HTTP" with no Certificate row; the same holds when the name also names a DDOC tree the files are checked against.
+  Check:     A name whose only usable record is content.http, with the HTTP row of Integrations, under Loading, turned On, opens, and its site info reads "Connection is not secure: this page came over plain HTTP" with no Certificate row; the same holds when the name also names a DDOC tree the files are checked against.
   Why here:  The unit tests build the evidence by hand and the Certificate row is drawn by the popover's own page; only a real popover over a real plain-HTTP load shows the words fit the row, the Certificate row is gone and the address pill's Unprotected mark agrees with it. It needs the verifier to serve https and http records under the name, which the automated specs do not yet do end to end.
-  Setup:     A build that serves https and http records (the test seam's fixture names), a loopback fixture web server, a fixture name shop.eth with content.http pointing at it and, for the second pass, a content.ddoc record naming the tree of the fixture files. A fresh profile with the HTTP row set to On in Settings, Web3, Load sites from.
+  Setup:     A build that serves https and http records (the test seam's fixture names), a loopback fixture web server, a fixture name shop.eth with content.http pointing at it and, for the second pass, a content.ddoc record naming the tree of the fixture files. A fresh profile with the HTTP row set to On in Integrations, under Loading.
   Steps:     1. Open https://shop.eth and read the address pill. 2. Open site info (the key button), read the top row and look for a Certificate row below the Loaded from block. 3. Add the content.ddoc record, reload, and read the same rows again. 4. Turn the HTTP row Off and open a name with an https record: read the top row and the Certificate row.
   Expected:  Steps 1 and 2: the pill shows Unprotected in red, the top row reads Connection is not secure: this page came over plain HTTP and fits the popover on two lines at most, and there is no Certificate row. Step 3: the same words and no Certificate row, with the Loaded from block saying the files were checked against the tree. Step 4: the top row reads Connection is secure and the Certificate row opens Orivon's certificate.
   Failure:   Connection is secure over a plain-HTTP load, or a Certificate row on it, means the transport was lost on the way to site info; a missing Certificate row on the https page means the row is hidden too widely.
@@ -1273,13 +1273,13 @@ PT-S2-03b-3  An active installed row that is not allowed in private windows leav
 ### S2-04 Built-ins registered; router reads the registry; health incl. unmet uses
 
 ```
-PT-S2-04-1  Turning the IPFS node off shows 'Needs setup: Turned off in Settings' within two seconds, and working again once the node answers
+PT-S2-04-1  Turning the IPFS node off shows 'Needs setup: Turned off in Integrations, under Loading' within two seconds, and working again once the node answers
   Added:     2026-10-28, S2-04, branch wip/int-S2-04
-  Check:     The IPFS node's row reads needs setup, in the words of Settings, within two seconds of the person turning the node off, and reads working again after it is turned on and its /health answers.
+  Check:     The IPFS node's row reads needs setup, in the words of the Loading view, within two seconds of the person turning the node off, and reads working again after it is turned on and its /health answers.
   Why here:  The unit tests feed the health table fake node states and settings; only the real shell shows that the node's own state, the setting and the page reach each other in time, and that the node, started again, reports ready only once /health answers.
   Setup:     The ordinary build with the real IPFS node (not the e2e build, which serves IPFS from its own endpoints); the Integrations page (S2-06) and its Health view (S2-07b), or ctx.integrationHealth read from the main process, for the row 'builtin:ipfs-node'.
-  Steps:     1. Open the Integrations page and read the IPFS node's row. 2. In Settings, under Web3, 'Load sites from', set the IPFS node row to Off. 3. Read the row again within two seconds. 4. Set it to On and open an ipfs:// address so the node starts. 5. Read the row while the node starts and after.
-  Expected:  Step 1: working (or starting). Step 3: Needs setup: Turned off in Settings. Step 5: starting while the node starts, then working once /health answers.
+  Steps:     1. Open the Integrations page and read the IPFS node's row. 2. In Integrations, under Loading, set the IPFS node row to Off. 3. Read the row again within two seconds. 4. Set it to On and open an ipfs:// address so the node starts. 5. Read the row while the node starts and after.
+  Expected:  Step 1: working (or starting). Step 3: Needs setup: Turned off in Integrations, under Loading. Step 5: starting while the node starts, then working once /health answers.
   Failure:   The row still reads working after two seconds (the page does not hear the setting change), the row reads failing in step 3 (the setting did not come first), or it reads working while the node is still starting.
   Evidence:  A screenshot of the row in each step, with the time of each read
   Status:    open
@@ -1304,7 +1304,7 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
   Check:     In the Integrations page the active tunnel, the order and mode of the 'Load sites from' sources and the switch of uBlock Origin match what Settings and the Extensions page say, and no built-in row offers Remove.
   Why here:  The unit tests drive the mirrors with fake settings and extension events; only the real shell shows the settings store and the session's extension events reaching them, and a profile that has never seen the registry starting with every row in place.
   Setup:     The ordinary build, a new profile (uBlock Origin is installed into it).
-  Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Settings, under Web3, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
+  Steps:     1. Open the Integrations page and read Tunnel, Loading and Extensions. 2. In Settings, under Tunnels, choose your own SOCKS5 address. 3. In Integrations, under Loading, move the IPFS gateways row above the IPFS node and set the HTTP row to On. 4. In the Extensions page turn uBlock Origin off, then remove it. 5. Read the Integrations page after each step, and again after a restart.
   Expected:  Step 1: Nym active, the sources in their default order, uBlock Origin on. Step 2: the SOCKS5 row active and Nym idle. Step 3: the gateways above the node, HTTP on. Step 4: uBlock Origin off, and still listed, off, after the removal. The same after the restart, uBlock Origin still listed and off. No built-in row has a Remove button.
   Failure:   A row keeps its old state after the setting changed (a mirror is not started or not listening), or a built-in row disappears.
   Evidence:  A screenshot of the page after each step
@@ -1373,7 +1373,73 @@ PT-S2-06-2  A row Orivon turned off reads its reason at a glance and offers only
 
 ### S2-07a Integration detail page with provider overrides, verified badge, connection level
 
+```
+PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and with the light client off
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the page of the built-in Ethereum light client tells the truth about the node as it starts, as it is ready and as it is switched off, and its Health, connection line and private-windows answer follow
+  Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
+  Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
+  Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Evidence:  a screenshot of the page in each state
+  Status:    open
+```
+
+```
+PT-S2-07a-2  A real private window opened from a profile with an allowed score provider: the provider answers for a site, and nothing changed there is in the profile after it closes
+  Added:     2026-10-28, S2-07a, branch wip/int-S2-07a
+  Check:     the provider the person allowed in private windows answers for a site there, and a move or a switch made there is gone with the window
+  Why here:  the spec proves the copy and the files; only a real window shows a score answered by the copy's provider for a real site, and that closing the window leaves the profile as it was
+  Setup:     the ordinary build; a profile with a Web3 Score provider installed from a site and allowed on its page, another installed integration of the same site left not allowed, and a reachable site to open
+  Steps:     1. Open a private window from the menu. 2. Open orivon://integrations, choose Scores and read the list. 3. Move the provider above the built-in and switch the built-in off. 4. Open the site and read its shield. 5. Close the private window and open a normal one on the profile. 6. Open the same list
+  Expected:  step 2 lists the built-in provider and the allowed one and no other integration of the site; step 4 shows a shield answered by the first provider; step 6 lists the providers in the order they had, with the built-in on, and the integration that was not allowed is listed
+  Failure:   the provider is missing in the private window, the engine of the same site is listed there, or the move or the switch is still there in the normal window
+  Evidence:  a screenshot of the list in each window, and the profile's integrations folder compared before and after
+  Status:    open
+```
+
+
 ### S2-07b Health view, Loading view moved, Settings 'Integrations' entry
+
+```
+PT-S2-07b-1  A real IPFS node switched off and on shows a Health card within two seconds, and the amber dot follows it
+  Added:     2026-10-28, S2-07b, branch wip/int-S2-07b
+  Check:     with the real IPFS node, turning its row Off in Loading makes a card for it in Health with only Details, the sidebar's Health item gets an amber dot, and turning it On takes both away once the node answers
+  Why here:  the specs describe the rows through a hook and switch the setting only; whether the card and the dot keep up with a node that really stops and starts, and that nothing flickers while it starts, is only seen with the real node
+  Setup:     the ordinary build (not the e2e build) with the real IPFS node, a fresh profile, orivon://integrations open on Health
+  Steps:     1. Read Health: it says Everything is working, or lists only what is not working on this machine. 2. Open Loading, set the IPFS node row to Off, return to Health and read it within two seconds. 3. Press Details on the card and read the page. 4. Set the row to On again, open an ipfs:// address so the node starts, and watch Health while it starts and after.
+  Expected:  step 2 shows a card named Orivon's IPFS node with Needs setup: Turned off in Integrations, under Loading, and one button, Details; the Health item has an amber dot. Step 3 opens the entry of the node. Step 4: the card goes away without flicker (the node may show as starting for a moment), and the dot goes with it.
+  Failure:   no card after two seconds (the page does not hear the setting), a Remove or a switch on the card, the card still there while the node answers, or a card that comes and goes while the node starts
+  Evidence:  a screenshot of Health in each step, with the time of each read
+  Status:    open
+```
+
+```
+PT-S2-07b-2  An installed integration that cannot answer can be put back to the built-in from its card, and Remove asks twice
+  Added:     2026-10-28, S2-07b, branch wip/int-S2-07b
+  Check:     a card for an installed integration that is placed above the built-ins and cannot answer offers 'Use the built-in instead', which needs a second press and leaves the integration installed and listed below the built-ins; a card for one Orivon turned off offers Remove on a second press and no way to switch it on
+  Why here:  the specs install a fixture that uses a code nothing answers; only an integration installed from a real site shows the wording and the buttons against names and addresses a person would see, and a Remove on a real install folder
+  Setup:     the ordinary build, a profile with an integration installed from a real site that uses a code no provider answers (or whose service is unreachable), placed above the built-in of its type in its list
+  Steps:     1. Open orivon://integrations/health and read the card. 2. Press 'Use the built-in instead', wait three seconds without pressing again, and read the button. 3. Press it, then press again within three seconds. 4. Open the type's list and read the order. 5. On a profile where Orivon has turned that integration off (the revocation list names it), open Health and press Remove twice.
+  Expected:  step 1 names the integration, its type and site, how it is doing, and the buttons Details and 'Use the built-in instead'. Step 2: the button reads 'Press again to use the built-in' and returns to its first words after the wait. Step 3: the built-in now sits above it; the card stays while the integration still cannot answer, without the first button. Step 4: the integration is still listed, below the built-ins. Step 5: 'Turned off by Orivon' with the reason, then the card goes after the second press and the integration is no longer installed.
+  Failure:   the integration uninstalled by the first press, the built-in not put back, a card without the reason, a switch on a turned-off card, or Remove working on a single press
+  Evidence:  a screenshot of the card before, armed and after, and the integrations folder of the profile before and after step 5
+  Status:    open
+```
+
+```
+PT-S2-07b-3  The load order changed in Integrations and read in Settings, a second window and after a restart
+  Added:     2026-10-28, S2-07b, branch wip/int-S2-07b
+  Check:     an order set by dragging in Integrations, under Loading, is the line Settings shows under Web3, shows in a second window without reloading, survives a restart, and Settings' 'Change in Integrations' and the site info's link both open the Loading view
+  Why here:  the specs use one window and one launch; a second window and a restart show whether the table and the line read the one stored value, and a real display shows whether the line is readable and the button sits where a person looks for the setting
+  Setup:     the ordinary build, a fresh profile, two windows, one on orivon://integrations/loading and one on orivon://settings/web3
+  Steps:     1. Read the line under Web3 ('Load sites from' with the sources in order). 2. In the first window drag the HTTPS row above the IPFS node and set HTTP to On. 3. Read the line in the second window without reloading. 4. Press 'Change in Integrations' there. 5. Quit and start the browser, open Settings under Web3 and Loading. 6. Open a .eth site, open its site info, press Load from, then press Change the order for every site.
+  Expected:  step 3 shows the new order and HTTP in the line; step 4 opens the Loading view with the same order; step 5 shows the same order in both; step 6 opens Integrations, under Loading.
+  Failure:   the line keeps the old order until a reload, the button opens Settings or an empty page, the order is lost after the restart, or a link opens Settings, Web3 as before
+  Evidence:  a screenshot of the line before and after, and settings.json after step 2
+  Status:    open
+```
 
 ### S2-08a Several Web3 Score providers: registry list, per-provider clients, pure mixer
 
@@ -1962,9 +2028,48 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
 
+````
+PT-S4-13a-1  Restart now, pressed by a person, on each system: the browser comes back on the same profile and the new namespace opens
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     After a name resolver for a namespace the browser does not route is added, pressing Restart now closes the browser and starts it again on the same profile and data directory, and a name under the namespace then reaches the verifier with its certificate accepted
+  Why here:  The e2e spec presses Later and starts the browser again itself, because the test build answers every question with the second button and would restart the build under test; what app.relaunch and app.quit do with the switches and the windows is a platform behaviour that only a run of the real button on a packaged build shows
+  Setup:     A packaged build (node scripts/ci/cross-os.mjs --packaged for Windows and macOS, and one local on Linux) with an Orivon profile of its own; a resolver Web3site for a namespace of its own, such as the one in test/apps/integrations/fixturens-resolver/, served from a name the build reaches
+  Steps:     1. Open the site and add the resolver from the prompt. 2. Read the second question: Restart Orivon to open the namespace's names. 3. Press Restart now. 4. When the browser is back, open a name under the namespace. 5. Remove the resolver in Web3sites and open the name again without restarting
+  Expected:  Step 2 names the namespace and offers Later and Restart now. Step 3 closes the browser and opens it again on the same profile, with the same data directory and no leftover address in the command line. Step 4 shows the verifier's page for a name no resolver answers, with no certificate warning. Step 5 shows the same page: the mapping stays until the next start
+  Failure:   The browser not coming back, or coming back on a fresh profile: the relaunch lost the profile switches. A certificate warning at step 4: the table the certificate check reads did not learn the namespace. A second copy of the old run still open: the quit did not finish, and the stores may not have flushed
+  Evidence:  The two screenshots (the question and the page of step 4) and the process list before and after the restart
+  Status:    open
+````
+
+````
+PT-S4-13a-2  A hand-edited installed file cannot unmap a host or claim a delegated name
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     A profile whose installed-integrations file holds a resolver row for a reserved namespace, a row for a namespace such as .123, a row with a rule-shaped namespace and a row for a resolver the revocation list names starts normally, maps none of them, and keeps the one good row's namespace working
+  Why here:  The unit tests read the file and compose the rules; only a start of the real browser shows that Chromium accepts the switch the list produced and that no name outside the good namespace was sent to the verifier
+  Setup:     A profile with the e2e build's data directory; the file integrations/installed.json edited by hand with the rows above next to the fixture resolver's row; the browser started through node scripts/run-headless.mjs
+  Steps:     1. Start the browser. 2. Resolve a name under each namespace with session.defaultSession.resolveHost from the main process. 3. Open https://example.com/ and a name under .eth
+  Expected:  Only the good namespace and .eth map to 127.0.0.1. A reserved or delegated name resolves as it does without the file. The two pages open as before
+  Failure:   A name outside the good namespace mapping to the verifier: a row got past the re-check before ready. A page that does not open: the composed switch is malformed, and every host after it is lost
+  Evidence:  The list of resolveHost answers, and the browser's command-line switch as read from app.commandLine
+  Status:    open
+````
+
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
+
+````
+PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bitcoin network through broker sockets, under the whole-browser tunnel
+  Added:     2026-10-29, S4-14, branch wip/int-S4-14
+  Check:     A Bitcoin node built as a WebAssembly component, installed from a site and holding its network grant, connects to public peers from inside the host's Worker, downloads block headers and answers BTC_NET_0_1 getBlockHeight from them, with every connection signed in to the tunnel as the integration
+  Why here:  The unit tests and the fixture drive the binding against a loopback echo; only a real peer-to-peer protocol with many connections, long reads and a real tunnel shows the throughput of a read and a write that each cost a round trip between the Worker and the host document, and whether a node can keep up with a few thousand headers
+  Setup:     A light Bitcoin node as a WASI 0.2 component of the orivon:integration world with jco output beside it (for example a rust-bitcoin header-sync client built for wasm32-wasip2), offered by a site as a network-node integration with hosting component. The e2e build with Send everything through the tunnel on and a SOCKS5 proxy that logs the user name of each sign-in and the destination. Network access to Bitcoin mainnet peers
+  Steps:     1. Install the site, grant its network and start the host. 2. Call getBlockHeight and wait for the node to report a height. 3. Note the time it took to download the first 5,000 headers and the number of connections it opened. 4. Read the proxy's log. 5. Take the network grant back in Settings while it syncs, then call getBlockHeight again
+  Expected:  Step 2 reports a height above 0 and rising. Step 3 gives a headers-per-second figure to put in the hosting document, to compare with the same node run directly. Step 4 shows every connection under one user name, the integration's, and no destination on the local network. Step 5 ends the sockets with revoked, the node stops instead of retrying, and the next call starts a Worker with no sockets
+  Failure:   A figure so low that a sync takes days: a round trip per read and write is too slow and the Worker needs a transferred stream or a larger read. A connection under another user name: the sockets are not filed under the integration. A node that keeps connecting after step 5: the take-back did not reach the Worker
+  Evidence:  The proxy's log, the figures of steps 2 and 3, and the node's answer after step 5
+  Status:    open
+````
 
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
@@ -1983,6 +2088,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
+
+````
+PT-S5-08a-1  With the light client on, a send through the real execution RPC is seen by exactly one RPC host, and an RPC error is reported to the page and not retried elsewhere
+  Added:     2026-10-29, S5-08a, branch wip/int-S5-08a
+  Check:     A site holding the broadcast group of ETH_NET_0_1 sends a signed Ethereum transaction through the light client Orivon runs; the three default execution RPCs see the transaction at most once between them, and a refusal by the first RPC is the page's error with no second request
+  Why here:  The unit and e2e tests count the requests a fixture endpoint receives; only the real public RPCs show which of them the browser picks, that their error texts (insufficient funds, nonce too low, already known) are the ones the code reads, and that nothing else of Orivon's repeats the send
+  Setup:     A build on each system with the light client on and Orivon's own servers chosen in Settings > Web3, and the whole browser on a tunnel whose front keeps a request log (or a logging proxy in front of the three RPC hosts). A page, run from a loopback Web3site, that holds ETH_NET_0_1 with the broadcast group and sends the bytes it is given. Two mainnet transactions signed outside the browser: one from an account with no balance, and one small transfer from a funded account to itself
+  Steps:     1. Wait until the light client reports synced. 2. Send the transaction from the account with no balance and note the page's error and the front's log. 3. Send the small transfer, note the page's answer and the front's log. 4. Send the same small transfer again straight away. 5. Turn the light client off in Settings > Web3 and send once more
+  Expected:  Step 2: the page gets code invalid, and the log shows one eth_sendRawTransaction to one of the hosts and none to the other two. Step 3: the page gets the transaction hash, equal to the keccak-256 of the bytes, and the log shows one eth_sendRawTransaction to one host. Step 4: the page gets the same hash again (the RPC answers already known, or nonce too low with a receipt) and the log shows one more request to one host, or two to the same host when the nonce was too low. Step 5: the page gets code unavailable and the log shows none
+  Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A hash that differs from the bytes' hash: the answer is taken from the server. Code timeout in step 2: a refusal is being read as a send of unknown outcome. Any request in step 5: the switch does not stop a send
+  Evidence:  The front's log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, and the page's answer in each
+  Status:    open
+````
 
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
 
@@ -2023,6 +2141,19 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 ### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
 
 ### S5-24 Operation scores for confirmations: CAIP-10 operation-bucket lookup across score
+
+````
+PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Operation not rated"
+  Added:     2026-10-29, S5-24, branch wip/int-S5-24
+  Check:     with the Orivon-chosen provider (Attila) as the only provider on, and the provider not yet publishing an `operation/` subject, the confirmation of a signature that names a contract shows "Operation not rated" and is not held up by the lookup; once Attila publishes an operation bucket for that contract the same confirmation shows its level, named
+  Why here:  the unit and end-to-end tests serve operation buckets from a fixture and a fake clock; whether the real provider's IPFS path answers 404 for a bucket it has not published, whether the 1.5 second wait feels like no wait on a cold first lookup, and whether the line reads as "unrated" and not as "broken" to a person, is only seen against the real provider
+  Setup:     the branch's build once the wallet's confirmation exists (S5-12); Attila the only provider on in Integrations, under Scores; a profile with a built-in Account; a site that asks to sign a transaction to a well-known token contract on Ethereum (a loopback fixture page or a Web3site)
+  Steps:     1. Ask for the signature and read the Web3 Score line of the confirmation, noting how long the sheet takes to show. 2. Ask again at once and note the time again. 3. Install a second provider that publishes an operation bucket rating the token Level 4, below Attila in the order, and ask a third time. 4. Move it above Attila and ask a fourth time. 5. Move Attila back above the second provider, turn Mix several providers off at the top of Scores and ask a fifth time
+  Expected:  step 1 the line reads "Operation not rated" and the sheet shows within about two seconds of the request; step 2 as step 1 and no slower; step 3 the line reads "Operation L4" and names the second provider; step 4 the same level; step 5 the line reads "Operation not rated" again, since only Attila is asked
+  Failure:   the sheet waits for a provider for more than two seconds, a provider that did not answer is read as a low or a high level, the line shows a level with no provider's name, or the second provider's level is shown with mixing off
+  Evidence:  screenshots of the confirmation in steps 1, 3 and 5 and the time the sheet took to show in steps 1 and 2
+  Status:    open
+````
 
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
 
@@ -2247,7 +2378,7 @@ PT-FX-16-2  An answer given for the https server does not cover plain http, and 
   Added:     2026-10-27, FX-16, branch wip/int-FX-16
   Check:     After the person keeps a broad grant for a name's https server, the same name loaded from its http record is asked about again, and so is a grant that was revoked and given back.
   Why here:  The unit tests prove the store keeps a transport with each answer and forgets an answer with its grant; only a name with both records, the http row On and a revoke made through site info show the person is asked at the moment an attacker on the path could change the page.
-  Setup:     The ordinary build; a Web3site holding the secrets permission, given while it loaded from IPFS, with a content.https and a content.http record to servers the tester controls; the http row On in Settings, Web3, Load sites from.
+  Setup:     The ordinary build; a Web3site holding the secrets permission, given while it loaded from IPFS, with a content.https and a content.http record to servers the tester controls; the http row On in Integrations, under Loading.
   Steps:     1. Load it from the https server and press Load from the server. 2. Stop the https server, so the walk moves to the http record, and reload. 3. Press Load from the server, then switch the permission off in site info and back on while the site loads from IPFS, and move the name to the https server again.
   Expected:  1. The question appears once, with no plain-HTTP sentence. 2. A second question appears and says the page loads over plain HTTP; the http server's log shows no request until it is answered. 3. After the switch off and on, the question appears again for the https server.
   Failure:   No question at step 2 means the answer for https covered http. No question at step 3 means the answer outlived the permission.
@@ -2258,7 +2389,7 @@ PT-FX-16-3  A site that kept data while it loaded from IPFS is offered its plain
   Added:     2026-10-27, FX-16, branch wip/int-FX-16
   Check:     On a network where the IPFS rows fail, a name the person used from IPFS (and so has cookies, local storage or IndexedDB) shows the page that offers its content.http server instead of loading from it, and a name never opened loads from the same kind of server with no offer.
   Why here:  The unit tests and the loopback spec prove the stamp, the walk and the offer; only a real network with the node's peers and the gateways blocked, a real IPFS site that writes IndexedDB and a plain server on a real address show that the reading of the site's storage and the wait for it are fast and right.
-  Setup:     The ordinary build; the http row On in Settings, Web3, Load sites from; two names with a contenthash and a content.http record to servers the tester controls, one opened from IPFS once and left (its page writing to IndexedDB and local storage), the other never opened.
+  Setup:     The ordinary build; the http row On in Integrations, under Loading; two names with a contenthash and a content.http record to servers the tester controls, one opened from IPFS once and left (its page writing to IndexedDB and local storage), the other never opened.
   Steps:     1. Block the IPFS node's peers and the gateways (a firewall rule, or an offline IPFS). 2. Open the first name. 3. Press the offer. 4. Open the second name. 5. Delete the first site's data in Settings, Web3sites, and open it again.
   Expected:  1. Nothing reaches the servers. 2. The tab shows "Cannot check this site right now" with a button "Load from its server over HTTP once", and the server's log is empty. 3. The page loads from the server and wears the red Unprotected mark. 4. It loads from its server at once. 5. It loads from the server with no offer, since the site keeps nothing now.
   Failure:   A page that loads at step 2 means the stored data was not read. An offer at step 4 or 5 means the read took an empty site for one that keeps data. A page load slower than a few seconds at step 2 means the read of the site's storage is slow.
@@ -2678,5 +2809,35 @@ PT-FX-25-1  A Web3site opened twice while its first download runs is kept offlin
   Expected:  Step 4 lists the site. Step 5 shows no staging/ folder, or an empty one. Step 6 shows 41 files (40 and the manifest), each equal to its published bytes. The log has no line naming a staging area that could not be cleared, and none with ENOTEMPTY
   Failure:   A site never listed, with a log line "the bundle for ... could not be written to local storage": a fetch lost its staged files to the other one. A staging/ folder that still holds folders: an area nobody ended; read the log for the install that did not reach its clear. A file whose hash differs: the other fetch's bytes were committed under this one's tree
   Evidence:  The log lines for the origin, the listing of staging/ and the hash comparison
+  Status:    open
+````
+
+### FX-38 An installed component integration answers the codes it provides to a page, through the router
+
+````
+PT-FX-38-1  A page of a site calls a code that a component of its own site provides, on Windows and macOS, and a failure of the component reaches it as unavailable
+  Added:     2026-10-29, FX-38, branch wip/int-FX-38
+  Check:     A page of a Web3site that defines a code and offers a logic component that provides it gets a handle from orivon.use, calls a function on it and is answered by the component; a call the component fails rejects with unavailable
+  Why here:  The end-to-end spec runs on Linux; whether a hidden host's Worker starts a WebAssembly component at the first call that arrives through the router, with the page's tab open, on Windows and macOS, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ served as a fixture .eth name (the spec test/integrations/e2e-component-integration.test.ts shows how), installed with the test build's install seam
+  Steps:     1. Open the site in a tab and answer Grant all on the first visit; wait until the tab has reloaded as the app. 2. From the tab's page script call orivon.use for CALC_0_1@component-logic.eth and call add(2, 40) on the handle. 3. Call divide(1, 0) on the same handle. 4. End the integration's host with the seam and call add(20, 22) again
+  Expected:  Step 2 answers 42. Step 3 rejects with unavailable. Step 4 answers 42 from a host started again by the call
+  Failure:   A null handle in step 2: the router has no provider for the component's row. A call that never settles in step 2: the Worker did not start on this system. Step 4 answering unavailable: the host is not started by a call that finds none
+  Evidence:  What the page recorded for each call, and the host's log lines for its start and exit
+  Status:    open
+````
+
+### FX-39 A component integration's relayed call brings the provider's answer back, and the consent words name a component host in plain words
+
+````
+PT-FX-39-1  A component that holds no keys returns the text a page of its own site answered, and the first visit's question names the component's host in plain words, on Windows and macOS
+  Added:     2026-10-29, FX-39, branch wip/int-FX-39
+  Check:     A logic component declared as a network node, which uses a code that a hidden page of the same site provides, returns the text that page answered to a call of its own; a text the page refuses reaches the caller as unavailable; the first visit's question and the site's Uses page say "a hidden program of <the site's name>" for the component
+  Why here:  The end-to-end spec runs on Linux; the call crosses two hidden hosts (the component's Worker and the page's document) and whether both start and answer in order on Windows and macOS, and whether the words fit their rows at those systems' fonts, is only seen there
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/component-logic/ built with echo: true (the spec test/integrations/e2e-component-integration.test.ts shows how), served as a fixture .eth name and installed with the install seam in two steps: first the ids calc-standard, echo-standard and relay-standard, then calc, echo and relay; then start the Relay integration's host with the seam's start
+  Steps:     1. With the test build's seam call the relay function of the Relay integration, asking ECHO_0_1@component-logic.eth for echo with the text "héllo". 2. Call it again with the text "refuse". 3. Open the site in a tab for the first time and read the dim line under the row of CALC_0_1@component-logic.eth in the question. 4. Answer Grant all, call add from the page, then open the key button and the Uses row
+  Expected:  Step 1 answers "echo:héllo". Step 2 fails with unavailable. Step 3 reads "Answered by Calculator (a hidden program of component-logic.eth)" followed by the connection rating, whole inside the card. Step 4 lists the same words as the provider of the row, inside its row
+  Failure:   Step 1 answering unavailable: the component did not accept the page's text answer, or the router found no provider for the echo code. Step 3 or 4 naming "code of" or "run sealed": the words of an older build. An install refused as "Orivon does not know what it reaches": the standards were not installed first
+  Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
   Status:    open
 ````

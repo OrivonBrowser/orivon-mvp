@@ -65,7 +65,26 @@ interface uses {
   call: func(code: string, function: string, args: list<value>, serving: option<u64>) -> result<value, failure>;
 }
 
+/// What a component may also export to keep running between calls. The browser
+/// starts it once, only under the integration's Background execution grant, in a
+/// second instance that shares the host's files with the instance serving
+/// `provider.call` and nothing else. A component without it runs only inside calls.
+interface background {
+  use types.{failure};
+
+  /// Runs for as long as the browser keeps this instance. Returning, with or
+  /// without a failure, ends it; the browser starts it again on its own backoff.
+  run: func() -> result<_, failure>;
+}
+
 world integration {
   import uses;
   export provider;
+}
+
+/// An `integration` that also runs between calls. The browser reads the export
+/// by name, so a component of `integration` is complete without it.
+world integration-with-background {
+  include integration;
+  export background;
 }

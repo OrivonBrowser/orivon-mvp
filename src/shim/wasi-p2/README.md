@@ -4,7 +4,11 @@
 ([`../child-process/`](../child-process/)): `wasi:io`, `wasi:cli`, `wasi:clocks`, `wasi:random`,
 `wasi:filesystem` over `orivon.fs`, and `wasi:sockets` over `orivon.net`, in the shape jco's
 transpiled output takes (`imports.ts`), and the runner that enters it through `wasi:cli/run`
-(`run.ts`). Every call is an `orivon.*` call the app could already make: the host translates, and
+(`run.ts`). The same host runs a logic component, a reactor with no `wasi:cli/run`: `run.ts`'s
+`instantiateReactor` and `callExport` enter its exports, and `glue-check.ts` refuses output that
+names a socket. What the text of jco's output says about itself (is it jco's, which imports it left
+synchronous, the command that makes it) is read through `jco-output.ts`, which imports nothing of the
+host, so the main process can read a component's glue without reaching the host that runs it. Every call is an `orivon.*` call the app could already make: the host translates, and
 holds no authority of its own
 ([`ADR-0040`](../../../docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)).
 Durable: no Electron API, only JSPI.
@@ -23,10 +27,22 @@ README.
 **How a port ships a component.** A `wasm32-wasip2` binary is a component, which a browser cannot
 instantiate directly: jco transpiles it once, at the port's build, into JavaScript and core
 modules, and the port ships that output under `<program>.p2/` beside the program's path. The exact
-command is `run.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
-`--async-imports` are `imports.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
+command is `jco-output.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
+`--async-imports` are `jco-output.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
 promise, which the output must let suspend through JSPI. `spawn` refuses output that lowers any of
 them synchronously, naming each.
+
+**A logic component is socketless.** An integration that computes
+([`ADR-TBD`](../../../docs/decisions/ADR-TBD-integration-hosting-and-reach-classes.md)) runs a
+component whose world is `orivon:integration`, which names no `wasi:sockets` and no `wasi:http`. Its
+host is `componentImports` with `sockets: false`, which has no `wasi:sockets/*` member at all and
+never serves `wasi:http`; a component of a type that holds its egress grant is given a
+`SocketBinding` instead (`../worker/socket-binding.ts`, which carries each call to the host document). `glue-check.ts` reads the glue's text and refuses one that names either
+interface (a socket only for such a type), at install and again at each start. It reads the text
+rather than trusting jco's trampoline lines alone, because a hand-edited glue can name an interface
+without one; the host's imports are the belt behind it, since glue that evades the text check still
+finds nothing to call. Where the jco output sits, and how the browser calls the component, is in
+[`integration-hosting.md`](../../../docs/architecture/integration-hosting.md) section The component.
 
 **Not served:** links and file times (`orivon.fs` has neither), terminals (a program here has
 none), a second `stream()` of one UDP socket, and threads, so a Rust program runs tokio on its
@@ -79,6 +95,8 @@ always succeeds, and an address in use is reported by `finish-listen` (`tcp.ts`)
 so a program that listens twice on a single-port grant collides with its own ephemeral listen and
 sees `address-in-use` -- correct, not a bug. Listening is IPv4 in this build whatever family the
 program's socket has, and a listener reports the address it bound with the port the server holds.
+A UDP socket is IPv4 only: `create-udp-socket` answers `not-supported` for IPv6, as a host without
+IPv6 does, so a resolver given IPv6 servers fails over to its IPv4 ones at once.
 
 **Sockets block only where POSIX does.** A connect and a lookup are started at once and answered
 `would-block` until `orivon.net` settles, and the program waits on a pollable: a non-blocking
@@ -101,8 +119,13 @@ quiet, and a busy program holding a hundred sockets grew its heap by
 about 35 MB a second. `Pollable.subscribe` (`io.ts`) arms the underlying wait once and fans a wake
 out to the polls currently waiting; a poll withdraws from the pollables that did not wake it.
 
-**A dropped TCP socket releases its read side, but only after what the program wrote has landed.** A program
-that writes and lets the socket go never reads it to its end, so its slot in the broker stayed taken. Dropping
-closes the writer, then cancels the reader once the peer has ended its side or `dropGraceMs` (five seconds) has
-passed. Cancelling at once would end the whole connection, since cancelling a socket's readable destroys it, and
-drop what the writer had not yet landed (`tests/tcp-dispose-race.test.ts`).
+**A dropped socket gives back what it held in the broker, whatever it had got to.** A program that drops a socket
+is closing a descriptor, and the origin's census must show it gone. One still connecting is abandoned with the
+`signal` the host passes to `orivon.net.connect`, so the dial stops and its slot among the origin's in-flight calls is free
+at once. One that connected has its handle closed; one that never wrote is closed at once. One that wrote is closed
+through its writable stream first and its handle only after the peer has ended its side or `dropGraceMs` (five
+seconds) has passed: a handle close travels the control channel, which can outrun a write still crossing the stream's
+port and drop it (`tests/tcp-dispose-race.test.ts`), and the Worker cannot see a write land, since a transferred
+stream settles when a chunk is posted. The grace is also what frees a socket whose peer never ends its side, which
+would otherwise hold the slot for ever (`tests/socket-release.test.ts`, against the real broker). A call that answers
+after the Worker is gone is closed by the page's server, not kept (`../worker/orivon-server.ts`).

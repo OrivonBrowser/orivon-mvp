@@ -1,0 +1,339 @@
+// orivon://integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
+// and in their order with no way to remove one, a drag by the grip that keeps the order across a relaunch, Escape in the
+// middle of a drag, a change from elsewhere that waits for the drop, Alt+Up / Alt+Down on a grip, Make default, back to the
+// built-in, the two presses a removal takes, and a private window, which lists what runs there and moves rows for itself
+// alone. The rows are described through the dev hook, as the browser describes its built-ins at start, under a code the
+// browser ships no provider of, so the specs' rows stand alone in their group.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-page.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
+import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+type Launch = Parameters<typeof launchShell>[0]
+
+async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const shell = await launchShell(options)
+  await describeBuiltIns(shell.app, ALL_BUILT_INS)
+  return shell
+}
+
+const withMine = { seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } }
+const MINE_PRINCIPAL = integrationPrincipal(SITE, 'mine') ?? ''
+const withMineGranted = {
+  seedProfile: (dir: string) => {
+    seedInstalled(dir, [installedRow(MINE, CODE)])
+    codeGrantStorageFor(dir, false).write(MINE_PRINCIPAL, [{ code: 'BTC_NET_0_1', group: 'read', grantedAt: 1, askedAtInstall: true }])
+  }
+}
+
+const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.side-item .side-label').allTextContents()
+const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
+const positions = async (page: Page): Promise<string[]> => await feedsGroup(page).locator('.irow .row-pos').allTextContents()
+const saidTo = async (page: Page): Promise<string> => (await page.locator('p[aria-live="polite"]').textContent()) ?? ''
+const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
+const orderIs = async (page: Page, ...names: string[]): Promise<boolean> => await waitFor(async () => (await namesUnder(page, FEEDS)).join() === names.join())
+
+/** Opens the menu of a row and reads its items; the caller closes it. */
+async function menuOf (page: Page, name: string): Promise<string[]> {
+  await row(page, name).locator('.btn.icon').click()
+  return await page.locator('.row-menu .row-menu-item').allTextContents()
+}
+
+const request = async (page: Page, command: object): Promise<unknown> =>
+  await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+
+it('lists the types with their counts and the built-ins under their key, in their order, with no way to remove one', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Extensions', 'Health'])
+    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
+    expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
+    expect(await page.locator('h1').textContent()).toBe('Integrations')
+    expect(await page.locator('.subtitle').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
+    expect(await page.locator('.type-blurb').textContent()).toBe('Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.')
+
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(await positions(page)).toEqual(['1', '2', '3'])
+    expect(await feedsGroup(page).locator('.row-origin').allTextContents()).toEqual(['Built in', 'Built in', 'Built in'])
+    expect(await feedsGroup(page).locator('.row-health').allTextContents()).toEqual(['Working', 'Working', 'Working'])
+    expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
+
+    // A code the browser knows a module for and nothing answers is listed, and says so.
+    const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
+    expect(await empty.locator('.empty-key span').textContent()).toBe('Nobody provides this yet')
+    expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
+
+    // A built-in's menu names where it can move, and has no Remove.
+    expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
+    await page.keyboard.press('Escape')
+    expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
+    await page.keyboard.press('Escape')
+    expect(await page.locator('.row-menu').count()).toBe(0)
+
+    expect(await page.locator('.add-from-site').isVisible()).toBe(true)
+    expect(await page.getByRole('button', { name: 'Add from a site…' }).isVisible()).toBe(true)
+    expect(await page.locator('.banner.info').isVisible()).toBe(false)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('moves a row by a pointer drag of its grip, and the order is the same after a relaunch', async () => {
+  const first = await launch()
+  let profile = ''
+  try {
+    const page = await openIntegrations(first.app, first.chrome)
+    await dragBefore(page, 'Gamma feed', 'Alpha feed')
+    expect(await row(page, 'Gamma feed').evaluate((each) => each.classList.contains('drag-lifted'))).toBe(true)
+    expect(await feedsGroup(page).locator('.drop-line:not([hidden])').count()).toBe(1)
+    await page.mouse.up()
+    expect(await orderIs(page, 'Gamma feed', 'Alpha feed', 'Beta feed')).toBe(true)
+    expect(await positions(page)).toEqual(['1', '2', '3'])
+    expect(await page.locator('.drag-lifted').count()).toBe(0)
+    profile = profileDirOf(first.app) ?? ''
+    const file = join(profile, 'integrations', 'builtins.json')
+    expect(await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).entries.some((entry: { id: string, order: number }) => entry.id === 'builtin:gamma-feed' && entry.order === 0))).toBe(true)
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  const second = await launch({ reuseProfile: profile })
+  try {
+    const page = await openIntegrations(second.app, second.chrome)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Gamma feed', 'Alpha feed', 'Beta feed'])
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('puts everything back on Escape in the middle of a drag, and holds a change from elsewhere until the drop', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await dragBefore(page, 'Beta feed', 'Alpha feed')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(await page.locator('.drag-lifted').count()).toBe(0)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+
+    // A node of the page is marked and a built-in is described meanwhile: the page does not draw again under the pointer.
+    await dragBefore(page, 'Gamma feed', 'Alpha feed')
+    await row(page, 'Gamma feed').evaluate((each) => { each.setAttribute('data-marked', 'yes') })
+    await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
+    await delay(800)
+    expect(await row(page, 'Gamma feed').evaluate((each) => each.getAttribute('data-marked') === 'yes' && each.classList.contains('drag-lifted'))).toBe(true)
+    expect(await row(page, 'Late feed').count()).toBe(0)
+    await page.mouse.up()
+    expect(await orderIs(page, 'Gamma feed', 'Alpha feed', 'Beta feed', 'Late feed')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there and says where the row went', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await row(page, 'Gamma feed').locator('.drag-grip').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await orderIs(page, 'Alpha feed', 'Gamma feed', 'Beta feed')).toBe(true)
+    expect(await waitFor(async () => (await saidTo(page)) === 'Gamma feed moved to 2 of 3')).toBe(true)
+    expect(await waitFor(async () => await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '') === 'builtin:gamma-feed\nBTC_PRICE_0_1:grip')).toBe(true)
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await orderIs(page, 'Gamma feed', 'Alpha feed', 'Beta feed')).toBe(true)
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await waitFor(async () => (await saidTo(page)) === 'Gamma feed is already first')).toBe(true)
+    await page.keyboard.press('Alt+ArrowDown')
+    expect(await orderIs(page, 'Alpha feed', 'Gamma feed', 'Beta feed')).toBe(true)
+    expect(await positions(page)).toEqual(['1', '2', '3'])
+
+    // The menu moves a row too.
+    await row(page, 'Alpha feed').locator('.btn.icon').click()
+    await page.getByRole('menuitem', { name: 'Move to bottom' }).click()
+    expect(await orderIs(page, 'Gamma feed', 'Beta feed', 'Alpha feed')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('switches a row off and on, goes back to the built-in on a second press, and makes another dashboard the default', async () => {
+  const { app, chrome } = await launch(withMine)
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
+    expect(await row(page, 'My feed').locator('.row-origin').textContent()).toBe('site.example')
+    // Nothing to go back to while every built-in is on and first.
+    expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
+
+    await row(page, 'Alpha feed').locator('.switch').click()
+    expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
+    expect(await row(page, 'Alpha feed').evaluate((each) => each.classList.contains('off'))).toBe(true)
+    const back = feedsGroup(page).locator('.back-to')
+    expect(await back.textContent()).toBe('Back to built-in')
+    await back.click()
+    expect(await back.textContent()).toBe('Press again to go back to the built-in')
+    expect(await row(page, 'Alpha feed').locator('.row-health').textContent()).toBe('Off')
+    await back.click()
+    expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
+    expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
+
+    await page.locator('.side-item', { hasText: 'Dashboard' }).click()
+    expect(await page.locator('.type-title').textContent()).toBe('Dashboard')
+    expect(new URL(page.url()).pathname).toBe('/type/dashboard')
+    expect(await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).count()).toBe(1)
+    await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).click()
+    expect(await waitFor(async () => (await row(page, 'Calm tab').locator('.default-badge').count()) === 1)).toBe(true)
+    expect(await row(page, 'Quiet tab').getByRole('button', { name: 'Make Quiet tab the default' }).count()).toBe(1)
+    expect(await page.locator('.default-badge').count()).toBe(1)
+    expect(await row(page, 'Calm tab').locator('.row-pos').count()).toBe(0)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('removes an installed integration on a second press and its record with it, and never removes a built-in', async () => {
+  const { app, chrome } = await launch(withMineGranted)
+  try {
+    const page = await openIntegrations(app, chrome)
+    const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    const principal = MINE_PRINCIPAL
+    // The integration holds a code grant of its own; removing it takes the grant with it.
+    expect((codeGrantStorageFor(userData, false).read(principal) ?? []).length).toBe(1)
+    expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top', 'Remove'])
+    await page.getByRole('menuitem', { name: 'Remove' }).click()
+    const confirm = page.getByRole('button', { name: 'Confirm removing My feed' })
+    expect(await confirm.textContent()).toBe('Click again to remove')
+
+    // The armed button waits through a redraw from elsewhere.
+    await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
+    expect(await waitFor(async () => (await namesUnder(page, FEEDS)).includes('Late feed'))).toBe(true)
+    expect(await confirm.count()).toBe(1)
+    await confirm.click()
+    expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).entries).toEqual([])
+    expect(codeGrantStorageFor(userData, false).read(principal) ?? []).toEqual([])
+    expect((await namesUnder(page, FEEDS)).slice(0, 3)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+
+    // A built-in has no Remove to press, and the command refuses it all the same.
+    expect((await menuOf(page, 'Alpha feed')).includes('Remove')).toBe(false)
+    await page.keyboard.press('Escape')
+    expect(await request(page, { type: 'remove', id: 'builtin:alpha-feed' })).toEqual({ ok: false, reason: 'built-in' })
+    expect(await namesUnder(page, FEEDS)).toContain('Alpha feed')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads a row Orivon turned off with the reason, offers it no switch, and removes an installed one on a second press', async () => {
+  const MINE_ID = 'https://site.example#mine'
+  const { app, chrome } = await launch(withMine)
+  try {
+    const page = await openIntegrations(app, chrome)
+    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+    await redraw(page)
+
+    expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).count()).toBe(1)
+    expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top'])
+    await page.keyboard.press('Escape')
+
+    // A built-in Orivon turned off stays: it has the words and no switch, and nothing to remove it with.
+    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: Its provider was compromised.')
+    expect(await row(page, 'Beta feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'Beta feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
+    expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
+    await page.keyboard.press('Escape')
+    expect(await row(page, 'Alpha feed').locator('.switch').count()).toBe(1)
+
+    // Main refuses what the page does not offer.
+    expect(await request(page, { type: 'setState', id: MINE_ID, key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await request(page, { type: 'setState', id: 'builtin:beta-feed', key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+
+    await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).click()
+    const confirm = row(page, 'My feed').getByRole('button', { name: 'Confirm removing My feed' })
+    expect(await confirm.textContent()).toBe('Click again to remove')
+    expect(await row(page, 'My feed').locator('.btn.icon').count()).toBe(1)
+    await confirm.click()
+    expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads a row the real revocation list turned off as turned off by Orivon, with Remove and no switch', async () => {
+  const reason = 'It sent addresses away.'
+  const body = JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString(), entries: [{ kind: 'origin', value: SITE, reason }] })
+  const server = await startServer((req, res) => {
+    if (req.url !== '/revocations.json') { res.writeHead(404).end(); return }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  })
+  const { app, chrome } = await launch({ ...withMine, env: { ORIVON_TEST_REVOCATIONS_URL: `${server.origin}/revocations.json` } })
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await waitFor(async () => (await row(page, 'My feed').locator('.row-health').textContent()) === `Turned off by Orivon: ${reason}`, 30_000)).toBe(true)
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).count()).toBe(1)
+  } finally {
+    await closeElectron(app)
+    await server.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('lists what runs in a private window under the words that say why nothing is added or removed there, and moves rows for that window only', async () => {
+  const files = ['builtins.json', 'installed.json']
+  const readHome = (home: string): Array<string | undefined> => files.map((name) => existsSync(join(home, 'integrations', name)) ? readFileSync(join(home, 'integrations', name), 'utf8') : undefined)
+  let home = ''
+  const { app, chrome } = await launch({ args: ['--orivon-private'], seedProfile: (dir: string) => { home = dir; seedInstalled(dir, [installedRow(MINE, CODE)], ['https://site.example#mine']) } })
+  try {
+    const before = readHome(home)
+    const page = await openIntegrations(app, chrome)
+    expect(await page.locator('.banner.info').textContent()).toBe('Integrations are added, removed and allowed in a normal window.')
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
+    expect(await page.locator('.add-from-site').isVisible()).toBe(false)
+    expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top'])
+    await page.keyboard.press('Escape')
+
+    await row(page, 'My feed').locator('.drag-grip').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await orderIs(page, 'Alpha feed', 'Beta feed', 'My feed', 'Gamma feed')).toBe(true)
+    await row(page, 'Beta feed').locator('.switch').click()
+    expect(await waitFor(async () => (await row(page, 'Beta feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
+
+    expect(await request(page, { type: 'remove', id: 'https://site.example#mine' })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await request(page, { type: 'remove', id: 'builtin:alpha-feed' })).toEqual({ ok: false, reason: 'private-session' })
+
+    // A row Orivon turned off is told in words there too, and there is nothing to remove it with.
+    await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.' })
+    await redraw(page)
+    expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
+    await delay(1000)
+    expect(readHome(home)).toEqual(before)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

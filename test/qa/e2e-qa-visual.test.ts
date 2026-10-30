@@ -162,7 +162,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -180,6 +180,9 @@ for (const scheme of SCHEMES) {
         await chrome.click('#menu')
         expect(await waitFor(async () => await popoverShown(app, 'overlay=menu'))).toBe(true)
         const menuPage = app.windows().find((page) => page.url().includes('overlay=menu')) as Page
+        // The menu counts as shown once its view is attached, and this click follows the hover that builds the view by moments, so its page can still be loading: until its stylesheet applies, a layout read sees the browser's own 8px body margin.
+        await menuPage.waitForLoadState('load')
+        await menuPage.waitForSelector('.menu-row')
         check('the menu card fills its view to the right edge', await menuPage.evaluate(() => document.documentElement.clientWidth - document.body.getBoundingClientRect().right) === 0)
         await state(check, app, `menu-popup-${scheme}`, {
           expected: 'The main menu is open as a popup under the menu button at the top right: a list of labelled entries, none cut off or overlapping, inside the window.',
@@ -196,6 +199,20 @@ for (const scheme of SCHEMES) {
         })
         await chrome.click('#web3-score-btn')
         expect(await waitFor(async () => !(await popoverShown(app, 'overlay=web3-score')))).toBe(true)
+
+        await delay(450)
+        check('the tunnel button is on the new tab and plain, as no tunnel is chosen for the tab', await chrome.locator('#tunnel-btn').isVisible() && await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === null && await chrome.getAttribute('#tunnel-btn', 'aria-label') === 'Tunnels')
+        await chrome.click('#tunnel-btn')
+        expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
+        const tabList = app.windows().find((w) => w.url().includes('/site-info/')) as Page
+        await tabList.waitForSelector('#tunnel-switch-nym')
+        expect(await popupSized(app, '/site-info/')).toBe(true)
+        await state(check, app, `tunnel-list-new-tab-${scheme}`, {
+          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels" with "This tab" under it, lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off, and one sentence under them that says to pick a tunnel and every site opened in this tab goes through it; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain.',
+          action: 'Clicked the tunnel button on the new tab and waited for its list to be drawn.'
+        })
+        await chrome.click('#tunnel-btn')
+        expect(await waitFor(async () => !(await popoverShown(app, '/site-info/')))).toBe(true)
 
         const settingsPage = await openInternal(app, chrome, 'settings')
         await state(check, app, `settings-page-${scheme}`, {
@@ -347,13 +364,16 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => app.windows().some((w) => w.url().includes('/intro/index.html')))).toBe(true)
         const intro = app.windows().find((w) => w.url().includes('/intro/index.html')) as Page
         await intro.waitForLoadState('load')
+        // Settled before Enter, so the capture runs on an idle page. The capture still has its own time budget, and a picture it drops is reported by the check below, not by the pixel diff.
+        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 }, 30_000)).toBe(true)
         await intro.click('#enter')
         await intro.waitForSelector('#consent:not([hidden])')
         // The card rises in, the welcome scene softens out of focus and the browser's picture fades in over it: wait until all three have finished.
         expect(await waitFor(async () => Number(await intro.locator('.consent-card').evaluate((el) => getComputedStyle(el).opacity)) === 1 && await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).filter) === 'blur(18px)' && Number(await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).opacity)) === 0.4)).toBe(true)
         expect(await waitFor(async () => Number(await intro.locator('#behind').evaluate((el) => getComputedStyle(el).opacity)) === 1, 10_000)).toBe(true)
-        // What shows blurred behind is the new tab. The popup's picture of it is taken once the page says every row is drawn (`data-settled`), so wait for that and for the rows it names.
-        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 })).toBe(true)
+        // What shows blurred behind is the browser as two pictures, its toolbar and the new tab: a state with one of them missing is a different page, so it is named here and not left to the pixels.
+        const pictures = await intro.locator('#behind img').count()
+        check('the toolbar and the new tab are both pictured behind the popup', pictures >= 2, `${String(pictures)} pictures`)
         check('neither of the two buttons has the focus', await intro.evaluate(() => document.activeElement?.tagName) === 'BODY')
         await state(check, app, `welcome-telemetry-popup-${scheme}`, {
           expected: 'Behind, the browser (its toolbar and the new-tab page) blurred past reading and dimmed, filling the whole window. In the middle, a rounded dark-indigo card: the round Orivon logo with a soft glow, the title "Support us for free through telemetry", a short paragraph that starts "Orivon is free, has no ads, and keeps your history on your computer", a panel of four short promises in two columns each with a small green check, a "See exactly what is sent" link with a chevron, and two pill buttons of the same size and look side by side, "Accept" and "Deny", neither filled more than the other. All text is readable and the card stays inside the window.',
@@ -578,7 +598,7 @@ for (const scheme of SCHEMES) {
 window.__r = {}
 document.getElementById('go').addEventListener('click', () => window.__next())
 window.__next = () => {}
-window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then((stream) => { window.__r.state = stream.getVideoTracks()[0].readyState }, (error) => { window.__r.state = 'ERR:' + error.name })
+window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then((stream) => { stream.getVideoTracks()[0].addEventListener('ended', () => { window.__r.ended = (window.__r.ended || 0) + 1 }); window.__r.state = stream.getVideoTracks()[0].readyState }, (error) => { window.__r.state = 'ERR:' + error.name })
 </script>`)
     })
     const { app, chrome } = await launchShell({ scheme })
@@ -646,7 +666,10 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
           action: 'Chose the entire screen in the picker and pressed Share.',
           ignore: [FIXTURE_ADDRESS, { x: 330, y: 100, width: 340, height: 30 }]
         })
-        await (bar as Page).click('text=Stop sharing')
+        // Stop sharing closes the bar's own page, so the click can end with the page gone and says nothing: the page's track has not ended just before the press and has ended after it.
+        expect(await view.evaluate(() => (window as unknown as { __r: { ended?: number } }).__r.ended)).toBeUndefined()
+        await (bar as Page).click('text=Stop sharing').catch((error: unknown) => { if (!/Target page, context or browser has been closed/.test(String(error))) throw error })
+        await view.waitForFunction(() => (window as unknown as { __r: { ended?: number } }).__r.ended === 1, undefined, { timeout: 30_000 })
         expect(await waitFor(() => app.windows().every((page) => !page.url().includes('overlay=sharing-bar')))).toBe(true)
       })
     } finally {
@@ -692,7 +715,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         check('Settings > Web3: the light-client switch is off and disabled while this run forces it off, and its state line is a sentence', await toggle.isDisabled() && !(await toggle.isChecked()) && /^[A-Z]/.test(stateLine) && !/^[a-z]+: /.test(stateLine), stateLine)
         check('the key, the tunnel button and the Web2 pill stay away from a Settings page', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#tunnel-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()))
         await state(check, app, `settings-web3-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
+          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
           action: 'Opened orivon://settings/web3 in a run that forces the light client off.',
           ignore: [CHECKPOINT_AGE]
         })

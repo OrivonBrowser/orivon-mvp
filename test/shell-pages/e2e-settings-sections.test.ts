@@ -8,6 +8,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -120,22 +121,43 @@ it('says how the light client is, and shows its switch off and out of reach whil
   }
 }, TEST_TIMEOUT_MS)
 
-it('offers the load order, shows the node\'s state, and hides the lookup service switch once the IPFS node row is Off', async () => {
+it('summarises the load order, shows the node\'s state, and hides the lookup service switch once the IPFS node row is Off in Integrations', async () => {
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/web3')
-    await page.waitForSelector('#row-web3-load-order .lo-row')
-    const rows = await page.locator('#row-web3-load-order .lo-row').evaluateAll((all) => all.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent ?? ''}`))
-    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ipfs-gateways:Ask', 'https:On', 'http:Off'])
+    await page.waitForSelector('#row-web3-load-order .value')
+    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
     expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
     expect(await waitFor(async () => (await page.locator('#row-web3-ipfs-node .value').textContent().catch(() => '')) !== '')).toBe(true)
     expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
 
-    await page.locator('#row-web3-load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
+    const loading = await openIntegrations(app, chrome, '/loading')
+    const rows = await loading.locator('.load-order .lo-row').evaluateAll((all) => all.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent ?? ''}`))
+    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ipfs-gateways:Ask', 'https:On', 'http:Off'])
+    await loading.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
     expect(await waitFor(async () => await page.locator('#row-web3-ipfs-lookup').count() === 0)).toBe(true)
     expect(await waitFor(async () => await page.locator('#row-web3-ipfs-node').count() === 0)).toBe(true)
+    expect(await page.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
     expect(await page.locator('#row-web3-servers .value').textContent()).toContain('IPFS gateways:')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('lists Integrations in the Privacy and accounts group of the sidebar, with its intro and a button that opens the page', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const page = await openSettings(app, chrome, '/integrations')
+    await page.waitForSelector('#row-integrations-open')
+    expect(await page.locator('.nav-group').allTextContents()).toContain('Privacy and accounts')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+    expect(await page.locator('.nav-item.current svg').count()).toBe(1)
+    expect(await page.locator('p.intro').textContent()).toBe('Choose what your browser uses for each job: nodes, scores, loading, search and more.')
+    await page.locator('#row-integrations-open button', { hasText: 'Open Integrations' }).click()
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://integrations')))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

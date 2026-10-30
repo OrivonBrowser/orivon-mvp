@@ -11,6 +11,7 @@ import { offerCapability } from './capability-row.js'
 import { describeDeclaredCodes } from './code-grant-words.js'
 import type { DeclaredCodeRow, FactsOf } from './code-grant-words.js'
 import { shownGrantRisk, softenedLine } from './grant-level.js'
+import { warningFacts } from '../../trust/warning-words.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import { needsDoublePress } from './risk-scale.js'
@@ -110,7 +111,7 @@ export function installConsentQuestion (display: string, content: InstallPanelCo
     return { id: row.capability, icon: row.capability, message: row.message, warning: row.warning, risk: row.risk, ...(rowDetail === undefined ? {} : { detail: rowDetail }) }
   })
   // A capability row that is softened says so in its own detail, so the shared line is added only when no such row does.
-  const facts = content.codeRows.some((row) => row.softened) && !content.rows.some((row) => row.softened) ? [softenedLine(display, softening.badge)] : []
+  const facts = [...warningFacts(softening.warnings ?? []), ...(content.codeRows.some((row) => row.softened) && !content.rows.some((row) => row.softened) ? [softenedLine(display, softening.badge)] : [])]
   return {
     kind: 'consent',
     origin: display,

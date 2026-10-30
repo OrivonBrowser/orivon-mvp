@@ -182,12 +182,12 @@ function isLightClientState (value: unknown): value is LightClientState {
     case 'starting': return true
     case 'syncing': return typeof value['since'] === 'number'
     case 'synced': return typeof value['block'] === 'number' && typeof value['at'] === 'number' && (value['clockLeadMs'] === undefined || (typeof value['clockLeadMs'] === 'number' && Number.isFinite(value['clockLeadMs'])))
-    case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true)
+    case 'failed': return typeof value['reason'] === 'string' && (value['retryAt'] === undefined || typeof value['retryAt'] === 'number') && (value['bootstrapMissing'] === undefined || value['bootstrapMissing'] === true) && (value['ownServersFailed'] === undefined || value['ownServersFailed'] === true)
     default: return false
   }
 }
 
-const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed'])
+const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined'])
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
 /** The most hex digits of revert data a reply may carry: a call's answer is bounded by what the light client holds, and this by a megabyte. */
 const MAX_REVERT_HEX = 2 * 1024 * 1024

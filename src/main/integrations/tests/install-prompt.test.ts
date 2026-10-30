@@ -192,6 +192,34 @@ describe('softening by the site\'s score', () => {
   })
 })
 
+describe('a provider\'s warning about the site', () => {
+  const high: PromptItem = { ...score, grants: [{ id: 'dashboard', risk: 8, words: 'Replaces your new tab page', optional: false }], type: 'dashboard' }
+  const warned = (warnings: NonNullable<PromptModel['score']['warnings']>): PromptModel => ({ origin: ORIGIN, score: { level: 4, badge: { level: 4, by: 'Attila' }, warnings }, items: [high] })
+
+  it('is the first fact, in the words of "Warning from <provider>: <kind>"', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'phishing' }]))
+    expect(question.facts?.[0]).toBe('Warning from Kann: phishing')
+    expect(question.facts?.[1]).toBe('Web3 Score: L4 by Attila')
+    expect(normaliseSpec(question).facts?.[0]).toBe('Warning from Kann: phishing')
+  })
+
+  it('counts the others in one line, so the facts keep room', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'phishing' }, { by: 'Kann', kind: 'drainer' }, { by: 'Mira', kind: 'malware' }]))
+    expect(question.facts?.filter((fact) => fact.startsWith('Warning from'))).toEqual(['Warning from Kann: phishing (+2 more)'])
+  })
+
+  it('never softens a row, whatever level the site is rated', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'drainer' }]))
+    expect(question.choices?.[0]?.risk).toBe('high')
+    expect(question.facts?.some((fact) => fact.startsWith('Shown as Medium'))).toBe(false)
+  })
+
+  it('adds nothing when no provider warns', () => {
+    expect(describeInstall(model([score])).question.facts?.some((fact) => fact.startsWith('Warning from'))).toBe(false)
+    expect(describeInstall(warned([])).question.facts?.some((fact) => fact.startsWith('Warning from'))).toBe(false)
+  })
+})
+
 describe('several integrations of one site', () => {
   const second: PromptItem = { ...score, id: `${ORIGIN}#second`, name: 'Second', type: 'catalogue', grants: [{ id: 'catalogue', risk: 2, words: 'Suggests integrations to your browser', optional: false }] }
   const content = describeInstall(model([score, second]))

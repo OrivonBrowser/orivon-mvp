@@ -44,7 +44,7 @@ async function run (program: Program): Promise<{ code: number, stdout: string }>
     let stdout = ''
     const imports = componentImports({
       fs: disk.orivon.fs,
-      net: {} as never,
+      sockets: {} as never,
       preopens: program.spec.root === undefined ? {} : { '/': '/orivon/app' },
       args: [program.file, ...(program.spec.args ?? [])],
       env: program.spec.env ?? {},

@@ -32,7 +32,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
 
     const display = formatOriginForDisplay(origin)
-    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: false })
+    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 })
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     const release = holdCaller(caller)
     try {

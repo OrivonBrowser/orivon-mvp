@@ -4,11 +4,13 @@
 
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
+import { withInstalledNames } from '../installed-names.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
+import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
 import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
@@ -79,6 +81,11 @@ export interface HostDeps {
    * host with no such path: a light client whose config names a local server then does not start.
    */
   readonly localFetch?: WebFetch
+  /**
+   * Where a Swarm chunk is checked against its address: a few worker threads, so a site read back from disk does not hold the thread
+   * every protocol is served on (`chunk-check-pool.ts`). Absent in a host with none: each chunk is then checked in the thread that asks.
+   */
+  readonly chunkChecks?: ChunkCheckPool
 }
 
 export interface RunningHost {
@@ -123,7 +130,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean }> = []
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls, ethNodes)
-  const registry = new ProtocolRegistry(protocols)
+  const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
@@ -140,7 +147,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
+      const tunnelRegistry = new ProtocolRegistry(withInstalledNames(protocolsOf.protocols, config.namespaces))
       set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
@@ -150,6 +157,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const codeSites = new RoutedSites(sitesOf(registry, route, true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
+  server.once('close', () => { deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {

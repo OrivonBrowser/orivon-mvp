@@ -11,7 +11,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { NodeHosting } from '../integrations/node-hosting.js'
 import type { ChannelHub } from './channel-hub.js'
 import type { AcquireResult, HostSpec } from './host-pool.js'
-import { checkedHostSpec } from './installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy } from './installed-host-spec.js'
 
 /** How long a vector may wait when its function names no deadline of its own. */
 const DEFAULT_DEADLINE_MS = 10_000
@@ -34,7 +34,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
     async start ({ origin, declaration, bundleHash }) {
       const host = deps.host()
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, deps.registry)
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(deps.registry))
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.

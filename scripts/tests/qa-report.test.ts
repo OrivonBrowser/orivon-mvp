@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { QA_SPECS, specsFor, VISUAL_SPECS } from '../qa.mjs'
@@ -85,5 +85,11 @@ describe('the spec lists behind npm run qa', () => {
 
   it('keep the visual list inside the full list', () => {
     for (const spec of VISUAL_SPECS) expect(QA_SPECS).toContain(spec)
+  })
+
+  it('take every visual-state spec in test/qa by its name, so a new one needs no entry here', () => {
+    const states = readdirSync(join(process.cwd(), 'test/qa')).filter((name) => /^e2e-qa-visual.*\.test\.ts$/.test(name))
+    expect(states.length).toBeGreaterThan(0)
+    for (const name of states) expect(VISUAL_SPECS).toContain(`test/qa/${name}`)
   })
 })

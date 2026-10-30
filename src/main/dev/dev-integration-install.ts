@@ -19,6 +19,7 @@ import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { StandardsService } from '../standards/standards-service.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import { conformanceStandIn, createHostCallSeam } from './dev-integration-calls.js'
 import type { HostCallSeam } from './dev-integration-calls.js'
 
@@ -43,6 +44,8 @@ export interface IntegrationHostSeam extends HostCallSeam {
   start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
   end: (principal: Principal) => Promise<void>
+  /** Where the loopback SOCKS5 server of a tunnel integration listens, and the password it takes; starts it when it does not run. */
+  tunnelServer: (principal: Principal) => Promise<{ readonly port: number, readonly secret: string }>
   /** The principals whose host holds a view now. */
   live: () => readonly Principal[]
   /** Every web contents the process holds that is an integration's, whatever the pool says. */
@@ -55,6 +58,15 @@ export interface IntegrationHostSeam extends HostCallSeam {
   historyUnder: (prefix: string) => readonly string[] | null
   /** What the host document is handed: the type and members of `window.orivonIntegration`. */
   surface: (principal: Principal) => Promise<unknown>
+  /**
+   * Calls a function a component's host provided for `code`, as the channel does, with `deadlineMs` left; resolves with what it
+   * answered or the code it failed with. `answers` stands in for the codes the call asks for: each function answers its fixed value.
+   */
+  callProvided: (principal: Principal, code: string, fn: string, args: readonly unknown[], deadlineMs: number, answers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>) => Promise<unknown>
+  /** How many Workers the component's host has started so far. */
+  componentWorkers: (principal: Principal) => Promise<number>
+  /** Switches off the grant of the integration's type, as taking its network back does; the integration stays installed. */
+  takeBackNetwork: (principal: Principal) => Promise<void>
 }
 
 declare global {
@@ -66,6 +78,14 @@ const SURFACE = `(() => {
   const host = window.orivonIntegration
   return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use }
 })()`
+
+/** The world Electron runs a preload in when context isolation is on. */
+const PRELOAD_WORLD = 999
+
+/** Arguments as source text; a byte string is written as an array and rebuilt, since JSON has none. */
+function jsonOf (args: readonly unknown[]): string {
+  return `(${JSON.stringify(args, (_key, value: unknown) => value instanceof Uint8Array ? { __bytes: [...value] } : value)}).map(function revive (v) { return v && typeof v === 'object' ? (Array.isArray(v) ? v.map(revive) : v.__bytes ? new Uint8Array(v.__bytes) : Object.fromEntries(Object.entries(v).map(function (e) { return [e[0], revive(e[1])] }))) : v })`
+}
 
 let shellHistory: Pick<HistoryService, 'list'> | undefined
 
@@ -81,11 +101,22 @@ function contentsOf (host: IntegrationHost, principal: Principal): WebContents {
   return found
 }
 
+/**
+ * Test builds only: how the vectors of a code reach the integration that provides it, for an install that runs through the
+ * ordinary service. A run with no network cannot reach the installed page, so each vector that expects a refusal is answered with
+ * it (`conformanceStandIn`). An ordinary build has none: its installs reach the integration through its channel.
+ */
+export function testBuildInvokeFor (view: Pick<StandardRegistryView, 'lookup'>): InstallRunDeps['invokeFor'] {
+  return SEAM_ENABLED ? conformanceStandIn(view) : undefined
+}
+
 /** Installs the seam when this is a test build. `install` is what the ordinary install is made of. */
 export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService): void {
   if (!SEAM_ENABLED || host === undefined) return
+  // No restart is offered here: this seam answers every question with its second button, which would restart the test build.
+  const { restartOffer: _restartOffer, ...withoutRestart } = install
   const runner = createInstallRunner({
-    ...install,
+    ...withoutRestart,
     skipRunnableGate: true,
     invokeFor: conformanceStandIn(install.standards.view),
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })
@@ -105,6 +136,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
     },
     end: async (principal) => { await host.end(principal) },
+    tunnelServer: async (principal) => await host.tunnels.endpoint(principal),
     live: () => host.live(),
     hosts: () => webContents.getAllWebContents().filter((candidate) => isIntegrationHost(candidate) && !candidate.isDestroyed()).map((candidate) => ({
       url: candidate.getURL(),
@@ -118,6 +150,13 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       const call = `window[${JSON.stringify(name)}](${JSON.stringify(argument ?? null)})`
       return await contentsOf(host, principal).executeJavaScript(call)
     },
-    surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE)
+    surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE),
+    callProvided: async (principal, code, fn, args, deadlineMs, answers) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: `__orivonDevComponent.call(${JSON.stringify(code)}, ${JSON.stringify(fn)}, ${jsonOf(args)}, ${String(deadlineMs)}, ${JSON.stringify(answers ?? {})})` }]),
+    componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number,
+    takeBackNetwork: async (principal) => {
+      const record = install.integrations.grants.get(principal)
+      if (record === undefined) throw new Error(`no record is held for ${principal}`)
+      install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === record.type ? { ...item, on: false } : item) })
+    }
   }
 }

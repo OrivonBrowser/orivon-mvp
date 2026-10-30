@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { ipfsNodeNote, loadOrderOf } from '../settings/load-order-view.js'
+import { ipfsNodeNote, loadOrderOf, loadOrderSummary } from '../shared/load-order-view.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { Row } from '../settings/model.js'
@@ -106,12 +106,28 @@ describe('the IPFS rows', () => {
     return state
   }
 
-  it('offers the load order as one wide custom row, found by search under the words a person would use', () => {
+  it('shows the order as a line and sends the person to Integrations, under Loading, to change it', async () => {
     const candidate = row('web3-load-order')
     expect(candidate.label).toBe('Load sites from')
-    expect(candidate.control.type === 'custom' && candidate.control.wide).toBe(true)
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
-    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority']) expect(candidate.keywords).toContain(word)
+    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
+    expect(candidate.help).toContain('set in Integrations, under Loading')
+    const control = candidate.control
+    expect(control.type).toBe('action')
+    if (control.type !== 'action') return
+    expect(control.label).toBe('Change in Integrations')
+    expect(control.wrap).toBe(true)
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    const state = withSource('node')
+    const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
+    await control.run(state)
+    expect(openPage).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+  })
+
+  it('leaves out of the line a source that is Off, and says which ones ask first', () => {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask')) : undefined))
+    expect(loadOrderSummary(state)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
   })
 
   it('sits just before the lookup switch', () => {
@@ -170,5 +186,58 @@ describe('the IPFS rows', () => {
     const state = withSource('node', { state: 'off', summary: '', checkpoint: '', about: '', endpoints: [], ipfsNode: { state: 'off', summary: 'Not in use: a proxy is configured.' } })
     expect(candidate.visible?.(state)).toBe(true)
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
+  })
+})
+
+describe('the Ethereum server rows', () => {
+  function chosen (choice: string, held = false): SettingsState {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.ethServers' ? choice : undefined))
+    vi.spyOn(state, 'isHeld').mockImplementation((key: string) => held && key === 'web3.ethServers')
+    return state
+  }
+
+  it('offers the choice between Orivon\'s servers and the person\'s own on its own setting, always shown', () => {
+    const candidate = row('web3-eth-servers')
+    expect(candidate.label).toBe('Ethereum servers')
+    expect(candidate.control.type === 'choice' && candidate.control.key).toBe('web3.ethServers')
+    expect(candidate.visible?.(chosen('orivon')) ?? true).toBe(true)
+  })
+
+  it('shows the address lists only once the person\'s own servers are chosen', () => {
+    for (const id of ['web3-eth-rpcs', 'web3-eth-beacon']) {
+      expect(row(id).visible?.(chosen('orivon')), id).toBe(false)
+      expect(row(id).visible?.(chosen('custom')), id).toBe(true)
+    }
+  })
+
+  it('draws each list with the full-width control of a list', () => {
+    for (const id of ['web3-eth-rpcs', 'web3-eth-beacon']) {
+      const { control } = row(id)
+      expect(control.type, id).toBe('custom')
+      expect(control.type === 'custom' && control.wide, id).toBe(true)
+    }
+  })
+
+  it('locks the choice in a private window held to Nym, which uses Orivon\'s servers', () => {
+    const control = row('web3-eth-servers').control
+    expect(control.type === 'choice' && control.locked?.(chosen('orivon', true))).toBe(true)
+    expect(control.type === 'choice' && control.locked?.(chosen('orivon', false))).toBe(false)
+  })
+
+  it('says in plain words what a server learns, that every answer is checked, that a local server is reached directly, and that a change applies at once', () => {
+    const help = row('web3-eth-servers').help ?? ''
+    expect(help).toMatch(/still checked on this computer/)
+    expect(help).toMatch(/learns the names you open/)
+    expect(help).toMatch(/reached directly, never through a tunnel/)
+    expect(help).toMatch(/Nym, Orivon's servers are always used/)
+    expect(help).toMatch(/A change applies at once\.$/)
+    expect(help).toMatch(/not tried when yours fail/)
+  })
+
+  it('sits among the switches, before the light client\'s state', () => {
+    const ids = web3.rows.map((candidate) => candidate.id)
+    expect(ids.indexOf('web3-eth-servers')).toBe(ids.indexOf('web3-eth-gateway') + 1)
+    expect(ids.indexOf('web3-eth-beacon')).toBeLessThan(ids.indexOf('web3-state'))
   })
 })

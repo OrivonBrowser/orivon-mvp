@@ -44,11 +44,11 @@ async function listen (server: Server): Promise<number> {
 }
 
 /**
- * The sites a spec builds, a gateway serving them, and a provider that judges `judged` (site name -> level)
+ * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
  * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it.
  */
-export async function startRig (sites: Record<string, Record<string, string>>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
   const gateway = await startFixtureGateway(sites, { dnslinks })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
@@ -85,15 +85,18 @@ export interface PhaseOptions {
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
+  readonly scheme?: 'light' | 'dark'
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, reuse, env = {} }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, reuse, env = {}, scheme }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)]))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return

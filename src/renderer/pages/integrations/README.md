@@ -1,0 +1,89 @@
+# `src/renderer/pages/integrations/`: the `orivon://integrations` page
+
+**What lives here.** The page's renderer side: a sidebar of types with how many integrations each holds, and the list of
+the type the address names. `main.ts` draws the header, the sidebar and the current view, `router.ts` turns an address
+(`/`, `/type/<type>`, `/entry/<id>`, `/health`, `/loading`) into a place and back, `state.ts` holds what main last sent,
+`model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
+dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
+`TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
+generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
+back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`), the
+Health view (`health.ts`) and the Loading view (`loading.ts`). The words the page puts around what main sends are in
+`entry-words.ts`. The main side is
+[`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
+
+**Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
+
+**What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
+tile, the load order table and the kit styles) and the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts).
+The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
+values, from main; a change to one is made in both.
+
+**What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
+
+**Owner stream.** `shell`.
+
+## Design notes
+
+**A feature adds a line, not a branch.** A line in the sidebar, a view for a type that needs more than the list, a
+section on an integration's page and a view for Health or Loading are each one entry in `registry.ts`. A type whose rows
+need more than a name, a state and a switch (Accounts, Crypto, Address lists) gets a `TYPE_VIEWS` line and keeps the
+domain's commands; the types the page hides are the ones `TYPES` leaves out.
+
+**Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `setScoreMix`, and for one integration's page `entry`, `override`,
+`setGrant`, `setPrivateWindows`, `restart`) and main validates each field again and answers
+`{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
+`refusalWords`, never shown as a code.
+
+**A row is told apart from the others of its integration by its key.** One integration answers several codes,
+namespaces or schemes, with one row each and one id, so the page names a row by both (`rowKey`), counts an integration
+once in the sidebar however many keys it answers, and moves a row only among the rows of its own key.
+
+**The page is drawn from one read of the registry.** The sidebar and the view are drawn together from the same
+snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
+something from the person: a drag holds the redraws that arrive until the drop (`redraw-gate.ts`), and every control
+carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
+`views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed.
+
+**The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
+rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the
+registry to say where the row went before it moves anything, and takes one keyboard move at a time.
+
+**A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
+`remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
+
+**A row Orivon turned off cannot be turned on from here.** A row that carries `turnedOff` (main's `revocationOf` dep of
+the domain, the reason the revocation list gave) reads 'Turned off by Orivon: <reason>' in full strength, has no switch,
+Default or Make default, and shows Remove on the row itself when it is installed and the window is normal. Main refuses
+`setState` to on and `makeDefault` for it (`turned-off`), whatever a page asks.
+
+**A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
+'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
+Moves and switches still work and last until that window closes.
+
+**An integration's page draws what main sends and decides nothing.** `entry` returns the whole detail (the words for its grants
+and uses, the verdict on its install tests, who answers each code for it, the sites that use it), and the page asks again
+whenever the registry changes, drawing the last one meanwhile. Its sections are lines in `ENTRY_SECTIONS` ordered by `order`;
+a section that has nothing to say returns null. 'Uses from your browser' keeps which line has its list open outside the view
+(`views/sections/choosing.ts`) so a redraw does not close it under the person; the first choice of the list is the browser's own
+and stores nothing.
+
+**'Allow in private windows' is a switch in a normal window and words in a private one.** It is off for an installed
+integration until the person turns it on and on for a built-in other than the Account; the copy it makes is taken when a private window opens, so
+the line under the switch says a window already open is not changed. In a private window `setPrivateWindows` is refused, so the
+page shows the answer and 'Change this in a normal window.'. When Orivon turned an integration off, the page says why and
+draws no switch; Remove stays.
+
+**Health lists what is not working and what can be done about it.** `problemRows` picks the integrations that have a card, one
+for each however many keys it answers: one Orivon turned off (first), one that fails, and one that cannot answer until the
+person acts. A row the person switched off is not a problem. `healthCard` works out what a card offers, so `health.ts` only
+draws it: Details always; 'Use the built-in instead' for an installed integration whose group can go back; 'Find one' for the
+code a row lacks a provider of, when this build has the sheet that finds one; Remove, with the reason, for an installed
+integration Orivon turned off. A built-in has no way back and no Remove. The sidebar's amber dot is lit exactly when Health has a card.
+
+**Loading is the load order table, drawn as it is in the shared kit.** The table reads and writes `web3.loadOrder` through the
+settings, so `loading.ts` gives it `LoadingSettings`: the three settings it shows, read once and kept in step with what main
+announces, because the same setting is changed from the toolbar's Available networks and from another window. A change the page
+makes goes through main's settings domain, which names this page as one it answers. A redraw that arrives while a row is dragged
+waits for the drop, as it does in a type's list.

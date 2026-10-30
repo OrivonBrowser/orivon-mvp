@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest'
+import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
+import type { ModuleFacts } from '../page-rows.js'
+import type { IntegrationHealth } from '../../../integrations/health.js'
+import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
+
+const MODULES: readonly ModuleFacts[] = [
+  { code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', profiles: { READONLY: ['read'] } },
+  { code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node' },
+  { code: 'NAMES_0_1', title: 'Names', kind: 'name-resolution' },
+  { code: 'INTERNAL_0_1', title: 'Inside', kind: 'network-node', browserOnly: true },
+  { code: 'CORE_0_1', title: 'Core', kind: 'network-node', coreAnswered: true }
+]
+
+describe('headingFor', () => {
+  it('names a code by the title of its module and keeps the code', () => {
+    expect(headingFor('network-node', 'ETH_NET_0_1_READONLY', MODULES)).toBe('Ethereum network · ETH_NET_0_1_READONLY')
+    expect(headingFor('network-node', 'IPFS_0_1', MODULES)).toBe('IPFS · IPFS_0_1')
+  })
+
+  it('gives a code no module defines as the code alone', () => {
+    expect(headingFor('network-node', 'MYCOIN_0_1@x.eth', MODULES)).toBe('MYCOIN_0_1@x.eth')
+    expect(headingFor('crypto', 'not a code', MODULES)).toBe('not a code')
+  })
+
+  it('says in words what a namespace, a record type, a scheme and a tunnel scope are', () => {
+    expect(headingFor('name-resolution', '.eth', MODULES)).toBe('Names ending .eth')
+    expect(headingFor('data-gathering', 'ipfs', MODULES)).toBe('Records of type ipfs')
+    expect(headingFor('link-scheme', 'bitcoin', MODULES)).toBe('bitcoin: links')
+    expect(headingFor('tunnel', 'browser', MODULES)).toBe('The whole browser')
+    expect(headingFor('tunnel', 'https://site.example', MODULES)).toBe('Only site.example')
+  })
+
+  it('has no heading over a type with one list', () => {
+    expect(headingFor('web3-score', 'web3-score', MODULES)).toBeNull()
+    expect(headingFor('extension', 'extension', MODULES)).toBeNull()
+  })
+})
+
+describe('expectedKeys', () => {
+  it('lists the code of each module of the type and each of its profiles, and leaves out what only the browser answers', () => {
+    expect(expectedKeys('network-node', MODULES)).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1_READONLY', 'IPFS_0_1'])
+  })
+
+  it('lists nothing for a type whose key is not a code', () => {
+    expect(expectedKeys('name-resolution', MODULES)).toEqual([])
+  })
+})
+
+describe('pageList', () => {
+  const entries = seeded(
+    builtIn('ipfs-node', 'network-node', 'IPFS_0_1'),
+    builtIn('ens', 'name-resolution', '.eth'),
+    installed(nodeDeclaration('mynode', ['IPFS_0_1']), 'IPFS_0_1', OTHER_ORIGIN)
+  )
+
+  it('draws each row of a group in its order, with who offered it', () => {
+    const { rows } = pageList(entries, MODULES)
+    expect(rows.filter((row) => row.type === 'network-node').map((row) => [row.name, row.order, row.builtIn, row.site])).toEqual([
+      ['IPFS-NODE', 0, true, undefined],
+      ['MYNODE', 1, false, 'other.example']
+    ])
+  })
+
+  it('lists a code the browser knows and no row answers as an empty group', () => {
+    const { groups } = pageList(entries, MODULES)
+    const empty = groups.filter((group) => group.empty).map((group) => group.key)
+    expect(empty).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1_READONLY'])
+    expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
+  })
+
+  it('offers the way back only when the group is not at the built-in already', () => {
+    const before = pageList(entries, MODULES).groups.find((group) => group.key === 'IPFS_0_1')
+    expect(before?.canGoBack).toBe(false)
+    const turnedOff = entries.map((entry) => entry.builtIn && entry.key === 'IPFS_0_1' ? { ...entry, state: 'off' as const } : entry)
+    expect(pageList(turnedOff, MODULES).groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ canGoBack: true, backWords: 'Back to built-in' })
+  })
+
+  it('reads the way back of a link scheme with no built-in as asking each time, and of an additive type as none', () => {
+    const scheme = seeded(installed({ type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] }, 'mailto', OTHER_ORIGIN))
+    const group = pageList(scheme, MODULES).groups.find((each) => each.key === 'mailto')
+    expect(group).toMatchObject({ canGoBack: true, backWords: 'Ask each time', kind: 'exclusive' })
+    const additive = seeded(builtIn('ublock', 'extension', 'extension'))
+    expect(pageList(additive, MODULES).groups.find((each) => each.type === 'extension')?.canGoBack).toBe(false)
+  })
+
+  it('reads the way back of a link scheme as asking each time when that row is its first built-in, and as the built-in when an app of the browser\'s own comes first', () => {
+    const asking = seeded(askEachTimeRow('mailto'), installed({ type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] }, 'mailto', OTHER_ORIGIN))
+    const chosen = asking.map((entry) => entry.builtIn ? { ...entry, state: 'idle' as const } : { ...entry, state: 'on' as const })
+    expect(pageList(chosen, MODULES).groups.find((each) => each.key === 'mailto')).toMatchObject({ canGoBack: true, backWords: 'Ask each time' })
+    const own = seeded(builtIn('torrents', 'link-scheme', 'magnet'), askEachTimeRow('magnet'), installed({ type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }, 'magnet', OTHER_ORIGIN))
+    const seedbox = own.map((entry) => entry.builtIn ? { ...entry, state: 'idle' as const } : { ...entry, state: 'on' as const })
+    expect(pageList(seedbox, MODULES).groups.find((each) => each.key === 'magnet')).toMatchObject({ canGoBack: true, backWords: 'Back to built-in' })
+  })
+
+  it('marks the default of a key that keeps one', () => {
+    const lists = seeded(builtIn('a', 'address-list', 'BTC_0_1'), installed({ type: 'address-list', id: 'b', name: 'B', codes: ['BTC_0_1'] }, 'BTC_0_1'))
+    expect(pageList(lists, MODULES).rows.map((row) => [row.name, row.isDefault])).toEqual([['A', true], ['B', false]])
+  })
+
+  it('answers whether a private window runs each row', () => {
+    const rows = pageList(seeded(builtIn('ens', 'name-resolution', '.eth'), installed(cryptoDeclaration('x', ['XMR_0_1']), 'XMR_0_1')), MODULES).rows
+    expect(rows.map((row) => [row.name, row.privateWindows])).toEqual([['ENS', true], ['X', false]])
+  })
+
+  it('carries why Orivon turned a row off on that row alone', () => {
+    const list = pageList(entries, MODULES, defaultHealth, (entry) => entry.id === 'builtin:ens' ? 'It sent addresses away.' : undefined)
+    expect(list.rows.map((row) => [row.id, row.turnedOff])).toEqual([['builtin:ipfs-node', undefined], ['https://other.example#mynode', undefined], ['builtin:ens', 'It sent addresses away.']])
+    expect('turnedOff' in (list.rows[0] ?? {})).toBe(false)
+  })
+
+  it('takes a row\'s health from the caller, else from its state', () => {
+    const off = entries.map((entry) => entry.id === 'builtin:ens' ? { ...entry, state: 'off' as const } : entry)
+    expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })
+    const failing = pageList(entries, MODULES, (entry) => entry.id === 'builtin:ens' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry))
+    expect(failing.rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
+  it('tells the page which code a row lacks a provider of and since when a row fails, and nothing else of its health', () => {
+    const health = (entry: (typeof entries)[number]): IntegrationHealth => entry.id === 'builtin:ens'
+      ? { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' }
+      : entry.id === 'builtin:ipfs-node' ? { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000, strikes: 3 } : defaultHealth(entry)
+    const rows = pageList(entries, MODULES, health).rows
+    expect(rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(rows.find((row) => row.id === 'builtin:ipfs-node')?.health).toEqual({ status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 })
+    expect(rows.find((row) => row.id === 'https://other.example#mynode')?.health).toEqual({ status: 'working' })
+  })
+})

@@ -11,6 +11,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import { SHARED_ORIGIN } from '../../src/main/route/route-hub.js'
 import { integrationIdentityKey, integrationOf } from '../../src/main/route/integration-identity.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase, signInOf } from '../support/e2e-helpers.js'
@@ -97,8 +98,9 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       const reached = socks.requests.filter((request) => request.destination === EXPLORER && request.port === explorer.port)
       check(`the tunnel was asked for the explorer by name, unresolved (${JSON.stringify(reached.slice(0, 2))})`, reached.length > 0 && reached.every((request) => request.addressType === 'domain'))
       check('every one of those requests signed in as the node, and as nothing else', reached.length > 0 && reached.every((request) => request.userId === own))
-      check('which is not the name of the site\'s own tabs, nor of its resolver',
-        own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, identityOf(RESOLVER)).userId && socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId))
+      check('which is not the name of the site\'s own tabs, of a Web3site\'s tabs under the whole-browser tunnel, nor of its resolver',
+        own !== signInOf(app, ORIGIN).userId && own !== signInOf(app, SHARED_ORIGIN).userId && own !== signInOf(app, identityOf(RESOLVER)).userId &&
+        socks.requests.every((request) => request.userId !== signInOf(app, ORIGIN).userId) && reached.every((request) => request.userId !== signInOf(app, SHARED_ORIGIN).userId))
 
       const viaFetch = await hostCall<Fetched>(app, NODE, 'probeFetch', `${explorerUrl}/blocks/tip/height`)
       check(`the page's own fetch reaches the explorer the same way (${JSON.stringify(viaFetch)})`, viaFetch.ok && viaFetch.status === 200 && viaFetch.text === String(TIP_HEIGHT))

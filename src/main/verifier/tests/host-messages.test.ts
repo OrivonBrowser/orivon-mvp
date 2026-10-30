@@ -288,7 +288,7 @@ describe('isHostReplyValue, for an Ethereum read', () => {
   })
 
   it('accepts a failure of each kind, with the data of a revert', () => {
-    for (const failure of ['refused', 'unavailable', 'unverifiable', 'reverted', 'failed']) expect(isHostReplyValue('eth-rpc', { ok: false, failure, reason: 'why' })).toBe(true)
+    for (const failure of ['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined']) expect(isHostReplyValue('eth-rpc', { ok: false, failure, reason: 'why' })).toBe(true)
     expect(isHostReplyValue('eth-rpc', { ok: false, failure: 'reverted', reason: 'why', data: '0x08c379a0' })).toBe(true)
   })
 
@@ -390,5 +390,17 @@ describe('isFromHost status, for a failure caused by a missing bootstrap', () =>
 
   it.each([false, 'yes', 1, null])('refuses bootstrapMissing %j', (bootstrapMissing) => {
     expect(isFromHost({ type: 'status', status: { ...failed, bootstrapMissing } })).toBe(false)
+  })
+})
+
+describe('isFromHost status, for a failure that is the person\'s servers\'', () => {
+  const failed = { state: 'failed', reason: 'x', retryAt: 1 }
+
+  it.each([undefined, true])('accepts ownServersFailed %j', (ownServersFailed) => {
+    expect(isFromHost({ type: 'status', status: { ...failed, ...(ownServersFailed === undefined ? {} : { ownServersFailed }) } })).toBe(true)
+  })
+
+  it.each([false, 'yes', 1, null])('refuses ownServersFailed %j', (ownServersFailed) => {
+    expect(isFromHost({ type: 'status', status: { ...failed, ownServersFailed } })).toBe(false)
   })
 })

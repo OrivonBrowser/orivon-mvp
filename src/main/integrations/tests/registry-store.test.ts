@@ -2,8 +2,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { choiceOf } from '../entry-codec.js'
+import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, parseRevocations } from '../../../integrations/revocations.js'
+import type { RevocationList } from '../../../integrations/revocations.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledNamespacesBeforeReady } from '../registry-store.js'
-import { LOOPBACK, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
+import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
 const filesIn = (userData: string): string[] => existsSync(join(userData, 'integrations')) ? readdirSync(join(userData, 'integrations')).sort() : []
@@ -103,7 +106,7 @@ describe('the registry files', () => {
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(join(userData, 'integrations', 'installed.json'), '{ not json')
     expect(readInstalledEntries(userData)).toEqual([])
-    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual([])
     expect(filesIn(userData)).toEqual(['installed.json'])
   })
 
@@ -161,14 +164,14 @@ describe('the namespaces read before Electron is ready', () => {
   it('are the keys of the name-resolution rows that are not off, each once', () => {
     const userData = profile()
     save(userData, [resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'], [resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk'], [cryptoDeclaration('monero'), 'XMR_0_1'], [resolverDeclaration('other', ['.sol']), '.sol', 'https://other.example'])
-    expect([...readInstalledNamespacesBeforeReady(userData)].sort()).toEqual(['.bonk', '.sol'])
+    expect([...readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.bonk', '.sol'])
   })
 
   it('leave out a row that is off', () => {
     const userData = profile()
     const entries = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol')).map((entry) => ({ ...entry, state: 'off' as const }))
     new RegistryStore(userData, { writable: true, log: quiet }).save([], entries)
-    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual([])
   })
 
   it('leave out a row whose declaration was changed on disk, and read nothing from a file that is not usable', () => {
@@ -178,9 +181,32 @@ describe('the namespaces read before Electron is ready', () => {
     const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: Array<{ declaration: { namespaces: string[] } }> }
     file.entries.forEach((row) => { row.declaration.namespaces = ['.sol', '.com'] })
     writeFileSync(path, JSON.stringify(file))
-    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual([])
     writeFileSync(path, 'junk')
-    expect(readInstalledNamespacesBeforeReady(userData)).toEqual([])
-    expect(readInstalledNamespacesBeforeReady(join(userData, 'nowhere'))).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual([])
+    expect(readInstalledNamespacesBeforeReady(join(userData, 'nowhere'), EMPTY_REVOCATIONS)).toEqual([])
+  })
+
+  const listOf = (entries: Array<{ kind: 'hash' | 'origin', value: string }>): RevocationList => {
+    const parsed = parseRevocations({ format: REVOCATION_FORMAT, issued: '2026-10-01T00:00:00Z', entries: entries.map((entry) => ({ ...entry, reason: 'It was withdrawn.' })) }, Date.now())
+    if (!parsed.ok) throw new Error(parsed.reason)
+    return parsed.list
+  }
+
+  it('leave out a row the revocation list turns off, by its declaration hash or by its site, and keep the rows beside it', () => {
+    const userData = profile()
+    const sol = resolverDeclaration('sol', ['.sol'])
+    save(userData, [sol, '.sol'], [resolverDeclaration('bonk', ['.bonk']), '.bonk'], [resolverDeclaration('far', ['.far']), '.far', 'https://far.example'])
+    expect([...readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.bonk', '.far', '.sol'])
+    expect([...readInstalledNamespacesBeforeReady(userData, listOf([{ kind: 'hash', value: declarationHashOf(sol) }]))].sort()).toEqual(['.bonk', '.far'])
+    expect([...readInstalledNamespacesBeforeReady(userData, listOf([{ kind: 'origin', value: 'https://far.example' }]))].sort()).toEqual(['.bonk', '.sol'])
+    expect(readInstalledNamespacesBeforeReady(userData, listOf([{ kind: 'origin', value: ORIGIN }, { kind: 'origin', value: 'https://far.example' }]))).toEqual([])
+  })
+
+  it('leave out the reserved and unroutable ones on their own, never the list, since the value is a command-line switch', () => {
+    const userData = profile()
+    const hostile = ['.com', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
+    save(userData, ...hostile.map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`hostile${String(index)}`, [namespace]), namespace]), [resolverDeclaration('sol', ['.sol']), '.sol'])
+    expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual(['.sol'])
   })
 })

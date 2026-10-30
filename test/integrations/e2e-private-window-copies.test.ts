@@ -1,0 +1,141 @@
+// What a private window lists of the integrations of a site that offered two: its score provider, which the person allowed in
+// private windows, and its search engine, which they did not. The profile is launched three times: normally, where both
+// are listed; as a private window (`--orivon-private`), where the provider is listed beside the built-ins and the engine is
+// not, and a reorder made there changes nothing on disk; and normally again, where the order is the one the person left and
+// both are listed. A private window opened from a running profile is given the same copy before it starts.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-private-window-copies.test.ts
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Integration } from '../../src/contracts/index.js'
+import { searchSource } from '../../src/main/integrations/builtins/search.js'
+import { scoresSource } from '../../src/main/integrations/builtins/scores.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { privatePeer } from '../window/private-peer.js'
+import type { PrivatePeer } from '../window/private-peer.js'
+
+const ORIGIN = 'https://score.example'
+const PROVIDER: Integration = { type: 'web3-score', id: 'provider', name: 'Score site', address: 'https://score.example/score' }
+const ENGINE: Integration = { type: 'search', id: 'engine', name: 'Site search', url: `${ORIGIN}/?q=%s` }
+const BUILT_INS = [...scoresSource(), ...searchSource()]
+const PROVIDER_ID = `${ORIGIN}#provider`
+const ENGINE_ID = `${ORIGIN}#engine`
+/** How long a write that must not happen is given to happen. */
+const ABSENCE_SETTLE_MS = 1_500
+
+const principalOf = (declaration: Integration): string => integrationPrincipal(ORIGIN, declaration.id) ?? ''
+
+function seed (dir: string): void {
+  seedInstalled(dir, [installedRow(PROVIDER, 'web3-score', ORIGIN), installedRow(ENGINE, 'search', ORIGIN)], [PROVIDER_ID], BUILT_INS)
+  seedGrant(dir, PROVIDER, {}, ORIGIN)
+  seedGrant(dir, ENGINE, {}, ORIGIN)
+}
+
+const FILES = ['builtins.json', 'installed.json', 'grants.json'] as const
+const readFiles = (folder: string): Record<string, string | undefined> =>
+  Object.fromEntries(FILES.map((name) => [name, existsSync(join(folder, 'integrations', name)) ? readFileSync(join(folder, 'integrations', name), 'utf8') : undefined]))
+const idsIn = (folder: string, file: 'installed.json'): string[] =>
+  (JSON.parse(readFileSync(join(folder, 'integrations', file), 'utf8')) as { entries: Array<{ id: string }> }).entries.map((entry) => entry.id)
+const principalsIn = (folder: string): string[] =>
+  (JSON.parse(readFileSync(join(folder, 'integrations', 'grants.json'), 'utf8')) as { grants: Array<{ principal: string }> }).grants.map((entry) => entry.principal)
+
+const peerPids: number[] = []
+const leftBehind: string[] = []
+
+afterAll(async () => {
+  for (const pid of peerPids) { try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ } }
+  for (const dir of leftBehind) rmSync(dir, { recursive: true, force: true })
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+async function listed (app: ElectronApplication, chrome: Page, type: string): Promise<{ page: Page, names: () => Promise<string[]> }> {
+  const page = await openIntegrations(app, chrome, `/type/${type}`)
+  await page.waitForSelector('.irow .row-name')
+  return { page, names: async () => (await page.locator('.irow .row-name').allTextContents()).map((name) => name.trim()) }
+}
+
+it('lists the provider the person allowed in private windows and not the engine they did not, and keeps what is moved there out of the profile', async () => {
+  // ---- 1. a normal launch: both are listed, the provider after the built-in ----
+  let home = ''
+  const first = await launchShell({ seedProfile: (dir: string) => { seed(dir) } })
+  try {
+    home = profileDirOf(first.app) ?? ''
+    const scores = await listed(first.app, first.chrome, 'web3-score')
+    expect(await scores.names()).toEqual(['Attila', 'Score site'])
+    const engines = await listed(first.app, first.chrome, 'search')
+    expect(await engines.names()).toContain('Site search')
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  const before = readFiles(home)
+  expect(idsIn(home, 'installed.json')).toEqual([PROVIDER_ID, ENGINE_ID])
+
+  // ---- 2. a private launch on the same profile ----
+  const second = await launchShell({ args: ['--orivon-private'], reuseProfile: home })
+  try {
+    const session = await second.app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    expect(session).not.toBe(home)
+    // Its copy holds the provider, with the record of what the person accepted for it, and nothing of the engine.
+    expect(idsIn(session, 'installed.json')).toEqual([PROVIDER_ID])
+    expect(principalsIn(session)).toEqual([principalOf(PROVIDER)])
+
+    const scores = await listed(second.app, second.chrome, 'web3-score')
+    expect(await scores.names()).toEqual(['Attila', 'Score site'])
+    const engines = await listed(second.app, second.chrome, 'search')
+    const engineNames = await engines.names()
+    expect(engineNames.length).toBeGreaterThan(1)
+    expect(engineNames).not.toContain('Site search')
+
+    // A reorder made here is made for this window.
+    const page = (await listed(second.app, second.chrome, 'web3-score')).page
+    await page.locator('.irow', { hasText: 'Score site' }).locator('.drag-grip').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    expect(await waitFor(async () => (await page.locator('.irow .row-name').allTextContents()).map((name) => name.trim()).join() === 'Score site,Attila')).toBe(true)
+    await delay(ABSENCE_SETTLE_MS)
+    expect(readFiles(home)).toEqual(before)
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app, { keepProfile: true })
+  }
+
+  // ---- 3. a normal launch again: the order is the one the person left ----
+  const third = await launchShell({ reuseProfile: home })
+  try {
+    const scores = await listed(third.app, third.chrome, 'web3-score')
+    expect(await scores.names()).toEqual(['Attila', 'Score site'])
+    const engines = await listed(third.app, third.chrome, 'search')
+    expect(await engines.names()).toContain('Site search')
+    expect(idsIn(home, 'installed.json')).toEqual([PROVIDER_ID, ENGINE_ID])
+    expect(principalsIn(home).sort()).toEqual([principalOf(ENGINE), principalOf(PROVIDER)].sort())
+  } finally {
+    await closeElectron(third.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it.skipIf(process.platform !== 'linux')('starts a private window opened from a running profile with the copy of the provider and none of the engine', async () => {
+  // Without the sandbox, as `test/window/e2e-profiles.test.ts` starts its peer: the process this one starts inherits nothing of it.
+  const { app, chrome } = await launchShell({ sandbox: false, seedProfile: (dir: string) => { seed(dir) } })
+  try {
+    const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('window.newPrivate') })
+    let peer: PrivatePeer | undefined
+    const found = await waitFor(() => { peer = privatePeer(userData); return peer !== undefined }, 30_000)
+    if (!found) throw new Error(`no private process for ${userData}: ${mainOutput(app).split('\n').filter((line) => !/dbind|Permission/.test(line)).join('\n')}`)
+    const { pids, dir } = peer as PrivatePeer
+    peerPids.push(...pids)
+    leftBehind.push(dir)
+    // The process is only started when the copy is done, so what it was told to open already holds the provider.
+    expect(idsIn(dir, 'installed.json')).toEqual([PROVIDER_ID])
+    expect(principalsIn(dir)).toEqual([principalOf(PROVIDER)])
+  } finally {
+    for (const pid of peerPids) { try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ } }
+    await delay(500)
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

@@ -7,6 +7,7 @@ certificate check each session applies, starting and restarting the verifier hos
 checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
 host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from (and the hold on a site that holds a broad grant, below), the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts)), the gateway proxy check, and the
 wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
+Which Ethereum servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) reads the three settings; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it; [`light-client-config.ts`](light-client-config.ts) builds the light client's part of the host's configuration from them, and the one log line that says the person's servers are asked).
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
 (`lightClientForcedOff`, the one place that reads it), and
@@ -20,7 +21,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`verifier-host/swarm-chunk-files.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -30,7 +31,14 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 (this directory's own boundary, below).
 
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
-runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it.
+runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Four files of the host are
+the exception, because main and the host must apply one rule: `light-client/endpoint-mask.ts` (the mask every shown address goes
+through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
+computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
+`swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
+cleared, exactly the files the host names and sweeps; it imports only `node:crypto`). The first three import
+nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
+on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
 **Owner stream.** `ens-ipfs`.
 
@@ -74,6 +82,11 @@ waits on the listening gate and sends the request; `verifierContentAddress` and 
 and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a principal's code (`verifierIpfsGet` and its
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
+
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
+resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
+routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
+host the same list, so a namespace added while the browser runs is routed from the next start.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
@@ -199,8 +212,10 @@ the person accepts for one load, and the page then says which served it; Setting
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
-`forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
-exited, and replaces the partition salt (`verifier-store.ts`).
+`forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
+exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
+seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
+started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`,
@@ -268,3 +283,15 @@ web server the record named. While the person has the cross-check on for the sit
 report (`CrossCheckReport`, which `host-messages.ts` checks against the caps in `protocol.ts`), and `loadedFrom.crossCheck`
 words it: the files that were the same, the second source and the first path that differed, why nothing could be compared,
 or that the site has no second source. Each is also a `Cross-check` row of the evidence.
+
+**The person's servers replace Orivon's field by field, and nothing falls back.** A custom choice with an empty field keeps
+Orivon's for that field (`eth-servers.ts`'s `effectiveEthServers`). The checkpoint renewal still asks Orivon's two beacon
+servers for the finalized head and for each block root, so a block that only the person's server vouches for is never used;
+the person's beacon server is asked for the block root at the slot and for the bootstrap (`CheckpointRenewal`'s
+`consensusRpc`), and the roots recorded as unserved are forgotten when that server changes. The status page says what to
+do about a failure (`status-view.ts`'s `OWN_FAILED`, never an address) only when the host puts the failure on the
+person's servers (the `ownServersFailed` field of its failed status: every execution server they named is in trouble or
+none is mainnet, or their beacon server did not give the bootstrap). A clock that is behind, one of Orivon's servers
+failing beside a server of theirs, and a failure the host cannot place get the reason alone. A change to the servers
+puts a running host to sleep only while the light client is on, since a host started without one holds no servers
+(`verifier-subsystem.ts`'s `ethServersChanged`).

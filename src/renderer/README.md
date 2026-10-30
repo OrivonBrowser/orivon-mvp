@@ -22,11 +22,15 @@ entirely.
 `src/preload/internal.ts`'s one `request` and `onEvent` and holds no capability of its own: it is
 served with a CSP that allows no network. `intro/` has no preload: it reports "Enter Orivon"
 through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
-for pure string work (showing `ipfs://<cid>` as an address), and `pages/settings/load-order-view.ts` imports
+for pure string work (showing `ipfs://<cid>` as an address), and `pages/shared/load-order-view.ts` imports
 [`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order. `site-info/` imports
 [`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts), and [`score-provider.ts`](../trust/score-provider.ts)'s `evaluationListsNames`, pure, to tell an evaluation that lists names it cannot read,
 for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address, and the same
-`load-order.ts` for the words of a row and of what its check proves, so its Load from page points to the table by `LOAD_ORDER_PLACE` and names no place of its own.
+`load-order.ts` for the words of a row and of what its check proves, so its Load from page points to the table by `LOAD_ORDER_PLACE` and names no place of its own. `site-info/`, `web3-shield.ts` and `overlay/question/rows.ts` import [`src/trust/warning-words.ts`](../trust/warning-words.ts), pure, for the words of a provider's warning and of the Security level, and for telling the red line a question leads its facts with.
+`pages/settings/controls/endpoint-list-model.ts` imports two pure files of the verifier host,
+[`light-client/server-address.ts`](../protocols/verifier-host/light-client/server-address.ts) and
+[`light-client/endpoint-mask.ts`](../protocols/verifier-host/light-client/endpoint-mask.ts), so the page checks and shows an
+Ethereum server's address by the rule the settings store applies (`pages/settings/controls/README.md`).
 
 **What it must never import.** `electron`, `node:*`, or anything under [`src/main/`](../main/).
 This is a sandboxed renderer with no Node; reaching for it means the logic belongs in main.

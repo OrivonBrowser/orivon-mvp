@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { checkedHostSpec, hostProvides, installedHostSpec } from '../installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -33,6 +34,7 @@ describe('installedHostSpec', () => {
       background: false,
       egress: true,
       provides: {},
+      tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
@@ -83,6 +85,15 @@ describe('installedHostSpec', () => {
     expect(specOf([{ ...row!, privateWindows: true }, { ...second, state: 'off' }])?.allowedInPrivate).toBe(true)
   })
 
+  it('marks a tunnel that holds its reach, and no other type, so only its host is given provideTunnel and opens streams', () => {
+    const relay: Integration = { type: 'tunnel', id: 'node', name: 'Relay', kinds: ['tcp'], entry: 'relay.html' }
+    const tunnelRows = seeded(installed(relay, BROWSER_SCOPE))
+    expect(specOf(tunnelRows, grantFor(relay, ORIGIN, { bundleHash: HASH }))).toMatchObject({ egress: true, tunnel: true })
+    const withheld = grantFor(relay, ORIGIN, { bundleHash: HASH, grants: [{ id: 'tunnel', risk: 8, optional: false, on: false }] })
+    expect(specOf(tunnelRows, withheld)).toMatchObject({ egress: false, tunnel: false })
+    expect(specOf(rows())).toMatchObject({ egress: true, tunnel: false })
+  })
+
   it('runs in the background only when the declaration asks to and the person left that switch on', () => {
     const asking: Integration = { ...node, background: true }
     const on = (value: boolean): IntegrationGrant => grantOf({ grants: [{ id: 'network-node', risk: 8, optional: false, on: true }, { id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on: value }] })
@@ -103,6 +114,7 @@ describe('checkedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      tunnel: false,
       provides: {},
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
@@ -129,12 +141,59 @@ describe('hostProvides', () => {
   }
 
   it('lists, for each declared code, the functions of its groups except the ones the browser answers itself', () => {
-    expect(hostProvides(node, registry)).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+    expect(hostProvides(node, functionsAnsweredBy(registry))).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
   })
 
-  it('lists nothing without a registry, so the page may provide nothing', () => {
-    expect(hostProvides(node, undefined)).toEqual({})
+  it('lists nothing for a code the browser knows no function of, so the page may provide nothing', () => {
+    expect(hostProvides(node, () => [])).toEqual({})
     expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)?.provides).toEqual({})
-    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH, registry)?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+    expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH, functionsAnsweredBy(registry))?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+  })
+
+  it('is what an installed page host is given', () => {
+    const grants = { get: (asked: string) => (asked === principal ? grantOf() : undefined) }
+    const spec = installedHostSpec({ entries: () => rows(), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, principal, functionsAnsweredBy(registry))
+    expect(spec?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
+  })
+})
+
+describe('installedHostSpec for a component', () => {
+  const CODE = 'CALC_0_1@site.example'
+  const calc: Integration = { type: 'crypto', id: 'calc', name: 'Calc', codes: [CODE], hosting: 'component', module: 'logic/calc.wasm', hash: HASH }
+  const calcPrincipal = integrationPrincipal(ORIGIN, 'calc')!
+  const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+  const calcSpec = (declaration: Integration = calc, functionsOf = functions): ReturnType<typeof installedHostSpec> => {
+    const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH })
+    const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+    return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functionsOf)
+  }
+
+  it('starts a document of the host\'s own, with the module to check and the functions of each code it answers', () => {
+    expect(calcSpec()).toEqual({
+      principal: calcPrincipal,
+      origin: ORIGIN,
+      declarationId: 'calc',
+      kind: 'installed',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      tunnel: false,
+      entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
+      source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
+      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+    })
+  })
+
+  it('has no host when a code of the declaration has no function the browser knows, because there would be nothing to answer', () => {
+    expect(calcSpec(calc, () => [])).toBeNull()
+  })
+
+  it('has no host for a module that is not a .wasm file of the origin', () => {
+    expect(calcSpec({ ...calc, module: 'logic/calc.js' })).toBeNull()
+    expect(calcSpec({ ...calc, module: 'https://elsewhere.example/calc.wasm' })).toBeNull()
+  })
+
+  it('never takes the egress path: a component is started without the sockets world', () => {
+    expect(calcSpec()?.component?.egress).toBe(false)
   })
 })
