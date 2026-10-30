@@ -321,13 +321,13 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the title names the site and the module', said.title === 'bisq.eth wants to use your Ethereum network', said.title)
-        check('two rows on, a Low and a Medium chip, and the code under each', said.risks.join('|') === 'Low|Medium' && said.choices.length === 2, JSON.stringify(said))
+        check('two rows on, a Medium and a Low chip, the broadest first, and the code under each', said.risks.join('|') === 'Medium|Low' && said.choices.length === 2, JSON.stringify(said))
         check('each row says who would answer it and how well connected that is', (await panel.locator('.q-choice-detail').allTextContents()).every((line) => line.startsWith('Answered by Helios (this computer) \u00b7 Connection L2 \u00b7 Orivon\nWhat it learns: ')))
         check('no line about pressing twice while no high-risk row is on', said.doubleNote === '')
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `use-prompt-one-code-${scheme}`, {
-          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar. Its header names "bisq.eth" and, at the right end of the same line, a small green shield with "L4 · Attila". The title reads "bisq.eth wants to use your Ethereum network", with the message "Switch off anything you do not want it to use." and no other line under it. Two rows, each with a round network icon, its words ("Read your Ethereum balances and contract state", "Send transactions you have signed"), the code "ETH_NET_0_1" in small grey type, and two dim lines, "Answered by Helios (this computer) · Connection L2 · Orivon" and under it "What it learns: the addresses and contracts this site asks about" (the second row: "...the transactions you send"). At the right end of each row a rounded chip ("Low" grey, "Medium" on amber) and a switch that is on and filled. Below the rows three buttons: Not now and Allow on this site as plain text, Only this time filled. There is no line about pressing twice. Nothing is cut or overlaps.',
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar. Its header names "bisq.eth" and, at the right end of the same line, a small green shield with "L4 · Attila". The title reads "bisq.eth wants to use your Ethereum network", with the message "Switch off anything you do not want it to use." and no other line under it. Two rows, each with a round network icon, its words ("Send transactions you have signed", then "Read your Ethereum balances and contract state"), the code "ETH_NET_0_1" in small grey type, and two dim lines, "Answered by Helios (this computer) · Connection L2 · Orivon" and under it "What it learns: the transactions you send" (the second row: "...the addresses and contracts this site asks about"). At the right end of each row a rounded chip ("Medium" on amber, then "Low" grey) and a switch that is on and filled. Below the rows three buttons: Not now and Allow on this site as plain text, Only this time filled. There is no line about pressing twice. Nothing is cut or overlaps.',
           action: 'Asked the panel the question orivon.use draws for a site that asks for the Ethereum network, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -352,13 +352,13 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const note = await waitDoubleNote(panel, 'Press Only this time or Allow on this site twice: a high-risk row is on.')
         check('a high-risk row that starts on says which buttons need two presses', note === 'Press Only this time or Allow on this site twice: a high-risk row is on.', note)
-        check('the rows read Low and High', (await readQuestion(panel)).risks.join('|') === 'Low|High')
+        check('the rows read High and Low, the broadest first', (await readQuestion(panel)).risks.join('|') === 'High|Low')
         await panel.locator('.q-message').hover()
         await panel.locator('.q .btn-row .btn[data-button="2"]').hover()
         await panel.locator('.q .btn-row .btn[data-button="2"]').click()
         check('the first press waits: the button says Press again and nothing is answered', await waitFor(async () => (await panel.locator('.q .btn-row .btn[data-button="2"]').textContent()) === 'Press again') && (await devQuestionResults(app)).length === 0)
         await state(check, app, `use-prompt-red-armed-${scheme}`, {
-          expected: 'The same panel as for a code with no high row, but the second row\'s chip reads "High" in red text on pale red, and a bold red-brown line "Press Only this time or Allow on this site twice: a high-risk row is on." sits just above the buttons, wrapping inside the panel. The filled button, which was Allow on this site, now reads "Press again" and has an outline around it (the first press has been made). The other two buttons keep their words. Both switches are on. Nothing overlaps and nothing is cut.',
+          expected: 'The same panel as for a code with no high row, but the first row\'s chip reads "High" in red text on pale red, and a bold red-brown line "Press Only this time or Allow on this site twice: a high-risk row is on." sits just above the buttons, wrapping inside the panel. The filled button, which was Allow on this site, now reads "Press again" and has an outline around it (the first press has been made). The other two buttons keep their words. Both switches are on. Nothing overlaps and nothing is cut.',
           action: 'Asked the panel the question orivon.use draws for a code with a high-risk group and pressed Allow on this site once.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
