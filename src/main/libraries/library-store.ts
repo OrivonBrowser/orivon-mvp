@@ -123,15 +123,15 @@ async function writeVerified (target: string, sha256: string, source: ByteSource
   const temp = `${target}.${String(process.pid)}.${String(writes)}.tmp`
   const hash = createHash('sha256')
   let total = 0
+  // How many leading bytes have matched the WebAssembly magic: a source may deliver them in chunks shorter than it.
+  let matched = 0
   let notWasm = false
   try {
     const handle = await open(temp, 'wx', 0o600)
     try {
       for await (const chunk of source.chunks) {
-        if (total === 0 && !WASM_MAGIC.every((byte, index) => chunk[index] === byte)) {
-          notWasm = true
-          break
-        }
+        for (let at = 0; matched < WASM_MAGIC.length && at < chunk.byteLength && !notWasm; at += 1, matched += 1) notWasm = chunk[at] !== WASM_MAGIC[matched]
+        if (notWasm) break
         total += chunk.byteLength
         if (total > source.byteLength) break
         hash.update(chunk)
@@ -141,7 +141,7 @@ async function writeVerified (target: string, sha256: string, source: ByteSource
     } finally {
       await handle.close()
     }
-    if (notWasm) {
+    if (notWasm || matched < WASM_MAGIC.length) {
       rmSync(temp, { force: true })
       return { ok: false, reason: 'not-wasm' }
     }
