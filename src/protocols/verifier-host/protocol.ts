@@ -11,14 +11,12 @@ import type { LocalNodeState } from '../local-node/protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { NameOwnerAnswer } from './name-owner-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
+export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
-
-/** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
-export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
-export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -41,12 +39,6 @@ export const MAX_LOAD_ROWS = 64
 export const MAX_CROSS_CHECKS = 200
 export const MAX_CROSS_CHECK_DIFFERED = 16
 export const MAX_CROSS_CHECK_PATH = 512
-/** The longest method name and the most parameters an Ethereum read may carry. */
-export const MAX_ETH_METHOD = 64
-export const MAX_ETH_PARAMS = 8
-/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
-export const MAX_ETH_RESULT_NODES = 100_000
-export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
@@ -104,7 +96,7 @@ export interface LightClientConfig {
 
 /**
  * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
- * value lists the transports (`https`, `http` or `https,http`) over which the host then fetches nothing from a source it cannot check.
+ * value lists the transports (`https`, `http` and `node`, in that order, comma-joined) over which the host then fetches nothing from a source it cannot check.
  * Set or stripped on every request of a session, like the load-from header.
  */
 export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
@@ -249,6 +241,8 @@ export interface HostConfig {
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
+  /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
+  readonly ethProviders?: readonly EthProviderEntry[]
   /**
    * Present while the person has Ethereum test networks on (`developer.ethTestnets`); absent otherwise, and a read that names a test network
    * is then answered `unavailable` and starts nothing. `clients`: the light client of each network that may start, which does so at the first
@@ -449,6 +443,8 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  | EthProvidersMessage
+  | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
@@ -464,6 +460,8 @@ export interface SourceHeldNotice {
   readonly host: string
   readonly row: string
   readonly server?: string
+  /** The Ethereum node that said where the name points without proving it, for a load held because of that and not because of a server. */
+  readonly node?: string
   readonly navigation: boolean
 }
 
@@ -487,6 +485,8 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  | CodeCallMessage
+  | CodeCancelMessage
   /**
    * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
    * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.

@@ -17,6 +17,7 @@ import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
 import { catalogueSheetSourceFor } from '../integrations/catalogue-sheet-source.js'
+import { onTheFlySheetSourceFor } from '../integrations/on-the-fly-sheet-source.js'
 import { missingProviderSheetFor } from './missing-provider-wiring.js'
 import type { PendingGrantPrompts } from './request-grant.js'
 import { softeningLookupFromContext } from './score-softening.js'
@@ -40,8 +41,8 @@ export const codeGrantSubsystem: Subsystem = {
     }
     const factsOf = codeFactsOf(standards)
     const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf })
-    // Offered after the page has its answer, for a code the person allowed and nothing here provides.
-    const sheet = missingProviderSheetFor(ctx, [catalogueSheetSourceFor(ctx)])
+    // Offered after the page has its answer, for a code the person allowed and nothing here provides: the site's own integration first, then what the catalogues list.
+    const sheet = missingProviderSheetFor(ctx, [onTheFlySheetSourceFor(ctx), catalogueSheetSourceFor(ctx)])
     if (sheet === undefined) return
     // ONE map for the whole running app: two tabs of one site share a queue, so a site is never asked twice at once.
     const turns: PendingGrantPrompts = new Map()

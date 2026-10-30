@@ -57,6 +57,9 @@ export type Provenance =
   /** A test build's fixed name, never compiled into an ordinary build. */
   | { readonly via: 'fixture' }
 
+/** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
+export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined
+
 /**
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
  * set to say where the site is.
@@ -177,10 +180,11 @@ export class SourceOffered extends ResolutionError {
 /**
  * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
  * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
- * `SourceOffered`, whose link would put an offer of that very source on the page.
+ * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node
+ * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string) {
     super('unavailable', message)
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { fail } from '../../../broker/errors.js'
@@ -84,5 +84,29 @@ describe('what an extension asks for at install', () => {
     grants.record('not an id', [NET])
     grants.forget('not an id')
     expect(logged).toEqual([])
+  })
+})
+
+describe('what an extension kept in the IPFS node', () => {
+  const OTHER_ID = 'ponmlkjihgfedcbaponmlkjihgfedcba'
+
+  it('is forgotten for the extension\'s principal alone', async () => {
+    const forgetFiles = vi.fn(async () => {})
+    const grants = createExtensionCodeGrants(() => undefined, undefined, forgetFiles)
+    await grants.forgetKept(ID)
+    expect(forgetFiles).toHaveBeenCalledExactlyOnceWith(PRINCIPAL)
+    expect(forgetFiles).not.toHaveBeenCalledWith(extensionPrincipal(OTHER_ID))
+  })
+
+  it('never rejects: a node that could not be asked is logged, and an id that is not an extension\'s asks nothing', async () => {
+    const logged: string[] = []
+    const forgetFiles = vi.fn(async () => { throw new Error('the IPFS node is off') })
+    const grants = createExtensionCodeGrants(() => undefined, (line) => { logged.push(line) }, forgetFiles)
+    await expect(grants.forgetKept(ID)).resolves.toBeUndefined()
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('the IPFS node is off')
+    await grants.forgetKept('not an id')
+    expect(forgetFiles).toHaveBeenCalledTimes(1)
+    await expect(createExtensionCodeGrants(() => undefined).forgetKept(ID)).resolves.toBeUndefined()
   })
 })

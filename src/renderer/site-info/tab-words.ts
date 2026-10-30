@@ -9,8 +9,9 @@ export const TAB_FOLLOWING_NOTE = 'This tab follows the tunnel you set for all y
 export const TAB_TUNNEL_PROFILE_NOTE = 'They keep their sign-ins in your tunnel profile, apart from your normal browsing.'
 export const TAB_DIRECT_PROFILE_NOTE = 'A site that has a tunnel of its own keeps it. The others keep their sign-ins in your direct profile, apart from your normal browsing.'
 
-/** The name of the tunnel in a sentence about the tab. */
-function tunnelWords (kind: 'nym' | 'socks5' | 'integration'): string {
+/** The name of the tunnel in a sentence about the tab: the installed one by the name it gave itself. */
+function tunnelWords (kind: 'nym' | 'socks5' | 'integration', installed: SiteTunnel['integration']): string {
+  if (kind === 'integration') return installed?.name ?? 'the tunnel you installed'
   return kind === 'nym' ? 'Nym' : 'your tunnel'
 }
 
@@ -28,7 +29,11 @@ export function directTabNote (everywhere: boolean): string {
 export function tabNotes (tunnel: SiteTunnel, everywhere: boolean, fixed: boolean): readonly string[] {
   const choice = tunnel.tabChoice
   if (choice === 'direct') return tunnel.unreadable ? [] : [directTabNote(everywhere), TAB_DIRECT_PROFILE_NOTE]
-  if (choice !== undefined) return [`Every site you open in this tab goes through ${tunnelWords(choice)}, until the tab is closed.`, TAB_TUNNEL_PROFILE_NOTE]
+  if (choice !== undefined) {
+    // A tab that chose the installed tunnel after it went away is carried by the built-in tunnel the switches show lit.
+    const named = choice === 'integration' && tunnel.integration === undefined ? tunnel.via ?? 'nym' : choice
+    return [`Every site you open in this tab goes through ${tunnelWords(named, tunnel.integration)}, until the tab is closed.`, TAB_TUNNEL_PROFILE_NOTE]
+  }
   if (fixed) return []
   return [tunnel.via === null ? TAB_PICK_NOTE : TAB_FOLLOWING_NOTE]
 }

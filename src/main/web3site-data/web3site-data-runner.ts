@@ -30,7 +30,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -97,6 +97,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     },
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
+    // Its own integrations are ended and forgotten before the storage goes: nothing the site ran for itself keeps an id there to read back.
+    onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
     // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.
     integrationsStep({ providedBy: addedBy, remove: async (id) => ctx.integrationInstall === undefined ? { ok: false, reason: 'not available' } : await ctx.integrationInstall.remove(id) }),
     browserStorageStep({
