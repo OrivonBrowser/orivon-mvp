@@ -2,7 +2,7 @@
 // and one record per group of rows (a type and a key) with its heading and whether it can go back to the built-in.
 // Pure over the registry's rows; the page decides nothing about what an integration may do.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { IntegrationType } from '../../contracts/index.js'
+import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
