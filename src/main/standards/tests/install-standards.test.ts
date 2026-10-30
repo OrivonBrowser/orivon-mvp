@@ -174,6 +174,13 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
+  it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    expect(integrations.entries().some((row) => row.type === 'crypto' && row.key === 'PASSWORD_0_1' && row.state === 'on')).toBe(true)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+    expect(standards.useRouter.hasProvider('PASSWORD_0_1', SITE)).toBe(false)
+  })
+
   it('keeps the ENS resolver answering when its row is moved, and when an installed resolver of the same names is turned on above it', () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     const ens = { id: 'builtin:ens', key: '.eth' }

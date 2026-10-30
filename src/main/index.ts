@@ -53,6 +53,7 @@ import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
+import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
@@ -241,6 +242,8 @@ export function boot (runtime: Runtime): void {
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
     installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } })
+    // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
+    installPasswordsCode(ctx, shell.passwords)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell)
     // A refusal the person should read, drawn in the window they are using.

@@ -9,6 +9,7 @@ import { linkSchemesSource } from './link-schemes.js'
 import { loadingSource } from './loading.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
+import { passwordsSource } from './passwords.js'
 import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
@@ -36,7 +37,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   searchSource,
   standardsSource,
   scoresSource,
-  linkSchemesSource
+  linkSchemesSource,
+  passwordsSource
 ]
 
 /** Every row this build ships, in the order the sources are listed. */
