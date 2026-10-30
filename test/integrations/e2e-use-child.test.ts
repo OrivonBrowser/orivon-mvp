@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, waitForAddressBarStable, waitForPageGlobal } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, shownOnIpfs, waitForAddressBarStable, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
 import type { Manifest } from '../../src/contracts/index.js'
@@ -50,7 +50,8 @@ it('[app:use-from-a-forked-child] a forked child\'s orivon.use is asked in the a
     await waitFor(async () => (await tabIds(chrome)).length === 2)
     await waitForAddressBarStable(chrome)
     await clickAddressBarRetrying(chrome, `${OTHER}/`)
-    expect((await waitForTab(chrome, { address: `${OTHER}/`, title: OTHER_TITLE })).ok).toBe(true)
+    const inFront = await waitForTab(chrome, { address: shownOnIpfs(`${OTHER}/`), title: OTHER_TITLE })
+    expect(inFront.ok, JSON.stringify(inFront)).toBe(true)
     const [appTab] = await tabIds(chrome)
 
     // The child asks while the app's tab is behind: nothing is drawn over the other site.
