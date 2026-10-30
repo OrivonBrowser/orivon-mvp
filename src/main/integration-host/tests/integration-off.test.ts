@@ -61,7 +61,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   })
   attached.hub = hub
   const resumed = vi.fn()
-  const off = createOffSwitch({ pool, installed: () => rows.map((r) => r.principal), isOn, resumed, log: () => {} })
+  const off = createOffSwitch({ pool, installed: () => rows.flatMap((r) => r.principal === undefined ? [] : [r.principal]), isOn, resumed, log: () => {} })
   return { rows, pool, hub, off, forks, cleared, resumed, testing, start }
 }
 
