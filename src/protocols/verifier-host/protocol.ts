@@ -20,6 +20,8 @@ export const MAX_ON_BEHALF_OF = 300
 export const MAX_POINTER_URL = 2048
 /** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
 export const MAX_SOURCE_ID = 512
+/** The longest name a source may be given in a mount's provenance. */
+export const MAX_SOURCE_NAME = 120
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -273,9 +275,18 @@ export interface CrossCheckReport {
   readonly failed?: string
 }
 
+/** The source that loaded a mount: its row of the load order, whether Orivon ships it, and the name the person reads it by. */
+export interface SiteSource {
+  readonly id: string
+  readonly builtIn: boolean
+  readonly name: string
+}
+
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
+  /** The source that served the bytes; left out for a mount no row of the load order loaded. */
+  readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */
   readonly root?: ContentRoot | ContentIdentity
   readonly pointers: readonly PointerStep[]

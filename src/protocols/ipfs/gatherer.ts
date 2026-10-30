@@ -151,7 +151,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
 
       return {
         gatherer: 'ipfs',
-        root: { kind: 'ipfs', cid: root.toString() },
+        root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
         async open (path, range, openSignal = signal) {
           let file

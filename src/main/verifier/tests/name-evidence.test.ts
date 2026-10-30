@@ -32,7 +32,7 @@ describe('liveNameEvidence, where the bytes came from', () => {
   })
 
   it('gives a hash tree as the content for a DDOC bundle root, and shows its hash', () => {
-    const evidence = liveNameEvidence(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` } }), NOW)
+    const evidence = liveNameEvidence(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` }, pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'url', scheme: 'https', url: 'https://site.example/' }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }, record: 'https' }] }), NOW)
     expect(evidence.content).toEqual({ source: 'live', tree: `sha256:${'ab'.repeat(32)}`, pointersVerified: true })
     const hash = `sha256:${'ab'.repeat(32)}`
     expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${hash.slice(0, 12)}…${hash.slice(-8)}`)
@@ -295,7 +295,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ row: 'ipfs-node', text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', builtIn: true, name: ROW_WORDS['ipfs-node'].name, text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {

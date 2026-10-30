@@ -8,14 +8,16 @@ its result (`call-shape.ts`), the context a nested call carries (`call-context.t
 validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
 the record types that sources report identities by (`record-types/`, with the format and its validator in
-`record-type.ts`) and the built-in decoders that need no outside code (`decoders/`). The format
+`record-type.ts`), the one check of what a source reports against the record it was asked to load
+(`record-identity.ts`) and the built-in decoders that need no outside code (`decoders/`). The format
 and every rule are written in
 [`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
 standard code and the rule for who may define one are in
 [`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts).
 
 **What it depends on.** [`src/contracts/`](../contracts/) and [`src/broker/policy/`](../broker/policy/),
-and nothing else.
+and, for the types of a name's record only, [`src/protocols/resolution/records.ts`](../protocols/resolution/records.ts)
+(`record-identity.ts` imports types and nothing that runs). Nothing else.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, or anything that performs I/O.
 Whatever a module needs from the outside world (its bytes, a hash, a run of its decoder) is handed in

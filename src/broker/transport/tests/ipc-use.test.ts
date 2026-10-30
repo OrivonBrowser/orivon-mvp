@@ -335,6 +335,22 @@ describe('use.request and the page that asked', () => {
   })
 })
 
+describe('use.request, for the source a page was loaded from', () => {
+  it.each(['checked', 'unchecked'] as const)('records a grant the asker marked given under a %s source', async (under) => {
+    const w = world()
+    const ctx = ctxWith({ askCodeGrant: async () => ({ ...allow(NET, ['read']), givenUnder: under }), standards: { hasProvider: () => true, call: async () => 1 } })
+    await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    expect(w.ledger.granted(APP)).toMatchObject([{ code: NET, group: 'read', givenUnder: under }])
+  })
+
+  it('records no source for a grant the asker did not mark', async () => {
+    const w = world()
+    const ctx = ctxWith({ askCodeGrant: async () => allow(NET, ['read']), standards: { hasProvider: () => true, call: async () => 1 } })
+    await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    expect(w.ledger.granted(APP)[0]?.givenUnder).toBeUndefined()
+  })
+})
+
 describe('use.call', () => {
   it('routes with the sender-frame principal at depth 1 and the module\'s own deadline, whatever the envelope allows', async () => {
     const w = world()
