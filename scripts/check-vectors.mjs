@@ -23,10 +23,6 @@
 //
 // The construction below is transcribed from ADR-0010, not from derive.ts
 // -- if the two disagree, that disagreement is the point of this file.
-//
-// Every other table is a module of scripts/vectors/ (see checkVectorModules): this file runs each
-// `*-vectors.mjs` there, holds the append-only list of the ones that must exist, and refuses a module
-// that imports anything but node:* and its own folder.
 
 import { createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
