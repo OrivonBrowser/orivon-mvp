@@ -2,7 +2,9 @@
 // declared file, its vectors pass. The first refusal ends the run.
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import { checkComponent } from './component-checks.js'
+import { withSiteStandards } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { InstallPlan, PlanItem } from './install-plan.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
@@ -36,12 +38,18 @@ export interface Checked {
   readonly reports: ReadonlyMap<string, ConformanceReport>
 }
 
+/**
+ * What each item proves before the person is asked: its provider answers, its module is the declared file, its vectors pass. The
+ * first refusal ends the run. The standards of the site come first, so a node of the site is tested against the code the site
+ * defines in the same step, in the host and for the vectors alike.
+ */
 export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin'>, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin?: CheckPin): Promise<Checked | { readonly refusal: RunRefusal }> {
   const { nodes } = deps
+  let nodeView: StandardRegistryView = deps.standards.view
   const conformance: ConformanceDeps = {
     files: {
       origin: plan.origin,
-      // Pinning for a page node's tests moves the staged files into the store, so a later item reads its file from the pin.
+      // Pinning for a node's tests moves the staged files into the store, so a later item reads its file from the pin.
       read: async (path, maxBytes) => {
         if (bundle === undefined) return undefined
         const staged = await deps.bundles.readFetched(bundle, path, maxBytes)
@@ -56,17 +64,21 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
-  for (const item of items) {
+  const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
+  for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
     if (refused !== undefined) return { refusal: refused }
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance })
+    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: item.declaration.type === 'network-node' ? { ...conformance, registry: nodeView } : conformance })
     if (!checked.ok) return { refusal: checked.refusal }
-    if (checked.module !== undefined) modules.set(item.id, checked.module)
+    if (checked.module !== undefined) {
+      modules.set(item.id, checked.module)
+      nodeView = withSiteStandards(deps.standards.view, modules.values())
+    }
     if (checked.conformance !== undefined) reports.set(item.id, checked.conformance)
   }
   return { modules, reports }

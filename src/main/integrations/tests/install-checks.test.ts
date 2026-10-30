@@ -29,14 +29,14 @@ describe('the runnable gate', () => {
       { type: 'catalogue', id: 'c', name: 'C', feed: 'https://feed.example/a.json' },
       { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s' },
       standard('TRADE_0_1@site.example'),
-      { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' }
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' },
+      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
@@ -50,7 +50,7 @@ describe('the runnable gate', () => {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
     expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
-    expect(checkDeclaration({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+    expect(checkDeclaration({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
   })
 
   it('lets in a name resolver hosted as a page or as a component, and refuses one hosted as data', () => {
@@ -81,8 +81,7 @@ describe('the runnable gate', () => {
     expect(checkDeclaration(tunnel, CTX)[0]?.words).toContain('only datagrams')
   })
 
-  it('refuses a component-hosted network node, data gathering and tunnel until their conformance runs through the component runner', () => {
-    expect(codesOf({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA })).toContain('not-runnable')
+  it('refuses a component-hosted data gatherer, which provides no code to test, and a component-hosted tunnel', () => {
     expect(codesOf({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA })).toContain('not-runnable')
     expect(codesOf({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], hosting: 'component', module: 't.wasm', hash: SHA })).toContain('not-runnable')
   })
