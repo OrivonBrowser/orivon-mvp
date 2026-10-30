@@ -2,7 +2,7 @@
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import type { Integration, NetworkNodeIntegration } from '../../contracts/index.js'
+import type { Integration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -13,6 +13,7 @@ import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { PageIntegration } from '../integrations/node-hosting.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -96,11 +97,11 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
 }
 
 /**
- * The spec of the host an install starts to test a page node before anything of the node is written: the declaration as the site
- * offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start of the
- * installed node makes. Null when the origin or the declaration cannot name a host, or the node names no page.
+ * The spec of the host an install starts to test a page (a node, or a data source) before anything of it is written: the declaration
+ * as the site offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start
+ * of the installed integration makes. Null when the origin or the declaration cannot name a host, or it names no page.
  */
-export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
+export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
   const principal = integrationPrincipal(origin, declaration.id)
   if (principal === null || declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)

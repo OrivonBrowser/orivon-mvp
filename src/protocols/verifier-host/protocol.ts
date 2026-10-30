@@ -8,6 +8,9 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
+
+export * from './gather-protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -45,6 +48,8 @@ export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+/** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
+export const MAX_CONTENT_TYPE = 128
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
@@ -185,6 +190,13 @@ export interface HostConfig {
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
   /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
   readonly endpointSources?: readonly EndpointSource[]
+  /** The sources installed integrations brought that run as pages, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly gather?: GatherConfig
+  /**
+   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: they leave by the whole
+   * browser's tunnel or by no tunnel, so only the tunnel the whole browser is on is true. Absent: false for both.
+   */
+  readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -394,6 +406,12 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /**
+   * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
+   * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
+   * Only a record that names its content by its hash is read; a mutable one is refused.
+   */
+  | { readonly kind: 'record-fetch', readonly recordType: GatherRecordType, readonly value: string, readonly path?: string, readonly partition: string, readonly party: string, readonly route?: TunnelRoute, readonly maxBytes: number }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -408,6 +426,13 @@ export interface HostReplies {
   /** `removed`: the chunk rows deleted. */
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
+  'record-fetch': CodeReply<{
+    readonly bytes: Uint8Array
+    readonly contentType?: string
+    readonly identity: string
+    /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
+    readonly servedBy?: string
+  }>
 }
 
 export type ToHost =
@@ -420,6 +445,9 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The answer to `gather-call` `id`, or why there is none. */
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -455,3 +483,10 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  /**
+   * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
+   * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
+   */
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
+  /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
+  | { readonly type: 'gather-cancel', readonly id: number }

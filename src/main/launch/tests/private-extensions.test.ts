@@ -7,6 +7,7 @@ import { normalizePrefs, parsePrefsFile, serializePrefs } from '../../extensions
 import type { ExtensionPrefs } from '../../extensions/extension-prefs.js'
 import { parseRegistry, serializeRegistry } from '../../extensions/registry.js'
 import type { InstalledExtension } from '../../extensions/registry.js'
+import { originHash } from '../../../broker/grants/origin-hash.js'
 import { copyPrivateExtensions, hasPrivateExtensions, privateCopyOfPrefs } from '../private-extensions.js'
 
 const ALLOWED = 'a'.repeat(32)
@@ -91,6 +92,39 @@ describe('the extensions a private session starts with', () => {
     expect(registry[0]?.path).toBe(join(into, 'extensions', 'allowed', '1.0.0'))
     expect(registry[0]?.name).toBe('Extension allowed')
     expect(warnings).toEqual([])
+  })
+
+  it('copies the standards an allowed extension asked for at install, and none of an extension not allowed', async () => {
+    profile()
+    const codes = (id: string, dir: string): string => join(dir, 'grants', originHash(`chrome-extension://${id}`), 'codes.json')
+    put(codes(ALLOWED, from), '{"version":1}')
+    put(codes(REFUSED, from), '{"version":1}')
+    await copyPrivateExtensions(from, into, { log })
+
+    expect(readFileSync(codes(ALLOWED, into), 'utf8')).toBe('{"version":1}')
+    expect(existsSync(codes(REFUSED, into))).toBe(false)
+    expect(files(into).filter((path) => path.startsWith('grants/'))).toHaveLength(1)
+    expect(warnings).toEqual([])
+  })
+
+  it('copies nothing of the standards when the extension asked for none, and still copies the extension', async () => {
+    profile()
+    expect(await copyPrivateExtensions(from, into, { log })).toEqual([ALLOWED])
+    expect(files(into).some((path) => path.startsWith('grants/'))).toBe(false)
+  })
+
+  it('runs an extension whose standards cannot be copied, holding none of them, and says so', async () => {
+    profile()
+    put(join(from, 'grants', originHash(`chrome-extension://${ALLOWED}`), 'codes.json'), '{"version":1}')
+    const copied = await copyPrivateExtensions(from, into, { log, copyFile: async (source, target) => {
+      if (source.endsWith('codes.json')) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      mkdirSync(join(target, '..'), { recursive: true })
+      writeFileSync(target, readFileSync(source))
+    } })
+
+    expect(copied).toEqual([ALLOWED])
+    expect(files(into).some((path) => path.startsWith('grants/'))).toBe(false)
+    expect(warnings.some((line) => line.includes('holds none of them'))).toBe(true)
   })
 
   it('leaves out an extension that is not allowed, one that is off, and a choice with no extension behind it', async () => {

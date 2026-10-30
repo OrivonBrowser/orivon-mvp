@@ -134,6 +134,14 @@ describe('who asked the node to keep something', () => {
     expect(parts.principalsOf(SITE)).toEqual([SITE, INTEGRATION])
   })
 
+  it('records an extension that kept something and lists it under no site', () => {
+    const { parts } = fresh()
+    const extension = `chrome-extension://${'a'.repeat(32)}`
+    parts.noteKept(extension)
+    expect(parts.hasKept(extension)).toBe(true)
+    expect(parts.principalsOf(SITE)).toEqual([SITE])
+  })
+
   it('records no internal caller and nothing that is not a principal', () => {
     const { parts } = fresh()
     parts.noteKept('internal:browser')

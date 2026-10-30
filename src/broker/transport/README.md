@@ -145,6 +145,12 @@ the sender's own -- a real cross-window fix belongs with `ControlEvent` gaining 
 `src/main/index.ts` publishes (the way `windowForSender` is), because this layer may not import the shell's panel
 code. With no sink it only logs.
 
+**An extension frame may make `use.*` calls and nothing else.** `handleControlRequest` derives the caller from the sender frame
+(`callerKeyFromSenderFrame`, else `extensionPrincipalOf` with the session's "this extension is loaded" predicate) and for an
+extension principal refuses every method that does not start `use.`, as it refuses a frame it cannot attribute. The check that
+a site's call comes from its tab's own session does not apply to an extension, which has no site. `dispatch/use.ts` never asks
+the person for an extension: a code it holds no group of resolves `null`.
+
 **`ipc.ts`'s dispatch functions take structural types, not `electron`'s**, so `ipc.test.ts` runs
 the whole control channel under plain Node. `ipc.ts` imports no `electron` value: [`ipc-subsystem.ts`](ipc-subsystem.ts)
 holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file of the control channel's core that does; [`picker-dialog.ts`](picker-dialog.ts) is the OS picker's own `electron` file.

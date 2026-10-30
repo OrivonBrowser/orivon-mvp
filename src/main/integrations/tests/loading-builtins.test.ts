@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import { applyLoadOrder, endpointSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
+import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
@@ -133,6 +134,59 @@ describe('the sources that load by asking a server', () => {
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(installedRowsOf(made.entries())).toEqual({ [MIRROR_ID]: { type: 'ipfs', name: 'Example mirror' }, [MINE_ID]: { type: 'arw', name: 'Mine' } })
     expect(installedRowsOf(service().entries())).toEqual({})
+  })
+})
+
+const PAGE: Integration = { type: 'data-gathering', id: 'page', name: 'Page source', records: ['arw'], entry: 'source.html' }
+const PAGE_ID = 'https://source.example#page'
+
+describe('the sources that run as pages', () => {
+  const withPage = (): IntegrationsService => {
+    const made = service()
+    expect(made.install(installed(PAGE, 'arw', 'https://source.example')).ok).toBe(true)
+    return made
+  }
+
+  it('lists each declaration that runs as a page with the record type it loads, and nothing else', () => {
+    const made = withPage()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(MINE, 'arw', 'https://source.example'))
+    expect(gatherSourcesOf(made.entries())).toEqual([{ row: PAGE_ID, record: 'arw', name: 'Page source' }])
+    expect(gatherSourcesOf(service().entries())).toEqual([])
+  })
+
+  it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {
+    const made = withPage()
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)
+    expect(gatherSourcesOf(made.entries()).map((source) => source.row)).toEqual([PAGE_ID])
+  })
+
+  it('names the provider and the record type behind a row the host may call, for On and for Ask', () => {
+    const made = withPage()
+    const provider = integrationPrincipal('https://source.example', 'page') ?? ''
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'on' })
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'ask'))).ok).toBe(true)
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'ask' })
+  })
+
+  it('names none for a row set Off, a row that loads by asking a server, a built-in row or a row nobody installed', () => {
+    const made = withPage()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), MIRROR_ID)).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), 'ipfs-node')).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), 'https://nobody.example#none')).toBeUndefined()
+  })
+
+  it('calls back when one is added or removed', () => {
+    const made = service()
+    const heard = vi.fn()
+    watchLoadOrder(made, heard)
+    made.install(installed(PAGE, 'arw', 'https://source.example'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(made.uninstall(PAGE_ID).ok).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -1664,6 +1664,30 @@ PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a p
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
+```
+PT-S2-15b-1  A real page with known trackers and uBlock Origin on: the provider's list and uBlock Origin both block, and the page works
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     on a real news page that loads dozens of trackers and ads, with a Web3 Score provider whose block list names some of the hosts the page asks for and uBlock Origin on with its default lists, both cancel their share, the page still reads and scrolls, and the site info counts only what the provider's list cancelled
+  Why here:  the end-to-end spec serves a handful of fixture hosts from this machine; how a real page behaves with a third of its scripts missing (layout, a consent wall that waits for a blocked script, a video that stalls), and whether the count reads as plausible next to uBlock Origin's own badge, is only seen on a real page
+  Setup:     the branch's build; a provider on a public https host that publishes a `filters.json` of a few hundred rules, among them the host-suffix rules of two ad networks and one analytics host a chosen news page loads; the provider installed in Integrations, under Scores, with "Use its block list" on; uBlock Origin installed and pinned (the default profile has it); a private window is not used
+  Steps:     1. Open the chosen news page with the provider's block list switched off, and note the page and uBlock Origin's badge. 2. Switch "Use its block list" on, in Scores, and open the page again. 3. Read uBlock Origin's badge and the page. 4. Open the key and read the line about blocked requests. 5. Open the page's address in a window of the tunnel profile (the site's tunnel switch on) and repeat steps 3 and 4. 6. Switch the provider's block list off again and reload
+  Expected:  step 2 the page reads and scrolls as in step 1, with the ads and the trackers of the two networks missing; step 3 uBlock Origin's badge is as in step 1 or lower by the requests the provider's list took first; step 4 "Blocked N requests (Web3 Score block lists)" with N at least 1 and no more than the requests of the three hosts; step 5 the same blocked, in the profile's session; step 6 the line is gone and the page loads the three hosts again
+  Failure:   the page shows a blank or a stuck consent wall that the same page does not show with uBlock Origin alone, the count includes requests uBlock Origin cancelled, the tunnel profile blocks nothing, or the line stays after the list is switched off
+  Evidence:  screenshots of the page, uBlock Origin's badge and the key's line for steps 1, 3, 5 and 6
+  Status:    open
+
+PT-S2-15b-2  A provider's largest list costs a page load nothing a person notices
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     with a provider whose `filters.json` holds the 20,000 rules the format allows, loading a request-heavy page takes as long as with no list, and the browser answers while the list is read
+  Why here:  the unit test times the matcher alone on this machine; the load a real list adds to a page that makes several hundred requests, and the cost of reading and indexing a 1 MiB file in the first seconds after start on a slow computer, are only seen on a real run
+  Setup:     the branch's build; a provider on a public https host with a 20,000-rule `filters.json` close to 1 MiB (half host suffixes, half address prefixes); a request-heavy page such as a large news front page; a computer of the slowest class the project supports
+  Steps:     1. Start the browser with the provider on and its block list off, open the page three times and note the load time. 2. Switch the block list on, wait a minute, open the page three times and note the load time. 3. Quit and start the browser with the list on and open the page within the first 20 seconds, then again after a minute
+  Expected:  the load times of step 2 are within the noise of step 1 (a few percent); the window stays responsive while the list is read; step 3 the page opens at once, with the list in force only after the first ask, which is about 20 seconds after start
+  Failure:   a page load takes visibly longer with the list, the address bar stutters when the list is read or indexed, or a page opened right after start is not blocked after the list has been read until it is reloaded (it need not be: a reload then blocks)
+  Evidence:  the three load times for each step and the time the list was read, from the log line "[score-filters] <provider>: a block list of N rules"
+  Status:    open
+```
+
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
@@ -2247,6 +2271,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 
 ### S7-01 Extension principal chrome-extension://<id> and the orivon key as a request for codes
 
+````
+PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web page's content script gets nothing from it
+  Added:     2026-10-29, S7-01, branch wip/int-S7-01
+  Check:     An MV3 extension whose manifest lists `"orivon": { "codes": ["ETH_NET_0_1_READONLY"] }` is told at install what it will use, reads the chain from its own popup with no question on the popup, and has no way to use that code from a content script on a website
+  Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
+  Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
+  Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
+  Expected:  Step 1 lists "Read the Ethereum blockchain: balances, transactions and contract data" under what the extension uses from Orivon, in words a person understands, and no code name. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
+  Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
+  Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
+  Status:    open
+````
+
 ### S7-02 Extension install as an integration: four risk colours, double press for all sites
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
@@ -2294,6 +2331,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 ### S8-15 window.webln with sendPayment only, routed as a payment; other methods 'not supported'
 
 ### S9-01 Library modules: content-addressed store, install, page load path, timing-uniform fetch
+
+````
+PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy of its library is present or absent, on Windows and macOS
+  Added:     2026-10-29, S9-01, branch wip/int-S9-01
+  Check:     A pinned Web3site that declares a library loads its module in the same time, to within the noise of the machine, whether the computer already holds a shared copy of it or not, so the time of a load tells a page nothing about what the computer holds
+  Why here:  The unit tests prove the order of the reads (the site's own file is hashed before a shared copy is ever served, the same work in both cases) but a time is only meaningful on a real disk, with a real virus scanner and a cold cache, which differ between Windows and macOS and cannot be reproduced in a test run on one machine
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. The two sites of test/apps/integrations (library-a and library-b) served from a gateway the build reaches (the fixture gateway of test/apps/ipfs-gateway/gateway.mjs started with both), each pinned once by visiting it and answering Grant all, then closed
+  Steps:     1. With the profile's libraries folder absent, open ipfs://<library-a root> 20 times (reload), noting the time from navigation start to the page title reading "library ok 42 <hash>" from performance.timing in the tab. 2. Confirm the libraries folder now holds one .wasm file named by its hash. 3. Open ipfs://<library-b root> once, then 20 more times, with the same note of the time. 4. Delete the .wasm and index.json from the libraries folder while Orivon is closed, start it again and repeat step 3 for library-b, so the copy is absent and the site's own file is read and offered to the store. 5. Compare the three series
+  Expected:  The page title carries the same hash in every series; the median load time of the series with the copy absent and with it present differ by less than the run-to-run spread of one series (a few milliseconds), and the first load after step 4 does not stand out from the rest
+  Failure:   A series that is consistently slower or faster when the copy is absent or present: the load path does different work in the two cases and a page could tell, which breaks the promise that a site cannot ask what the computer holds. A title with another hash: a file was served that is not the declared module
+  Evidence:  The three lists of times, their medians, the folder listing before and after step 4
+  Status:    open
+````
 
 ### S9-02 Library linking in the socketless component runner
 
@@ -2972,3 +3022,32 @@ PT-FX-37-2  Delete while the verifier host sleeps leaves the rows until the host
   Status:    open
 ````
 
+### S4-09a Third-party data sources: the gather protocol, and the install gate lifted for a source that runs as a page
+
+````
+PT-S4-09a-1  A real Arweave source integration loads a known arw site; the site info names the source and arw:<id>
+  Added:     2026-10-29, S4-09a, branch wip/int-S4-09a
+  Check:     With a real data-gathering integration for Arweave records installed from a public https site, a name whose only record is an `ar://` transaction of a known site loads that site through the integration, and the site info names the integration as the source, while the page is assessed under the identity `arw:<transaction id>` the source reported
+  Why here:  The e2e spec serves the transaction from a store on loopback and the source is a fixture page; only a real source integration reading a real Arweave gateway shows that its identity answer, its ranges and its type guesses hold for content nobody wrote for the test
+  Setup:     The branch's build on a fresh profile, with a network. A public https site that offers a data-gathering integration for `arw` records whose entry is a page implementing the gather group of `DATA_GATHERING_0_1` over a public Arweave gateway; a `.eth` name (or a developer fixture name, `ORIVON_TEST_ETH_FIXTURES`) whose `content.arw` record is the `ar://` transaction id of a static site whose files are all in that one transaction's manifest; `ORIVON_TEST_INTEGRATION_LOOPBACK` is not set
+  Steps:     1. Open the site that offers the integration and add it (Add to browser). 2. In Settings under Web3, Load sites from, read that the source's row is On. 3. Open the name. 4. Open the site info and read the Loaded from block. 5. Open a folder of the site with no index file, and a path the site does not have
+  Expected:  Step 3 shows the site's own page with its stylesheet and images, at the name's own origin. Step 4 reads the integration's name after "Loaded from", and the Record line names the name's `content.arw` record (or the owner's own record). The Web3 Score request in the report page's Network list asks for the bucket of `arw:<transaction id>`. Step 5 reads the source's own not-found answer as a not-found page, not a blank one
+  Failure:   A blank tab or an error page naming the source: its mount or its ranges did not match the protocol (read the report page's host log for the source). A Loaded from block that names no source: the load did not go through the integration. A Web3 Score request for no `arw:` bucket: the source answered no identity, and the page then has nothing to be assessed under
+  Evidence:  A screenshot of the loaded page, the site info's text, and the Network list of the report page (the Web3 Score bucket asked and the gateway the source reached)
+  Status:    open
+````
+
+### S4-09b A page fetches a record by its address through the person's sources
+
+````
+PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes checked against it from the installed source; the Uses page lists the code
+  Added:     2026-10-30, S4-09b, branch wip/int-S4-09b
+  Check:     With the real Arweave source integration of the previous practice test installed, a page on an ordinary https site that holds the fetch group of `DATA_GATHERING_0_1` calls `fetch('arw', <transaction id>, '/<a file of the known site>')` and is answered the file's bytes, with the identity `arw:<transaction id>` and no field that names the source; a record the page cannot fetch (an IPNS name, a web address) is refused
+  Why here:  The e2e spec reads a store on loopback through a fixture source; only a real source reading a real Arweave gateway shows that the ranges, the file types and the identity it answers hold for content nobody wrote for the test, and that a page on a real origin is metered and partitioned as the spec's loopback page is
+  Setup:     The branch's build on the profile of the previous practice test (the Arweave source installed and On), with a network; a page on a public https site you control, whose script calls `orivon.use('DATA_GATHERING_0_1')` and then `fetch` for the transaction id of a site whose files you know, once for a file that exists, once for one that does not, once for `('ipfs', '/ipns/<key>')` and once for `('https', 'https://example.com/')`, writing each answer or error code to the page
+  Steps:     1. Open the page and read the question: the row reads "Fetch content by its address (IPFS, Swarm, Arweave, torrent)" and is Low. 2. Allow on this site. 3. Read what the page wrote. 4. Open the site info and the Uses page. 5. Open the Arweave source's host log in the report page
+  Expected:  The page wrote the file's exact bytes and `arw:<transaction id>` for the first call, `unavailable` for the missing file, and `invalid` for the other two. The answer holds `bytes` and `identity` and nothing else a source could be read from. The Uses page lists the code with the fetch group on, and its provider line ends with "last answered by" and the name of the Arweave source. The host log shows one mount and the reads of the file, filed under a key that is not the key of any website that loaded the same transaction, and no request for the IPNS name
+  Failure:   The first call answered `unavailable`: the source vouched for no identity, or its ranges did not match (read the host log). A key in the host log equal to the key of a site loaded earlier: the page was served from that site's space. A request for the IPNS name anywhere: a mutable address was looked up
+  Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
+  Status:    open
+````

@@ -4,7 +4,8 @@
 `verifiedManifestFor`), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
 path to a pinned asset), `verify.ts` (re-verifies the whole tree), `range.ts` (Range header
 parsing), `content-type.ts` (Content-Type from the file extension), `csp.ts` (builds the CSP
-header) and `pin-coverage.ts` (per-session pin coverage counters).
+header), `pin-coverage.ts` (per-session pin coverage counters) and `library-route.ts` (a declared library module of a pinned site
+served from the shared copy when one is held, and kept from the site's own file when none is).
 
 **What it depends on.** [`../../contracts/`](../../contracts/), [`../cache/`](../cache/)
 (`storage.ts`'s `openAsset`) and [`../leaf-hash.ts`](../leaf-hash.ts). `serve.ts` imports
@@ -12,6 +13,9 @@ header) and `pin-coverage.ts` (per-session pin coverage counters).
 back (`ReachDial`), so the value dependency runs one way, from `serve/` into `reach/`.
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+
+`library-route.ts` also reads the reference that names a library from [`../../libraries/`](../../libraries/), and takes the shared
+copies through the `LibrarySource` it is handed; the store behind it is [`../../main/libraries/`](../../main/libraries/).
 
 ## Design notes
 
@@ -83,3 +87,10 @@ XHR and navigation), so a bare 302 would load the entry with no served CSP, no n
 therefore carries the same `policyHeaders` and content type the entry carries. The `fetch` status still reads 302.
 `serve.ts` and `live-serve.ts` are the only places the loader issues a redirect; a third-party hop is passed through
 as the host sent it.
+
+**A declared library module is served from the shared copy only after the site's own file has proved the same bytes.**
+[`library-route.ts`](library-route.ts) hashes the pinned file a manifest names as a library module, once for each handler,
+whether or not a shared copy is held, and serves the shared one only when the hash is the declared one. A site that
+declares a hash it does not ship therefore learns nothing of what this computer holds, and a load costs the same local
+read either way. When no copy is held, the site's own file is served and then offered to the store; a handler built
+without a store (a private session) serves every file as pinned.

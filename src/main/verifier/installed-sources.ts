@@ -2,32 +2,39 @@
 // protocols are built from, what every installed row is called, and whether the host was built with the sources there are now.
 
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
-import type { EndpointSource } from '../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource } from '../../protocols/verifier-host/protocol.js'
 
 export class InstalledSources {
   private endpoints: () => readonly EndpointSource[] = () => []
+  private gathering: () => readonly GatherSource[] = () => []
   private named: () => InstalledRows = () => ({})
-  private applied = '[]'
+  private applied = '[[],[]]'
+  private lastGather: readonly GatherSource[] = []
 
   /** Until this is called, no integration has brought a source. Each is read again whenever it is needed. */
-  configure (read: { readonly endpointSources?: () => readonly EndpointSource[], readonly installedRows?: () => InstalledRows }): void {
+  configure (read: { readonly endpointSources?: () => readonly EndpointSource[], readonly gatherSources?: () => readonly GatherSource[], readonly installedRows?: () => InstalledRows }): void {
     if (read.endpointSources !== undefined) this.endpoints = read.endpointSources
+    if (read.gatherSources !== undefined) this.gathering = read.gatherSources
     if (read.installedRows !== undefined) this.named = read.installedRows
   }
 
   /** What every installed row is called and loads, for the pages that list the rows. */
   rows = (): InstalledRows => this.named()
 
-  /** The sources a host is being built with, remembered so that `changed` can tell. */
+  /** The sources a host is being built with, remembered so that `changed` can tell; the sources that run as pages are those `gatherForHost` then gives. */
   forHost = (): readonly EndpointSource[] => {
     const sources = this.endpoints()
-    this.applied = JSON.stringify(sources)
+    this.lastGather = this.gathering()
+    this.applied = JSON.stringify([sources, this.lastGather])
     return sources
   }
 
+  /** The sources that run as pages, as of the last `forHost`. */
+  gatherForHost = (): readonly GatherSource[] => this.lastGather
+
   /** Whether the sources are not those the host was built with (remembering them): the host builds a gatherer for each when it starts, so it sleeps. A row that only changes mode or place is not a change. */
   changed = (): boolean => {
-    const now = JSON.stringify(this.endpoints())
+    const now = JSON.stringify([this.endpoints(), this.gathering()])
     if (now === this.applied) return false
     this.applied = now
     return true
