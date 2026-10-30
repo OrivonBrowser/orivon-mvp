@@ -24,7 +24,8 @@ export async function checkLibrary (declaration: Integration, files: BundleFiles
   if (createHash('sha256').update(bytes).digest('hex') !== declaration.hash) return moduleHash(declaration.module)
   if (!declaration.module.endsWith('.wasm') || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) return glueRefused(declaration.module, 'a library is a WebAssembly module')
   const gluePath = gluePathOf(declaration.module)
-  const glue = await files.read(gluePath, MAX_GLUE_BYTES)
+  const glue = await files.read(gluePath, MAX_LIBRARY_BYTES)
+  if (glue !== undefined && glue.byteLength > MAX_GLUE_BYTES) return glueRefused(gluePath, 'its glue is larger than a library may ship')
   const refusal = glue === undefined ? null : libraryGlueRefusal(new TextDecoder().decode(glue))
   return refusal === null ? undefined : glueRefused(gluePath, refusal)
 }

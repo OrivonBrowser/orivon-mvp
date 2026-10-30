@@ -18,7 +18,7 @@ The equivalent text format, for `wat2wasm` if a reader wants to check it:
 (module (func (export "add") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add))
 ```
 
-| File (under `files/component/`) | SHA-256 |
+| File | SHA-256 |
 |---|---|
 | `files/add.wasm` | `f61fd62f57c41269c3c23f360eeaf1090b1db9c38651106674d48bc65dba88ba` |
 

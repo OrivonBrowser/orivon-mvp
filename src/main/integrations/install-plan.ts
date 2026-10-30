@@ -239,6 +239,17 @@ async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<Softenin
   }
 }
 
+/**
+ * A library the site declares that a component being added links, which the registry does not hold yet: the component cannot
+ * start without it, and a library is never a dependency the person names. One the registry holds is left out, as a second add is refused.
+ */
+function linkedLibrary (declaration: Integration, declared: readonly Integration[], ids: readonly string[], origin: string, entries: readonly IntegrationEntry[]): boolean {
+  if (declaration.type !== 'library') return false
+  const linking = declared.some((other) => ids.includes(other.id) && other.type !== 'library' && effectiveHosting(other) === 'component')
+  const held = entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.declaration?.type === 'library' && entry.declaration.id === declaration.id)
+  return linking && !held
+}
+
 export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
   const refusedHere = privateRefusal(deps.integrations)
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
@@ -250,7 +261,7 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
-  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true)
+  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
   const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept))
   return {

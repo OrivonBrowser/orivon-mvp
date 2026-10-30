@@ -125,3 +125,31 @@ it('[app:library-linked-into-component] a component links the library its site d
     }
   })
 }, TEST_TIMEOUT_MS)
+
+it('[app:library-linked-into-component] a component added on its own brings the library its site declares, and answers', async () => {
+  await runPhase('library-component-alone', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[library-component] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
+    let rig: Awaited<ReturnType<typeof startRig>> | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ v1: await withDeclaredTree(libraryComponentSiteFiles()) }, {})
+      app = await launchPhase(rig, { names: { [LIBRARY_COMPONENT_SITE]: 'v1' } })
+      const standards = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['libhash-standard'])
+      const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['digest'])
+      if (standards.outcome !== 'installed' || installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standards, installed])}`)
+      const rows = installedIds(profileOf(app))
+      check(`the library came with the component (${JSON.stringify(rows)})`, rows.includes(`${ORIGIN}#hash`) && rows.includes(`${ORIGIN}#digest`))
+      const started = await seam<Started>(app, 'start', PRINCIPAL)
+      if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
+      const hex = await ask(app, 'hex', new TextEncoder().encode('abc'))
+      check(`the component answers through the library (${JSON.stringify(hex)})`, hex.ok && hex.value === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+      await seam(app, 'end', PRINCIPAL)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

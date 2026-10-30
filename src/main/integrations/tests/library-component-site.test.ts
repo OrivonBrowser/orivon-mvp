@@ -98,6 +98,13 @@ describe('what an install makes of the pair', () => {
     expect(refusal?.words).toContain(LIBRARY_GLUE_PATH)
   })
 
+  it('refuses a library whose glue is larger than a library may ship, which it does not scan', async () => {
+    const files = { ...libraryComponentFiles(), [LIBRARY_GLUE_PATH]: new Uint8Array(8 * 1024 * 1024 + 1) }
+    const refusal = await checkLibrary(library, { origin: ORIGIN, read: async (path, limit) => { const bytes = files[path.replace(/^\//, '')]; return bytes !== undefined && bytes.byteLength > limit ? undefined : bytes } })
+    expect(refusal).toMatchObject({ code: 'glue-refused' })
+    expect(refusal?.words).toContain('larger than a library may ship')
+  })
+
   it('refuses a library whose module is not the file its declaration names', async () => {
     expect(await checkLibrary({ ...library, hash: 'a'.repeat(64) } as Integration, bundle())).toMatchObject({ code: 'module-hash' })
   })

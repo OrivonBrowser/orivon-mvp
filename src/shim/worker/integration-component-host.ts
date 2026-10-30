@@ -136,6 +136,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
       if (!made.alive) return
       stop(made)
       clearTimer(startTimer)
+      if (!made.started) console.warn(`[orivon] the component did not start: ${reason}`)
       settle.reject(failed('unavailable', reason))
       onGone(made, failure)
     }

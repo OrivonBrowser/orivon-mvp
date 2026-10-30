@@ -45,6 +45,29 @@ describe('the plan of a site that offers integrations', () => {
     expect(plan.items.map((item) => item.declaration.id)).toEqual(['score', 'cat'])
   })
 
+  describe('a component added on its own', () => {
+    const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
+    const component: Integration = { ...componentNode, id: 'digest' }
+    const held = (id: string) => ({ id: `${ORIGIN}#${id}`, builtIn: false, origin: ORIGIN, type: 'library', declaration: { ...library, id } }) as never
+
+    it('brings the libraries its site declares that the registry does not hold', async () => {
+      const plan = await planOf([library, component, score], ['digest'])
+      expect(plan.items.map((item) => item.declaration.id)).toEqual(['hash', 'digest'])
+      expect(plan.items[0]?.refusals).toEqual([])
+    })
+
+    it('leaves out a library the registry holds, which a second add would refuse', async () => {
+      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
+      if (!result.ok) throw new Error(result.refusal.words)
+      expect(result.plan.items.map((item) => item.declaration.id)).toEqual(['digest'])
+    })
+
+    it('adds no library for something that is not a component', async () => {
+      const plan = await planOf([library, score], ['score'])
+      expect(plan.items.map((item) => item.declaration.id)).toEqual(['score'])
+    })
+  })
+
   it('lists the grant of the type from the risk table, mandatory, and background as an optional one', async () => {
     const plan = await planOf([score, { ...search, background: true }])
     expect(plan.items[0]?.grants).toEqual([{ id: 'web3-score', ...integrationGrantRow('web3-score'), optional: false }])

@@ -10,7 +10,7 @@
 A library is a WebAssembly module with no state and no grants of its own, named by the SHA-256 of its bytes. A pinned Web3site
 or an installed integration that declares one (`type: library`, `library: lib.<name>@<semver>`, `module`, `hash`) has its
 module kept once on this computer, under the profile, in a file named by that hash; every other site that declares the same hash
-is served that file instead of keeping its own.
+is served that file instead of keeping its own, for a library a page loads.
 
 - **The hash decides, the id is only a name.** `lib.<name>@<semver>` is what a person reads. Two sites that declare the same id
   with different hashes name two different copies.
@@ -27,7 +27,8 @@ is served that file instead of keeping its own.
   jco's output beside its module, and the component's world imports `orivon:lib/<name>@<version>`. The browser instantiates the library
   in the component's Worker with only the clocks, random numbers and stream types the component's host holds, and hands what it
   exports to the component as that import. Glue that names a socket, a file, the command line, http or a code is refused, so a library
-  borrows no power from its caller beyond what is harmless to share.
+  borrows no power from its caller beyond what is harmless to share. A linked library runs from the site's pinned output and nothing of it
+  is shared: the store holds only the module, a browser cannot instantiate a component, and the module's hash does not cover the glue.
 - **A person can see and remove them.** `orivon://integrations`, Libraries, lists each copy with the sites that use it and its
   size; removing one needs two presses and every site that used it loads its own copy again.
 
@@ -62,6 +63,8 @@ the same work, which is what keeps the copy's presence from being observable.
   file; the saving is on disk and on later downloads, not on the first visit.
 - Every pinned load of a site with a declared library hashes that file once per handler, a cost proportional to the module size.
 - A site removed from this computer forgets its use of each copy, and a copy no other site uses is removed with it.
+- A linked library is not shared between sites yet: its store copy is kept and listed but never read by a component. Sharing it needs
+  each output file kept by its own hash and checked against the site's pin.
 - The hash is checked when a copy is kept and again before a pinned load is handed it.
 
 ## Reversibility
