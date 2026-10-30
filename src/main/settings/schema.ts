@@ -3,7 +3,7 @@
 // this, so the page cannot offer a value the store would refuse and a file
 // edited by hand cannot make one up.
 import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address-checks.js'
-import { isHostList, MAX_LISTED_HOSTS } from './list-checks.js'
+import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTED_IDS } from './list-checks.js'
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
@@ -19,6 +19,7 @@ export type SettingSpec =
 
 /** Room for the most entries at their longest, plus the separators between them. */
 const HOST_LIST_LENGTH = MAX_LISTED_HOSTS * 254
+const ID_LIST_LENGTH = MAX_LISTED_IDS * (MAX_LISTED_ID_LENGTH + 1)
 
 const SPECS = {
   'appearance.theme': { kind: 'enum', options: ['system', 'light', 'dark'], default: 'system' },
@@ -108,6 +109,8 @@ const SPECS = {
   'web3.swarmNode': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
   'web3.scoreMix': { kind: 'bool', default: true },
+  // The Web3 Score providers whose block list is not used, by the id of their row in Integrations, one per line. A provider that publishes a list has it used unless it is named here (docs/architecture/web3-score-provider.md section Block lists). Applied at once.
+  'web3.scoreFilterOff': { kind: 'text', default: '', maxLength: ID_LIST_LENGTH, check: isIdList },
   // Whether a tab asked to open `<name>.eth.limo` (or `.eth.link`) opens `<name>.eth` instead. Applied at once.
   'web3.ethGatewayRedirect': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, has its high-risk requests shown in amber instead of red. Severe requests never change, and neither does what the site may do. Applied at once.
@@ -115,6 +118,8 @@ const SPECS = {
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },
+  // Whether the Sepolia and Hoodi test networks can be read: each starts a light client of its own at its first use, which costs memory. Applied at once.
+  'developer.ethTestnets': { kind: 'bool', default: false },
   // What a launch opens: the new-tab page, the last session, or a list of pages (one address per line, at most eight).
   'startup.mode': { kind: 'enum', options: ['newTab', 'continue', 'pages'], default: 'newTab' },
   // Room for the most addresses at their longest (2048 each), one per line.

@@ -64,6 +64,11 @@ export interface Statements {
   readonly isUpdate: StatementSync
   /** Deletes the feed rows whose chunk is gone. */
   readonly removeOrphanFeeds: StatementSync
+  /** The bytes of the chunks one partition key holds. */
+  readonly siteBytes: StatementSync
+  readonly removeSiteAge: StatementSync
+  readonly removeSiteChunks: StatementSync
+  readonly removeSiteFeeds: StatementSync
 }
 
 /** A file that holds some other layout than `SCHEMA`: not damaged, but not this code's to use. */
@@ -116,7 +121,11 @@ export function attach (path: string): { db: DatabaseSync, statements: Statement
       setFeed: db.prepare('INSERT OR REPLACE INTO feed_update (site, feed, position, chunk) VALUES (?, ?, ?, ?)'),
       removeFeed: db.prepare('DELETE FROM feed_update WHERE site = ? AND feed = ?'),
       isUpdate: db.prepare('SELECT 1 AS yes FROM feed_update WHERE chunk = ?'),
-      removeOrphanFeeds: db.prepare('DELETE FROM feed_update WHERE NOT EXISTS (SELECT 1 FROM chunk WHERE chunk.id = feed_update.chunk)')
+      removeOrphanFeeds: db.prepare('DELETE FROM feed_update WHERE NOT EXISTS (SELECT 1 FROM chunk WHERE chunk.id = feed_update.chunk)'),
+      siteBytes: db.prepare('SELECT coalesce(sum(size), 0) AS total FROM age WHERE id IN (SELECT id FROM chunk WHERE site = ?)'),
+      removeSiteAge: db.prepare('DELETE FROM age WHERE id IN (SELECT id FROM chunk WHERE site = ?)'),
+      removeSiteChunks: db.prepare('DELETE FROM chunk WHERE site = ?'),
+      removeSiteFeeds: db.prepare('DELETE FROM feed_update WHERE site = ?')
     }
     return { db, statements, ...counters(db) }
   } catch (error) {

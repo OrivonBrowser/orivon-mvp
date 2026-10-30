@@ -59,7 +59,7 @@ export const loaderSubsystem: Subsystem = {
       // request rather than none at all -- see registerServingFor's own
       // doc for why `undefined` (no broker subsystem this run) still
       // serves the app correctly, just with a narrower header.
-      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker) },
+      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) },
       serveLive: async (bundle) => { await serveLiveFor(bundle, ctx.broker) },
       endLive: endLiveFor,
       updateCheckIntervalMs: UPDATE_CHECK_INTERVAL_MS,
@@ -70,7 +70,7 @@ export const loaderSubsystem: Subsystem = {
     publishLoader(ctx, loader)
     // An installed app's name is read again for the record it was installed from (`contenthash` when its pin names none).
     configurePinnedRecord(async (origin) => recordOfPin(await loader.pinFor(origin)))
-    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker) })
+    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) })
 
     // ADR-0007's serve-from-cache half (electron/serve.ts): restores
     // protocol.handle serving for every app this machine already has a
@@ -78,6 +78,6 @@ export const loaderSubsystem: Subsystem = {
     // keeps working offline across a restart, with no dependency on the
     // consent-flow UI that triggers a fresh load() (that UI is a different
     // build step 4 lane's work, not this subsystem's).
-    await restorePinnedServing(storage, ctx.broker)
+    await restorePinnedServing(storage, ctx.broker, ctx.libraries)
   }
 }

@@ -21,7 +21,8 @@ import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
-import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
+import type { SourceLevelFor } from '../browsing/site-trust.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { LoadChoiceAccess } from './load-choice-access.js'
@@ -97,6 +98,8 @@ export interface SiteTrustSources {
   readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
+  /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
+  readonly sourceLevelFor?: SourceLevelFor
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -290,7 +293,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
       if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
       const standards = ctx.standards
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards))
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group))
     } catch {
       return []
     }
@@ -365,7 +368,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const judgedId = providerIdFor(trust)
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix)
+      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap)
     },
 
     async storageDeclarationFor (url) {

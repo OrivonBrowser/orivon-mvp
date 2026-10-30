@@ -43,13 +43,13 @@ describe('the runnable gate', () => {
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
-      { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
       { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
+    expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
     expect(checkDeclaration({ ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
   })
 

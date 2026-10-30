@@ -17,6 +17,8 @@ const TORRENT = 'builtin:no-source-magnet'
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'
 const SOURCES = DEFAULT_LOAD_ORDER.map((row) => loadEntryId(row.id))
+const CHECKED = SOURCES.slice(0, 4)
+const SERVERS = SOURCES.slice(4)
 
 function open (userData: string, privateSession = false): IntegrationsService {
   const made = createIntegrationsService({ userData, privateSession, log: () => {} })
@@ -45,15 +47,15 @@ describe('a record type no source gathers keeps its place in the load order', ()
   it('stays where the person put it after a save and a reload', () => {
     const dir = profile()
     const first = open(dir)
-    place(first, ARW, 'arw', 4)
-    place(first, TORRENT, 'magnet', 5)
-    const expected = [...SOURCES.slice(0, 4), ARW, TORRENT, ...SOURCES.slice(4)]
+    place(first, ARW, 'arw', 2)
+    place(first, TORRENT, 'magnet', 7)
+    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2), TORRENT]
     expect(listOf(first)).toEqual(expected)
     expect(listOf(open(dir))).toEqual(expected)
   })
 
-  it('is one place for each record type a built-in source does not gather, after the sources on a profile that has none', () => {
-    expect(listOf(open(profile()))).toEqual([...SOURCES, ARW, TORRENT])
+  it('is one place for each record type a built-in source does not gather, before the sources of a server on a new profile', () => {
+    expect(listOf(open(profile()))).toEqual([...CHECKED, ARW, TORRENT, ...SERVERS])
   })
 
   it('is added after the rows of a stored order that held none, which nothing else moves', () => {
@@ -69,7 +71,7 @@ describe('a record type no source gathers keeps its place in the load order', ()
     const made = open(profile())
     place(made, ARW, 'arw', 2)
     expect(loadOrderOf(made.entries())).toEqual(DEFAULT_LOAD_ORDER)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2), TORRENT])
+    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 4), TORRENT, ...SERVERS])
   })
 
   it('refuses to be switched on', () => {
@@ -90,11 +92,11 @@ describe('the first source installed for a record type takes the place of its ro
   it('lands where the row was and the row steps aside', () => {
     const dir = profile()
     const made = open(dir)
-    place(made, ARW, 'arw', 4)
+    place(made, ARW, 'arw', 2)
     expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 4), MINE_ID, ...SOURCES.slice(4), TORRENT])
+    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), MINE_ID, ...SOURCES.slice(2, 4), TORRENT, ...SERVERS])
     expect(shownOf(open(dir))).toEqual(shownOf(made))
-    expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 4).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(4).map((row) => row.id)])
+    expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 2).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(2).map((row) => row.id)])
   })
 
   it('keeps the place of a source of a type a built-in gathers across a restart', () => {
@@ -108,10 +110,10 @@ describe('the first source installed for a record type takes the place of its ro
   it('brings the row back where it stood when the last source of the type goes', () => {
     const dir = profile()
     const made = open(dir)
-    place(made, ARW, 'arw', 4)
+    place(made, ARW, 'arw', 2)
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(made.uninstall(MINE_ID).ok).toBe(true)
-    const expected = [...SOURCES.slice(0, 4), ARW, ...SOURCES.slice(4), TORRENT]
+    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 4), TORRENT, ...SERVERS]
     expect(shownOf(made)).toEqual(expected)
     expect(shownOf(open(dir))).toEqual(expected)
   })
@@ -121,6 +123,6 @@ describe('the first source installed for a record type takes the place of its ro
     const other: Integration = { type: 'data-gathering', id: 'other', name: 'Other', records: ['arw'] }
     made.install(installed(MINE, 'arw', 'https://source.example'))
     made.install(installed(other, 'arw', 'https://source.example'))
-    expect(shownOf(made).slice(-3)).toEqual([MINE_ID, 'https://source.example#other', TORRENT])
+    expect(shownOf(made)).toEqual([...CHECKED, MINE_ID, 'https://source.example#other', TORRENT, ...SERVERS])
   })
 })

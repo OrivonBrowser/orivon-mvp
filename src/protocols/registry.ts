@@ -8,10 +8,12 @@ import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import { GENERIC_YES, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
+import { checkReport } from '../standards/record-identity.js'
+import type { ReportCheck } from '../standards/record-identity.js'
 import { isCheckedSource, isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
 import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 
@@ -47,9 +49,9 @@ function exhausted (what: string, attempts: readonly Attempt[], installed?: Inst
   return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
 }
 
-/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads. */
-function anchorsFor (row: string, records: readonly NameRecord[]): NameRecord[] {
-  return row === 'https' || row === 'http' ? records.filter((record) => record.type === 'ddoc') : []
+/** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads; so is a source that says it checks files that way. */
+function anchorsFor (row: string, records: readonly NameRecord[], gatherer: DataGatherer | undefined): NameRecord[] {
+  return row === 'https' || row === 'http' || gatherer?.checksDdoc === true ? records.filter((record) => record.type === 'ddoc') : []
 }
 
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
@@ -77,6 +79,10 @@ export interface WalkRequest {
   readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
+  /** Whom the load is for, in the words of a progress line, when it is not a load of the name: handed to every source as `MountHints.party`. */
+  readonly party?: string
+  /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
+  readonly checkedOnly?: true
 }
 
 export interface WalkedSite {
@@ -85,10 +91,22 @@ export interface WalkedSite {
   readonly candidates: WalkPlan['candidates']
 }
 
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType): SourceChecks {
+/** An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is against the name's. */
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
+}
+
+/** Throws, as a source that sent what failed its check, unless the identity `mounted` reports is one `record` and the type of `row` allow (`../standards/record-identity.ts`). */
+function checkedReport (mounted: MountedSite, type: RecordType, record: NameRecord): ReportCheck {
+  const root = mounted.root
+  if (root !== undefined && 'identity' in root && !IDENTITY_TEXT.test(root.identity)) {
+    throw new ResolutionError('unverifiable', 'it reported an identity that is not text a score provider files content under', true)
+  }
+  const report = checkReport(type, record, root, mounted.pointers)
+  if (!report.ok) throw new ResolutionError('unverifiable', `its report of what it loaded was refused: ${report.reason}`, true)
+  return report
 }
 
 export class ProtocolRegistry {
@@ -191,7 +209,7 @@ export class ProtocolRegistry {
       throw new SourceHeld(candidate.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check, so it is not read for a comparison`, serverOf([candidate.record]))
     }
     request.signal.throwIfAborted()
-    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records)], request.signal, request.partition)
+    return await gatherer.mount(name, [candidate.record, ...anchorsFor(candidate.row, records, gatherer)], request.signal, request.partition)
   }
 
   private async walkRecords (name: string, records: readonly NameRecord[], request: WalkRequest): Promise<WalkedSite> {
@@ -263,9 +281,12 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records)], timed.signal, partition, { fallback }), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback, ...(request.party !== undefined && { party: request.party }) }), timed.timeout)
+        const report = checkedReport(mounted, type, step.record)
+        const checks = checksOf(mounted.root, type, report)
+        if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
-        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type), ...(reason !== undefined && { reason }), failed }
+        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {
         const attempt = attemptOf(step.row, error)

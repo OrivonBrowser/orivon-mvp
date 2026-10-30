@@ -17,6 +17,7 @@
 
 import type { SubsystemContext, Subsystem } from '../registry.js'
 import { installDevCodeGrantHook } from './dev-code-grant.js'
+import { installWebauthnProbe } from './webauthn-probe-install.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Grant, GrantId, Manifest, Pattern } from '../../contracts/index.js'
 
@@ -96,5 +97,6 @@ export const devGrantSubsystem: Subsystem = {
       throw new Error('dev-grant subsystem requires ctx.broker -- check its position in subsystems.ts')
     }
     installDevGrantHook(ctx.broker)
+    installWebauthnProbe()
   }
 }

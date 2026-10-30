@@ -25,13 +25,18 @@ function placed (fresh: IntegrationEntry, choice: BuiltInChoice | undefined): In
   }
 }
 
+const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest
+
 /**
  * `entries` with each of `builtIns` in it. A built-in already there is refreshed from the description, keeping the
  * person's choices; one with a remembered choice stands where that put it; a new one lands below the last row of its key.
+ * A new placeholder takes the place its description names only on a profile with no order of its type yet; a profile that
+ * has kept one gains it after the rows it has, so nothing the person ordered moves.
  */
 export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: readonly NewBuiltIn[], choices: ReadonlyMap<string, BuiltInChoice>, log: Log): IntegrationEntry[] {
   let rows = [...entries]
   const fresh: NewBuiltIn[] = []
+  const ordered = new Set(builtIns.filter((each) => each.placeholder !== true && choices.has(choiceKey(each))).map((each) => each.type))
   for (const description of builtIns) {
     const made = add([], description)
     const row = made.ok ? made.entries[0] : undefined
@@ -43,6 +48,7 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
     const choice = existing === undefined ? choices.get(choiceKey(row)) : choiceOf(existing)
     if (existing !== undefined) rows = rows.map((each) => each === existing ? placed(row, choice) : each)
     else if (choice !== undefined) rows.push(placed(row, choice))
+    else if (description.placeholder === true && ordered.has(description.type)) fresh.push(withoutPlace(description))
     else fresh.push(description)
   }
   for (const description of fresh) {

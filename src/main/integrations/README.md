@@ -31,10 +31,11 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover; the check that a score provider answers in its format |
 | `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
-| `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page node it has to test (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
-| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page node passes the tests of its codes through a host of its own |
+| `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page it has to test, a page node or a data source that runs as a page (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
+| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page node or page data source passes the tests of its codes through a host of its own |
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown (the score, the tests that passed, how well connected a node's content is), and the answer read back (nothing is added unless Add to browser was pressed) |
 | `restart-offer.ts` | the question after an install that added a resolver for a namespace this run does not route (Later, Restart now), and the restart when it is pressed |
+| `library-items.ts` | the two things a library declaration needs of an install: that the module it names is in the bundle, hashes to the declared hash and is WebAssembly (`checkLibrary`), and keeping it in the shared store once the bundle is pinned (`keepLibraries`). A library asks no question: it holds no grant and runs with its caller's |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
@@ -112,7 +113,7 @@ the row is rebuilt at each start.
 in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended
 order gives them, `loadOrderOf` reads the table back, and `applyLoadOrder` puts rows in modes and places. A record type no
 built-in row gathers (`loadingGapsSource`) has a placeholder row in the list too, always Off and no source: it holds the place
-of the type until a source of it is installed, `loadOrderOf` leaves it out, and `pageList` sends it as a gap. The type counts its
+of the type until a source of it is installed (a new profile starts with it before HTTPS and HTTP, a stored order gains it last, `withBuiltIns`), `loadOrderOf` leaves it out, and `pageList` sends it as a gap. The type counts its
 `order` over all its rows (`ONE_LIST_TYPES` in `../../integrations/registry-model.ts`), so an edit of one record type's rows refills
 the places that key held and `moveInList` is the one edit that takes a place among all of them. A profile whose settings file
 still holds the retired `web3.loadOrder` is read by `migrate-load-order.ts` at each start: its modes and its order are

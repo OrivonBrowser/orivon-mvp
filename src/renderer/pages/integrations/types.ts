@@ -34,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
+  readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
 
 export interface IntegrationGroup {

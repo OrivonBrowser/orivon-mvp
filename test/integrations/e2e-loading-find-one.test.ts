@@ -1,6 +1,7 @@
 // Integrations > Loading draws a row for each record type nobody gathers, in the real shell: 'Arweave   No source yet   Find one'
-// and the same for the Torrent, each with a grip and no mode, after the six sources. Such a row holds a place in the order: it is
-// dragged or moved with Alt+Up / Alt+Down like a source, the place is kept, and the first source installed for its type takes it.
+// and the same for the Torrent, each with a grip and no mode, between the IPFS and Swarm rows and HTTPS, where a source that is
+// checked stands before a server that is trusted. Such a row holds a place in the order: it is dragged or moved with Alt+Up /
+// Alt+Down like a source, the place is kept, and the first source installed for its type takes it.
 // 'Find one' looks the record type up in the person's catalogues, on this computer from the feed already kept: it opens
 // 'Find a source for Arweave records' with an 'Add <name> to the browser' row for each entry that lists the type, and 'Not now'
 // last; Continue on an entry opens the install question of its site; a type no catalogue lists says so and adds nothing. A
@@ -30,7 +31,7 @@ const EMPTY = '.load-order .lo-empty'
 const SOURCES = '.load-order .lo-row'
 const PLACES = '.load-order .lo-list > li'
 const ARW = 'builtin:no-source-arw'
-const SOURCE_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http']
+const NEW_PROFILE = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http']
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -102,15 +103,15 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     const page = await openIntegrations(app, findChrome(app), '/loading')
     await page.waitForSelector(EMPTY)
 
-    // The six sources keep their rows; the two types nobody gathers follow them, as rows that are not sources.
+    // The six sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
     expect(await page.locator(SOURCES).count()).toBe(6)
+    expect(await placesOf(page)).toEqual(NEW_PROFILE)
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"]`).textContent()).toBe('ArweaveNo source yetFind one')
     expect(await page.locator(`${EMPTY}[data-record-type="magnet"]`).textContent()).toBe('TorrentNo source yetFind one')
     expect(await page.locator(`${EMPTY} .segmented`).count()).toBe(0)
     expect(await page.locator(`${EMPTY} .drag-grip`).evaluateAll((grips) => grips.map((grip) => grip.getAttribute('aria-label')))).toEqual(['Move Arweave, no source yet', 'Move Torrent, no source yet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"] .lo-find`).getAttribute('aria-label')).toBe('Find one for Arweave records')
-    expect(await page.locator('.load-order > .lo-list > :last-child').getAttribute('data-record-type')).toBe('magnet')
 
     // Find one for Arweave: the entry that lists the type, by a name it can be added from, then Not now (selected).
     await page.locator(`${EMPTY}[data-record-type="arw"] .lo-find`).click()
@@ -195,34 +196,34 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
   try {
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(EMPTY)
-    expect(await placesOf(page)).toEqual([...SOURCE_IDS, 'gap:arw', 'gap:magnet'])
+    expect(await placesOf(page)).toEqual(NEW_PROFILE)
     // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.
     await page.evaluate(() => { document.querySelector('.load-order')?.scrollIntoView({ block: 'start' }) })
 
-    // A drag by the grip puts the Arweave row above HTTPS, between the IPFS rows and the sites' servers, and the registry keeps it there.
-    await dragAbove(page, ARW, 'https')
+    // A drag by the grip puts the Arweave row above the public gateways, among the IPFS rows, and the registry keeps it there.
+    await dragAbove(page, ARW, 'ipfs-gateways')
     expect(await waitFor(async () => await page.locator(`${PLACES}.drag-lifted`).count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1)).toBe(true)
     await page.mouse.up()
-    const dragged = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'http', 'gap:magnet']
-    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
+    const dragged = ['owner', 'ipfs-node', 'swarm-node', 'gap:arw', 'ipfs-gateways', 'gap:magnet', 'https', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the gateways: ${(await placesOf(page)).join()}`).toBe(true)
     expect(keptOrder(profileDirOf(app) as string)).toEqual(dragged)
     expect(await page.locator(`${SOURCES}`).count()).toBe(6)
 
-    // Alt+Up on the Torrent row's grip moves it above HTTP, and says so.
+    // Alt+Down on the Torrent row's grip moves it below HTTPS, and says so.
     await page.locator(`${EMPTY}[data-record-type="magnet"] .drag-grip`).focus()
-    await page.keyboard.press('Alt+ArrowUp')
-    const nudged = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'gap:magnet', 'http']
-    expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went above HTTP: ${(await placesOf(page)).join()}`).toBe(true)
+    await page.keyboard.press('Alt+ArrowDown')
+    const nudged = ['owner', 'ipfs-node', 'swarm-node', 'gap:arw', 'ipfs-gateways', 'https', 'gap:magnet', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went below HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 7 of 8')).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Move Torrent, no source yet')
 
     // The first source installed for Arweave lands where its row stood: the row is replaced by the source, with its mode control.
     await installRow(app, installedRow(arweave, 'arw'))
-    const installed = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https://site.example#arweave-gateway', 'https', 'gap:magnet', 'http']
+    const installed = ['owner', 'ipfs-node', 'swarm-node', 'https://site.example#arweave-gateway', 'ipfs-gateways', 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"] .segmented [aria-pressed="true"]`).textContent()).toBe('On')
     expect(await gaps(page)).toEqual(['magnet'])
-    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'https', 'gap:magnet', 'http'])
+    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'gap:arw', 'ipfs-gateways', 'https', 'gap:magnet', 'http'])
   } finally {
     await closeElectron(app)
   }

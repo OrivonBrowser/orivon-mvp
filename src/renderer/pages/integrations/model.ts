@@ -103,6 +103,9 @@ export function refusalWords (reason: string, detail?: string): string {
   }
 }
 
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
+
 /** The nouns the Health view names a row's type by: singular, as a person says it. */
 const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
   account: 'Account',

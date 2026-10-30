@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { EndpointSource } from '../../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherSource } from '../../../protocols/verifier-host/protocol.js'
 import { InstalledSources } from '../installed-sources.js'
 
 const MIRROR: EndpointSource = { row: 'https://source.example#mirror', record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
+const ARW: GatherSource = { row: 'https://source.example#arw', record: 'arw', name: 'Arweave example' }
 const BEE: EndpointSource = { row: 'https://source.example#bee', record: 'bzz', endpoint: 'https://bee.example', name: 'Bee' }
 
 function rig (first: readonly EndpointSource[] = []) {
@@ -60,5 +61,37 @@ describe('InstalledSources', () => {
     installed.forHost()
     set([BEE, MIRROR])
     expect(installed.changed()).toBe(true)
+  })
+
+  describe('the sources that run as pages', () => {
+    function gatherRig (first: readonly GatherSource[] = []) {
+      let sources = first
+      const installed = new InstalledSources()
+      installed.configure({ gatherSources: () => sources })
+      return { installed, set: (next: readonly GatherSource[]) => { sources = next } }
+    }
+
+    it('has none until it is configured, and gives the host the set as of the last time the host was built', () => {
+      expect(new InstalledSources().gatherForHost()).toEqual([])
+      const { installed, set } = gatherRig([ARW])
+      expect(installed.gatherForHost(), 'before a host is built').toEqual([])
+      installed.forHost()
+      expect(installed.gatherForHost()).toEqual([ARW])
+      set([])
+      expect(installed.gatherForHost(), 'until the next time').toEqual([ARW])
+    })
+
+    it('says a source added, taken away or renamed is a change, once, against the set the host was built with', () => {
+      const { installed, set } = gatherRig()
+      installed.forHost()
+      expect(installed.changed()).toBe(false)
+      set([ARW])
+      expect(installed.changed()).toBe(true)
+      expect(installed.changed()).toBe(false)
+      set([{ ...ARW, name: 'Renamed' }])
+      expect(installed.changed()).toBe(true)
+      set([])
+      expect(installed.changed()).toBe(true)
+    })
   })
 })
