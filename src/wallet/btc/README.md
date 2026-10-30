@@ -61,8 +61,9 @@ output that burns coins is named as such; replaceability and a locktime are stat
 **Coin selection looks for an exact fit, then accumulates.** `coin-select.ts` searches for a combination that leaves no change
 (branch and bound, bounded by `MAX_SEARCH_TRIES`), and otherwise adds the largest coins first. Change below the dust limit of its
 own script (294 sats for P2WPKH, 330 for P2TR) is paid to the miners. The fee is the rate times the real size of the transaction,
-rounded up; a coin that costs more to spend than it holds is never chosen. The change address is the account's next internal index
-(`nextChangeIndex`, or the one after the highest change index among the coins).
+rounded up; a coin that costs more to spend than it holds is never chosen. The change address is the internal address at the index of
+the site's own, and a build accepts a coin only at that receive address or that change address: it never searches the account, so it
+cannot tell a site whether another address is the person's.
 
 **A message is signed over the address it claims.** `messagePayload` frames the request as `address`, a line feed and the message.
 The handler derives the script of its own key at the request's path and signs only when that script is the address's, so a request
@@ -78,3 +79,7 @@ takes the network from the address the site chose, after checking that its scrip
 is inverted), so a BIP-322 transaction uses version 0 without the flag; `preimageWitnessV0` and `preimageWitnessV1` already return
 the digest to sign, so no second hash is taken; and `tx.id` throws on a transaction that is not final. Each of these is pinned by a
 test that reproduces a published vector byte for byte.
+
+**A taproot amount is proven only by a taproot signature.** BIP-341 signs every input's amount, so beside only taproot inputs a
+witnessUtxo is enough. A segwit v0 signature commits to its own input's amount alone, so in a PSBT that holds any other kind of
+input a taproot amount counts only when a previous transaction proves it, and `prepare` reads one for it like any other input.

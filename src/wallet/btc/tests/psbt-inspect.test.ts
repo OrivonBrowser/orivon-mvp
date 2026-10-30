@@ -1,7 +1,8 @@
 import { hex } from '@scure/base'
+import { RawTx } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { dustLimit } from '../btc-address.js'
-import { attachProof, derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, viewInput, viewInputs, viewOutputs } from '../psbt-inspect.js'
+import { attachProof, derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, viewInput, viewInputs, viewInputsForFee, viewOutputs } from '../psbt-inspect.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, privateKeyAt } from './psbt-fixtures.js'
 
 const pay = { script: ownScript(BIP84(9), 'p2wpkh'), amount: 50_000n }
@@ -164,5 +165,24 @@ describe('attaching a proof', () => {
     expect(viewInput(tx, 0).proof).toBe('none')
     expect(attachProof(tx, 0, right.raw)).toBe(true)
     expect(viewInput(tx, 0)).toMatchObject({ proof: 'previous-transaction', amount: 100_000n })
+  })
+
+  it('proves an input by a segwit funding transaction, whose id is that of its serialisation without witnesses', () => {
+    const script = ownScript(BIP84(0), 'p2wpkh')
+    const plain = funding([{ script, amount: 100_000n }], 4)
+    const decoded = RawTx.decode(plain.raw)
+    const segwit = RawTx.encode({ ...decoded, segwitFlag: true, witnesses: decoded.inputs.map(() => [new Uint8Array(72), new Uint8Array(33)]) })
+    expect(segwit.length).toBeGreaterThan(plain.raw.length)
+    const built = buildPsbt([{ script, amount: 100_000n, txid: plain.txid }], [pay])
+    const tx = readPsbt(built.bytes) as NonNullable<ReturnType<typeof readPsbt>>
+    expect(attachProof(tx, 0, segwit)).toBe(true)
+    expect(viewInput(tx, 0)).toMatchObject({ proof: 'previous-transaction', amount: 100_000n })
+  })
+
+  it('counts a taproot amount as unproven beside a segwit v0 input, and as proven beside taproot inputs only', () => {
+    const v0 = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, proof: true }
+    const tr = { script: ownScript(BIP86(0), 'p2tr'), amount: 100_000n, path: BIP86(0), kind: 'p2tr' as const }
+    expect(viewInputsForFee(readPsbt(buildPsbt([v0, tr], [pay]).bytes) as NonNullable<ReturnType<typeof readPsbt>>).map((view) => view.proof)).toEqual(['previous-transaction', 'none'])
+    expect(viewInputsForFee(readPsbt(buildPsbt([tr], [pay]).bytes) as NonNullable<ReturnType<typeof readPsbt>>).map((view) => view.proof)).toEqual(['taproot-commitment'])
   })
 })

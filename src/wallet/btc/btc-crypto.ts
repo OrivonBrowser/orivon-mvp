@@ -4,12 +4,12 @@ import { base64, hex } from '@scure/base'
 import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
 import type { SignRequest } from '../account.js'
 import { BTC_PSBT, BTC_BIP322 } from '../sign-payloads/btc.js'
-import { decodeAddress, encodeAddress, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
+import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
 import { BTC_CODE, parseFormat, type BtcFormat } from './btc-address-lists.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
 import { coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, schemeOfPurpose } from './btc-paths.js'
 import { messagePayload } from './message-frame.js'
-import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputs } from './psbt-inspect.js'
+import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
 
 export { BTC_CODE }
 
@@ -50,7 +50,7 @@ function recipientOf (value: PlainValue, network: BtcNetwork): { recipient?: Rec
   if (keys.length === 1 && keys[0] === 'data' && typeof value.data === 'string' && /^(?:[0-9a-f]{2})+$/.test(value.data) && value.data.length <= MAX_DATA_BYTES * 2) return { data: hex.decode(value.data) }
   if (keys.length !== 2 || typeof value.address !== 'string' || typeof value.amountSats !== 'number' || !Number.isSafeInteger(value.amountSats) || value.amountSats <= 0) return null
   const found = decodeAddress(value.address)
-  if (found === null || found.network !== network && !(found.legacy && network !== 'mainnet' && found.network !== 'mainnet')) return null
+  if (found === null || !networkAccepts(network, found)) return null
   return { recipient: { script: found.script, amount: BigInt(value.amountSats) } }
 }
 
@@ -95,15 +95,18 @@ function schemeFor (from: SigningSource): string {
 
 export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
   const fillProofs = async (tx: NonNullable<ReturnType<typeof readPsbt>>): Promise<void> => {
-    let reads = 0
-    for (const view of viewInputs(tx)) {
-      if (reads >= MAX_PROOF_READS) return
-      if (view.proof !== 'none' || view.contradictory || view.kind === null || view.kind === 'p2tr') continue
+    const reads = new Map<string, Uint8Array | null>()
+    for (const view of viewInputsForFee(tx)) {
+      if (view.proof !== 'none' || view.contradictory || view.kind === null) continue
       const txid = tx.getInput(view.index).txid
       if (txid === undefined) continue
-      reads += 1
-      const raw = await deps.getTransaction(hex.encode(txid))
-      if (raw !== null) attachProof(tx, view.index, raw)
+      const id = hex.encode(txid)
+      if (!reads.has(id)) {
+        if (reads.size >= MAX_PROOF_READS) continue
+        reads.set(id, await deps.getTransaction(id).catch(() => null))
+      }
+      const raw = reads.get(id)
+      if (raw !== undefined && raw !== null) attachProof(tx, view.index, raw)
     }
   }
 

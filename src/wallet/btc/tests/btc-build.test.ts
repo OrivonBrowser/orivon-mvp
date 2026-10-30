@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import { BTC_PSBT, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { decodeAddress, dustLimit, encodeAddress } from '../btc-address.js'
-import { buildTransaction, dataScriptOf, DEFAULT_LOOKAHEAD, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg } from '../btc-build.js'
+import { buildTransaction, dataScriptOf, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg } from '../btc-build.js'
 import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, viewOutputs } from '../psbt-inspect.js'
 import { BIP84, BIP86, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt, type Funding } from './psbt-fixtures.js'
@@ -41,7 +41,7 @@ const input = (coins: CoinArg[], recipients = [pay(OUT, 50_000)], feeRate = 10, 
 describe('building a payment', () => {
   it('spends enough coins, pays the recipient, sends change to the next internal key and pays the asked rate', async () => {
     const w = wallet()
-    const coins = [w.coin(BIP84(0), 30_000), w.coin(BIP84(1), 40_000), w.coin(BIP84(2), 60_000)]
+    const coins = [w.coin(BIP84(0), 30_000), w.coin(BIP84(0, 1), 40_000), w.coin(BIP84(0), 60_000)]
     const built = await buildTransaction(input(coins), BIP84(0), 'mainnet', w.deps)
     expect(built.ok).toBe(true)
     if (!built.ok) return
@@ -126,18 +126,11 @@ describe('building a payment', () => {
 })
 
 describe('change', () => {
-  it('goes to the index after the highest change key a spent coin uses', async () => {
+  it('goes to the internal address at the index of the site\'s own, whatever else the coins use', async () => {
     const w = wallet()
-    const built = await buildTransaction(input([w.coin(BIP84(4, 1), 100_000)]), BIP84(0), 'mainnet', w.deps)
+    const built = await buildTransaction(input([w.coin(BIP84(4, 1), 100_000)]), BIP84(4), 'mainnet', w.deps)
     if (!built.ok) throw new Error('build failed')
-    expect(built.changeAddress).toBe(ownAddress(BIP84(5, 1), 'p2wpkh'))
-  })
-
-  it('goes where the wallet says when it keeps count', async () => {
-    const w = wallet({ nextChangeIndex: async (account) => { expect(account).toMatchObject({ purpose: 84, coin: 0, account: 0 }); return 17 } })
-    const built = await buildTransaction(input([w.coin(BIP84(0), 100_000)]), BIP84(0), 'mainnet', w.deps)
-    if (!built.ok) throw new Error('build failed')
-    expect(built.changeAddress).toBe(ownAddress(BIP84(17, 1), 'p2wpkh'))
+    expect(built.changeAddress).toBe(ownAddress(BIP84(4, 1), 'p2wpkh'))
   })
 
   it('is left out when what remains would be dust, and the fee takes it', async () => {
@@ -169,20 +162,32 @@ describe('what it refuses', () => {
     }
   })
 
-  it('searches a bounded number of keys for a coin address, and finds one inside the bound', async () => {
+  it('refuses a coin at another index of the same account, and accepts one at a high index of the site\'s own', async () => {
     const w = wallet()
-    const far = w.coin(BIP84(DEFAULT_LOOKAHEAD + 5), 100_000)
-    expect(await buildTransaction(input([far]), BIP84(0), 'mainnet', w.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
-    expect(w.asked.length).toBeLessThanOrEqual(2 * DEFAULT_LOOKAHEAD)
-    const wide = wallet({ lookahead: DEFAULT_LOOKAHEAD + 20 })
-    expect((await buildTransaction(input([wide.coin(BIP84(DEFAULT_LOOKAHEAD + 5), 100_000)]), BIP84(0), 'mainnet', wide.deps)).ok).toBe(true)
+    expect(await buildTransaction(input([w.coin(BIP84(2), 100_000)]), BIP84(0), 'mainnet', w.deps)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(w.asked.length).toBeLessThanOrEqual(2)
+    const high = wallet()
+    expect((await buildTransaction(input([high.coin(BIP84(70), 100_000)]), BIP84(70), 'mainnet', high.deps)).ok).toBe(true)
+    const change = wallet()
+    expect((await buildTransaction(input([change.coin(BIP84(70, 1), 100_000)]), BIP84(70), 'mainnet', change.deps)).ok).toBe(true)
   })
 
-  it('stops looking once every coin is found', async () => {
+  it('refuses with unavailable when the Account or the network read rejects', async () => {
+    const w = wallet({ publicKey: async () => { throw new Error('locked') } })
+    expect(await buildTransaction(input([w.coin(BIP84(0), 100_000)]), BIP84(0), 'mainnet', w.deps)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('leaves an input unproven, without failing the build, when the read rejects, and reads one transaction once', async () => {
+    const failing = wallet({ getTransaction: async () => { throw new Error('offline') } })
+    const built = await buildTransaction(input([failing.coin(BIP84(0), 100_000)]), BIP84(0), 'mainnet', failing.deps)
+    expect(built.ok).toBe(true)
     const w = wallet()
-    await buildTransaction(input([w.coin(BIP84(2), 100_000)]), BIP84(0), 'mainnet', w.deps)
-    expect(w.asked.filter((path) => path.includes('/0/')).length).toBe(3)
-    expect(w.asked.filter((path) => path.includes('/1/')).length).toBeLessThanOrEqual(1)
+    const made = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 30_000n }, { script: ownScript(BIP84(0), 'p2wpkh'), amount: 30_000n }, { script: ownScript(BIP84(0), 'p2wpkh'), amount: 30_000n }], 7)
+    w.funded.set(made.txid, made)
+    const coins = [0, 1, 2].map((index) => ({ txid: made.txid, index, sats: 30_000, address: ownAddress(BIP84(0), 'p2wpkh') }))
+    const spent = await buildTransaction(input(coins, [pay(OUT, 80_000)]), BIP84(0), 'mainnet', w.deps)
+    expect(spent.ok).toBe(true)
+    expect(w.read).toEqual([made.txid])
   })
 
   it('refuses arguments that make no sense', async () => {
@@ -227,7 +232,7 @@ describe('the proof of each amount', () => {
 
   it('leaves the rest unproven when more inputs are spent than it will read', async () => {
     const w = wallet()
-    const coins = Array.from({ length: MAX_PROOF_READS + 5 }, (_, at) => w.coin(BIP84(at % 40), 1_000, 'p2wpkh', 1000 + at))
+    const coins = Array.from({ length: MAX_PROOF_READS + 5 }, (_, at) => w.coin(BIP84(0), 1_000, 'p2wpkh', 1000 + at))
     const built = await buildTransaction(input(coins, [pay(OUT, 25_000)], 1), BIP84(0), 'mainnet', w.deps)
     if (!built.ok) throw new Error('build failed')
     const proofs = viewInputs(readPsbt(built.psbt) as NonNullable<ReturnType<typeof readPsbt>>).map((view) => view.proof)

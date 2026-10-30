@@ -3,6 +3,7 @@
 import { hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { RawTx, Transaction } from '@scure/btc-signer'
+import { parsePath } from '../key-list.js'
 import { inputVBytes, scriptKind, type ScriptKind } from './btc-address.js'
 
 export const PSBT_MAGIC = Uint8Array.of(0x70, 0x73, 0x62, 0x74, 0xff)
@@ -107,6 +108,16 @@ export function viewInputs (tx: Transaction): InputView[] {
   return Array.from({ length: tx.inputsLength }, (_, index) => viewInput(tx, index))
 }
 
+/**
+ * The views to judge a fee by. A segwit v0 signature does not commit to the amount of a taproot input beside it, so when
+ * the transaction holds anything but taproot inputs, a taproot amount counts only when a previous transaction proves it.
+ */
+export function viewInputsForFee (tx: Transaction): InputView[] {
+  const views = viewInputs(tx)
+  if (views.every((view) => view.kind === 'p2tr')) return views
+  return views.map((view) => (view.proof === 'taproot-commitment' ? { ...view, amount: null, proof: 'none' as const } : view))
+}
+
 export function viewOutputs (tx: Transaction): OutputView[] {
   return Array.from({ length: tx.outputsLength }, (_, index) => {
     const output = tx.getOutput(index)
@@ -130,16 +141,8 @@ export function pathText (segments: readonly number[]): string {
 }
 
 export function pathSegments (path: string): number[] | null {
-  if (path === 'm') return []
-  const parts = path.startsWith('m/') ? path.slice(2).split('/') : null
-  if (parts === null) return null
-  const out: number[] = []
-  for (const part of parts) {
-    const match = /^(0|[1-9][0-9]{0,9})('?)$/.exec(part)
-    if (match === null || Number(match[1]) >= HARDENED) return null
-    out.push(Number(match[1]) + (match[2] === '\'' ? HARDENED : 0))
-  }
-  return out
+  const segments = parsePath(path)
+  return segments === null ? null : segments.map((segment) => segment.index + (segment.hardened ? HARDENED : 0))
 }
 
 /** The key origins an input lists, for an ECDSA key and for a taproot internal key. */

@@ -53,11 +53,9 @@ describe('a payment with change', () => {
 })
 
 describe('the networks', () => {
-  it('writes addresses for the network of the own keys when the wallet does not say', () => {
-    const testnet = createBtcDecoder({})(buildPsbt([spend(1_000_000n, { path: BIP84(0, 0, 1) })], [{ script: stranger(1), amount: 990_000n }]).bytes)
-    expect(testnet).toContain('to tb1q')
-    const main = createBtcDecoder({})(buildPsbt([spend(1_000_000n)], [{ script: stranger(1), amount: 990_000n }]).bytes)
-    expect(main).toContain('to bc1q')
+  it('writes mainnet addresses when the wallet does not say, whatever paths the site lists', () => {
+    const listed = createBtcDecoder({})(buildPsbt([spend(1_000_000n, { path: BIP84(0, 0, 1) })], [{ script: stranger(1), amount: 990_000n }]).bytes)
+    expect(listed).toContain('to bc1q')
   })
 
   it('takes the network the wallet installs, including regtest', () => {
@@ -104,6 +102,26 @@ describe('what is called out', () => {
     const overspent = buildPsbt([spend(1_000_000n)], [{ script: stranger(1), amount: 1_100_000n }]).bytes
     expect(btcPayloadRisk(overspent)).toBe('severe')
     expect(createBtcDecoder(you)(overspent)).toContain('It spends more than its inputs hold')
+  })
+
+  it('says the coins go to the fee when nothing is sent or comes back', () => {
+    const note = Uint8Array.from([0x6a, 2, 104, 105])
+    const facts = decode([spend(1_000_000n)], [{ script: note, amount: 0n }]) ?? ''
+    expect(facts).toContain('Warning: the fee is very high')
+    expect(facts).toContain('Nothing is sent and nothing comes back to you, so the coins go to the fee')
+    expect(facts).not.toContain('Move coins between your own addresses')
+  })
+
+  it('counts a taproot input beside a segwit v0 input as unproven unless a transaction proves it', () => {
+    const taproot = (proof: boolean): SpendInput => ({ script: ownScript(BIP86(0), 'p2tr'), amount: 1_000_000n, path: BIP86(0), kind: 'p2tr', proof })
+    const lying: SpendInput = { ...taproot(false), claimed: { script: ownScript(BIP86(0), 'p2tr'), amount: 9_000_000n } }
+    const outputs = [{ script: stranger(1), amount: 1_900_000n }]
+    const unproven = buildPsbt([spend(1_000_000n), lying], outputs).bytes
+    expect(btcPayloadRisk(unproven)).toBe('severe')
+    expect(createBtcDecoder(you)(unproven)).toContain('The fee cannot be checked')
+    const proven = buildPsbt([spend(1_000_000n), taproot(true)], outputs).bytes
+    expect(btcPayloadRisk(proven)).toBe('high')
+    expect(createBtcDecoder(you)(proven)).toContain('Fee 100,000 sats')
   })
 
   it('counts a taproot input by its committed amount', () => {

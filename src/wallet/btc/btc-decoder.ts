@@ -3,9 +3,8 @@
 // context the wallet installs; with none, every output is shown as a payment. See README.md's Design notes.
 import { hex } from '@scure/base'
 import { encodeAddress, scriptKind, decodeAddress, type BtcNetwork } from './btc-address.js'
-import { parseBtcPath } from './btc-paths.js'
 import { readMessagePayload } from './message-frame.js'
-import { derivationsOf, estimateVSize, readPsbt, signalsReplacement, viewInputs, viewOutputs, type InputView, type OutputView } from './psbt-inspect.js'
+import { estimateVSize, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
 
 export type BtcRisk = 'low' | 'medium' | 'high' | 'severe'
 
@@ -67,18 +66,6 @@ interface Analysis {
   readonly risk: BtcRisk
 }
 
-function networkOf (views: readonly InputView[], tx: NonNullable<ReturnType<typeof readPsbt>>, context: BtcDecoderContext): BtcNetwork {
-  if (context.network !== undefined) return context.network
-  for (const view of views) {
-    const origins = derivationsOf(tx.getInput(view.index))
-    for (const entry of [...origins.ecdsa, ...origins.taproot]) {
-      const parts = parseBtcPath(entry.path)
-      if (parts !== null) return parts.coin === 0 ? 'mainnet' : 'testnet'
-    }
-  }
-  return 'mainnet'
-}
-
 /** The text of an OP_RETURN output that holds one push of printable UTF-8, or a count of its bytes. */
 function noteOf (script: Uint8Array): string {
   const opcode = script[1]
@@ -100,9 +87,9 @@ function where (output: OutputView, network: BtcNetwork): string {
 }
 
 function analyse (tx: NonNullable<ReturnType<typeof readPsbt>>, context: BtcDecoderContext): Analysis {
-  const views = viewInputs(tx)
+  const views = viewInputsForFee(tx)
   const outputs = viewOutputs(tx)
-  const network = networkOf(views, tx, context)
+  const network = context.network ?? 'mainnet'
   const payments: Payment[] = []
   const notes: string[] = []
   let toYou = 0n
@@ -160,10 +147,11 @@ function factsOf (found: Analysis): string | null {
     const warnings: string[] = []
     if (found.contradictory) warnings.push('Warning: the inputs contradict themselves, so nothing here can be trusted')
     if (found.fee !== null && found.fee >= 0n && ((found.shareOfSent ?? 0) > HIGH_FEE_SHARE || (found.rate ?? 0) > HIGH_FEE_RATE)) warnings.push('Warning: the fee is very high')
+    if (found.fee !== null && found.fee > 0n && found.payments.length === 0 && found.toYou === 0n) warnings.push('Warning: the fee is very high')
     if (found.burned > 0n) warnings.push(`Warning: ${formatBtc(found.burned)} BTC is destroyed by a data output`)
     const parts = [
       ...warnings,
-      found.payments.length > 0 ? paymentText(found.payments, shown) : 'Move coins between your own addresses',
+      found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
       ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
       ...(found.notes.length > 0 ? [`Includes ${found.notes.join(' and ')}`] : []),
       feeText(found),
