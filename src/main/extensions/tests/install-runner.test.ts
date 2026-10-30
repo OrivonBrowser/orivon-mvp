@@ -100,16 +100,16 @@ describe('installFromFolder', () => {
       const { session } = fakeSession()
       const events: string[] = []
       const codeGrants = {
-        wordsFor: (codes: readonly string[]) => { events.push(`words ${codes.join(',')}`); return ['Read the chain'] },
+        rowsFor: (codes: readonly string[]) => { events.push(`rows ${codes.join(',')}`); return [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }] },
         record: (id: string, codes: readonly string[]) => { events.push(`record ${id} ${codes.join(',')}`) },
         forget: () => { events.push('forget') }
       }
-      let said = ''
-      const outcome = await installFromFolder({ userDataPath, session, codeGrants, prompt: async (description) => { events.push('prompt'); said = description.detail; return true } }, source)
+      let said: readonly unknown[] = []
+      const outcome = await installFromFolder({ userDataPath, session, codeGrants, prompt: async (description) => { events.push('prompt'); said = description.rows?.uses ?? []; return true } }, source)
       expect(outcome.installed).toBe(true)
       if (!outcome.installed) return
-      expect(said).toContain('It uses these from Orivon:\n- Read the chain')
-      expect(events).toEqual(['words ETH_NET_0_1_READONLY', 'prompt', `record ${outcome.entry.id} ETH_NET_0_1_READONLY`])
+      expect(said).toEqual([{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }])
+      expect(events).toEqual(['rows ETH_NET_0_1_READONLY', 'prompt', `record ${outcome.entry.id} ETH_NET_0_1_READONLY`])
     })
   })
 
@@ -118,7 +118,7 @@ describe('installFromFolder', () => {
       const userDataPath = join(root, 'userData')
       const { session } = fakeSession()
       const forgotten: string[] = []
-      const codeGrants = { wordsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) } }
+      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) } }
       const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
       const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
       if (!installed.installed) throw new Error('install failed')
@@ -131,7 +131,7 @@ describe('installFromFolder', () => {
     await withTempDir(async (root) => {
       const { session } = fakeSession()
       const recorded: string[] = []
-      const codeGrants = { wordsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {} }
+      const codeGrants = { rowsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {} }
       const asking = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
       const declined = await installFromFolder({ userDataPath: join(root, 'userData'), session, codeGrants, prompt: ALWAYS_DENY }, asking)
       expect(declined.installed).toBe(false)

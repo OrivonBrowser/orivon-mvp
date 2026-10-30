@@ -1,7 +1,7 @@
 // Pure decisions over a Chrome extension's parsed manifest.json -- no
 // electron, no Node I/O (this directory's own README): read the facts,
-// decide what Orivon actually loads, and describe the install prompt in
-// words.
+// decide what Orivon actually loads, and word what an extension reaches
+// (the install question built from those words is ./extension-install-description.ts).
 //
 // The `orivon` manifest key is read for the standard codes an extension asks
 // for (./extension-orivon-key.ts) and refused when it asks for anything else.
@@ -286,16 +286,8 @@ export function describeStrippedPermissions (stripped: StrippedRecord): readonly
 
 // --- the install prompt's words ---
 
-export type ExtensionInstallSource = 'unpacked' | 'file' | 'store'
-
-export interface ExtensionInstallDescription {
-  readonly title: string
-  readonly message: string
-  readonly detail: string
-  readonly warning: boolean
-  /** The label of the button that agrees, when it is not "Add extension" (a removal). */
-  readonly accept?: string
-}
+/** How far an extension's host access reaches: nowhere, every site, or the sites it lists. */
+export type ExtensionReach = 'none' | 'all-sites' | 'listed-sites'
 
 const MAX_LISTED_HOSTS = 5
 
@@ -316,10 +308,16 @@ export const GRANTS_STAY_WITH_APPS = 'Orivon keeps its code from using the permi
 export function describeHostAccess (facts: ExtensionManifestFacts): string | undefined {
   if (facts.hostPatterns.length === 0) return undefined
   if (facts.hostPatterns.some(isAllSitesPattern)) return 'Read and change all your data on all websites'
-  const hosts = facts.hostPatterns.map(friendlyHost)
+  const hosts = [...new Set(facts.hostPatterns.map(friendlyHost))]
   const shown = hosts.slice(0, MAX_LISTED_HOSTS)
   const rest = hosts.length - shown.length
-  return `Read and change your data on these sites: ${shown.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}`
+  return `Read and change your data on ${String(hosts.length)} ${hosts.length === 1 ? 'site' : 'sites'}: ${shown.join(', ')}${rest > 0 ? `, and ${String(rest)} more` : ''}`
+}
+
+/** How far the host access reaches: every site, the sites it lists, or none. */
+export function hostReach (facts: ExtensionManifestFacts): ExtensionReach {
+  if (facts.hostPatterns.length === 0) return 'none'
+  return facts.hostPatterns.some(isAllSitesPattern) ? 'all-sites' : 'listed-sites'
 }
 
 /** Chrome's own permission-warning text, cited at
@@ -352,7 +350,17 @@ export function permissionLine (name: string): string | undefined {
   return named?.line ?? PERMISSION_WORDS[name]
 }
 
-const MAX_LISTED_OPTIONAL = 6
+/** One line of words for each API permission the extension asks for that has words, in the order the install question draws them. */
+export function describePermissions (facts: ExtensionManifestFacts): readonly string[] {
+  const lines: string[] = []
+  for (const { names, line } of API_PERMISSION_LINES) {
+    if (names.some((permission) => facts.apiPermissions.includes(permission))) lines.push(line)
+  }
+  for (const [permission, line] of Object.entries(PERMISSION_WORDS)) {
+    if (!NAMED_ABOVE.has(permission) && facts.apiPermissions.includes(permission)) lines.push(line)
+  }
+  return lines
+}
 
 /** What the extension may ask for later, in the words the permission prompt will use. */
 export function describeOptionalAccess (facts: ExtensionManifestFacts): readonly string[] {
@@ -362,65 +370,6 @@ export function describeOptionalAccess (facts: ExtensionManifestFacts): readonly
     .filter((line): line is string => line !== undefined)
   const hosts = facts.optionalHostPermissions.map(hostWords)
   return [...new Set([...lines, ...hosts])]
-}
-
-const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string) => string> = {
-  unpacked: (name) => `Load "${name}"?`,
-  file: (name) => `Install "${name}"?`,
-  store: (name) => `Add "${name}" to Orivon?`
-}
-
-/** The most lines of the standards an extension asks for that the question lists before saying how many more there are. */
-const MAX_LISTED_CODE_LINES = 8
-
-/**
- * The install prompt's words for `facts`, from `source`. `codeLines` is what the codes in `facts.requestedCodes` mean in plain
- * words (main words them from the standards it holds, so this file stays free of the registry): they follow the API permissions.
- * Host access is described in Chrome's own wording; the Web3 line always follows it,
- * because an extension with any host access also runs on sites opened from a Web3 name or network, which
- * share the default session with it, and on Web3sites the person has given
- * permissions to while they are delivered from the network -- but not on a
- * Web3site kept offline, which runs in its own session partition, where no
- * extension loads.
- */
-export function describeExtensionInstall (facts: ExtensionManifestFacts, source: ExtensionInstallSource, codeLines: readonly string[] = []): ExtensionInstallDescription {
-  const lines: string[] = []
-  const hasHostAccess = facts.hostPatterns.length > 0
-  const allSites = facts.hostPatterns.some(isAllSitesPattern)
-
-  const hostAccess = describeHostAccess(facts)
-  if (hostAccess !== undefined) lines.push(hostAccess)
-  if (hasHostAccess) {
-    lines.push(`It also runs on sites opened from a Web3 name or network, and on ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`)
-  }
-
-  for (const { names, line } of API_PERMISSION_LINES) {
-    if (names.some((name) => facts.apiPermissions.includes(name))) lines.push(line)
-  }
-  for (const [name, line] of Object.entries(PERMISSION_WORDS)) {
-    if (!NAMED_ABOVE.has(name) && facts.apiPermissions.includes(name)) lines.push(line)
-  }
-
-  if (codeLines.length > 0) {
-    const shown = codeLines.slice(0, MAX_LISTED_CODE_LINES)
-    const rest = codeLines.length - shown.length
-    lines.push(...(lines.length > 0 ? [''] : []), 'It uses these from Orivon:', ...shown.map((line) => `- ${line}`), ...(rest > 0 ? [`- and ${String(rest)} more`] : []))
-  }
-
-  const optional = describeOptionalAccess(facts)
-  if (optional.length > 0) {
-    const shown = optional.slice(0, MAX_LISTED_OPTIONAL)
-    const rest = optional.length - shown.length
-    lines.push(...(lines.length > 0 ? [''] : []), 'It may later ask for:', ...shown.map((line) => `- ${line}`), ...(rest > 0 ? [`- and ${String(rest)} more`] : []))
-  }
-
-  const detail = lines.join('\n')
-  return {
-    title: TITLE_BY_SOURCE[source](facts.name),
-    message: facts.description ?? facts.name,
-    detail,
-    warning: allSites
-  }
 }
 
 // --- re-consent on update (T19's subset rule, applied to extensions) ---

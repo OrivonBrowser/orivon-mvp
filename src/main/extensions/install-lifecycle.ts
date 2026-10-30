@@ -36,6 +36,7 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     restoreBaseManifest(dirname(entry.path), undefined)
     ctx.prefs?.forget(id)
     ctx.codeGrants?.forget(id)
+    ctx.entries?.forget(id)
     writeRegistry(ctx.userDataPath, registry.filter((candidate) => candidate.id !== id))
   })
 }
@@ -57,5 +58,6 @@ export async function setEnabled (ctx: InstallContext, id: string, enabled: bool
       ctx.session.extensions.removeExtension(id)
     }
     writeRegistry(ctx.userDataPath, registry.map((candidate) => candidate.id === id ? { ...candidate, enabled } : candidate))
+    ctx.entries?.setEnabled(id, enabled)
   })
 }

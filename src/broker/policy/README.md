@@ -31,6 +31,11 @@ an extension's permissions live.** `PERMISSION_WORDS` and `hostWords` are read b
 `describeExtensionInstall`, the permission prompt and the details page, so the three never word
 one permission differently.
 
+**[`extension-install-description.ts`](extension-install-description.ts) words the install question and nothing else.**
+It turns the manifest facts into rows (host access, API permissions, the standards an extension uses, the Web3 Score line) and
+reports how far the host access reaches, never how risky that is: the risk of a reach is read from `src/standards/risk-table.ts`
+in `src/main/`, because this directory depends on `src/contracts/` alone.
+
 **[`extension-manifest.ts`](extension-manifest.ts)'s `loadableManifest` strips `webRequest*`,
 `declarativeNetRequest*` and `nativeMessaging` from the manifest copy Orivon actually loads.**
 Why, and what loads the resulting copy: [`src/main/extensions/README.md`](../../main/extensions/README.md)'s Design notes.

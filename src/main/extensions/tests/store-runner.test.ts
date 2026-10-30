@@ -13,7 +13,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
   BrowserWindow: { fromWebContents: vi.fn() },
   nativeImage: { createFromBuffer: vi.fn() },
-  powerMonitor: {}
+  powerMonitor: {},
+  webContents: { fromFrame: (frame: { tab?: object }) => frame.tab }
 }))
 
 const installFromStoreCrx = vi.fn<(...args: any[]) => Promise<InstallOutcome>>()
@@ -175,6 +176,44 @@ describe('startWebStore', () => {
     const manifest = { name: 'x', version: '1', manifest_version: 3 }
     await expect(options['beforeInstall']({ manifest, frame: {} })).resolves.toEqual({ action: 'deny' })
     expect(prompt).not.toHaveBeenCalled()
+  })
+})
+
+describe('startWebStore: the question before a store install', () => {
+  const MANIFEST = { name: 'Blocker', version: '1.0.0', manifest_version: 3, host_permissions: ['<all_urls>'], orivon: { codes: ['ETH_NET_0_1_READONLY'] } }
+
+  async function begin (ctx: InstallContext): Promise<(details: Record<string, unknown>) => Promise<{ action: string }>> {
+    installChromeWebStore.mockClear()
+    await startWebStore({ ...ctx, privateSession: false }, '/preload.js')
+    return installChromeWebStore.mock.calls[0]![0]['beforeInstall'] as (details: Record<string, unknown>) => Promise<{ action: string }>
+  }
+
+  it('asks the same question as every other install: the all-sites row, the rows it uses from the browser, not judged', async () => {
+    const prompt = vi.fn(async () => true)
+    const rowsFor = vi.fn(() => [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }])
+    const before = await begin({ ...ctxWith(prompt), codeGrants: { rowsFor, record: vi.fn(), forget: vi.fn() } })
+    const tab = {}
+    await expect(before({ manifest: MANIFEST, localizedName: 'Blocker', frame: { tab } })).resolves.toEqual({ action: 'allow' })
+    const [description, where] = prompt.mock.calls[0] as unknown as [{ title: string, warning: boolean, rows: { reach: string, uses: unknown[], score: string } }, { contents: object }]
+    expect(rowsFor).toHaveBeenCalledWith(['ETH_NET_0_1_READONLY'])
+    expect(description).toMatchObject({ title: 'Add \u201cBlocker\u201d to Orivon?', warning: true, rows: { reach: 'all-sites', score: 'Web3 Score: not judged' } })
+    expect(description.rows.uses).toHaveLength(1)
+    expect(where.contents).toBe(tab)
+  })
+
+  it('denies when the person says no, and when the manifest cannot be read', async () => {
+    const before = await begin(ctxWith(async () => false))
+    await expect(before({ manifest: MANIFEST, localizedName: 'Blocker', frame: {} })).resolves.toEqual({ action: 'deny' })
+    await expect(before({ manifest: { name: 'x' }, localizedName: 'x', frame: {} })).resolves.toEqual({ action: 'deny' })
+  })
+
+  it('names the extension by the store page\'s own name when its manifest holds only a message reference', async () => {
+    const prompt = vi.fn(async () => true)
+    const before = await begin(ctxWith(prompt))
+    await before({ manifest: { ...MANIFEST, name: '__MSG_extName__' }, localizedName: 'uBlock Origin Lite', frame: {} })
+    expect((prompt.mock.calls[0] as unknown as [{ title: string }])[0].title).toBe('Add \u201cuBlock Origin Lite\u201d to Orivon?')
+    await before({ manifest: MANIFEST, localizedName: 'Something the page says', frame: {} })
+    expect((prompt.mock.calls[1] as unknown as [{ title: string }])[0].title).toBe('Add \u201cBlocker\u201d to Orivon?')
   })
 })
 
