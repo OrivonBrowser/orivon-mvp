@@ -9,12 +9,12 @@ checks, keeps and announces every change. The model, the changes and the record'
 |---|---|
 | `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
-| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start |
+| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
 | `page-rows.ts` | the rows of the registry as `orivon://integrations` is sent them: each with its health, its place and why Orivon turned it off, if it did, and one record per group with its heading and whether it can go back to the built-in |
-| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
+| `integrations-domain.ts` | what that page may ask: list, move, switch, make default, go back to the built-in, remove, add from a site, turn the mixing of Web3 Score providers on or off, and for one integration's page its detail, a provider of its own for a code, an optional grant, 'Allow in private windows' and a restart, and the sheet that finds a source for a record type nobody gathers. Each field is checked here; the registry's refusals come back as a reason. A row Orivon turned off is not switched on or made the default, and a link scheme's default or way back also forgets the rows that only remembered a choice |
 | `entry-detail.ts`, `entry-commands.ts` | the page of one integration, sent whole (who it is, what it provides and whether its install tests earn the badge, its health, grants, uses and who answers each, the sites that use it, its update and its private-windows answer), built from the rows, its record and the facts handed in; and the changes that page makes to its record |
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
@@ -29,10 +29,12 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
-| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install; the check that a score provider answers in its format |
+| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover; the check that a score provider answers in its format |
 | `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
-| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors |
-| `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown, and the answer read back (nothing is added unless Add to browser was pressed) |
+| `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page node it has to test (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
+| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page node passes the tests of its codes through a host of its own |
+| `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown (the score, the tests that passed, how well connected a node's content is), and the answer read back (nothing is added unless Add to browser was pressed) |
+| `restart-offer.ts` | the question after an install that added a resolver for a namespace this run does not route (Later, Restart now), and the restart when it is pressed |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
@@ -40,11 +42,13 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
 | `revocation-subsystem.ts`, `revocation-test-seam.ts`, `revoked-standards.ts` | starts the fetch for a normal window (a private window starts none) with the address and schedule of the build, which a test build takes from `ORIVON_TEST_REVOCATIONS_URL`; takes the standards a list names out of the live registry |
+| `third-party-tunnel-subsystem.ts` | the registry's side of the third-party tunnel: which installed tunnel integration is active, handed to the routes, and the check that lets `network.route.kind` be `integration` only while one is; a private window sees only the copies allowed there, and one held to Nym none |
 | `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, and what the rest of the browser is given: `install`, `remove` and the entry points (`installFrom`, `addOne`) |
 | `catalogue-feed-url.ts` | the address a feed at `ipfs://<cid>` is fetched at, since a request from the main process reaches no `ipfs:` handler |
 | `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
 | `catalogue-service.ts` | `createCatalogueService`: who provides a code, record type, namespace or type, matched on this computer, scored by the Web3 Score level of the matches and ranked; the object published as `ctx.catalogue` |
-| `catalogue-sheet-source.ts` | the candidates the missing-provider sheet lists above Explore, and what choosing one does (the install question of that site) |
+| `catalogue-sheet-source.ts` | the candidates a sheet lists for a need (a code, or a record type), and what choosing one does (the install question of that site) |
+| `find-source-sheet.ts` | the sheet a 'Find one' on a 'no source yet' row of Loading opens: the sources the catalogues list for a record type as a pick-one list with 'Not now' last, or a notice when none is listed or the window is private |
 | `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
 
 **Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
@@ -56,8 +60,8 @@ The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integr
 [`src/contracts/`](../../contracts/), [`src/broker/policy/`](../../broker/policy/) (principals, origins, the standard-code rules),
 [`src/broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and
 [`src/loader/manifest/integrations.ts`](../../loader/manifest/integrations.ts) (the reader of a pinned declaration and its hash),
-[`src/standards/official/`](../../standards/official/) (the modules a row is registered for) and
-[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
+[`src/standards/official/`](../../standards/official/) (the modules a row is registered for), [`src/standards/record-types/`](../../standards/record-types/) (the record types Loading lists even when no source gathers one) and
+[`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) with [`record-type-words.ts`](../../protocols/resolution/record-type-words.ts) beside it (the name of a record type), and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
 [`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
@@ -142,7 +146,7 @@ built-in, whichever path asks, and a row that is not described at a start keeps 
 row' is `providerOverrides` in the integration's record (`grants.json`), the field the router already reads for the caller, so
 the page writes no new store and a removal takes it with the record. The choices offered are the rows that provide the code
 and are on, the integration's own left out; the first is always 'the browser's choice', which stores nothing, so a later change
-to the order of providers still reaches it. A private window changes none of it: the record is the person's.
+to the order of providers still reaches it. A change made in a private window lasts until that window closes and is never written.
 
 **The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
 the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals

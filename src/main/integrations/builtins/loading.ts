@@ -7,7 +7,7 @@ import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-ed
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import type { InstalledRow, InstalledRows, LoadRow } from '../../../protocols/resolution/load-order.js'
+import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
 import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
@@ -47,12 +47,12 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
 }
 
 /** The entries Orivon has not turned off: a revoked source takes no part in loading, so no host is built for it and no stored choice of it holds. */
-export function unrevoked (entries: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined): IntegrationEntry[] {
+export function unrevoked<T> (entries: readonly T[], revocationOf: (entry: T) => string | undefined): T[] {
   return entries.filter((entry) => revocationOf(entry) === undefined)
 }
 
 /** Whether `row` is a row of the load order of `entries`, revoked sources left out. */
-export function isLoadableRow (entries: readonly IntegrationEntry[], revocationOf: (entry: IntegrationEntry) => string | undefined, row: string): boolean {
+export function isLoadableRow<T extends TableSource> (entries: readonly T[], revocationOf: (entry: T) => string | undefined, row: string): boolean {
   return loadTableOf(unrevoked(entries, revocationOf)).some((each) => each.row.id === row)
 }
 

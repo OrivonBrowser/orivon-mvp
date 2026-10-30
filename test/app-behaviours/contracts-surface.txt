@@ -28,6 +28,7 @@ import type {
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
+import type { OrivonPay } from './pay.js'
 import type { OrivonTrust } from './trust.js'
 import type { OrivonUse } from './standards.js'
 export type { ConnectOptions, SecureConnectOptions }
@@ -42,6 +43,7 @@ export interface Orivon {
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
   readonly use: OrivonUse
+  readonly pay: OrivonPay
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -320,6 +322,16 @@ export type {
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type {
+  PaymentAmount,
+  PaymentAccept,
+  PaymentRequest,
+  PaymentStatus,
+  PaymentReceipt,
+  PaymentHandle,
+  OrivonPay
+} from './pay.js'
+export { PAY_LIMITS } from './pay.js'
+export type {
   StandardCode,
   UseOptions,
   CodeHandle,
@@ -382,6 +394,7 @@ export type IntegrationImplementation = Readonly<Record<string, IntegrationFunct
 export interface TunnelTarget {
   readonly host: string
   readonly port: number
+  readonly isolation: string
 }
 export interface TunnelStream {
   readonly readable: ReadableStream<Uint8Array>
@@ -830,6 +843,49 @@ export interface SecureConnectOptions {
   readonly servername?: string
   readonly alpnProtocols?: readonly string[]
 }
+== pay.ts
+import type { Handle } from './handles.js'
+import type { StandardCode } from './standards.js'
+export interface PaymentAmount {
+  readonly value: string
+  readonly unit: string
+}
+export interface PaymentAccept {
+  readonly code: StandardCode
+  readonly asset?: string
+  readonly to: string
+  readonly chain?: string
+  readonly lightning?: string
+}
+export interface PaymentRequest {
+  readonly amount: PaymentAmount
+  readonly accepts: readonly PaymentAccept[]
+  readonly reference?: string
+  readonly deadline?: string
+}
+export type PaymentStatus = 'asking' | 'paying' | 'paid' | 'denied' | 'failed'
+export type PaymentReceipt =
+  | {
+      readonly accepted: number
+      readonly txid: string
+      readonly preimage?: never
+    }
+  | {
+      readonly accepted: number
+      readonly preimage: string
+      readonly txid?: never
+    }
+export interface PaymentHandle extends Handle {
+  readonly id: string
+  status(): Promise<PaymentStatus>
+  readonly done: Promise<PaymentReceipt>
+}
+export interface OrivonPay {
+  (request: PaymentRequest): Promise<PaymentHandle>
+}
+export const PAY_LIMITS = {
+  accepts: 8
+} as const
 == standards.ts
 export type StandardCode = string
 export interface UseOptions {

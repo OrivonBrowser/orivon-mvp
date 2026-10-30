@@ -144,6 +144,14 @@ describe('a website in a tunnel\'s profile', () => {
     expect(calls.length).toBeGreaterThan(0)
   })
 
+  it('on the tunnel the person made active is read through the source only when the whole browser is on that tunnel', async () => {
+    const away = await started(FILES, { tunnelSitesReadIntegrations: { nym: true } })
+    expect((await get(away.host.port, 'integration')).status).not.toBe(200)
+    expect(away.calls).toEqual([])
+    const on = await started(FILES, { tunnelSitesReadIntegrations: { integration: true } })
+    expect(await get(on.host.port, 'integration')).toEqual({ status: 200, body: '<h1>from the source</h1>' })
+  })
+
   it('does not change how a website outside any tunnel is read', async () => {
     const { host } = await started(FILES, { tunnelSitesReadIntegrations: { nym: false } })
     expect((await get(host.port)).status).toBe(200)

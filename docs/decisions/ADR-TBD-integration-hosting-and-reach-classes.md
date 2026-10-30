@@ -1,6 +1,6 @@
 # ADR-TBD: An integration is hosted in a sealed host of its own, one for each declaration
 
-- **Status:** accepted; amends the scope of [ADR-0046](ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) (a hidden host of an origin) for integrations
+- **Status:** accepted; amends the scope of [ADR-0046](ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) (a hidden host of an origin) for integrations, and adds a third tunnel to [ADR-0089](ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md) and [ADR-0084](ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md)
 - **Date:** 2026-10-28
 - **Type:** architecture / security
 - **Decided by:** AI recommendation, from the rule that the type that sees secrets has no network and the type that has the network sees no secrets, and from a site installing a resolver and a node as two integrations in one prompt; the *provisional* parts are named below
@@ -22,6 +22,13 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   points at a port nothing listens on with the loopback bypass taken away. WebSockets are cancelled whatever the host. Navigation,
   popups, dialogs, downloads, permissions, devices are refused, WebRTC is limited to proxied UDP (so with the discard proxy it reaches nothing), the spellchecker is off and its dictionary address is on the
   dead port, and a service worker's script is refused.
+- **An install tests a page node in a host of its own, before the question.** The host is of kind install-check: it has no network and no
+  grant, runs over the bundle the install pinned for the purpose, and is ended with its session cleared before the install goes on.
+  The bundle is pinned before the person is asked, so the node's tests run against the files that would be added; a refusal or a
+  cancel releases it unless another integration of the origin holds it, and leaves no row, record or code grant.
+- **A host is told what its page may provide.** Its launch carries each code its declaration provides with the functions the official
+  module defines for the groups a page answers (never a group the browser answers itself), and `provide` refuses `invalid` for
+  anything else, before anything is recorded.
 - **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
 - **A component may keep running between calls.** Its world may also export `background.run`. The browser starts that once, only under
   the integration's Background execution grant, in a second instance that shares only the host's files with the instance serving
@@ -35,6 +42,20 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   under that principal in the broker, so the route, the allowance and the reach rule (public unicast addresses only) apply to it as to
   a site's own, and its bytes travel on a port of its own that only that frame receives. A datagram socket and a listening server are
   refused. The broker reads the grant at every call, and a change that takes it away ends the sockets already open.
+- **A tunnel integration is a third tunnel.** The tunnel integration the person made the active one is a kind of tunnel beside Nym
+  and the person's proxy (`integration`). A website or an installed app picks it as it picks either of them
+  ([ADR-0089](ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md)), the whole
+  browser can be on it, and `network.route.kind` takes the value only while one is active. A website that picked it lives in a
+  profile of its own (`persist:third-party-tunnel-profile`), with a front and a sign-in of its own for the profile and for each app,
+  and it leaves through the integration's loopback server. While none is active, what picked it goes through the built-in tunnel
+  (the person's proxy when that is the default and has an address, else Nym), with its pick and its profile where they were: never
+  direct, never without a route. With the whole browser on it
+  ([ADR-0084](ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md)),
+  everything the browser-wide tunnel carries goes through it and through nothing else: websites with no pick, the self-update check
+  and the revocation fetch, the verifier host's fetches, and the local nodes that follow the tunnel. When it cannot carry them they
+  fail as a stopped tunnel fails; there is no fallback to a built-in tunnel and nothing goes direct. A private window sees the
+  tunnel only when its copy is allowed there, and a window held to Nym never. **Residual risk:** a tunnel integration that is
+  malicious can withhold its own revocation and the update that carries it, since both reach the network through it.
 - **Never attributed.** A host session is recognised only by its exact name (`^persist:integration-[0-9a-f]{64}$`, or the in-memory
   form), never by a prefix, and is never attributed to a site the person browses.
 - **Starts empty.** The session outlives an uninstall, a reinstall and an update within a run and the partition is keyed by
@@ -85,6 +106,9 @@ the grant, the principal and the route identity already use.
   socket path, which this decision does not change.
 - With the whole browser on a tunnel, an egress integration's connections sign in with a user name of its own, different from its
   site's tabs and from its sibling declarations of the same site, so a tunnel that isolates by credentials keeps them apart.
+- A tunnel integration that is removed, turned off or revoked while sites use it moves those sites, at once and with their picks and
+  profiles unchanged, to the built-in tunnel, and the person is told once which tunnel went and where the sites go now. A tunnel
+  that is still the active one but cannot carry a connection does not move anything: the connection fails.
 - A routed `fetch` hands a dial the broker refused to the page's native `fetch` (the app behaviour), which in a host is the dead
   port; the refusal that counts is the broker's, which `test/integrations/e2e-egress-integration.test.ts` measures on `net` directly.
 - The measurement is part of the build: a kind that cannot be observed stays named as unmeasured, so a later reader does not take

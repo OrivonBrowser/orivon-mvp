@@ -47,6 +47,8 @@ import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
+import { SwarmChunkDatabase } from './swarm-chunk-database.js'
+import { keptIn } from './swarm-chunk-memory.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -68,6 +70,8 @@ export interface SharedStores {
   readonly ipnsSequences: SequenceStore
   readonly swarmFeedIndexes: FeedIndexStore
   readonly recordBytes: ByteBudget
+  /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
+  readonly swarmChunks?: SwarmChunkDatabase
   /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
   readonly gather: GatherAsker
 }
@@ -221,7 +225,9 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
     log,
-    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure })
+    ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
+    ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
+    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
   }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
 }
 
@@ -239,7 +245,7 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
  * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
  */
-function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
@@ -266,7 +272,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
-    // The main process logs a failed status and shows it on the status page and in a report; this host's own output reaches neither.
+    // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
     resolvers.push(offResolver(why))
@@ -299,7 +305,13 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ens = startEns(config, deps, route)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
-  const stores: SharedStores = { ipnsSequences: sequenceStore(config.ipnsSequences, deps.post), swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post), recordBytes: new BufferBudget(), gather: createGatherAsker(deps.post) }
+  const stores: SharedStores = {
+    ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
+    swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
+    recordBytes: new BufferBudget(),
+    gather: createGatherAsker(deps.post),
+    ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
+  }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
     protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],

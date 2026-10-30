@@ -9,6 +9,7 @@ export type RefusalCode =
   | 'unknown-integration'
   | 'unsafe-origin'
   | 'not-runnable'
+  | 'no-page'
   | 'cycle'
   | 'wrong-kind'
   | 'core-answered'
@@ -20,6 +21,8 @@ export type RefusalCode =
   | 'bare-code'
   | 'foreign-definer'
   | 'revoked'
+  | 'reserved-namespace'
+  | 'unroutable-namespace'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -74,6 +77,12 @@ export const unsafeOrigin = (origin: string): Refusal =>
 export const notRunnable = (type: IntegrationType): Refusal =>
   refusal('not-runnable', `This version of Orivon cannot run ${TYPE_WORDS[type]} integrations yet.`)
 
+export const noPage = (name: string): Refusal =>
+  refusal('no-page', `${name} names no page to run, so it cannot be added.`)
+
+export const onlyDatagrams = (): Refusal =>
+  refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
+
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
 
@@ -107,3 +116,9 @@ export const foreignDefiner = (code: StandardCode, definer: string, host: string
 
 export const revoked = (reason: string): Refusal =>
   refusal('revoked', `Orivon has turned this integration off: ${reason}`)
+
+export const reservedNamespace = (namespace: string): Refusal =>
+  refusal('reserved-namespace', `${namespace} is a name the internet or Orivon already uses, so no name resolver can claim it.`)
+
+export const unroutableNamespace = (namespace: string): Refusal =>
+  refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

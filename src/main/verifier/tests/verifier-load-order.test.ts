@@ -23,7 +23,7 @@ const seamOf = vi.hoisted(() => ({ current: undefined as object | undefined }))
 const registered = vi.hoisted(() => ({ beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>> }))
 
 vi.mock('electron', () => ({
-  app: { on: vi.fn(), getPath: () => electron.userData, resolveProxy: async () => 'DIRECT', commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() } },
+  app: { on: vi.fn(), prependListener: vi.fn(), getPath: () => electron.userData, resolveProxy: async () => 'DIRECT', commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() } },
   session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
   utilityProcess: { fork: () => { const host = new FakeProcess(); electron.forks.push(host); return host } }
 }))

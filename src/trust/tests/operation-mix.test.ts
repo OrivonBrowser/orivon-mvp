@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { mixOperation, NOT_RATED } from '../operation-mix.js'
+import type { Evaluation, ProviderVerdict } from '../score-provider.js'
+
+const evaluation = (level: number, privacy = false): Evaluation => ({
+  id: 'eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  name: 'USDC',
+  version: undefined,
+  evaluated: '2026-10-03',
+  trustlessity: { level, privacy },
+  summary: undefined,
+  operations: [],
+  connections: [],
+  evidence: [],
+  names: []
+})
+
+const judged = (by: string, level: number, privacy = false): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level, privacy) })
+const noScore = (by: string): ProviderVerdict => ({ status: 'no-score', provider: { name: by, address: `https://${by}.example/score` } })
+const unreachable = (by: string): ProviderVerdict => ({ status: 'unreachable', address: `https://${by}.example/score`, reason: 'down' })
+const pending = (by: string): ProviderVerdict => ({ status: 'pending', address: `https://${by}.example/score` })
+
+describe('mixOperation', () => {
+  it('is not rated when no provider was asked', () => {
+    expect(mixOperation([], [])).toEqual(NOT_RATED)
+    expect(mixOperation([{ status: 'off' }], [])).toEqual(NOT_RATED)
+  })
+
+  it('shows the level of a provider that judged, named', () => {
+    const mix = mixOperation([judged('Attila', 3)], ['Attila'])
+    expect(mix.shown).toEqual({ level: 3, privacy: false, by: 'Attila' })
+    expect(mix.disagreeing).toEqual([])
+    expect(mix.providers).toEqual([{ name: 'Attila', first: true, says: { level: 3 } }])
+  })
+
+  it('shows the first provider when the ones that judged agree', () => {
+    const mix = mixOperation([judged('Attila', 4), judged('Kann', 4)], ['Attila', 'Kann'])
+    expect(mix.shown).toMatchObject({ level: 4, by: 'Attila' })
+    expect(mix.disagreeing).toEqual([])
+  })
+
+  it('shows the lowest level when the providers that judged disagree, and lists the others', () => {
+    const mix = mixOperation([judged('Attila', 4), judged('Kann', 2), judged('Third', 5)], ['Attila', 'Kann', 'Third'])
+    expect(mix.shown).toMatchObject({ level: 2, by: 'Kann' })
+    expect(mix.disagreeing).toEqual([{ by: 'Attila', level: 4 }, { by: 'Third', level: 5 }])
+  })
+
+  it('shows a lower level from a later provider over the first provider\'s higher one', () => {
+    expect(mixOperation([judged('Attila', 5), judged('Kann', 1)], []).shown).toMatchObject({ level: 1, by: 'Kann' })
+  })
+
+  it('names the earlier provider when two give the lowest level', () => {
+    const mix = mixOperation([judged('Attila', 4), judged('Kann', 2), judged('Third', 2)], [])
+    expect(mix.shown).toMatchObject({ level: 2, by: 'Kann' })
+    expect(mix.disagreeing).toEqual([{ by: 'Attila', level: 4 }])
+  })
+
+  it('passes over a provider that did not answer, and lists what each said', () => {
+    const mix = mixOperation([unreachable('Attila'), noScore('Kann'), pending('Third'), judged('Fourth', 3)], ['Attila-name', 'Kann-name', 'Third-name', 'Fourth-name'])
+    expect(mix.shown).toEqual({ level: 3, privacy: false, by: 'Fourth' })
+    expect(mix.providers).toEqual([
+      { name: 'Attila-name', first: true, says: 'no-answer' },
+      { name: 'Kann', first: false, says: 'not-judged' },
+      { name: 'Third-name', first: false, says: 'asking' },
+      { name: 'Fourth', first: false, says: { level: 3 } }
+    ])
+  })
+
+  it('is not rated when none answered, and still lists every provider asked', () => {
+    const mix = mixOperation([noScore('Attila'), unreachable('Kann'), pending('Third')], ['Attila', 'Kann', 'Third'])
+    expect(mix.shown).toBeNull()
+    expect(mix.disagreeing).toEqual([])
+    expect(mix.providers.map((row) => row.says)).toEqual(['not-judged', 'no-answer', 'asking'])
+  })
+
+  it('claims privacy only when every provider at the shown level does', () => {
+    expect(mixOperation([judged('Attila', 4, true)], []).shown?.privacy).toBe(true)
+    expect(mixOperation([judged('Attila', 4, true), judged('Kann', 4, false)], []).shown?.privacy).toBe(false)
+    expect(mixOperation([judged('Attila', 5, true), judged('Kann', 4, false)], []).shown).toMatchObject({ level: 4, privacy: false })
+    expect(mixOperation([judged('Attila', 4, false), judged('Kann', 5, true)], []).shown?.privacy).toBe(false)
+  })
+})

@@ -5,6 +5,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows } from '../../integrations/registry-model.js'
@@ -67,6 +68,8 @@ export interface PageGroup {
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
+  /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
+  readonly scoreMix?: boolean
 }
 
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
@@ -116,8 +119,12 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
   }
 }
 
-/** The codes a type's rows are listed under even before any row answers them, so an unserved code is visible. */
+/**
+ * The keys a type's rows are listed under even before any row answers them, so an unserved code is visible, and so is a
+ * record type no source gathers yet (Loading draws it as 'no source yet').
+ */
 export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
+  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType)
   if (KEY_KIND_BY_TYPE[type] !== 'code') return []
   const keys: string[] = []
   for (const module of modules) {

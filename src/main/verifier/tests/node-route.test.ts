@@ -60,6 +60,18 @@ describe('where a source that runs as a page may serve', () => {
     expect(integrationsMayServeTunnelSites('socks5')).toBe(socks5)
   })
 
+  it('serves a website on the tunnel integration only while the whole browser is on that tunnel', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(true)
+    expect(integrationsMayServeTunnelSites('nym')).toBe(false)
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'nym' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
+    setOwnRequests(routes(false))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
+  })
+
   it('follows the tunnel the whole browser is on, and not the setting that sends the nodes there', () => {
     setOwnRequests(routes(true))
     configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'socks5' })

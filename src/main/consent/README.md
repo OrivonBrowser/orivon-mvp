@@ -34,6 +34,7 @@ question.
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
 [`../verifier/`](../verifier/) (`name-evidence.ts`'s `loadedUnder` and `verifier-subsystem.ts`, which `code-grant-subsystem.ts` and `code-grant-request.ts` ask whether the load was checked; with [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), the origin a verifier load is named by),
 [`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
+[`../../trust/warning-words.ts`](../../trust/warning-words.ts) (`warningFacts`, the red line a question leads its facts with when a provider warns about the asker, `./code-grant-words.ts`, `./install-consent-panel.ts`, `./request-grant-prompt.ts` and `../integrations/install-prompt.ts`) and [`../../trust/score-mix.ts`](../../trust/score-mix.ts) (`MixWarning`, type only),
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol

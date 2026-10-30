@@ -1,6 +1,6 @@
 // A page's read of Ethereum, answered by a light client: the one this host proves `.eth` names with, or the one of a tunnel's
 // websites. A call that reverts with an EIP-3668 OffchainLookup is followed here, through the same fence as a name's lookup
-// (`egress.ts`), and the page never reaches a gateway itself.
+// (`egress.ts`), and the page never reaches a gateway itself. A signed transaction is the one write, sent once by the source.
 
 import { createPublicClient, custom } from 'viem'
 import type { CallParameters, Hex } from 'viem'
@@ -10,7 +10,8 @@ import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
+import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
+import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
 type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
@@ -60,10 +61,12 @@ function isLoopback (url: string): boolean {
 /** The JSON-RPC endpoint a test build names: answers in place of the light client, proves nothing, and follows an offchain lookup to a loopback gateway the way no ordinary build may. */
 export function fixtureEthSource (endpoint: string, fetch: WebFetch): EthSource {
   const send = allowlisted([endpoint], fetch, 'the Ethereum test node')
+  const sender = createSingleSend(() => [endpoint], send)
   let id = 0
   return {
     provider: {
       request: async ({ method, params }) => {
+        if (method === SEND_METHOD) return await sender.send((params as readonly [Hex])[0])
         const response = await send(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params: params ?? [] }) })
         const body = await response.json() as { result?: unknown, error?: { code?: number, message?: string, data?: unknown } }
         if (body.error !== undefined) throw Object.assign(new Error(body.error.message ?? 'the test node refused'), { code: body.error.code, data: body.error.data })
@@ -112,6 +115,8 @@ function revertData (error: unknown): Hex | undefined {
 }
 
 function failed (error: unknown): EthRpcReply {
+  const send = causes(error).find((e): e is SendFailure => e instanceof SendFailure)
+  if (send !== undefined) return { ok: false, failure: send.outcome, reason: clipMessage(send.message) }
   const own = causes(error).find((e): e is ResolutionError => e instanceof ResolutionError)
   if (own !== undefined) return { ok: false, failure: own.failure === 'unverifiable' ? 'unverifiable' : 'unavailable', reason: clipMessage(own.message) }
   const data = revertData(error)
@@ -150,13 +155,14 @@ async function logSpanRefusal (filter: { fromBlock?: unknown, toBlock?: unknown,
 }
 
 function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
-  if (source.by === 'fixture') return { provider: 'fixture', proven: false }
+  const network = request.network === undefined || request.network === 'mainnet' ? {} : { network: request.network }
+  if (source.by === 'fixture') return { provider: 'fixture', proven: false, ...network }
   const proven = isProvenMethod(request.method)
   const index = BLOCK_PARAMETER[request.method]
   const tag = index === undefined ? undefined : request.params[index]
-  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)) }
+  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)), ...network }
   const state = source.status()
-  return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }) }
+  return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }), ...network }
 }
 
 /** `eth_call`, following an offchain lookup the way viem does, every call of it pinned to one block (`pinnedTo`). */
@@ -198,6 +204,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
   let result: unknown
   let by: EthAnsweredBy
   try {
+    if (request.network !== undefined && !ETH_NETWORKS.includes(request.network)) return refused(`${String(request.network)} is not a network this browser reads`)
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request

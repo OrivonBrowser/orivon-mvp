@@ -6,6 +6,7 @@ definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTR
 `web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
+`webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
 types, [`../../main/channels.ts`](../../main/channels.ts) (the parent README's one exception),

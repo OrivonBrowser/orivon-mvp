@@ -12,6 +12,7 @@ import { installPermissionQuery } from './permission-query.js'
 import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
 import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
+import { installWebauthnProbe } from './surface/webauthn-probe.js'
 
 /**
  * What every ordinary tab gets: `window.orivon` and everything that depends
@@ -29,6 +30,8 @@ export function exposeOrdinaryTabSurface (): void {
   // Google's sign-in hosts are shown Firefox's identity, which has no
   // navigator.userAgentData -- ./sign-in-identity.ts.
   hideUserAgentDataOnSignInHosts()
+  // A test build launched with the passkey probe on answers the page's WebAuthn calls itself -- ./surface/webauthn-probe.ts.
+  installWebauthnProbe()
   // A tab out of sight reads as hidden to its page, as in Chrome -- ./page-visibility.ts. Before everything that
   // exposes anything, so it is in place before any page script reads the state.
   installPageVisibility()

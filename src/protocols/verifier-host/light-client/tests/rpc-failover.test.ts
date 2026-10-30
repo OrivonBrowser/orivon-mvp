@@ -105,3 +105,37 @@ describe('problemOf', () => {
   })
 })
 
+describe('failoverRpc -- a broadcast', () => {
+  const SEND = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: ['0x02ab'] })
+  const rejected = (): Response => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'replacement transaction underpriced' } }))
+
+  it('is never sent to a second endpoint after an error, or after an HTTP failure', async () => {
+    for (const first of [rejected, () => new Response('busy', { status: 503 })]) {
+      const e = endpoints({ [A]: first, [B]: ok })
+      await failoverRpc([A, B], e.fetch)(A, { method: 'POST', body: SEND })
+      expect(e.asked).toEqual([`${A} ${SEND}`])
+    }
+  })
+
+  it('is not retried when the first endpoint cannot be reached, and the failure is thrown', async () => {
+    const e = endpoints({ [B]: ok })
+    await expect(failoverRpc([A, B], e.fetch)(A, { method: 'POST', body: SEND })).rejects.toThrow(/ECONNREFUSED/)
+    expect(e.asked).toEqual([`${A} ${SEND}`])
+  })
+
+  it('is recognised in the bytes Helios sends, and inside a batch', async () => {
+    const bytes = new TextEncoder().encode(SEND)
+    const batch = `[${SEND},${BODY}]`
+    for (const body of [bytes, bytes.buffer, batch]) {
+      const e = endpoints({ [A]: rejected, [B]: ok })
+      await failoverRpc([A, B], e.fetch)(A, { method: 'POST', body })
+      expect(e.asked).toHaveLength(1)
+    }
+  })
+
+  it('leaves the failover of a read as it was', async () => {
+    const e = endpoints({ [A]: rejected, [B]: ok })
+    await failoverRpc([A, B], e.fetch)(A, { method: 'POST', body: BODY })
+    expect(e.asked).toHaveLength(2)
+  })
+})

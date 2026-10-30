@@ -80,7 +80,7 @@ built into the browser, and a source that does nothing wrong costs the person no
 - A third party can bring a content network the browser has no code for, and the person's load order, Ask rows and kill
   switch apply to it as to a built-in row.
 - A source sees the identifier of every record loaded through it and every path asked, and files them under the key; what it
-  passes on is its own doing. The outbound-requests inventory lists it (row 25) and the notice says so.
+  passes on is its own doing. The outbound-requests inventory lists it (row 26) and the notice says so.
 - A page-hosted source's own connection is outside a tunnel unless the whole browser is on it, so a website in a tunnel's
   profile cannot use one in the ordinary case. This is a limit of this build.
 - The module's behaviour vectors are error vectors (a good answer depends on a network): once the install runs them against

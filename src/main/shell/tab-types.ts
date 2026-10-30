@@ -19,6 +19,7 @@ import type { DisplaySurfaceKind } from '../display-capture/types.js'
 import type { SiteKind } from '../site-settings/kinds.js'
 import type { TunnelMark } from '../route/tunnel-mark.js'
 import type { TunnelKind } from '../route/route-state.js'
+import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { SleepingTab, TabGroupState } from './tab-extra-types.js'
 
 export interface TabState {
@@ -50,7 +51,10 @@ export interface TabState {
    * redirect) and get "new tab" treatment on content that was never the
    * dashboard. Gated on TabRecord.isDashboardTab too (tabs.ts) -- set at
    * creation, and only ever flipped false, one-way, by a real navigation
-   * (repartitionView()), never from a URL a page can influence. */
+   * (repartitionView()), never from a URL a page can influence. That flag
+   * also makes the tab the new tab before the dashboard has committed an
+   * address (`url` is still empty), so the chrome never draws a tab it
+   * cannot tell is the new tab. */
   isNewTab: boolean
   /** The tab shown beside this one in a split, or null. */
   splitWith: string | null
@@ -78,6 +82,10 @@ export interface TabState {
   sharing?: DisplaySurfaceKind
   /** Another page is showing this tab's contents. Absent reads as false. */
   shared?: boolean
+  /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */
+  blankPage?: boolean
+  /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`), or `direct`. Absent when it has none. */
+  tunnelChoice?: TabTunnelChoice
 }
 
 /** What TabManager itself knows. Bookmarks are a separate store
@@ -124,6 +132,8 @@ export interface ShellState extends TabsSnapshot {
   tunnel: TunnelMark | null
   /** The tunnel the active page goes through, when it is on one: what the tunnel button names. */
   tunnelVia: TunnelKind | null
+  /** Whether the tab in front is the one the tunnel button is about: its own tunnel choice decides where its sites go and the button opens the tab's list (`tunnel-popover-tab.ts`). Not so for an installed app, nor a page in a session an app or a temporary route made. */
+  tunnelByTab: boolean
   /** The dot on the Available networks button: green while a node runs, amber while one starts or syncs, red when one the person switched on failed, none when nothing runs. */
   networksDot: 'green' | 'amber' | 'red' | 'none'
   /** Which profile this window is, for the chip beside the menu. */
@@ -191,12 +201,12 @@ export interface TabShell {
   /** Opens `url` as the only tab of a brand new window in this same process
    * -- so a private window's new window is private too (window.ts makes
    * every window the same way, from the same `services`). Absent in tests.
-   * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc. */
-  openWindow?: (url: string, loadOptions?: LoadURLOptions) => WebContents
+   * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc. `tunnelChoice` is the opening tab's, which the new window's tab keeps. */
+  openWindow?: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents
   /** Makes Chromium's own popup webContents, already in `partition`, the only tab of a brand new window in this same
    * process: what `openWindow` is for an open that carries a guest to adopt (popups.ts's `windowOpenHandler`).
    * Absent in tests. */
-  adoptWindow?: (view: WebContentsView, partition: string | undefined) => void
+  adoptWindow?: (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice) => void
   /** What every window of the process shares, for view-level code that needs a setting or a store (the context menu). Absent in tests. */
   services?: ShellServices
   /** Runs a command on this window, as a key or a menu row would. Absent in tests: nothing runs. */
@@ -257,23 +267,24 @@ export interface TabViewHost {
    * click or a plain ctrl+click, from popups.ts's `windowOpenHandler`. `loadOptions` -- see
    * popups.ts's `loadOptionsFor`'s own doc. Returns the new (or, at the tab ceiling, the existing
    * active) tab's webContents, so a no-guest popup open can adopt a correctly-partitioned,
-   * sanitized tab instead of building its own unpartitioned view. */
-  openTab: (url: string, active?: boolean, loadOptions?: LoadURLOptions) => WebContents | undefined
+   * sanitized tab instead of building its own unpartitioned view. `tunnelChoice` is the opening tab's: every tab a page
+   * opens keeps it, and the new tab is made in the session it calls for before its first load. */
+  openTab: (url: string, active?: boolean, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents | undefined
   /** Makes Chromium's own popup webContents, already in `partition`, a tab.
-   * `active` -- see `openTab`'s own doc. */
-  adoptPopup: (view: WebContentsView, partition: string | undefined, active?: boolean) => void
+   * `active`, `tunnelChoice` -- see `openTab`'s own doc. */
+  adoptPopup: (view: WebContentsView, partition: string | undefined, active?: boolean, tunnelChoice?: TabTunnelChoice) => void
   /** A same-origin blob: URL in `partition` (the opener's own) -- popups.ts's own doc.
-   * `active`/`loadOptions` -- see `openTab`'s own doc. */
-  openBlobTab: (url: string, partition: string | undefined, active?: boolean, loadOptions?: LoadURLOptions) => WebContents | undefined
+   * `active`/`loadOptions`/`tunnelChoice` -- see `openTab`'s own doc. */
+  openBlobTab: (url: string, partition: string | undefined, active?: boolean, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents | undefined
   /** `url`, a local file, in a new tab of the local-files session: popups.ts's own doc. */
   openLocalFile: (url: string, active?: boolean) => Promise<WebContents | undefined>
   /** `url` in a new window instead of this one -- a shift-click (popups.ts's `windowOpenHandler`).
-   * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc. Undefined when the shell has none
+   * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc; `tunnelChoice` -- see `openTab`'s. Undefined when the shell has none
    * (tests): the caller opens an ordinary tab here instead. */
-  openWindow: (url: string, loadOptions?: LoadURLOptions) => WebContents | undefined
+  openWindow: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents | undefined
   /** Chromium's own webContents for a shift-click, made the only tab of a new window: `openWindow`'s counterpart for an
    * open that arrives with a guest. Undefined when the shell has none (tests): the caller adopts it as a tab here. */
-  adoptWindow?: (view: WebContentsView, partition: string | undefined) => void
+  adoptWindow?: (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice) => void
   atCapacity: () => boolean
   htmlFullscreenChanged: (id: string, entered: boolean) => void
   /** The window is closing: nothing more is made or shown for it. */
@@ -347,8 +358,19 @@ export interface TabRecord {
   reader?: { source: string, address?: string } | null
   /** The main frame's address while a navigation has started and not yet committed, failed or stopped (inflight-url.ts). Absent when none is in flight. */
   inflightUrl?: string
+  /** Where that navigation leads now: `inflightUrl`, or the address a redirect of it has led to. Absent when none is in flight. */
+  inflightTarget?: string
+  /** Set on a tab that began as a popup a page opened with an opener (`popup-with-opener.ts`): the view Chromium made for it. While that is still the tab's `view` and it has committed nothing, the page that opened it can write into its empty document, which `webContents.opener` cannot say once that page has cut the link. Absent on a tab the browser opened itself and on one a link with a target opened. */
+  popupWithOpener?: WebContentsView
   /** The temporary routed session this tab last left an app for, so Forward onto that page opens it in the same session and never directly (leaving-route.ts). */
   routedAway?: string
   /** The pages of the tab's history that its view does not hold (tab-outer-history.ts). Absent reads as none. */
   outer?: OuterHistory
+  /**
+   * The tunnel the tab sends every website it opens through, or `direct` for none (`../route/tab-tunnel.ts`). It lasts until the
+   * tab closes, goes to every tab the tab opens, comes back with a restored tab and is never written as a website's entry. Absent
+   * when the tab has none: its websites follow their own entries. What a visit leaves on disk is only the origin, listed as storage
+   * kept apart in the profile it ran in (`tab-tunnel-facts.ts`'s `noteTabVisit`), so that Settings and Clear browsing data reach it.
+   */
+  tunnelChoice?: TabTunnelChoice
 }
