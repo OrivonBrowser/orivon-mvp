@@ -3,21 +3,30 @@
 // bytes. Keeping is a cache fill: a copy that cannot be kept costs a later download and never fails the install.
 import { createHash } from 'node:crypto'
 import type { Integration } from '../../contracts/index.js'
+import { gluePathOf } from '../../integrations/component-files.js'
 import { libraryRefOf } from '../../libraries/library-ref.js'
+import { libraryGlueRefusal } from '../../shim/wasi-p2/glue-check.js'
 import { MAX_LIBRARY_BYTES } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'
+import { MAX_GLUE_BYTES } from './component-checks.js'
 import type { BundleFiles } from './conformance-at-install.js'
 import { fileMissing, glueRefused, moduleHash } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
-/** Why a library's module cannot be added: it is not in the bundle, it is not the declared file, or it is not WebAssembly. */
+/**
+ * Why a library's module cannot be added: it is not in the bundle, it is not the declared file, it is not WebAssembly, or jco's output
+ * beside it (a library a component links has one) names more than a library may be given.
+ */
 export async function checkLibrary (declaration: Integration, files: BundleFiles): Promise<RunRefusal | undefined> {
   if (declaration.type !== 'library') return undefined
   const bytes = await files.read(declaration.module, MAX_LIBRARY_BYTES)
   if (bytes === undefined) return fileMissing(files.origin, declaration.module)
   if (createHash('sha256').update(bytes).digest('hex') !== declaration.hash) return moduleHash(declaration.module)
   if (!declaration.module.endsWith('.wasm') || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) return glueRefused(declaration.module, 'a library is a WebAssembly module')
-  return undefined
+  const gluePath = gluePathOf(declaration.module)
+  const glue = await files.read(gluePath, MAX_GLUE_BYTES)
+  const refusal = glue === undefined ? null : libraryGlueRefusal(new TextDecoder().decode(glue))
+  return refusal === null ? undefined : glueRefused(gluePath, refusal)
 }
 
 /** Keeps the module of each library declaration among the shared copies. */

@@ -6,6 +6,7 @@ import type { Integration, NetworkNodeIntegration } from '../../contracts/index.
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
+import { declaredIdOf, libraryRefOf } from '../../libraries/library-ref.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -15,6 +16,7 @@ import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
+import type { LibrarySource } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSpec } from './host-pool.js'
 
@@ -42,8 +44,24 @@ export function hostProvides (declaration: Integration, functionsOf: FunctionsOf
   return named
 }
 
+/** The libraries `origin` has added, by the id each is declared under: what a component of the same site may link. The first row of an id keeps it. */
+function libraryLinks (integrations: Pick<IntegrationsService, 'entries'>, origin: string): { readonly launch: Record<string, { glue: string, base: string }>, readonly sources: LibrarySource[] } {
+  const launch: Record<string, { glue: string, base: string }> = {}
+  const sources: LibrarySource[] = []
+  for (const entry of integrations.entries()) {
+    const declaration = entry.declaration
+    if (entry.builtIn || entry.origin !== origin || entry.state === 'off' || declaration?.type !== 'library') continue
+    const ref = libraryRefOf(declaration)
+    const modulePath = modulePathOf(origin, declaration.module)
+    if (ref === null || modulePath === null || Object.hasOwn(launch, declaredIdOf(ref))) continue
+    launch[declaredIdOf(ref)] = { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}` }
+    sources.push({ declared: declaredIdOf(ref), module: declaration.module, hash: declaration.hash })
+  }
+  return { launch, sources }
+}
+
 /** What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has none. */
-function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf): ComponentLaunch | null {
+function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, libraries: Readonly<Record<string, { glue: string, base: string }>>): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
   for (const code of providesOf(declaration)) {
     const names = functionsOf(code)
@@ -51,7 +69,7 @@ function componentLaunch (origin: string, modulePath: string, declaration: Integ
     codes[code] = names
   }
   if (Object.keys(codes).length === 0) return null
-  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', codes }
+  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', ...(Object.keys(libraries).length === 0 ? {} : { libraries }), codes }
 }
 
 /**
@@ -85,9 +103,11 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting === 'component') {
     if (declaration.module === undefined || declaration.hash === undefined) return null
     const modulePath = modulePathOf(parsed.origin, declaration.module)
-    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, functionsOf)
+    const libraries = libraryLinks(integrations, parsed.origin)
+    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, functionsOf, libraries.launch)
     if (launch === null) return null
-    return { ...common, entryUrl: `${parsed.origin}${COMPONENT_DOCUMENT_PATH}`, source: { storage: bundles, bundleHash: grant.bundleHash, component: { module: declaration.module, hash: declaration.hash } }, component: launch }
+    const component = { module: declaration.module, hash: declaration.hash, ...(libraries.sources.length === 0 ? {} : { libraries: libraries.sources }) }
+    return { ...common, entryUrl: `${parsed.origin}${COMPONENT_DOCUMENT_PATH}`, source: { storage: bundles, bundleHash: grant.bundleHash, component }, component: launch }
   }
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(parsed.origin, declaration.entry)
