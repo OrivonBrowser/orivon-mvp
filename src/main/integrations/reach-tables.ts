@@ -72,6 +72,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.pins': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'SWARM_0_1.get': 'sends',
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }
 

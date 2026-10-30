@@ -356,4 +356,5 @@ and the spec replaces the line.
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
 | `NAMES_0_1` | `names-code-resolves` |
 | `SWARM_0_1` | `swarm-code-get` |
+| `THORNODE_NET_0_1` | not covered: the code is the browser's own and a page cannot ask for it; the spec that proves its node follows |
 | `WEB3_SCORE_0_1` | `web3-score-code-answers` |
