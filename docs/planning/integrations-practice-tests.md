@@ -3230,6 +3230,8 @@ PT-FX-58-3  A standard Orivon turned off cannot be redefined under the same code
   Expected:  Step 2: the row reads as turned off by Orivon. Step 3: the install question is not drawn, and the refusal reads that an integration that defined the code is installed and turned off and to remove it first. Step 5: the install is accepted, and the second page is asked for the group again instead of being answered
   Failure:   The second declaration is accepted in step 3: the redefinition check did not see the turned-off row. The second page is answered in step 5 without a question: the grants outlived the removal
   Evidence:  A screenshot of the Integrations row after step 2, the refusal text of step 3, and the question of step 5
+  Status:    open
+````
 ### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
 
 ````
