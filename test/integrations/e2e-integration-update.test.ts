@@ -80,6 +80,8 @@ interface Version {
   readonly scoreReads?: boolean
   /** The site is also an app: its page points at its manifest, which asks for a network the person is asked about. */
   readonly asApp?: boolean
+  /** The site offers no Web3 Score provider, so the one the person chose is the only one that judges its app's updates. */
+  readonly withoutScore?: boolean
 }
 
 async function siteFiles (version: string, what: Version = {}): Promise<Record<string, string>> {
@@ -87,7 +89,7 @@ async function siteFiles (version: string, what: Version = {}): Promise<Record<s
   module.code = TRADE
   const body = JSON.stringify(module)
   const integrations = [
-    { type: 'web3-score', id: 'score', name: 'Site score', address: PROVIDER, ...(what.scoreReads === true ? { uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read the contracts a site is built on.' }] } : {}) },
+    ...(what.withoutScore === true ? [] : [{ type: 'web3-score', id: 'score', name: 'Site score', address: PROVIDER, ...(what.scoreReads === true ? { uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read the contracts a site is built on.' }] } : {}) }]),
     { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s', ...(what.searchBackground === true ? { background: true } : {}) },
     { type: 'standard', id: 'trade', name: 'Trade', code: TRADE, module: 'trade.json', hash: sha256(body) }
   ]
@@ -203,7 +205,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
   })
 }, TEST_TIMEOUT_MS)
 
-const APP: Version = { asApp: true }
+const APP: Version = { asApp: true, withoutScore: true }
 const bundleOf = (userData: string): string | undefined => (JSON.parse(readFileSync(join(bundleDirectory(userData), 'pin.json'), 'utf8')) as { bundleHash?: string }).bundleHash
 const namedByRecords = (userData: string): string[] => readStoredGrants(userData).map((record) => record.bundleHash ?? '')
 
@@ -212,11 +214,11 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await siteFiles('1.0.0', APP), v2: await siteFiles('2.0.0', { ...WIDER, ...APP }), v3: await siteFiles('3.0.0', { ...WIDER, ...APP }), provider: providerFiles() }, { v1: 3, v2: 3, v3: 3 }, { v2: [SITE], v3: [SITE] })
+      rig = await startRig({ v1: await siteFiles('1.0.0', APP), v2: await siteFiles('2.0.0', { ...WIDER, ...APP }), v3: await siteFiles('3.0.0', { ...WIDER, ...APP }) }, { v1: 3, v2: 3, v3: 3 }, { v2: [SITE], v3: [SITE] })
       const rootOf = (site: string): string | undefined => rig?.gateway.roots[site]
 
       // Version 1 is opened as an app and its integrations are added: two stores, each pinned at the files the person saw.
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE } })
       await stubNativeDialogs(app)
       let userData = profileOf(app)
       await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
@@ -226,7 +228,7 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       await call(app, 'install', `${ORIGIN}/`)
       await answerQuestion(app, 'Add to browser')
       const added = await last(app, 'outcomes', 1)
-      check(`its three integrations are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 3 && added.bundleHash !== undefined)
+      check(`its two integrations are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 2 && added.bundleHash !== undefined)
       const files1 = added.bundleHash
       const hashes = readStoredGrants(userData).map((record) => record.declarationHash)
       check('each record names the files of version 1.0.0, and the integrations\' store holds them', namedByRecords(userData).every((hash) => hash === files1) && bundleOf(userData) === files1)
@@ -234,7 +236,7 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       app = undefined
 
       // The name moves to version 2: the app's own update is taken, the integrations' question is answered Keep the old version.
-      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: { [SITE]: ALICE }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
       await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
@@ -246,16 +248,16 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       check('taking the app\'s update asked nothing about the integrations', await questionGone(app) && (await hookState(app)).updated.length === 0)
       await call(app, 'update', ORIGIN)
       const asked = await readQuestion(await waitQuestion(app, 120_000))
-      check(`the integrations are asked about all the same (${asked.title})`, asked.title.startsWith('Update 2 integrations from ') && asked.title.includes(SITE))
+      check(`the integrations are asked about all the same (${asked.title})`, asked.title === 'Update Site search?' && JSON.stringify(asked).includes('Runs while the browser runs'))
       await answerQuestion(app, 'Keep the old version')
       check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
-      check(`the app's pin names 2.0.0 while every record still names the files of 1.0.0 (${JSON.stringify(namedByRecords(userData))})`, pinOf(app, ORIGIN)?.version === '2.0.0' && namedByRecords(userData).length === 3 && namedByRecords(userData).every((hash) => hash === files1))
+      check(`the app's pin names 2.0.0 while every record still names the files of 1.0.0 (${JSON.stringify(namedByRecords(userData))})`, pinOf(app, ORIGIN)?.version === '2.0.0' && namedByRecords(userData).length === 2 && namedByRecords(userData).every((hash) => hash === files1))
       check('the integrations\' store and their declarations are as they were', bundleOf(userData) === files1 && JSON.stringify(readStoredGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
       // The name moves to version 3: the app's update is declined, and the integrations' question, which is a different one, is still asked and can be taken.
-      app = await launchPhase(rig, { names: { [SITE]: 'v3', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v3' }, owners: { [SITE]: ALICE }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
       await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
@@ -265,10 +267,10 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       check('the app stays pinned at version 2.0.0', pinOf(app, ORIGIN)?.version === '2.0.0' && pinOf(app, ORIGIN)?.content?.cid === rootOf('v2'))
       await call(app, 'update', ORIGIN)
       const stillAsked = await readQuestion(await waitQuestion(app, 120_000))
-      check(`the integrations' question is still asked after the app's was declined (${stillAsked.title})`, stillAsked.title.startsWith('Update 2 integrations from ') && stillAsked.title.includes(SITE))
+      check(`the integrations' question is still asked after the app's was declined (${stillAsked.title})`, stillAsked.title === 'Update Site search?')
       await answerQuestion(app, 'Update')
       const moved = await last(app, 'updated', 1)
-      check(`Update moves every integration (${JSON.stringify(moved)})`, moved.outcome === 'updated' && moved.ids?.length === 3 && moved.bundleHash !== undefined && moved.bundleHash !== files1)
+      check(`Update moves every integration (${JSON.stringify(moved)})`, moved.outcome === 'updated' && moved.ids?.length === 2 && moved.bundleHash !== undefined && moved.bundleHash !== files1)
       check('every record and the integrations\' store name the new files, and the app stays pinned at version 2.0.0', namedByRecords(userData).every((hash) => hash === moved.bundleHash) && bundleOf(userData) === moved.bundleHash && pinOf(app, ORIGIN)?.version === '2.0.0' && pinOf(app, ORIGIN)?.content?.cid === rootOf('v2'))
       check('the earlier files are not kept once no record names them', !existsSync(join(bundleDirectory(userData), 'kept')))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
