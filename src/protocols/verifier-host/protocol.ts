@@ -46,6 +46,8 @@ export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
+/** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
+export const MAX_FORGET_SITES = 256
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
 export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
@@ -354,6 +356,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
+  /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
+  | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
@@ -369,6 +373,8 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  /** `removed`: the chunk rows deleted. */
+  'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
 }
 

@@ -22,7 +22,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`verifier-host/swarm-chunk-files.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -37,7 +37,9 @@ the exception, because main and the host must apply one rule: `light-client/endp
 through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
-cleared, exactly the files the host names and sweeps; it imports only `node:crypto`). The first three import
+cleared, exactly the files the host names and sweeps; it imports only `node:crypto`) and `swarm-chunk-sites.ts` (the keys a partition's
+chunk rows are stored under, one for each route, so that main can queue a deletion without naming a site; it imports `partition-key.ts`, which imports
+only `node:crypto`, and the types of `protocol.ts`). The first three import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
@@ -244,6 +246,19 @@ other partitions keep their pins; the principal stays recorded, and a removal th
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
+
+**The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
+fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the
+rows of the name it gives up (`chunkStoreKeys`: one for the direct route and one for each tunnel) before it raises the generation, and a Delete
+queues the keys of the site's own page partition, which a retirement does not rename. The queue is the `chunks` list of
+`verifier/code-partitions.json`: keys only, salted hashes, so the file names no site, and emptied with the salt. Nothing is queued when the
+profile has no chunk file, which is what a profile that never read Swarm content has. `createChunkDelivery` (`swarm-chunk-forgets.ts`) hands
+the queue to the host as `swarm-forget` requests of at most 256 keys, after each retirement and whenever the host starts listening, and
+drops a batch from the queue only once the host has answered it. The principals whose code read Swarm content (`CodePartitions.noteRead`, recorded before each `swarm.get`, kept in the `read` list of the same file) count with those that kept pins: Delete walks their partitions, and the removal of a profile's separate storage retires theirs even when they never asked the node to keep anything. A host that is not listening is not woken for this: the keys stay on disk and the
+rows go at its next start, which a visit to any verified site brings, so until then the rows are still in the file (under a partition the site's
+code can no longer ask for, except its page's own). A request that fails is logged and sent again; Delete does not fail for it. The queue holds 8192 keys, the oldest dropped first, and a row it no longer names is aged out by the store's cap.
+The removal of a website's separate storage queues the code partition of that profile alone: what the site's page kept under a tunnel's name
+stays until Delete.
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's
