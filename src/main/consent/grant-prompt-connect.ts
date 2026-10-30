@@ -328,7 +328,7 @@ function namedHostsSummary (verb: string, singular: string, plural: string, info
 
 /**
  * A197: at least one declared host is a loopback/private/link-local/...
- * address literal. Every one is named explicitly and NEVER folded into
+ * address literal, or the name `localhost`. Every one is named explicitly and NEVER folded into
  * "and N other sites" -- unlike an ordinary public host, a person cannot
  * reasonably skim past "your own device" or "a computer on your network"
  * the way they can past a domain name, so hiding it behind a count is the
