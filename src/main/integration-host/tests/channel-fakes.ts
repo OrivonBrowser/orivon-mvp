@@ -29,6 +29,8 @@ export interface Rig {
   readonly router: StandardRouter
   readonly sent: ToIntegration[]
   readonly strikes: string[]
+  /** The failure of each ending of the component's background instance the document reported (undefined: it returned). */
+  readonly backgroundEnds: Array<string | undefined>
   readonly seen: Seen[]
   readonly use: ReturnType<typeof createUseCapability>
   readonly ledger: CodeGrantLedger
@@ -74,6 +76,7 @@ export function rig (options: RigOptions = {}): Rig {
   router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
   const sent: ToIntegration[] = []
   const strikes: string[] = []
+  const backgroundEnds: Array<string | undefined> = []
   const channel = createChannel({
     principal,
     send: (message) => { sent.push(message) },
@@ -87,11 +90,12 @@ export function rig (options: RigOptions = {}): Rig {
     functionsOf: (code) => view.functionsFor(code),
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
+    backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
     ...(options.connected === undefined ? {} : { connected: options.connected })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
-  return { channel, router, sent, strikes, seen, use, ledger, answerWith: (next) => { answer = next } }
+  return { channel, router, sent, strikes, backgroundEnds, seen, use, ledger, answerWith: (next) => { answer = next } }
 }
 
 /** The calls the document was sent, in order. */

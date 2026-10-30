@@ -109,6 +109,14 @@ describe('what the question says about a node\'s connection', () => {
 })
 
 describe('adding a node that runs as a page', () => {
+  it('reads the file of an item checked after a node from the pin the node\'s tests made', async () => {
+    const trade = tradeFile()
+    const made = rig({ site: { integrations: [node('a'), standardDeclaration(trade)], files: { ...files, 'trade.json': trade } } })
+    const result = await runnerOf(made, fakeNodes(made)).install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed' })
+    expect(made.registry.view.lookup('TRADE_0_1@' + new URL(ORIGIN).hostname)).not.toBeNull()
+  })
+
   it('starts its host over the pinned bundle before the question, runs the vectors of its groups through the host, ends the host, and records what passed', async () => {
     const made = rig({ site: { integrations: [node('a')], files } })
     const fake = fakeNodes(made)

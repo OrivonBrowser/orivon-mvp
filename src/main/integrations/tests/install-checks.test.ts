@@ -37,21 +37,26 @@ describe('the runnable gate', () => {
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      resolverDeclaration('r', ['.sol']),
       { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
-      { type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA },
       { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
     }
+    expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
     expect(checkDeclaration({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
+  })
+
+  it('lets in a name resolver hosted as a page or as a component, and refuses one hosted as data', () => {
+    expect(codesOf(resolverDeclaration('r', ['.sol']))).toEqual([])
+    expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'component', module: 'r.wasm', hash: SHA })).toEqual([])
+    expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
   it('lets in a tunnel that a page hosts and carries TCP', () => {

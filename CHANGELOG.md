@@ -22,9 +22,15 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **A tunnel for one tab, chosen before the first address**: the tunnel button is now on the new tab. Turn on Nym or your proxy there and the address you type, and every site that tab opens until it closes, goes through it from its first request; on a website that goes through the tab's tunnel the button says "Set for this tab". The new-tab page is not kept in the saved session until it navigates. In a window 640 pixels wide or less the toolbar's navigation buttons and the address bar's padding are 2 to 4 pixels tighter, so the address field keeps its room beside the new button.
 ### Changed
 
+- **A magnifying glass on the Web3 / Web2 search switch**: the chip in the address bar now carries a search icon beside its word, so it reads as the control that picks where a search goes.
+- **The Swarm and IPFS nodes spend less CPU waiting on their sockets**: a wait over 265 sockets costs about a fifth of what it did, every socket readable in one pass of the event loop is answered together, and the nodes' WebAssembly host no longer reads the environment on each call.
 - **Swarm sites opened before load faster**: their chunks are checked on several threads, so the rest of the browser keeps answering while a large page is read back.
 - **A Swarm site opened before opens at once after a restart, without waiting for the Swarm node**: when every chunk a page needs is kept on this computer, the page loads while the node is still starting or has failed; the node is waited for only where a chunk has to come from it. With Swarm switched off in Settings, a site on disk still does not open.
 - **A Swarm feed site opened before opens at once, even offline; a newer version is used from the next load**: the last update a feed was followed to is kept on this computer, checked against its signature each time, and the page opens from it without waiting for the Swarm node or the network; Orivon looks for a newer update in the background; a reload or a later visit shows it, and a page you are reading keeps the version it opened with for the next two minutes, unless another tab loads the same site.
+
+### Fixed
+
+- **Bug reports now include what Orivon's background processes log**: the lines the `.eth`, IPFS and Swarm host (page and file timings, name and gateway failures), the IPFS and Swarm node hosts and the Nym tunnel write, and what one prints as it crashes, went to the app's own stderr and past the log a report carries, and a packaged Windows app has no stderr at all. Main now writes each line to its own log, so the report's "Recent log" shows them: at most 60 a minute from each process, a line printed again and again once with a count, the last few of any overflow with the count, and from the Nym tunnel only its own lines, never the library's.
 
 ## [0.0.12] - 2026-10-28
 

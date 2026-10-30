@@ -1,18 +1,22 @@
-// What an install needs of the host of a network node it tests before anything of the node is written: a way to start the host over
-// the pinned bundle and reach the node's functions through its channel, and a way to end it that clears everything it kept.
+// What an install needs of the host of an integration it tests before anything of it is written (a network node, a page or a
+// component, or a data source that runs as a page): a way to start the host over the pinned bundle and reach the integration's
+// functions through its channel, and a way to end it that clears everything it kept.
 // Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
-import type { NetworkNodeIntegration } from '../../contracts/index.js'
+import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../contracts/index.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 
 /** What a node's host reads of its codes: which functions it provides and how long each may take. */
 export type NodeRegistry = Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
 
-/** One network node to start for its tests, a page or a component. */
+/** An integration that an install tests through a host of its own: a network node (a page or a component) or a data source that runs as a page. */
+export type PageIntegration = NetworkNodeIntegration | DataGatheringIntegration
+
+/** One integration to start for its tests. */
 export interface NodeStart {
-  /** The site that offers the node: the origin of its bundle. */
+  /** The site that offers the page: the origin of its bundle. */
   readonly origin: string
-  readonly declaration: NetworkNodeIntegration
+  readonly declaration: PageIntegration
   /** The hash of the origin's bundle as it is pinned now, which the host serves and nothing else. */
   readonly bundleHash: string
   /** Where the node's codes are read from. Absent, the browser's own standards; an install gives it those with the ones the site defines in the same step. */

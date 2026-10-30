@@ -2,7 +2,7 @@
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import type { Integration, NetworkNodeIntegration } from '../../contracts/index.js'
+import type { Integration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -13,6 +13,7 @@ import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { PageIntegration } from '../integrations/node-hosting.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentSource } from './component-handler.js'
@@ -45,9 +46,10 @@ export function hostProvides (declaration: Integration, functionsOf: FunctionsOf
 
 /**
  * What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has
- * none. `egress` is whether the host is for a type that reaches the network, which an install's test host never is.
+ * none. `egress` is whether the host is for a type that reaches the network, which an install's test host never is; `background` is
+ * whether the person's Background execution switch is on, which an install's test host never has.
  */
-function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean): ComponentLaunch | null {
+function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
   for (const code of providesOf(declaration)) {
     const names = functionsOf(code)
@@ -55,14 +57,14 @@ function componentLaunch (origin: string, modulePath: string, declaration: Integ
     codes[code] = names
   }
   if (Object.keys(codes).length === 0) return null
-  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress, codes }
+  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress, background, codes }
 }
 
 /** The document, the module to check and the launch of a component's host, or null when the declaration names no module this origin can serve or a code it provides has no function. */
-function componentHost (origin: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean): { readonly entryUrl: string, readonly component: ComponentLaunch, readonly module: ComponentSource } | null {
+function componentHost (origin: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean): { readonly entryUrl: string, readonly component: ComponentLaunch, readonly module: ComponentSource } | null {
   if (declaration.module === undefined || declaration.hash === undefined) return null
   const modulePath = modulePathOf(origin, declaration.module)
-  const component = modulePath === null ? null : componentLaunch(origin, modulePath, declaration, functionsOf, egress)
+  const component = modulePath === null ? null : componentLaunch(origin, modulePath, declaration, functionsOf, egress, background)
   return component === null ? null : { entryUrl: `${origin}${COMPONENT_DOCUMENT_PATH}`, component, module: { module: declaration.module, hash: declaration.hash } }
 }
 
@@ -95,7 +97,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     tunnel: egress && first.type === 'tunnel' && hosting === 'page'
   }
   if (hosting === 'component') {
-    const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress')
+    const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress', common.background)
     if (host === null) return null
     return { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash: grant.bundleHash, component: host.module }, component: host.component }
   }
@@ -106,14 +108,14 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
 }
 
 /**
- * The spec of the host an install starts to test a network node before anything of the node is written: the declaration as the site
- * offers it, over the bundle just pinned. A page node runs from its declared entry and a component from the host's own document. It has
- * no network and no reach of its own: a component's Worker may name sockets in its glue, and every one it opens is refused. It is not
- * the host a later start of the installed node makes.
- * Null when the origin or the declaration cannot name a host, the node names no page, or the module of a component is not one this
- * origin can serve or provides a code the browser knows no function of.
+ * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
+ * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
+ * It has no network and no reach of its own: a component's Worker may name sockets in its glue, and every one it opens is refused. It
+ * is not the host a later start of the installed integration makes.
+ * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
+ * can serve or provides a code the browser knows no function of.
  */
-export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
+export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
   const principal = integrationPrincipal(origin, declaration.id)
   if (principal === null) return null
   const common = {
@@ -127,7 +129,7 @@ export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegra
     tunnel: false
   }
   if (effectiveHosting(declaration) === 'component') {
-    const host = componentHost(origin, declaration, functionsOf, false)
+    const host = componentHost(origin, declaration, functionsOf, false, false)
     return host === null ? null : { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash, component: host.module }, component: { ...host.component, offline: true } }
   }
   if (declaration.entry === undefined) return null

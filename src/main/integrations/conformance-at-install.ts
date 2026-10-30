@@ -3,7 +3,8 @@
 // it carries passes its own vectors in the decoder host, and an integration that provides a code passes the vectors of
 // the module that defines it. Nothing here writes; the caller installs what passed.
 import { createHash } from 'node:crypto'
-import type { Integration, NetworkNodeIntegration, StandardIntegration } from '../../contracts/index.js'
+import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
@@ -13,7 +14,8 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
 import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
-import type { StartedNode } from './node-hosting.js'
+import { notRunnable } from './install-refusals.js'
+import type { PageIntegration, StartedNode } from './node-hosting.js'
 import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -46,10 +48,10 @@ export interface ConformanceDeps {
   /** How the vectors of a code reach the integration that provides it. Absent for a code, its vectors that call the integration fail as unavailable. */
   readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
   /**
-   * Starts the host of a network node, a page or a component, over the bundle the install pinned for its tests. Absent, a node cannot
-   * be tested here and is refused. The caller ends what it starts.
+   * Starts the host of a page (a node, or a data source that runs as one) or of a component node over the bundle the install pinned for
+   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
-  readonly startNode?: ((declaration: NetworkNodeIntegration) => Promise<StartedNode>) | undefined
+  readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
 }
 
 export type StandardCheck =
@@ -115,7 +117,12 @@ export async function checkProvides (declaration: Integration, name: string, dep
   for (const code of providesOf(declaration)) {
     const module = deps.registry.lookup(code)
     if (module === null) continue
-    const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable, { groups: deps.registry.groupsFor(code) })
+    const invoke = deps.invokeFor?.(declaration, code)
+    // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
+    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
+      return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
+    }
+    const report = await runConformance(module, invoke ?? unavailable, { groups: deps.registry.groupsFor(code) })
     if (report.failed.length > 0) {
       console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
       return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
@@ -132,11 +139,11 @@ export async function checkProvides (declaration: Integration, name: string, dep
 }
 
 /**
- * A node that runs as a page or as a component, tested through its host: the host is started over the pinned bundle with no network
- * and no grant, the vectors of each code it provides go through its channel, and the host is ended before the answer, whatever the
- * answer is. A node whose host cannot be ended is refused, since what it kept could not be cleared.
+ * A node (a page or a component) or a data source that runs as a page, tested through its host: the host is started over the pinned
+ * bundle with no network and no grant, the vectors of each code it provides go through its channel, and the host is ended before the
+ * answer, whatever the answer is. One whose host cannot be ended is refused, since what it kept could not be cleared.
  */
-export async function checkNode (declaration: NetworkNodeIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
   const { name } = declaration
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration)

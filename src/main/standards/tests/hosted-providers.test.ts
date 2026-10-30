@@ -65,7 +65,7 @@ describe('the providers of integrations that run in a host of their own', () => 
     const { hosted, row } = setup()
     const provider = hosted.providerFor(row('mine') ?? (() => { throw new Error('no row') })())
     expect(provider).toMatchObject({ id: PRINCIPAL, name: 'MINE', codes: ['ETH_NET_0_1'] })
-    expect(provider?.where).toContain('site.example')
+    expect(provider?.where).toBe('a hidden page of site.example')
   })
 
   it('answer the groups of a code that the declaration provides, so a node declared for the read profile is never asked to send', () => {
@@ -95,7 +95,7 @@ describe('the providers of integrations that run in a host of their own', () => 
     expect(service.install(installed(component, 'CALC_0_1@site.eth')).ok).toBe(true)
     const row = service.entries().find((entry) => entry.id === `${ORIGIN}#wasm`)
     expect(row).toBeDefined()
-    expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'] })
+    expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'], where: 'a hidden program of site.example' })
   })
 })
 

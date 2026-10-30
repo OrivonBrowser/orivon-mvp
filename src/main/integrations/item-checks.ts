@@ -4,6 +4,7 @@
 import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
@@ -50,9 +51,11 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       const checked = await checkStandard(declaration, deps.conformance)
       return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
     }
-    case 'network-node': {
+    case 'network-node': case 'data-gathering': {
       const hosting = effectiveHosting(declaration)
-      if (hosting !== 'page' && hosting !== 'component') break
+      // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
+      const throughHost = declaration.type === 'network-node' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
+      if (!throughHost) break
       const tested = await checkNode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
     }

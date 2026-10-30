@@ -14,7 +14,8 @@ import type { DeliveryLadderResult, DeliveryLevel, PinCoverageEvidence } from '.
 import { ddocVerdict } from '../../trust/ddoc.js'
 import type { DdocVerdict, PublishedTree } from '../../trust/ddoc.js'
 import { displayedLevel, isContentAddressed, websiteLevel } from '../../trust/website-level.js'
-import type { ScoreLevel, WebsiteLevel } from '../../trust/website-level.js'
+import { UNRATED_SOURCE_LEVEL } from '../../trust/website-level.js'
+import type { ScoreLevel, SourceCap, WebsiteLevel } from '../../trust/website-level.js'
 import { evaluationListsNames, scoreIdOf } from '../../trust/score-provider.js'
 import { domainBinding, judgedLevelCounts } from '../../trust/domain-binding.js'
 import type { DomainBinding, HomeFacts } from '../../trust/domain-binding.js'
@@ -69,6 +70,10 @@ export interface SiteTrust {
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
+  /** What the source that loaded this page lends it, when it is one Orivon does not ship (`../../trust/website-level.ts`); `undefined` for a built-in source. */
+  readonly sourceCap: SourceCap | undefined
+  /** The source's cap is why `displayedLevel` is lower than the page's own level. */
+  readonly cappedBySource: boolean
   /** `level.level`, a judged level over it, or `levelOverride` -- what every surface should
    * actually show (`../../trust/website-level.js`'s `displayedLevel`). */
   readonly displayedLevel: ScoreLevel
@@ -97,6 +102,8 @@ export interface Web3Score {
   readonly asking: boolean
   readonly delivery: DeliveryLevel
   readonly deliveryOverridden: boolean
+  /** The name of the source whose own level lowers `level`, when one does. */
+  readonly cappedBy?: string | undefined
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
   readonly localDev: boolean
   /** The level is the one this browser observed (2) and no provider has judged the page: its mark reads "Web?", not "Web2.5". */
@@ -119,6 +126,7 @@ export function web3Score (trust: SiteTrust | null): Web3Score | null {
   return {
     level: trust.displayedLevel,
     overridden,
+    cappedBy: trust.cappedBySource ? trust.sourceCap?.source : undefined,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
     disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
     warnings: trust.mix.warnings,
@@ -197,6 +205,8 @@ export function buildSiteTrust (
     name: name === undefined ? undefined : { line: name.line, rows: name.rows, loadedFrom: name.loadedFrom },
     server: name?.content !== undefined && 'server' in name.content ? { host: name.content.server, protected: name.content.protected } : undefined,
     levelOverride,
+    sourceCap: undefined,
+    cappedBySource: false,
     judged: { status: 'off' },
     mix: NO_MIX,
     judgedShown: false,
@@ -209,6 +219,21 @@ export function buildSiteTrust (
     deliveryOverride,
     displayedDelivery: deliveryOverride ?? delivery.level
   }
+}
+
+/** The level the Web3 Score providers rate the source of a row at, asking them for at most `waitMs`; `not rated` when none has. */
+export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated'>
+
+/**
+ * What the source that loaded a page lends it: nothing is capped for a source Orivon ships, and a source an installed integration brought lends its own
+ * level, or no more than Level 2 when nobody has rated it (`../../trust/website-level.ts`).
+ */
+export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'builtIn' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+  if (loaded === undefined || loaded.builtIn) return undefined
+  const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
+  return rating === 'not rated'
+    ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }
+    : { level: rating.level, source: loaded.name, rated: true, by: rating.by }
 }
 
 /** The page's content identity, in the form a Web3 Score provider files it under, when DDOC holds:
@@ -253,12 +278,13 @@ export function listsNames (verdict: ProviderVerdict): boolean {
  * on the trust for the page to explain, and the displayed level is what this browser observed.
  * `judged` is the verdict of the provider whose level the mix shows (`../../trust/score-mix.ts`).
  */
-export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement, mix: Mix = NO_MIX): SiteTrust {
+export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, placement: Placement, mix: Mix = NO_MIX, sourceCap?: SourceCap): SiteTrust {
   const judgedLevel = judged.status === 'judged' ? judged.evaluation.trustlessity.level : undefined
   const names = judged.status === 'judged' ? judged.evaluation.names : []
   const bound = placement.rule === 'names' ? nameBinding(names, placement.at) : undefined
   const counted = bound !== undefined ? judgedLevelCountsAt(bound) : placement.rule === 'home' && judgedLevelCounts(placement.home.binding)
-  const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined)
+  const uncapped = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined)
+  const shown = displayedLevel(trust.level.level, trust.levelOverride, counted ? judgedLevel : undefined, sourceCap)
   const observedOrOverride = displayedLevel(trust.level.level, trust.levelOverride)
   const home = placement.rule === 'home' ? placement.home : undefined
   return {
@@ -266,6 +292,8 @@ export function withProviderVerdict (trust: SiteTrust, judged: ProviderVerdict, 
     judged,
     mix,
     judgedShown: shown !== observedOrOverride,
+    sourceCap,
+    cappedBySource: shown < uncapped,
     judgedElsewhere: judged.status === 'judged' && !counted &&
       (placement.rule === 'names' || displayedLevel(trust.level.level, trust.levelOverride, judgedLevel) !== observedOrOverride),
     nameBinding: judged.status === 'judged' ? bound : undefined,

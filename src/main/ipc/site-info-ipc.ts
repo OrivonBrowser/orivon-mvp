@@ -14,11 +14,14 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../channels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import { parseInternalUrl } from '../pages/internal-pages.js'
+import type { InternalPageId } from '../pages/internal-pages.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { SiteInfo } from '../permissions/site-info.js'
 import { switchedOffUses } from '../permissions/site-uses.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
+import { scoreFilterBlocks } from '../browsing/score-filter-enforcer.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
@@ -185,15 +188,18 @@ export function registerSiteInfoIpc (
   closePopup: () => void = () => {},
   openHome: (domain: string) => void = () => {},
   openScoreHelp: () => void = () => {},
-  openSupport: (url: string) => void = () => {}
+  openSupport: (url: string) => void = () => {},
+  openInternal: (page: InternalPageId, path: string) => void = () => {}
 ): void {
   // Rows the person switched off here stay in the list, off, until this popup closes, so the switch can be put back; a new popup starts with none.
   const switchedOff = switchedOffUses()
-  // A website the person opened through their proxy from a routed app says so, in the tab the popover is about.
+  // What the popover says of the tab it is about: a website opened through the proxy from a routed app, and the requests a block list cancelled.
   const withRoute = (info: SiteInfo): SiteInfo => {
     const routed = controller.inSession(info, activeWebContents()?.session)
     const uses = switchedOff.merge(routed.uses)
-    return uses === routed.uses ? routed : { ...routed, uses }
+    const shown = uses === routed.uses ? routed : { ...routed, uses }
+    const blocked = scoreFilterBlocks.of(activeWebContents())
+    return blocked === 0 ? shown : { ...shown, blockedByLists: blocked }
   }
   // After the site's service workers are gone, and on every tab of the site: a worker the old source registered would answer a reload sent sooner from its own cache, and a tab left alone would go on showing the old source's page.
   const reloadForChoice = async (): Promise<void> => {
@@ -341,9 +347,11 @@ export function registerSiteInfoIpc (
       case 'openTunnelSettings':
         openSettings(command.everywhere === true ? '/tunnels#route-everywhere' : '/tunnels')
         return
-      case 'openLoadOrder':
-        openSettings(LOAD_ORDER_PLACE.settingsPath)
+      case 'openLoadOrder': {
+        const place = parseInternalUrl(LOAD_ORDER_PLACE.url)
+        if (place !== null) openInternal(place.page, place.path)
         return
+      }
       case 'openExtensions':
         openExtensions()
         return

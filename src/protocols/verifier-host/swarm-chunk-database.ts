@@ -5,13 +5,15 @@
 // Everything here is an optimisation: an error is logged once and the chunk is fetched again. README.md's Design
 // notes say why the file is shaped as it is.
 
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { feedUpdateAddress, MAX_CHUNK_BYTES, MAX_SOC_BYTES, verifyCac } from '../swarm/chunk.js'
 import type { FeedId } from '../swarm/feed.js'
 import { partitionStoreKey } from './partition-key.js'
-import { swarmChunkFile, swarmChunkFileSet, swarmChunkFilesIn } from './swarm-chunk-files.js'
+import { removeOtherChunkFiles, swarmChunkFile, swarmChunkFileSet } from './swarm-chunk-files.js'
+import { isDamage, reasonOf } from './swarm-chunk-faults.js'
+import { dropQueued, forgetSites, isPartitionKey } from './swarm-chunk-forget.js'
 import { attach, feedKey, indexOf, OtherSchema } from './swarm-chunk-schema.js'
 import type { Statements } from './swarm-chunk-schema.js'
 
@@ -40,9 +42,6 @@ const MAX_NOTED = 32_768
 const EVICT_BATCH = 256
 const MINUTE_MS = 60_000
 const ADDRESS = /^[0-9a-f]{64}$/
-/** SQLite's primary result codes for a file that is not, or is no longer, a sound database (SQLITE_CORRUPT, SQLITE_NOTADB). */
-const DAMAGED = [11, 26]
-
 interface Waiting {
   readonly site: string
   readonly address: string
@@ -64,22 +63,6 @@ interface Found {
   /** A blob in every row this writes; SQLite would hold any other value a hand-edited file puts there. */
   readonly bytes: unknown
   readonly size: number
-}
-
-/** Why an operation failed, without the paths or text an error may carry. */
-function reasonOf (error: unknown): string {
-  if (typeof error === 'object' && error !== null) {
-    const { errstr, code } = error as { errstr?: unknown, code?: unknown }
-    if (typeof errstr === 'string') return errstr
-    if (typeof code === 'string') return code
-  }
-  return 'unknown error'
-}
-
-/** Whether `error` says the file is damaged, as against busy, full, unreadable or anything else a retry or a person could mend. */
-function isDamage (error: unknown): boolean {
-  const code = (error as { errcode?: unknown } | null)?.errcode
-  return typeof code === 'number' && DAMAGED.includes(code & 0xff)
 }
 
 export class SwarmChunkDatabase {
@@ -107,7 +90,7 @@ export class SwarmChunkDatabase {
   constructor (private readonly options: SwarmChunkDatabaseOptions) {
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES
     this.now = options.now ?? Date.now
-    this.removeOthers()
+    removeOtherChunkFiles(this.options.dir, this.options.salt)
   }
 
   /** The chunk `address` that `partition`'s pages kept, checked against its address again; undefined when there is none or it fails. */
@@ -314,6 +297,28 @@ export class SwarmChunkDatabase {
     if (this.touched.size > 0) this.schedule()
   }
 
+  /**
+   * Deletes every row kept under the partition keys `sites` (`partitionStoreKey`), the feed updates followed under them, and what still
+   * waits to be written for them; says how many chunk rows went. Unlike the rest of this class it throws when rows may remain.
+   */
+  forget (sites: readonly string[]): number {
+    if (!sites.every(isPartitionKey)) throw new Error('a site to forget is not a partition key')
+    const keys = new Set(sites)
+    dropQueued(keys, [this.waiting, this.touched, this.noted])
+    if (keys.size === 0 || (this.statements === undefined && !existsSync(join(this.options.dir, swarmChunkFile(this.options.salt))))) return 0
+    const statements = this.use()
+    if (statements === undefined) throw new Error('the chunk store could not be opened')
+    try {
+      const { removed, freed } = this.write(() => forgetSites(statements, keys))
+      this.bytes = Math.max(0, this.bytes - freed)
+      return removed
+    } catch (error) {
+      this.fail('write', error)
+      if (!isDamage(error)) throw error
+      return 0
+    }
+  }
+
   /** Writes what waits and lets go of the file; a later use opens it again. */
   close (): void {
     this.flush()
@@ -482,18 +487,5 @@ export class SwarmChunkDatabase {
     this.clock = opened.clock
     this.clockWall = undefined
     this.options.log?.(`swarm: the chunk store opened with ${String(this.bytes)} bytes kept`)
-  }
-
-  /** The files of every other salt are no one's now: main deletes them when data is cleared, and a file it could not delete goes at the next start of the host. */
-  private removeOthers (): void {
-    let names: string[]
-    try {
-      names = readdirSync(this.options.dir)
-    } catch {
-      return
-    }
-    for (const name of swarmChunkFilesIn(names, this.options.salt)) {
-      try { rmSync(join(this.options.dir, name), { force: true }) } catch { /* a locked file goes at the next start */ }
-    }
   }
 }

@@ -21,6 +21,9 @@ export type RefusalCode =
   | 'bare-code'
   | 'foreign-definer'
   | 'revoked'
+  | 'library-source'
+  | 'reserved-namespace'
+  | 'unroutable-namespace'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -114,3 +117,12 @@ export const foreignDefiner = (code: StandardCode, definer: string, host: string
 
 export const revoked = (reason: string): Refusal =>
   refusal('revoked', `Orivon has turned this integration off: ${reason}`)
+
+export const libraryNeedsKeptSite = (origin: string): Refusal =>
+  refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)
+
+export const reservedNamespace = (namespace: string): Refusal =>
+  refusal('reserved-namespace', `${namespace} is a name the internet or Orivon already uses, so no name resolver can claim it.`)
+
+export const unroutableNamespace = (namespace: string): Refusal =>
+  refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

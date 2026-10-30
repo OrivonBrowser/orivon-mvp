@@ -21,19 +21,41 @@ export function isScoreLevel (level: number): level is ScoreLevel {
   return level === 1 || level === 2 || level === 3 || level === 4
 }
 
+/** The most a page's source lends it: the source's own level. `rated` is false for a source nobody has judged, which lends no more than `UNRATED_SOURCE_LEVEL`. */
+export interface SourceCap {
+  readonly level: ScoreLevel
+  /** The source, by the name the person reads it under. */
+  readonly source: string
+  readonly rated: boolean
+  /** Who rated it, when someone did. */
+  readonly by?: string
+}
+
+/** The level an installed source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
+export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
+
+/** The sentence that says why a page shows less than its own level. */
+export function sourceCapNote (cap: SourceCap): string {
+  const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
+  return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
+}
+
 /** The level to show: the override when one exists, then a provider's judged
- * Level 3 or 4, then what this browser observed. A judged level counts only
+ * Level 3 or 4, then what this browser observed, and never more than the source
+ * that loaded the page lends (`sourceCap`: the page shows no more trust than its
+ * source has). A judged level counts only
  * over Level 2: it describes the files an identifier names, and only DDOC
  * shows those are the files served. Levels 1 and 2 are observed, so a judged
  * 1 or 2 only says 3 and 4 are not met. Grant warnings read only the
  * developer override, never this, so a provider cannot silence one (ADR-0054). */
-export function displayedLevel (observed: ObservedLevel, override: ScoreLevel | undefined, judged?: number): ScoreLevel {
+export function displayedLevel (observed: ObservedLevel, override: ScoreLevel | undefined, judged?: number, sourceCap?: SourceCap): ScoreLevel {
   if (override !== undefined) return override
-  return observed === 2 && judged !== undefined && judged >= 3 && isScoreLevel(judged) ? judged : observed
+  const shown = observed === 2 && judged !== undefined && judged >= 3 && isScoreLevel(judged) ? judged : observed
+  return sourceCap === undefined ? shown : Math.min(shown, sourceCap.level) as ScoreLevel
 }
 
-/** What a `.eth` site's content is known by: a CID (`cid`), a DDOC hash tree (`tree`, the bundle hash) or only a web server (`server`). */
-export type ContentEvidence = CidEvidence | TreeEvidence | ServerEvidence
+/** What a `.eth` site's content is known by: a CID (`cid`), a DDOC hash tree (`tree`, the bundle hash), the identity a source reported (`identity`) or only a web server (`server`). */
+export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | ServerEvidence
 
 /** A `.eth` site's content, as the verifier served it now or as an installed app's pin recorded it. */
 export interface CidEvidence {
@@ -44,6 +66,15 @@ export interface CidEvidence {
   /** The Ethereum node, by the name the person sees, that said where the name points without proving it. */
   readonly unprovenBy?: string
   /** A file of a live page that failed its check from every source. */
+  readonly failedResource?: string
+}
+
+/** What a source that is neither IPFS, Swarm nor DDOC checked its bytes against: `<type>:<value>`, which the record type allows (`arw:`, `btmh:`, `btih:`). */
+export interface IdentityEvidence {
+  readonly source: 'live'
+  readonly identity: string
+  readonly pointersVerified: boolean
+  readonly unprovenBy?: string
   readonly failedResource?: string
 }
 
@@ -93,7 +124,7 @@ export interface WebsiteLevel {
   readonly assessable: Assessable | undefined
 }
 
-function contentLevel (content: CidEvidence | TreeEvidence): { level: ObservedLevel, because: string } {
+function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): { level: ObservedLevel, because: string } {
   if (content.failedResource !== undefined) {
     return { level: 1, because: `A file of this site failed its check from every source and was not shown (${content.failedResource}). Someone may be tampering with it.` }
   }
@@ -142,5 +173,15 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
     return { ...hostedLevel(ddoc, servedFromPin), assessable: bundleHash !== undefined ? { kind: 'bundle-hash', value: bundleHash } : undefined }
   }
   if ('server' in content) return { ...serverLevel(content), assessable: undefined }
+  if ('identity' in content) return { ...contentLevel(content), assessable: assessableOf(content.identity) }
   return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
+}
+
+const IDENTITY_KINDS: ReadonlySet<string> = new Set<AssessableKind>(['arw', 'btmh', 'btih'])
+
+/** What a provider files an identity a source reported under: its prefix and the rest; none for a prefix no provider takes, whatever a source says. */
+function assessableOf (identity: string): Assessable | undefined {
+  const colon = identity.indexOf(':')
+  const kind = identity.slice(0, colon)
+  return colon > 0 && IDENTITY_KINDS.has(kind) ? { kind: kind as AssessableKind, value: identity.slice(colon + 1) } : undefined
 }

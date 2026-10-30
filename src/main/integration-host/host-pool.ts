@@ -19,7 +19,7 @@ export interface HostSpec {
   readonly declarationId: string
   /**
    * `installed`: a row of the registry. `on-the-fly`: an integration its own site used with no install. `install-check`: a network node
-   * (a page or a component) an install is testing before it writes anything; it never outlives the install.
+   * (a page or a component) or a data source an install is testing before it writes anything; it never outlives the install.
    */
   readonly kind: 'installed' | 'on-the-fly' | 'install-check'
   /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
@@ -39,6 +39,12 @@ export interface HostSpec {
   readonly component?: ComponentLaunch
 }
 
+/** What happened to a host, for whoever keeps its health: its document came up, it stopped when nobody asked it to, or it is gone. */
+export type HostEvent =
+  | { readonly kind: 'up' }
+  | { readonly kind: 'down', readonly reason: string, readonly restarting: boolean }
+  | { readonly kind: 'exit' }
+
 export type AcquireRefusal = 'unknown' | 'private-window' | 'at-capacity' | 'ending' | 'restarting' | 'closed'
 
 export type AcquireResult =
@@ -54,6 +60,8 @@ export interface HostPoolDeps {
   readonly busy?: (principal: Principal) => boolean
   readonly clearStorage: (origin: string, declarationId: string) => Promise<void>
   readonly onMessage?: (principal: Principal, message: HostMessage) => void
+  /** Told of each host's life, whether the host was started by an acquire or by the supervisor's restart. */
+  readonly onEvent?: (principal: Principal, event: HostEvent) => void
   readonly log?: (message: string) => void
   readonly now?: () => number
   readonly setTimer?: (callback: () => void, ms: number) => unknown
@@ -69,6 +77,12 @@ export interface HostPool {
   acquire: (principal: Principal, resolve: () => HostSpec | null) => Promise<AcquireResult>
   /** Marks the host as just used, for the order hosts are put to sleep in. */
   touch: (principal: Principal) => void
+  /**
+   * Puts the host of `principal` to sleep: its process exits, nothing counts as a crash and nothing starts it again, and a later
+   * acquire starts a new one. Its session keeps what it stored. Resolves once the process has left; rejects when it does not
+   * leave in time. Does nothing for a principal with no host, or one being ended.
+   */
+  sleep: (principal: Principal) => Promise<void>
   /**
    * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
    * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
@@ -173,12 +187,17 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           adapter.on('exit', () => {
             if (entry.adapter === adapter) entry.adapter = undefined
             for (const wake of entry.exitWaiters.splice(0)) wake()
+            deps.onEvent?.(entry.spec.principal, { kind: 'exit' })
           })
+          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${entry.spec.principal}: a listener of its start failed: ${String(error)}`) })
           return adapter
         },
         config: () => ({}),
         events: {
-          down: (reason, restarting) => { deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`) },
+          down: (reason, restarting) => {
+            deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`)
+            deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting })
+          },
           message: (message) => { deps.onMessage?.(entry.spec.principal, message) }
         },
         ...(deps.setTimer === undefined ? {} : { setTimer: deps.setTimer }),
@@ -237,6 +256,13 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return { ok: false, reason: 'failed', detail: opened.reason }
   }
 
+  const sleepNow = async (principal: Principal): Promise<void> => {
+    const entry = entries.get(principal)
+    if (entry === undefined || entry.stopping || endings.has(principal)) return
+    entry.supervisor.idle()
+    await exited(entry)
+  }
+
   const end = async (principal: Principal): Promise<void> => {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
@@ -262,6 +288,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       const entry = entries.get(principal)
       if (entry !== undefined) entry.lastUsed = now()
     },
+    sleep: async (principal) => { await inTurn(async () => { await sleepNow(principal) }) },
     end,
     principalOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.principal,
     adapterOf: (principal) => {
