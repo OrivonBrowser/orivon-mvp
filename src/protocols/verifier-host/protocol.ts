@@ -388,8 +388,8 @@ export interface HostLoadChoice {
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. */
-  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }

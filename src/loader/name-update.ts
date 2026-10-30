@@ -21,8 +21,33 @@ import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, save
 import { leafOf } from './leaf-hash.js'
 import { integrationFactsAgainst, pinnedManifest } from './update-route.js'
 
-/** A name is looked up at most this often per origin; in memory, so a restart checks at once. */
-export const NAME_CHECK_INTERVAL_MS = 5 * 60_000
+/** A name is looked up at most this often per origin, so that the tabs of one app opening together make one lookup; in memory, so a restart checks at once. */
+export const NAME_CHECK_INTERVAL_MS = 30_000
+
+type UpdateOffered = Extract<LoadResult, { outcome: 'update-available' }>
+
+/** What reading an offered root costs: its manifest, and what it changes among the integrations the pin holds. Both are fixed by the pair of roots; the name's answer adds the rest on every check. */
+interface ReadOffer {
+  readonly fromCid: string
+  readonly toCid: string
+  readonly manifest: Manifest
+  readonly integrationsChanged: UpdateOffered['integrationsChanged']
+}
+
+/** The offer for `content`, the name's answer now: the record it came by, who answered and whether its pointers were proven are read from that answer, whatever an earlier offer of the same root held. */
+function offerOf (origin: string, read: ReadOffer, content: ContentAddress): UpdateOffered {
+  return {
+    outcome: 'update-available',
+    canonicalOrigin: origin,
+    fromCid: read.fromCid,
+    toCid: read.toCid,
+    ...(content.record === undefined ? {} : { record: content.record }),
+    manifest: read.manifest,
+    pointersVerified: content.pointersVerified,
+    ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }),
+    ...(read.integrationsChanged === undefined ? {} : { integrationsChanged: read.integrationsChanged })
+  }
+}
 
 /** What the update decision in `./index.ts` is given, so this file never imports it back. */
 export type DecideAndRoute = (
@@ -73,6 +98,8 @@ export function createNameUpdates (
   decideAndRoute: DecideAndRoute
 ): NameUpdates {
   const checkedAt = new Map<string, number>()
+  /** What each origin's name last offered. What a root holds never changes, so while the name stays there a check costs its proof alone, for however long the offer stays open. */
+  const offers = new Map<string, ReadOffer>()
 
   /** The same files under a new root: the manifest is byte-identical to the pinned one. */
   async function sameManifest (origin: string, pin: PinRecord, bytes: Uint8Array): Promise<boolean> {
@@ -86,14 +113,22 @@ export function createNameUpdates (
     const content = await contentOf(origin)
     if (content !== undefined && 'outcome' in content) return content
     if (content === undefined) return undefined
+    // Only once the name has answered: one that could not be asked is asked again at the next hint.
     checkedAt.set(origin, options.now())
+    return await comparedToPin(hintedUrl, origin, pin, content, context)
+  }
 
+  /** What `content`, the name's content now, means for the pin. */
+  async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentAddress, context: LoadContext): Promise<LoadResult> {
     const fromCid = pin.content?.cid
     if (content.cid === fromCid) {
       const previous = await loadCheckRecord(options.storage, origin)
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), previous?.validators, previous?.manifestLeaf ?? await pinnedManifestLeaf(options.storage, origin)))
       return { outcome: 'up-to-date', canonicalOrigin: origin, atPinnedContent: true }
     }
+
+    const kept = offers.get(origin)
+    if (kept !== undefined && kept.fromCid === (fromCid ?? '') && kept.toCid === content.cid) return offerOf(origin, kept, content)
 
     const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, content.cid)
     if (read.kind === 'unread') return { outcome: 'rejected', reason: `the manifest at ${origin}'s new content could not be read: ${read.reason}` }
@@ -108,18 +143,9 @@ export function createNameUpdates (
       await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})
     }
     const pinned = await pinnedManifest(options.storage, origin, pin)
-    const facts = integrationFactsAgainst(pinned, read.manifest)
-    return {
-      outcome: 'update-available',
-      canonicalOrigin: origin,
-      fromCid: fromCid ?? '',
-      toCid: content.cid,
-      ...(content.record === undefined ? {} : { record: content.record }),
-      manifest: read.manifest,
-      pointersVerified: content.pointersVerified,
-      ...(content.answeredBy === undefined ? {} : { answeredBy: content.answeredBy }),
-      ...(facts === undefined ? {} : { integrationsChanged: facts })
-    }
+    const offered: ReadOffer = { fromCid: fromCid ?? '', toCid: content.cid, manifest: read.manifest, integrationsChanged: integrationFactsAgainst(pinned, read.manifest) }
+    offers.set(origin, offered)
+    return offerOf(origin, offered, content)
   }
 
   async function apply (hintedUrl: string, origin: string, toCid: string, context: LoadContext): Promise<LoadResult> {
