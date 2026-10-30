@@ -20,6 +20,7 @@
 //      reads a grant back, only ever writes one forward via broker.grant().
 
 import { decideGrantRequest, isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { patternSetFromGrants, widensAuthority } from '../../broker/policy/update.js'
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts/index.js'
@@ -203,14 +204,12 @@ async function requestGrantOnce (
   const decision = decideGrantRequest(manifest, request.capability, request.patterns)
   if (!decision.allowed) return false
 
-  // Decision 10: a capability the person refused (a pressed Deny here, or the
-  // site-info switch) resolves false with no prompt at all, however often a
-  // page calls requestGrant for it. `install-consent.ts`'s own accept, an
-  // update prompt's Allow for it, and `clearDeclinedCapability` below are the
-  // only ways off this list -- an old "no" is retired by a "yes", never by
-  // asking again.
+  // A capability the person refused (a pressed Deny here, or the site-info switch) resolves with no prompt at all,
+  // however often a page calls requestGrant for it: false, except for patterns a grant already held covers, which
+  // are true. A refusal and a live grant can coexist (a Deny of more than is held keeps what is held), and the held
+  // patterns stay answerable. Only the key's switch turned on again, or an Allow elsewhere, retires the refusal.
   const declined = await broker.declinedCapabilitiesFor(origin)
-  if (declined?.includes(request.capability) === true) return false
+  if (declined?.includes(request.capability) === true) return await heldCovers(broker, origin, request.capability, decision.patterns)
 
   // The caller's own IPC transport times out a call it has waited too long
   // for (A153) well before withOriginTurn's queue necessarily reaches this
@@ -222,7 +221,7 @@ async function requestGrantOnce (
     if (abandoned?.aborted === true) return false
     // A Deny pressed for an earlier call of this turn queue (the same capability at other patterns, or from another tab)
     // refuses this one too: read again now that its turn has come, not only when it was queued.
-    if ((await broker.declinedCapabilitiesFor(origin))?.includes(request.capability) === true) return false
+    if ((await broker.declinedCapabilitiesFor(origin))?.includes(request.capability) === true) return await heldCovers(broker, origin, request.capability, decision.patterns)
     // The signal travels with the question: a question drawn in a tab that is
     // not in front waits for the tab, and the origin's turn is held meanwhile,
     // so a call that gave up has to be able to take its question back.
@@ -270,7 +269,7 @@ async function requestGrantOnce (
   if (!revalidated.allowed) return false
 
   await broker.grant(origin, request.capability, revalidated.patterns)
-  // A172(3): this is a SECOND door to a grant -- install-consent.ts's own
+  // This is a SECOND door to a grant -- install-consent.ts's own
   // all-or-nothing accept clears an origin's whole declined-consent record
   // because it just re-asked about everything the manifest declares
   // ("an old no cannot outlive a yes", that file's header); this door only
@@ -279,6 +278,16 @@ async function requestGrantOnce (
   // about -- alone.
   await clearDeclinedCapability(broker, origin, request.capability)
   return true
+}
+
+/** True when the grant `origin` holds for `capability` already covers `patterns`: what a refusal does not take back. */
+async function heldCovers (broker: Broker, origin: string, capability: CapabilityKind, patterns: readonly Pattern[]): Promise<boolean> {
+  try {
+    const held = patternSetFromGrants(await broker.app.grants(origin))
+    return Object.hasOwn(held, capability) && !widensAuthority(held, { [capability]: patterns })
+  } catch {
+    return false
+  }
 }
 
 /**

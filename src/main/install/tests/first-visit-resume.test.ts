@@ -129,6 +129,24 @@ describe('an app that was allowed and is not yet pinned', () => {
 
       expect(h.capabilityPrompt).toHaveBeenCalledTimes(1)
       expect(Object.keys(h.capabilityPrompt.mock.calls[0]?.[2] ?? {})).toEqual(['tcp.connect'])
+      expect(h.capabilityPrompt.mock.calls[0]?.[4]).toEqual([])
+      expect(await grantsOf(h)).toEqual(['tcp.connect'])
+      expect(await h.broker.declinedCapabilitiesFor(h.origin)).toEqual(['fs'])
+      h.hooks()?.onBadData({ differing: [] })
+      await settled(result)
+    })
+
+    it('follows a version with no question when the only thing that grew is a limit on a capability the person refused', async () => {
+      const before: Manifest = { ...MANIFEST, capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 1024 } } }
+      const after: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 4096 } } }
+      const h = harness({ reads: [{ ...readOf(VERIFIED), manifest: before } as FirstManifest, nextRead(after)], declarations: [DECLARED, { kind: 'declared', declaration: NEXT_TREE }] })
+      const result = await run(h, present, undefined, LATE)
+      await h.broker.revokePersisted(h.origin, 'fs')
+      await addDeclinedCapability(h.broker, h.origin, 'fs')
+
+      await h.hooks()?.adopt?.((await asNext(h, before)) as NonNullable<Awaited<ReturnType<typeof asNext>>>)
+
+      expect(h.capabilityPrompt).not.toHaveBeenCalled()
       expect(await grantsOf(h)).toEqual(['tcp.connect'])
       expect(await h.broker.declinedCapabilitiesFor(h.origin)).toEqual(['fs'])
       h.hooks()?.onBadData({ differing: [] })

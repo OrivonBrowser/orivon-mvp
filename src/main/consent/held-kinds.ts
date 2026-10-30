@@ -3,7 +3,7 @@
 // the person holds cover the ones asked, and no limit the patterns cannot show (a quota, a curve, a socket count) grew.
 // When the manifest in force cannot be read that last fact is unknown, and no row is marked.
 
-import { widensInvisibleLimits } from '../../broker/policy/manifest-patterns.js'
+import { widensAskedLimits } from '../../broker/policy/manifest-patterns.js'
 import { patternSetFromGrants, widensAuthority } from '../../broker/policy/update.js'
 import type { PatternSet } from '../../broker/policy/update.js'
 import type { Broker } from '../../broker/broker-contracts.js'
@@ -11,7 +11,7 @@ import type { Capabilities, CapabilityKind, Manifest } from '../../contracts/ind
 
 /** The kinds of `asked` that `granted` covers in full, none at all when a limit grew from `previous` to `next`. */
 export function heldInFull (granted: PatternSet, previous: Capabilities | undefined, next: Capabilities, asked: PatternSet): readonly CapabilityKind[] {
-  if (previous === undefined || widensInvisibleLimits(previous, next)) return []
+  if (previous === undefined || widensAskedLimits(previous, next, asked)) return []
   // Every key here was set by patternSetFromCapabilities itself, so this cast trusts nothing untrusted.
   return (Object.keys(asked) as readonly CapabilityKind[]).filter((kind) => Object.hasOwn(granted, kind) && !widensAuthority(granted, { [kind]: asked[kind] }))
 }

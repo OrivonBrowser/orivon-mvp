@@ -9,7 +9,7 @@ import type { BadData, LiveHooks, LiveVersion } from '../../loader/serve/live-se
 import type { CapabilityKind } from '../../contracts/index.js'
 import { decideUpdate, patternSetFromGrants } from '../../broker/policy/update.js'
 import type { PatternSet } from '../../broker/policy/update.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../../broker/policy/manifest-patterns.js'
+import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { grantChangedCapabilities } from '../consent/grant-changed-capabilities.js'
 import { heldInFull } from '../consent/held-kinds.js'
 import { clearDeclinedCapabilities } from '../consent/request-grant.js'
@@ -185,7 +185,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       previouslyDeclaredPatterns: patternSetFromCapabilities(current.read.manifest.capabilities)
     })
     if (decision === 'rollback-choice') return 'refuse'
-    return decision === 'capability-prompt' || widensInvisibleLimits(current.read.manifest.capabilities, manifest.capabilities) ? 'ask' : 'none'
+    return decision === 'capability-prompt' || widensAskedLimits(current.read.manifest.capabilities, manifest.capabilities, asked) ? 'ask' : 'none'
   }
 
   /** What the person is asked when a new version declares more: the question a pinned app's update asks, with its answer "keep the current version". */

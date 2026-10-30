@@ -345,6 +345,25 @@ describe('createLoader: refetch against an existing pin', () => {
       expect(result.outcome).toBe('needs-reconsent')
     })
 
+    it('a limit that grew on a refused kind is no question beside a held one: the held rows are not asked about again', async () => {
+      const storage = memoryStorage()
+      const tcp = { net: { tcp: { connect: ['api.example.com:443'] } } }
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { ...tcp, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+      const biggerRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { ...tcp, fs: { quotaBytes: 4096 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: { 'tcp.connect': ['api.example.com:443'] }, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'] }
+
+      const result = await createLoader({ fetch: stubFetch(biggerRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-reconsent')
+    })
+
     it('a bundle change is still caught even when its only widening is a switched-off kind -- never installs new code unprompted', async () => {
       const storage = memoryStorage()
       const narrowRoutes: Record<string, RouteSpec> = {

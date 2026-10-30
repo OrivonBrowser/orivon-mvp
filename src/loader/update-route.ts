@@ -9,7 +9,7 @@ import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import { decideUpdate } from '../broker/policy/update.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
+import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
 import { installAndNotify } from './cache/install.js'
 import type { LoaderStorage } from './cache/storage.js'
 import type { StagedAsset } from './fetch/bundle.js'
@@ -127,7 +127,7 @@ export async function decideAndRoute (
   // asked about too; an unchanged one ('silent', 'rollback-notice') is the manifest already pinned.
   const unreadablePin = previousManifest === undefined && existingPin?.assets.some((asset) => asset.path === MANIFEST_PATH) === true
   const decisionSeenLive = (decision === 'silent' || decision === 'reconsent' || decision === 'rollback-notice') &&
-    (widensInvisibleLimits(previousManifest?.capabilities, manifest.capabilities) || (decision === 'reconsent' && unreadablePin))
+    (widensAskedLimits(previousManifest?.capabilities, manifest.capabilities, askedPatterns) || (decision === 'reconsent' && unreadablePin))
     ? 'capability-prompt'
     : decision
 

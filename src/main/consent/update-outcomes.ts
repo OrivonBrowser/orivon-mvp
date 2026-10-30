@@ -148,7 +148,7 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
       if (installed.outcome !== 'installed') return installed
       // `requestedPatterns` is the declared set without a kind the person refused and holds nothing of
       // (src/loader/update-route.ts), so this acceptance covers the kinds the question showed and no other: a refusal
-      // of one of them is stale the instant it lands (A172(3)), and a refusal of any other kind stands. Retired BEFORE
+      // of one of them is stale the instant it lands, and a refusal of any other kind stands. Retired BEFORE
       // granting, since grantChangedCapabilities swallows a per-capability failure and acting after could leave a
       // capability that failed to grant still covered by a now-stale decline.
       // Same idiom update.ts's widensAuthority uses for a PatternSet's own keys: every key in `requestedPatterns` was

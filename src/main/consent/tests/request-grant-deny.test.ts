@@ -4,6 +4,7 @@ import type { PendingGrantRequests } from '../request-grant.js'
 import { APP } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import { createBroker } from '../../../broker/index.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import { turnOffCapability, turnOnCapability } from '../../permissions/site-switches.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 
 // A pressed Deny is a refusal like the one the key's switch records: it goes into the declined-consent record, so a page
@@ -100,5 +101,28 @@ describe('requestGrant: a Deny refuses the calls queued behind it', () => {
 
     expect(results).toEqual([false, false])
     expect(consent).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('requestGrant: a Deny of more than is held keeps what is held', () => {
+  it('answers the held patterns true with no question, refuses the wider ones, and off then on gives the declared set', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['a.example:443', 'b.example:443'] } } }))
+    expect(await requestGrant(broker, vi.fn(async () => true), APP, { capability: 'tcp.connect', patterns: ['a.example:443'] })).toBe(true)
+    const consent = vi.fn(async () => 'denied' as const)
+
+    expect(await requestGrant(broker, consent, APP, { capability: 'tcp.connect', patterns: ['b.example:443'] })).toBe(false)
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(await broker.declinedCapabilitiesFor(APP)).toEqual(['tcp.connect'])
+
+    expect(await requestGrant(broker, consent, APP, { capability: 'tcp.connect', patterns: ['a.example:443'] })).toBe(true)
+    expect(await requestGrant(broker, consent, APP, { capability: 'tcp.connect', patterns: ['b.example:443'] })).toBe(false)
+    expect(consent).toHaveBeenCalledTimes(1)
+
+    expect(await turnOffCapability(broker, APP, 'tcp.connect')).toBe('ok')
+    expect(await turnOnCapability(broker, APP, 'tcp.connect', ['a.example:443', 'b.example:443'])).toBe('ok')
+    const held = await broker.app.grants(APP)
+    expect(held.flatMap((g) => g.capability === 'tcp.connect' ? [...g.patterns] : []).sort()).toEqual(['a.example:443', 'b.example:443'])
+    expect(await broker.declinedCapabilitiesFor(APP)).toBeUndefined()
   })
 })

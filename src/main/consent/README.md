@@ -77,7 +77,9 @@ the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the t
 and holds nothing of; the question lists those kinds (the ones already allowed in full marked, so the new row stands out), an
 Allow grants those and retires the refusal of those, and every other refusal stands. `app.requestGrant` writes the refusal of a
 pressed Deny into the same record (`request-grant.ts`; Escape, a withdrawn question and a page that left write nothing), so a
-page that loops on it meets a closed door; the site-info switch turns the capability on again and retires the refusal. The update
+page that loops on it meets a closed door; the site-info switch turns the capability on again and retires the refusal. A Deny of
+more than is held keeps what is held: the held patterns still resolve true with no question, the wider ones false, and turning
+the capability off then on gives the whole declared set. The update
 question carries the risk chip and asks for a second press on Allow when a row is high or severe, as `app.requestGrant`'s does.
 It is about files nobody has judged, so a Level 4 the shield shows for the files pinned now softens nothing there and draws no
 badge; a provider's warning about the site still leads it, and only a developer's override of the site's level softens.
