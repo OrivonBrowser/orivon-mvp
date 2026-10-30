@@ -32,7 +32,7 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
   const view = record.view
   const handle = (event: NavigationEvent): void => {
     // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request.
-    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.tunnelChoice === undefined) || record.internalPage !== null) return
+    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.dashboardUrl === undefined && record.tunnelChoice === undefined) || record.internalPage !== null) return
     if (isNavigationHeld(wc)) return
     // A link written the way the address bar shows an address (`ipfs://app.eth/`) loads at the URL
     // that scheme is served at (`./served-address.ts`), and that URL is the one whose partition counts.

@@ -12,7 +12,7 @@ const plan = (granted: boolean, known = true): CodeGrantPlan => ({
   unasked: !granted
 })
 
-function rig (options: { granted?: boolean, known?: boolean, answer?: number, turnedOff?: boolean, extra?: readonly IntegrationEntry[] } = {}) {
+function rig (options: { granted?: boolean, known?: boolean, answer?: number, turnedOff?: boolean, privateSession?: boolean, extra?: readonly IntegrationEntry[] } = {}) {
   let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' }), ...(options.extra ?? [])]
   const grant = vi.fn()
   const ask = vi.fn(async () => ({ response: options.answer ?? 1, checkboxChecked: false }))
@@ -20,6 +20,7 @@ function rig (options: { granted?: boolean, known?: boolean, answer?: number, tu
   const tryAgain = vi.fn()
   const commands = dashboardCommands({
     service: {
+      privateSession: options.privateSession === true,
       entries: () => rows,
       change: (edit) => {
         const result = edit(rows)
@@ -57,6 +58,17 @@ describe('choosing the dashboard', () => {
       expect(grant).not.toHaveBeenCalled()
       expect(state()).toEqual(['builtin:newtab:on', `${installedRow().id}:idle`])
     }
+  })
+
+  it('refuses before asking in a private window and for a ref the registry does not hold, granting nothing', async () => {
+    const privateRig = rig({ privateSession: true })
+    expect(await privateRig.commands.use(DASH, CALLER)).toEqual({ ok: false, reason: 'private-session' })
+    expect(privateRig.ask).not.toHaveBeenCalled()
+    expect(privateRig.grant).not.toHaveBeenCalled()
+    const stale = rig()
+    expect(await stale.commands.use({ id: 'gone', key: 'dashboard' }, CALLER)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(stale.ask).not.toHaveBeenCalled()
+    expect(stale.grant).not.toHaveBeenCalled()
   })
 
   it('does not ask again for a site that already holds the grant', async () => {

@@ -42,7 +42,7 @@
     }
   },
   "behaviour": {
-    "text": "list answers one record for each row of the registry, at most 512: its id, its type, its name, the origin that offered it (null for a built-in), whether it is built in, the standard codes it provides, its state and how it is doing now. The browser answers it itself; no integration provides this code.",
+    "text": "list answers one record for each installed integration and built-in, however many keys it is installed under, at most 512: its id, its type, its name, the origin that offered it (null for a built-in), whether it is built in, the standard codes it provides, its state and how it is doing now. The browser answers it itself; no integration provides this code.",
     "vectors": [
       {
         "fn": "list",

@@ -6,7 +6,7 @@
 // dashboard open Orivon's new tab. The site is the fixture of test/apps/integrations/dashboard-fixture/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-dashboard-replace.test.ts
-import { existsSync, readdirSync, renameSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
@@ -22,11 +22,12 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { dashboardSiteFiles } from '../apps/integrations/dashboard-fixture/site.mjs'
+import { AWAY_ADDRESS, awaySiteFiles, dashboardSiteFiles } from '../apps/integrations/dashboard-fixture/site.mjs'
 
 const SITE = 'dashsite.eth'
 const ORIGIN = `https://${SITE}`
 const PAGE = `${ORIGIN}/home.html`
+const AWAY_SITE = 'awaysite.eth'
 const LIST = 'INTEGRATION_LIST_0_1'
 const NEWTAB = '/newtab/'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 300_000
@@ -107,8 +108,8 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await withDeclaredTree(dashboardSiteFiles({ version: '1.0.0' })) }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      rig = await startRig({ v1: await withDeclaredTree(dashboardSiteFiles({ version: '1.0.0' })), away: await withDeclaredTree(awaySiteFiles()) }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' } })
       let chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
       const userData = profileOf(app)
@@ -154,6 +155,14 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       const list = Array.isArray(facts?.list) ? facts.list : []
       check(`it read both dashboards: Orivon's own and the site's (${JSON.stringify(list.map((each) => each.name))})`, list.some((each) => each.builtIn && each.type === 'dashboard') && list.some((each) => each.origin === ORIGIN && each.type === 'dashboard' && each.state === 'on'))
 
+      // A link of the page to another site leaves the sealed session: the tab moves to the session of that site and loads it.
+      const clicked = await evaluateInShowing(app, chrome, PAGE, () => { document.getElementById('away')?.click(); return true }, 4_000)
+      check('the link was clicked', clicked === true)
+      check(`the other site loads in the same tab (${AWAY_ADDRESS})`, await waitFor(() => app!.evaluate(({ webContents }, address) =>
+        webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL() === address && !contents.isLoading() && contents.getTitle() === 'Away site'), AWAY_ADDRESS), 30_000))
+      await runCommand(chrome, 'tab.new')
+      check('a new tab opens the dashboard again', Boolean(await dashboardFacts(app, chrome)))
+
       // ---- 4. its page does not load: Orivon's new tab, with the reason; Try again goes back ----
       const home = findFile(bundleFolder(userData), 'home.html')
       check(`the page is kept in the pinned files (${String(home)})`, home !== undefined)
@@ -187,8 +196,24 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
         await closeElectron(privateWindow.app, { keepProfile: true })
       }
 
+      // ---- 5b. allowed in private windows, the copy runs there and reads the list with no question ----
+      const installedFile = join(userData, 'integrations', 'installed.json')
+      const installed = JSON.parse(readFileSync(installedFile, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+      for (const entry of installed.entries) if (entry.id === `${ORIGIN}#home`) entry.privateWindows = true
+      writeFileSync(installedFile, JSON.stringify(installed))
+      const allowedWindow = await launchShell({ args: ['--orivon-private'], reuseProfile: userData })
+      try {
+        await runCommand(allowedWindow.chrome, 'tab.new')
+        const inPrivate = await dashboardFacts(allowedWindow.app, allowedWindow.chrome)
+        check(`an allowed dashboard reads the list in a private window without a question (${JSON.stringify(inPrivate)})`, Array.isArray(inPrivate?.list))
+      } finally {
+        await closeElectron(allowedWindow.app, { keepProfile: true })
+      }
+      installed.entries = installed.entries.map((entry) => entry.id === `${ORIGIN}#home` ? { ...entry, privateWindows: false } : entry)
+      writeFileSync(installedFile, JSON.stringify(installed))
+
       // ---- 6. the next normal launch keeps the choice; removing the dashboard returns Orivon's new tab, with no reason ----
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [AWAY_SITE]: 'away' }, reuse: userData })
       chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
       await runCommand(chrome, 'tab.new')

@@ -23,11 +23,11 @@ export function watchBacking (view: WebContentsView, record: TabRecord, shown: (
   wc.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument || !shown()) return
     if (record.internalPage !== null || sheetBackdropOf(view) !== undefined) return
-    paintBacking(view, isDashboardUrl(details.url, dashboardUrlOf(record)) ? resolveThemeColor(DASHBOARD_BACKGROUND) : DEFAULT_BACKGROUND)
+    paintBacking(view, record.dashboardUrl === undefined && isDashboardUrl(details.url, dashboardUrlOf(record)) ? resolveThemeColor(DASHBOARD_BACKGROUND) : DEFAULT_BACKGROUND)
   })
   // A navigation that never commits (a download, a 204) leaves the old document: the colour it was painted for comes back.
   wc.on('did-stop-loading', () => {
-    if (!shown() || !isDashboardUrl(wc.getURL(), dashboardUrlOf(record)) || sheetBackdropOf(view) !== undefined) return
+    if (!shown() || record.dashboardUrl !== undefined || !isDashboardUrl(wc.getURL(), dashboardUrlOf(record)) || sheetBackdropOf(view) !== undefined) return
     paintBacking(view, resolveThemeColor(DASHBOARD_BACKGROUND))
   })
 }

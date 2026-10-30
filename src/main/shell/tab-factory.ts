@@ -83,7 +83,7 @@ export class TabFactory {
       integration === undefined ? this.newTabPreload : this.appPreload,
       integration?.partition,
       integration === undefined ? [`--orivon-newtab-url=${this.dashboardUrl}`] : appTabArgsFor(target, this.broker()),
-      { backgroundColor: resolveThemeColor(DASHBOARD_BACKGROUND), target }
+      { ...(integration === undefined ? { backgroundColor: resolveThemeColor(DASHBOARD_BACKGROUND) } : {}), target }
     )
     if (integration === undefined) markFirstDashboardLoad(view.webContents, this.dashboardUrl)
     return view

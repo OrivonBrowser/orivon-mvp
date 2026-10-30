@@ -61,7 +61,7 @@ export function registerNewTabIpc (
   featured: FeaturedStore,
   background: BackgroundStore,
   /** Read at each call: the dashboard's choice is published after this runs. Absent, the page is never told its dashboard fell back. */
-  dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain'> | undefined = () => undefined
+  dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain' | 'settled'> | undefined = () => undefined
 ): void {
   // The dashboards that asked for the picture, to be told when it changes. A page that has left the dashboard is dropped.
   const following = new Set<WebContents>()
@@ -116,6 +116,7 @@ export function registerNewTabIpc (
         case 'tryDashboardAgain': {
           // The tab that asked shows the dashboard again, or the built-in with the reason if it still does not load.
           dashboard()?.tryAgain()
+          await dashboard()?.settled()
           const found = windows.findTab(event.sender)
           if (found !== null) found.window.tabs.refreshDashboard(found.tabId)
           return undefined
