@@ -130,3 +130,12 @@ export function esploraTestUrls (): readonly string[] | undefined {
   if (!urls.every((url) => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url))) throw new Error('ORIVON_TEST_ESPLORA_URL must be loopback http://127.0.0.1:<port> origins, comma separated')
   return urls
 }
+
+/** Test builds only: the THORNode origin the THORChain node asks in place of thornode.ninerealms.com (`ORIVON_TEST_THORNODE_URL`, a loopback http origin). */
+export function thornodeTestUrl (): string | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const url = process.env['ORIVON_TEST_THORNODE_URL']?.trim()
+  if (url === undefined || url === '') return undefined
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_THORNODE_URL must be a loopback http://127.0.0.1:<port> origin')
+  return url
+}

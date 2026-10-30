@@ -193,9 +193,9 @@ describe('the Bitcoin node as a built-in', () => {
   const requested: string[] = []
 
   it('is one row of the Network nodes list, keyed BTC_NET_0_1, named for the server it asks', () => {
-    expect(NETWORK_NODE_PROVIDERS).toEqual({ 'builtin:esplora': ESPLORA_PROVIDER_ID })
-    expect(networkNodeRows()).toEqual([{ builtIn: true, id: 'builtin:esplora', type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 }])
-    expect(NETWORK_NODES).toHaveLength(1)
+    expect(NETWORK_NODE_PROVIDERS).toMatchObject({ 'builtin:esplora': ESPLORA_PROVIDER_ID })
+    expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:esplora', type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 })
+    expect(NETWORK_NODES[0]?.row.id).toBe('builtin:esplora')
   })
 
   it('asks for its fetch under its own name, so its route sign-in is its own', async () => {

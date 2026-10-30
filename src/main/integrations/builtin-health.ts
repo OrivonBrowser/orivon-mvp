@@ -12,7 +12,7 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, parseLoadOrder } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
-import { ESPLORA_NODE_ID } from '../network-nodes/builtins.js'
+import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
@@ -130,8 +130,7 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case HELIOS_ID: return lightClientHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
-    case ESPLORA_NODE_ID: return nodeFailing(entry, sources)
-    default: return hostedHealth(entry, sources)
+    default: return isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
   }
 }
 
