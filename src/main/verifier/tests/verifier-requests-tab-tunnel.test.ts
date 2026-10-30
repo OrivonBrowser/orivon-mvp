@@ -135,7 +135,7 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const tabs = { choice: () => 'socks5' as const, ofContents: (id: number) => id === 7 ? 'socks5' as const : undefined }
     const { request, requests } = wired({}, tabs)
     await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 8)
-    await requests.verifierEthRpc(SITE, 'eth_chainId', [], 1_000, undefined, undefined, 8)
+    await requests.verifierEthRpc(SITE, 'eth_chainId', [], 1_000, undefined, undefined, undefined, 8)
     await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, SITE, undefined, 7)
     const sent = (request.mock.calls as unknown as Array<[{ kind: string, partition?: string, route?: string }]>).map(([one]) => one)
     expect(sent[0]).toMatchObject({ kind: 'ipfs-get', partition: `code:${APP}` })

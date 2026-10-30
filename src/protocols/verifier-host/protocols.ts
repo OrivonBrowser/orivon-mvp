@@ -231,7 +231,7 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
  * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
  */
-function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
@@ -258,7 +258,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
-    // The main process logs a failed status and shows it on the status page and in a report; this host's own output reaches neither.
+    // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
     resolvers.push(offResolver(why))

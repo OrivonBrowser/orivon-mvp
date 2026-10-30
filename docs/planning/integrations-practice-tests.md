@@ -1135,8 +1135,8 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 ````
 PT-S1-15-1  Five rows with long provider names fit the 380 px popover in both themes
   Added:     2026-10-27, S1-15, branch wip/int-S1-15
-  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the 460 px cap and keeps the Tunnel row and its Change reachable, in light and in dark
-  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the cap and the scroll, and the dim text on both backgrounds
+  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the popover once it has grown to the window's lower edge and keeps the Tunnel row and its Change reachable, in light and in dark
+  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the height limit and the scroll, and the dim text on both backgrounds
   Setup:     A real build, a website on a name mapped to this computer, and a profile with a provider added for ETH_NET_0_1 and for IPFS_0_1 whose names are 60 characters long; the site holds five groups (ETH_NET_0_1 read and broadcast, IPFS_0_1 read and store, WEB3_SCORE_0_1 read), IPFS store as Only this time
   Steps:     1. Open the site info popover with the key button and press the Uses row. 2. Look at the five rows and scroll the page with the wheel and with the keyboard. 3. Tab to the last switch and to Change. 4. Repeat in the other theme
   Expected:  No horizontal scroll; each row shows its words, then its code and provider in dim type that wraps to a second line; the Only this time tag sits beside the words of the IPFS store row; the page scrolls inside the popover and the Tunnel row at the bottom is reachable by the keyboard; the dim lines read against the surface in both themes
@@ -2106,6 +2106,41 @@ PT-S5-08a-1  With the light client on, a send through the real execution RPC is 
 
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
 
+````
+PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is seen once by one execution server, and an error of the server reaches the page and is not sent again, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a Sepolia transaction asked of the test build's hook (the call a wallet package will make for a site granted the broadcast group of ETH_NET_0_1) is sent through the test network's light client; one of Sepolia's execution servers sees the transaction once, the page is answered the hash of the raw bytes, the transaction is mined, and a transaction the network refuses (a nonce already used) is the page's invalid and is not sent to a second server
+  Why here:  The end-to-end specs send to a fixture endpoint and, opt-in, to a local anvil node; only a public test network shows which of Sepolia's execution servers the browser picks, what its error texts say, and that the transaction is mined by a network the browser does not control. The owner's test funds are not available to a test run
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, run through the headless launcher with ORIVON_TEST_ETH_FIXTURES set and no Sepolia endpoint named, the light client on and the test networks setting on. The send is asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network `sepolia`, as e2e-eth-net-testnets does, since no page names a network yet. A Sepolia account holding test ether, its key in a script outside Orivon that signs two EIP-1559 transactions for chain id 11155111: a small transfer at the account's next nonce, and the same bytes at a nonce already used. A tunnel front or logging proxy that records each request's host and method, with the whole browser on it
+  Steps:     1. Wait until a read of Sepolia answers. 2. Send the first transaction through the hook and note the page's answer and the log. 3. Read its receipt through the hook. 4. Send the second transaction and note the page's answer and the log
+  Expected:  Step 2: the page gets the hash equal to the keccak-256 of the signed bytes, and the log shows one eth_sendRawTransaction at one Sepolia execution host and none at the others. Step 3: a receipt with status 1. Step 4: the page gets code invalid, and the log shows one eth_sendRawTransaction and at most one eth_getTransactionReceipt at the same host
+  Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A request to a mainnet server in the log: the read and the send of two networks share a client. Code timeout in step 4: a refusal reached the page as a lost reply
+  Evidence:  The log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, the page's answer in each, and the transaction on a Sepolia block explorer
+  Status:    open
+
+PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a checkpoint the browser fetches when it starts (the shipped one when the beacon servers cannot be asked), and the time it takes is recorded, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the shipped checkpoint and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the pinned Helios refuses a network, or the consensus server cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
+  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. The pinned Helios (0.11.1) refuses hoodi and cannot read Sepolia's current bootstrap, and Sepolia's consensus server answers a bootstrap only for a checkpoint finalized in the last minutes; Helios 0.12.0 syncs Hoodi from the shipped checkpoint and Sepolia from a fresh one in about two seconds on a developer machine. Only a run against the real networks says how long the first verified block takes on each system, and whether the Helios release and the checkpoint rule in use settle it
+  Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. The browser fetches a fresh checkpoint itself; `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` refresh the shipped fallback. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
+  Steps:     1. Launch and switch the row on. 2. Ask eth_chainId and a balance on Sepolia and note the time to the first answer. 3. Do the same on Hoodi. 4. Block the test networks' beacon servers and use a build whose shipped checkpoints are over 14 days old
+  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with "invalid network" or "not available" in the reason and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
+  Failure:   A hang of more than two minutes with no reason: the sync was not given up. A chain id of another network: the endpoints of two networks are mixed
+  Evidence:  The time to the first verified block for each network and system, the reasons seen, and the live test's output
+  Status:    open
+
+PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on and off for a real wallet read, and leaves mainnet's status alone, on Windows and macOS
+  Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
+  Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" off, a read of Sepolia or Hoodi is answered unavailable with "test networks are off" and no test network server is asked; switched on, the read starts that network's own light client and is answered by it or says why it cannot; the status page of the light client keeps reporting mainnet only; switched off, the answers stop and the memory of the test network clients is freed
+  Why here:  The end-to-end spec answers a network from fixture endpoints on Linux; whether a second and third Helios in the verifier host stay out of the shell's status, start only at the first read, and are freed when the host restarts depends on the system's memory accounting and on the real servers the network answers from
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher, the light client on and Orivon's own servers chosen in Settings > Web3. Reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook under the headless launcher with the network named (no page names a network yet; the wallet package that adds the first caller repeats this with a page). The system's process monitor open on the verifier host
+  Steps:     1. Open Settings > Developer and read the row; it is off. 2. Ask a balance on Sepolia and on Hoodi. 3. Switch the row on and ask again for each, waiting up to two minutes. 4. Open the light client's status page. 5. Note the verifier host's memory, switch the row off, ask Sepolia again, and note the memory again
+  Expected:  Step 1: the row is off. Step 2: both reads are unavailable with "test networks are off" and the connection log shows no request to a test network server. Step 3: each read is answered by that network's light client (a balance, answeredBy naming the network) or is unavailable with the light client's reason; never an answer from another network. Step 4: the page reports mainnet's sync and checkpoint only. Step 5: the reads are unavailable again and the verifier host's memory drops by the test networks' clients
+  Failure:   A test network's answer carrying no network name, or a Sepolia read that reaches mainnet's servers: lanes shared between networks. The status page showing a test network's block: the client reports to the shell. Memory not dropping: the host was not restarted by the setting
+  Evidence:  The page's answer to each read, the connection log's hosts for steps 2 and 3, the status page after step 4, and the host's memory before and after step 5
+  Status:    open
+````
+
 ### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
 
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
@@ -2135,6 +2170,19 @@ PT-S5-08a-1  With the light client on, a send through the real execution RPC is 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
 
 ### S5-20 WEBAUTHN_0_1 passkey spike and practice test
+
+````
+PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record what each site checks
+  Added:     2026-10-29, S5-20, branch wip/int-S5-20
+  Check:     A real relying party accepts a passkey registered and used through the dev-only probe, and the run records which of its checks the probe's attestation 'none', flags, counter and client data passed
+  Why here:  test/apps/webauthn-rp checks what the WebAuthn specification asks of a relying party; a real site adds its own rules (a relying party id it expects, a backup-eligibility flag, a transport hint, a user-verification demand, a fallback when the platform authenticator is reported absent) that only the live site shows
+  Setup:     A test build (node scripts/build-e2e.mjs) launched through node scripts/run-headless.mjs with ORIVON_DEV_WEBAUTHN_PROBE=1, a fresh profile, and the network on. A throwaway GitHub account the tester owns, signed in, with no passkey yet. Nothing here uses the owner's accounts
+  Steps:     1. Open https://webauthn.io and read the page's own capability line (platform authenticator, conditional mediation). 2. Register a username with the platform authenticator choice, then sign in with it, then sign in a second time and read the counter the page shows. 3. Open https://github.com/settings/security as the throwaway account, add a passkey, name it, and sign out. 4. Open https://github.com/login, choose the passkey sign-in, and, on the username field, check whether the passkey is offered for autofill (conditional mediation). 5. From the Electron main process read globalThis.__orivonDevWebauthnProbe.credentials() and write down each site's relying party id, the flags byte of its registration (the probe sends 0x45) and the checks each site made. 6. Remove the passkey from the GitHub account
+  Expected:  webauthn.io registers and signs in twice and shows a rising counter; GitHub adds the passkey and accepts it at sign-in. The run records, per site, whether the page reports the authenticator as available, whether it offers conditional mediation, whether it accepts a credential that is not backup eligible, and any message it shows about the authenticator
+  Failure:   A site refuses the registration or the sign-in: the message and the step name the check the probe fails (a flag, the counter, the transport, the attestation format), which docs/planning/spike-results/webauthn-account-passkeys.md then lists as a requirement of an Account-backed passkey. A site that never offers the platform choice: it reads a capability the probe does not answer
+  Evidence:  The two sites' pages after each step as screenshots, the credentials() output, and a line per site in the spike result
+  Status:    open
+````
 
 ### S5-21 bitcoin: links open the built-in payment sheet
 
@@ -2857,3 +2905,44 @@ PT-FX-39-1  A component that holds no keys returns the text a page of its own si
   Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
   Status:    open
 ````
+### FX-34 The site info popover shows its whole main page and stops at the window's lower edge
+
+````
+PT-FX-34-1  The main page of a Web3site's site info popover is whole in a tall window and scrolls inside a short one, on Windows and macOS
+  Added:     2026-10-29, FX-34, branch wip/int-FX-34
+  Check:     The site info popover opened on a Web3site served by a verifier shows every row of its main page, Site settings last, with no scrollbar and no empty band under it when the window is tall enough, and when the window is too short the popover ends 8 px above the window's lower edge and scrolls its rows
+  Why here:  The unit tests size the popover from numbers; the page's real height depends on the system's font and on the scrollbars, and only a real window of each system shows whether the last row is whole or cut and whether the popover stays inside the window
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A name mapped to a site served by the fixture IPFS node of the visual QA (test/qa/e2e-qa-visual-loading.test.ts), opened in a window about 1280 by 800
+  Steps:     1. Open the name and press the key button in the address pill. 2. Look at the last row. 3. Make the window 420 px tall and press the key button again. 4. Scroll the popover with the wheel
+  Expected:  Step 2 shows Certificate, Permissions, Cookies and site data and Site settings whole, the popover's lower edge just under Site settings and no scrollbar. Step 3 shows the popover ending above the window's lower edge with its scrollbar, and step 4 reaches Site settings
+  Failure:   A last row cut by the popover's lower edge while the window is empty under it, a popover that runs past the window's lower edge, or a scroll that cannot reach the last row
+  Evidence:  A screenshot of each window size on each system
+  Status:    open
+````
+
+### FX-37 A Web3site's Delete forgets the Swarm chunks the verifier host kept for it
+
+````
+PT-FX-37-1  Delete of a site read from Swarm leaves none of its chunks in the verifier's file and keeps another site's
+  Added:     2026-10-29, FX-37, branch wip/int-FX-37
+  Check:     After Delete of a Swarm site while the verifier host runs, the rows of the chunk file fall by exactly the chunks that site had fetched, and a second Swarm site read the same way keeps all of its own
+  Why here:  The end-to-end spec reads two small fixture sites on a fresh profile; only a profile with real Swarm content, a real node and a file that has been in use for days shows the delete at a realistic size, with the host's file open beside the browser's other work
+  Setup:     A test build of this branch, a fresh profile, and two Swarm sites of about 50 chunks each at different references (the fixture Swarm gateway of test/apps/swarm-gateway will do), opened by their bzz:// address. A tool that reads SQLite (the sqlite3 command) and a copy of the profile's verifier/swarm-chunks-*.db taken with the browser closed or the host idle
+  Steps:     1. Open each site once and wait a minute. 2. Close both tabs, and read the number of rows of the table chunk in a copy of the file (n). 3. In Settings, Web3sites, open the first site's row and press Delete twice, within ten minutes of step 1 so the host still runs. 4. Read the log for a line naming the chunk store, then take a copy of the file again and read the rows of chunk and of age. 5. Open the second site and check from the log that its chunks were read from the file
+  Expected:  The row count falls by the number of chunks the first site had fetched (read it from a run that fetched only that site) and chunk and age hold the same number of rows. The second site opens with its chunks read from the file, none fetched again
+  Failure:   The count is unchanged after the host ran: the request did not reach the host, or its key is not the one the page's chunks are stored under; the log names a failure to delete the Swarm chunks. The second site fetches its chunks again: a key reached more than the first site
+  Evidence:  The two row counts of chunk and of age, the log lines from step 4 and step 5
+  Status:    open
+
+PT-FX-37-2  Delete while the verifier host sleeps leaves the rows until the host next starts, then deletes them, and a site that was never read from Swarm starts nothing
+  Added:     2026-10-29, FX-37, branch wip/int-FX-37
+  Check:     A Delete made more than ten minutes after the last verified page leaves the chunk file as it was and starts no host; the next verified page the person opens starts the host, and within seconds the rows of the deleted site are gone
+  Why here:  The unit tests give the delivery a host that listens or does not at the test's choice; only the real sleep of the host and its real start show that the queue on disk survives the host's exit, is read by the next process and is handed over as it listens
+  Setup:     As PT-FX-37-1 with a third page, an ordinary web page that never touched Swarm, in the same profile
+  Steps:     1. Open the first Swarm site, wait a minute, close its tab, and leave the browser idle for eleven minutes (the host sleeps; the status page says it does). 2. In Settings, Web3sites, Delete the third page, and read whether the host started. 3. Delete the first Swarm site and read it again, then copy the file and count the rows of chunk. 4. Quit and start the browser again. 5. Open any ipfs:// address, wait ten seconds, copy the file and count the rows of chunk
+  Expected:  The host stays asleep through steps 2 and 3, and the count in step 3 is unchanged. After step 5 the count has fallen by the first site's chunks. verifier/code-partitions.json holds no site's name at any step
+  Failure:   The host started at step 2 or 3: Delete woke it. The count is unchanged after step 5: the queue was lost at the quit or never handed over. The file names a site: the keys were written in clear
+  Evidence:  The status page after step 1 and step 3, the three row counts and the contents of the file's "chunks" list (keys only)
+  Status:    open
+````
+

@@ -6,8 +6,9 @@ certificate check each session applies, starting and restarting the verifier hos
 ([`../../protocols/verifier-host/`](../../protocols/verifier-host/)), the light client's
 checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-client.md)) and its renewal at run time from two beacon servers that agree ([`ADR-0092`](../../../docs/decisions/ADR-0092-when-no-checkpoint-is-recent-enough-two-beacon-servers-that-agree-supply-one.md)), what the
 host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from (and the hold on a site that holds a broad grant, below), the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts)), the gateway proxy check, and the
-wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
+wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them. Every line a host prints (the verifier host, a local node's host) reaches that log too: the hosts are forked through [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts).
 Which Ethereum servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) reads the three settings; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it; [`light-client-config.ts`](light-client-config.ts) builds the light client's part of the host's configuration from them, and the one log line that says the person's servers are asked).
+Sepolia and Hoodi are added to the host's config only while Settings > Developer > "Ethereum test networks in the wallet" (`developer.ethTestnets`, off as it starts) is on: [`testnet-config.ts`](testnet-config.ts) builds each network's light client config from `TESTNET_ENDPOINTS` in `endpoints.ts` and the checkpoint the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`, made by `scripts/refresh-eth-checkpoint.mjs --network <name> --write`), and leaves a network off, with the reason, when its checkpoint is past fourteen days, the clock is behind it or the light client is switched off. A change of the setting restarts the host (`lightClientSettingChanged` in `verifier-subsystem.ts`). `test-seam.ts` can point a network at a loopback endpoint in a test build (`ORIVON_TEST_ETH_RPC=<mainnet>,sepolia=<origin>`) and exposes `ethRpc(network, method, params)` for a spec to ask the host as a wallet will.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
 (`lightClientForcedOff`, the one place that reads it), and
@@ -20,8 +21,8 @@ start of the host through `configureVerifier` and applied at once: see below); t
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
-**What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`verifier-host/swarm-chunk-files.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+**What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
+`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -36,7 +37,9 @@ the exception, because main and the host must apply one rule: `light-client/endp
 through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
-cleared, exactly the files the host names and sweeps; it imports only `node:crypto`). The first three import
+cleared, exactly the files the host names and sweeps; it imports only `node:crypto`) and `swarm-chunk-sites.ts` (the keys a partition's
+chunk rows are stored under, one for each route, so that main can queue a deletion without naming a site; it imports `partition-key.ts`, which imports
+only `node:crypto`, and the types of `protocol.ts`). The first three import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
@@ -243,6 +246,19 @@ other partitions keep their pins; the principal stays recorded, and a removal th
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
+
+**The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
+fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the
+rows of the name it gives up (`chunkStoreKeys`: one for the direct route and one for each tunnel) before it raises the generation, and a Delete
+queues the keys of the site's own page partition, which a retirement does not rename. The queue is the `chunks` list of
+`verifier/code-partitions.json`: keys only, salted hashes, so the file names no site, and emptied with the salt. Nothing is queued when the
+profile has no chunk file, which is what a profile that never read Swarm content has. `createChunkDelivery` (`swarm-chunk-forgets.ts`) hands
+the queue to the host as `swarm-forget` requests of at most 256 keys, after each retirement and whenever the host starts listening, and
+drops a batch from the queue only once the host has answered it. The principals whose code read Swarm content (`CodePartitions.noteRead`, recorded before each `swarm.get`, kept in the `read` list of the same file) count with those that kept pins: Delete walks their partitions, and the removal of a profile's separate storage retires theirs even when they never asked the node to keep anything. A host that is not listening is not woken for this: the keys stay on disk and the
+rows go at its next start, which a visit to any verified site brings, so until then the rows are still in the file (under a partition the site's
+code can no longer ask for, except its page's own). A request that fails is logged and sent again; Delete does not fail for it. The queue holds 8192 keys, the oldest dropped first, and a row it no longer names is aged out by the store's cap.
+The removal of a website's separate storage queues the code partition of that profile alone: what the site's page kept under a tunnel's name
+stays until Delete.
 
 **The light client, the Swarm node and the process facts apply at once or are read live.** `lightClientSettingChanged` puts the
 verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's

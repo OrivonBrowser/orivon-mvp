@@ -121,6 +121,12 @@ describe('the settings schema', () => {
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 
+  it('leaves the Ethereum test networks off unless the person turns them on', () => {
+    expect(SETTINGS['developer.ethTestnets']).toEqual({ kind: 'bool', default: false })
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], true)).toBe(true)
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], 'on')).toBeUndefined()
+  })
+
   it('opens gateway addresses as .eth names unless told not to', () => {
     expect(SETTINGS['web3.ethGatewayRedirect']).toEqual({ kind: 'bool', default: true })
   })

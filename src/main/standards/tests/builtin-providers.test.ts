@@ -100,7 +100,7 @@ describe('ETH_NET_0_1 over the light client', () => {
     const value = await provider.call('ETH_NET_0_1', fn, args, ctx)
     expect(value).toEqual(answer)
     expect(declaredShape(fn, value)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined, undefined)
   })
 
   it('answers every read function of the module and its broadcast', () => {
@@ -120,7 +120,7 @@ describe('ETH_NET_0_1 over the light client', () => {
       expect(value).toBe(HASH)
       expect(declaredShape('sendRawTransaction', value)).toBe(true)
       expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
-      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined, undefined)
     })
 
     it('is invalid when the network refused the transaction or the host refused the request', async () => {
@@ -156,14 +156,14 @@ describe('ETH_NET_0_1 over the light client', () => {
     const followed = await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: false }], ctx)
     expect(followed).toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
     expect(declaredShape('call', followed)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, undefined, undefined)
   })
 
   it('gives the call the time left of the context, never more', async () => {
     const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
     const provider = createEthNetProvider(verifier, { ...env, now: () => NOW + 15_000 })
     await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal, undefined, undefined)
   })
 
   it('maps the host\'s refusals and failures to the codes a page can be told', async () => {
@@ -376,8 +376,7 @@ describe('the connection levels Orivon gives what it ships', () => {
 
 describe('a call nobody waits for any more', () => {
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  // The signal is the argument before the sender's web contents id, which every host request ends with.
-  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.at(-2)
+  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.find((argument) => argument instanceof AbortSignal)
 
   it('hands the signal of its context to every host request, so the host can stop the work', async () => {
     const verifier = verifierOf({

@@ -283,6 +283,8 @@ describe('isHostReplyValue, for an Ethereum read', () => {
   it('accepts an answer, with or without the block, and a lookup that was not followed', () => {
     expect(isHostReplyValue('eth-rpc', answered)).toBe(true)
     expect(reply({ answeredBy: { provider: 'fixture', proven: false } })).toBe(true)
+    expect(reply({ answeredBy: { provider: 'helios', proven: true, block: 9, network: 'sepolia' } })).toBe(true)
+    expect(reply({ answeredBy: { provider: 'fixture', proven: false, network: 'hoodi' } })).toBe(true)
     expect(reply({ result: null, offchainLookup: '0x556f1830' })).toBe(true)
     expect(reply({ result: { number: '0x1', transactions: [{ hash: '0x2' }], gasUsedRatio: [0.5] } })).toBe(true)
   })
@@ -297,6 +299,8 @@ describe('isHostReplyValue, for an Ethereum read', () => {
     ['an unknown provider', { answeredBy: { provider: 'infura', proven: true } }],
     ['a proven flag that is not one', { answeredBy: { provider: 'helios', proven: 'yes' } }],
     ['a negative block', { answeredBy: { provider: 'helios', proven: true, block: -1 } }],
+    ['a network that is not a test network', { answeredBy: { provider: 'helios', proven: true, network: 'goerli' } }],
+    ['mainnet named, which an answer leaves out', { answeredBy: { provider: 'helios', proven: true, network: 'mainnet' } }],
     ['no answeredBy', { answeredBy: undefined }],
     ['a lookup that is not hex', { offchainLookup: 'not hex' }],
     ['a lookup that is not text', { offchainLookup: 7 }],
@@ -402,5 +406,13 @@ describe('isFromHost status, for a failure that is the person\'s servers\'', () 
 
   it.each([false, 'yes', 1, null])('refuses ownServersFailed %j', (ownServersFailed) => {
     expect(isFromHost({ type: 'status', status: { ...failed, ownServersFailed } })).toBe(false)
+  })
+})
+
+describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
+  it('is a count of the rows deleted', () => {
+    expect(isHostReplyValue('swarm-forget', { removed: 0 })).toBe(true)
+    expect(isHostReplyValue('swarm-forget', { removed: 12 })).toBe(true)
+    for (const bad of [{}, { removed: -1 }, { removed: 1.5 }, { removed: '3' }, null, 3, { ok: true }]) expect(isHostReplyValue('swarm-forget', bad), JSON.stringify(bad)).toBe(false)
   })
 })

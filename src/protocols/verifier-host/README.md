@@ -23,10 +23,14 @@ classifier, all reused rather than copied; `@a16z/helios`.
 is the one file here that writes the profile, and only its own `swarm-chunks-*` files. For the threads that hash those chunks,
 `node:worker_threads` and `node:os`: [`chunk-check-pool.ts`](chunk-check-pool.ts) and [`chunk-check-worker.ts`](chunk-check-worker.ts).
 
+**What it prints.** Main pipes the host's output into its own log, so a bug report holds it: at most 60 lines a minute, a line it
+prints again and again once with a count ([`../../main/diagnostics/README.md`](../../main/diagnostics/README.md)). `ORIVON_VERIFIER_LOG=1`
+writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
+
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: four leaf files here
-(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main, and the first two by the
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: five leaf files here
+(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, and the first two by the
 Settings page, because each holds a rule main and the host must apply alike.
 
 **A local node is asked for as each mount that reads from it begins.** [`node-link.ts`](node-link.ts) serves any
@@ -72,6 +76,8 @@ are all told. A tunnel's set is started with the order in force.
 **A name's Ethereum reads are reported as a wait on a code** ([`eth-wait.ts`](eth-wait.ts)). The resolver reads Ethereum inside this process, where the standards router cannot see it, so each resolution posts a `code-wait` `start` and `end` for `ETH_NET_0_1_READONLY`, on behalf of "load of <name>", and the shell records it as the call it stands for (`src/main/verifier/code-waits.ts`). A test build's fixture name may carry a `delayMs` (at most 30 seconds), which holds its answer and reports the same wait, so a suite can watch a slow load without a slow node. [`ADR-TBD`](../../../docs/decisions/ADR-TBD-integrations-use-each-other-through-codes.md) is the decision.
 
 **A page's read of Ethereum is answered by the light client of the route it travels** ([`eth-rpc.ts`](eth-rpc.ts), asked as `eth-rpc`): a request names a method and parameters, and [`eth-rpc-params.ts`](eth-rpc-params.ts) is the one list of what is served and the shape each parameter must have, checked before any client is asked. A website in a tunnel's profile is answered by that tunnel's light client (`TunnelProtocols.eth`, started at its first use, whatever `HostConfig.ethereumOutside` says) and the others by the shared one, or, while the shared one proves names outside the whole browser's tunnel, by a client of its own whose requests leave by the front (`readsThroughFront` in `protocols.ts`); a test build's `HostConfig.fixtureEthRpc` answers in place of both, from a loopback JSON-RPC endpoint, and says it proved nothing. The one write is `eth_sendRawTransaction` (`ETH_WRITE_METHODS`), a signed transaction sent once to one execution server by [`light-client/single-send.ts`](light-client/single-send.ts) and never repeated; a test build's endpoint takes it through the same code. An `eth_call` follows an EIP-3668 lookup in the host, through the fence of a name's lookup, at most four times for one call, every call pinned to one block; the lookup is a request the page's contract chose, so it leaves by the route the page's own requests travel (through the tunnel of a tunnel-profile website even while the shared client proves its reads, and through the tunnel the whole browser is on, never the path outside it) and a name's own resolver lookups keep the light client's route; `ccipRead: false` answers the revert data instead. An answer says who gave it and whether the client checked it: only the methods listed in `eth-rpc-params.ts` as proven are, and the list is conservative. [`ADR-TBD`](../../../docs/decisions/ADR-TBD-pages-read-ethereum-through-the-verifier.md) is the decision.
+
+**Sepolia and Hoodi are read by clients of their own, and only while the host's config carries `ethTestnets`** ([`testnets.ts`](testnets.ts)): an `eth-rpc` request names a network (mainnet when it names none), mainnet is answered as above, and a test network is answered by one lazy light client for each route and network, built over that network's endpoints from the config, with lane names of its own (`light-client/lane-names.ts`) and reporting nothing to the shell's status. With no `ethTestnets` in the config every test network is `unavailable` ("test networks are off") before a client is made, a network with no client says why from the config's `off`, and a network the host does not know is refused first. The answer names its network in `answeredBy`, so a test network's read is never taken for mainnet's. A send is as on mainnet: one request to one server.
 
 **A page's lookup of a name is answered by the resolver of the route it travels** ([`name-records.ts`](name-records.ts), asked as `name-records`): the host resolves the name through the registry of the route (the shared one, or the tunnel's the page's site travels) exactly as a load of the name would, and answers the records and where they came from, never an Ethereum call a page chooses. A top-level-domain name is the only thing it accepts; anything else is refused before a resolver is asked. The contenthash is the owner's default, the listed text records follow, each written as an address, and what this build cannot read (or only shows, as the `url` link) is left out so the answer always sits inside the bounds `NAMES_0_1` declares. A name with no record is an answer with none, unproven, because the registry's absence names no node; `provenance` is the weakest of the records' sources.
 
@@ -152,6 +158,15 @@ data or all history replaces the salt, puts the host to sleep and deletes the fi
 (`main/verifier/forget-node-data.ts`), sparing the file of the salt in force then, or sparing none when the salt could not be replaced;
 the host deletes every `swarm-chunks-*` file ([`swarm-chunk-files.ts`](swarm-chunk-files.ts)) whose id is not its own salt's as it
 starts, before it opens anything, so a file main could not delete (Windows keeps an open file) goes at the next start.
+
+**Forgetting a partition's chunks.** The request `swarm-forget` names partition keys, not partitions: [`swarm-chunk-sites.ts`](swarm-chunk-sites.ts)'s
+`chunkStoreKeys(salt, partition)` gives the key of a partition's rows on the direct route and on each tunnel (the namespace
+[`swarm-chunk-memory.ts`](swarm-chunk-memory.ts) keeps them under), so main can queue a deletion on disk without writing a site's name in it. At most 256
+keys go in one request. `SwarmChunkDatabase.forget` deletes the rows of those keys (and their rows in the table that ages them, and the feed updates followed under them) in one transaction, drops what
+still waits to be written for them, and takes their bytes off the count the cap is held against. It makes no file that does not exist, and a file that is
+damaged or of another layout is made again, which deletes the rows as well. Unlike the rest of the store it throws when rows may remain (a locked or
+unopenable file), because the person asked for them gone and main keeps the keys queued until the host answers. The chunks already in the host's memory stay
+until the process sleeps: the page of a deleted site, if it is reopened before then, is answered from that memory and nothing is written back to disk for it (the partition of a page is its origin, which Delete does not rename). A principal's code partition is renamed, so nothing asks for its chunks.
 
 **Every request leaves through [`egress.ts`](egress.ts), over Electron's `net`, except a CCIP-Read
 request or a record's file when no proxy is configured, and the DNS-tamper fallback below.** A configured proxy

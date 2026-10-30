@@ -9,6 +9,7 @@ import { effectiveEthServers } from '../eth-servers.js'
 import { ListeningGate } from '../listening-gate.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
+import hoodiShipped from '../hoodi-checkpoint.json'
 import { ethTestSeam } from '../test-seam.js'
 import type { EthTestSeam } from '../test-seam.js'
 import type { VerifierStore } from '../verifier-store.js'
@@ -76,6 +77,7 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    ethTestnets: () => false,
     throughTunnel: () => {}
   })
 
@@ -112,6 +114,28 @@ describe('buildHostConfig', () => {
     expect(config.lightClient?.executionRpcs).toEqual(['https://rpc.example.com/x'])
     expect(config.lightClient?.ownServers).toEqual({ execution: true, consensus: false })
     expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
+  })
+
+  it('hands the host no test network unless the person has them on, whatever a test seam names for them', async () => {
+    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
+    expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()
+  })
+
+  it('hands the host the test networks while they are on: the reason for each when the light client is off, a client for each when it is not, and the seam\'s endpoints', async () => {
+    const on = (switchedOff: boolean): HostConfigInputs => ({ ...inputs('node'), lightClientSwitchedOff: () => switchedOff, ethTestnets: () => true })
+    const off = (await buildHostConfig(on(true))).ethTestnets
+    expect(off?.clients).toEqual({})
+    expect(off?.off?.sepolia).toMatch(/switched off/)
+    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { hoodi: 'http://127.0.0.1:8547' } }))
+    expect((await buildHostConfig(on(true))).ethTestnets?.fixtureRpcs).toEqual({ hoodi: 'http://127.0.0.1:8547' })
+    vi.useFakeTimers({ now: new Date((hoodiShipped.timestamp + 86_400) * 1000), toFake: ['Date'] })
+    try {
+      const renewal = { start: () => undefined, chooseForStart: () => ({ ok: false, problem: 'clock-behind' }), problem: () => undefined } as unknown as CheckpointRenewal
+      const running = (await buildHostConfig({ ...on(false), renewal })).ethTestnets
+      expect(running?.clients.hoodi).toMatchObject({ network: 'hoodi', checkpoint: hoodiShipped.root })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {

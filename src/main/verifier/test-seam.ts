@@ -4,13 +4,19 @@
 // ordinary build carries none of it; scripts/check-dev-grant-absent.mjs
 // proves that by looking for __orivonDevEthFixtures in the output.
 
+import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, EthTestNetwork } from '../../protocols/verifier-host/protocol.js'
+
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker } | undefined
 }
+
+/** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
+export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
 
 /** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
@@ -26,6 +32,8 @@ export interface EthTestSeam {
   readonly recordUrlsOnLoopback?: true
   /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
   readonly ethRpc?: string
+  /** The same for a test network, in place of that network's light client, and only while test networks are on. */
+  readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -35,6 +43,27 @@ function list (value: string | undefined): string[] | undefined {
 
 function isFixtureEntry (entry: unknown): boolean {
   return typeof entry === 'string' || (typeof entry === 'object' && entry !== null && !Array.isArray(entry) && Object.values(entry).every((v) => typeof v === 'string'))
+}
+
+const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/
+
+/**
+ * `ORIVON_TEST_ETH_RPC`: loopback origins separated by commas, each bare (mainnet's node) or `network=origin` (mainnet's, or a test network's,
+ * answering that network alone). Throws on an entry that is not a loopback origin, names a network twice, or names one that is not read.
+ */
+function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string, readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>> } {
+  const named = new Map<EthNetwork, string>()
+  for (const entry of raw?.split(',').map((item) => item.trim()).filter((item) => item !== '') ?? []) {
+    const prefixed = /^([a-z]+)=(.*)$/.exec(entry)
+    const network = prefixed?.[1] ?? 'mainnet'
+    const origin = (prefixed?.[2] ?? entry).trim()
+    if (!(ETH_NETWORKS as readonly string[]).includes(network)) throw new Error(`ORIVON_TEST_ETH_RPC names ${network}, which is not one of ${ETH_NETWORKS.join(', ')}`)
+    if (!LOOPBACK_ORIGIN.test(origin)) throw new Error('ORIVON_TEST_ETH_RPC must be a loopback http://127.0.0.1:<port> origin, bare for mainnet or as <network>=<origin>')
+    if (named.has(network as EthNetwork)) throw new Error(`ORIVON_TEST_ETH_RPC names ${network} twice`)
+    named.set(network as EthNetwork, origin)
+  }
+  const { mainnet, ...rest } = Object.fromEntries(named)
+  return { ...(mainnet !== undefined && { ethRpc: mainnet }), ...(Object.keys(rest).length > 0 && { testnetRpcs: rest as Readonly<Partial<Record<EthTestNetwork, string>>> }) }
 }
 
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
@@ -48,9 +77,8 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
-  const ethRpc = env['ORIVON_TEST_ETH_RPC']?.trim()
-  if (ethRpc !== undefined && ethRpc !== '' && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/.test(ethRpc)) throw new Error('ORIVON_TEST_ETH_RPC must be a loopback http://127.0.0.1:<port> origin')
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(ethRpc !== undefined && ethRpc !== '' && { ethRpc }) }
+  const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
@@ -60,11 +88,16 @@ export function ethTestSeam (): EthTestSeam | undefined {
   return seam
 }
 
-/** Test builds only: lets a suite start the verifier host before it opens an address, since an ordinary launch starts it only when something needs it, and put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten. */
-export function exposeVerifierStart (start: () => void, idle: () => void): void {
+/**
+ * Test builds only: lets a suite start the verifier host before it opens an address, since an ordinary launch starts it only when something needs it,
+ * put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten, and ask it for a read of any network (`ethRpc`) as the wallet will,
+ * since a page has no way to name a test network.
+ */
+export function exposeVerifierStart (start: () => void, idle: () => void, ethRpc: EthRpcAsker): void {
   if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
   globalThis.__orivonDevEthFixtures.start = start
   globalThis.__orivonDevEthFixtures.idle = idle
+  globalThis.__orivonDevEthFixtures.ethRpc = ethRpc
 }
 
 /** Lets a test build's suite see when the verifier can answer, rather than guess with a delay. */

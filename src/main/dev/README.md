@@ -12,6 +12,8 @@ why it is safe; this table is what turns each one on.
 | `dev-integration-install.ts` | Installs an integration that hosts a page past the one check an ordinary build still makes (that it can run the hosting), moves its row among those of its key, and starts, calls and ends its host with no tab of its site open; the install is the real one, with the question answered Add to browser | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time (`scripts/check-dev-grant-absent.mjs` looks for its global in an ordinary build) |
 | `dev-integration-calls.ts` | The calls a spec of a hosted integration's channel makes: one integration asked through the router or straight at its host's channel, with a depth, a deadline and a moment the asker leaves chosen by the spec; a recording provider of `WEB3_SCORE_0_1`; the waits the status line shows; and the stand-in for the conformance of an integration the install tests through no host of its own, which answers a refusal vector with its refusal. Handed in by `dev-integration-install.ts` | Compiled out with it |
 | `dev-third-party-tunnel.ts` | Makes an installed tunnel integration the active one, or removes it, through the registry service, and reads which tunnel and profile a website has and the last fall back from a removed tunnel; a spec of the third-party tunnel uses it in place of the registry's page | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time (`scripts/check-dev-grant-absent.mjs` looks for its global in an ordinary build) |
+| `webauthn-probe-authenticator.ts` | A software WebAuthn authenticator: in-memory P-256 keys, attestation `none`, the hash of the origin's relying party id, user presence and verification set, a rising counter, and a conditional request held until `choose()` | Pure Node; `webauthn-probe-install.ts` is what a tab reaches |
+| `webauthn-probe-install.ts` | Answers a tab's probe calls over `WEBAUTHN_PROBE_CHANNEL` from the top frame of a web page only, and leaves `choose`, `credentials` and `pending` on `globalThis.__orivonDevWebauthnProbe` for a spec | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time, and inert without `ORIVON_DEV_WEBAUTHN_PROBE=1` at launch (`scripts/check-dev-grant-absent.mjs` looks for its names in an ordinary build) |
 | `dev-mode.ts` | The one reader of developer mode | `ORIVON_DEV_ORIGINS=1`, set only by `scripts/dev.mjs` |
 | `eth-resolver.ts` | orivon-ports' developer `.eth` names (one or more labels, so `thelounge.orivonstack.eth` counts; the pattern is shared with `../install/grant-without-install.ts`), for [`../verifier/`](../verifier/)'s resolver rules | Developer mode and `ORIVON_ETH_NAMES_FILE` |
 | `score-levels.ts` | Overrides the displayed Website and Delivery level per origin ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)) | Developer mode and `ORIVON_SCORE_LEVELS_FILE` |
@@ -21,9 +23,9 @@ Developer mode also lets a developer `.eth` origin be granted without installing
 ([`../install/grant-without-install.ts`](../install/grant-without-install.ts)); a loopback origin
 needs no developer mode for that.
 
-**Tied to Electron.** `local-ddoc.ts` only, importing `net` lazily.
+**Tied to Electron.** `local-ddoc.ts`, importing `net` lazily, and `webauthn-probe-install.ts`.
 
-**What it depends on.** `node:fs`, `electron` (`local-ddoc.ts`; a type in `dev-display-chooser.ts`),
+**What it depends on.** `node:fs`, `node:crypto` (`webauthn-probe-authenticator.ts`), `electron` (`local-ddoc.ts` and `webauthn-probe-install.ts`; a type in `dev-display-chooser.ts`),
 [`../display-capture/`](../display-capture/) (`dev-display-chooser.ts`: the chooser binding and the choice types),
 [`../../contracts/`](../../contracts/),
 [`../../loader/ddoc-declaration.ts`](../../loader/ddoc-declaration.ts),
