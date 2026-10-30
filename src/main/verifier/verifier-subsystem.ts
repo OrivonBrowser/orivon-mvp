@@ -11,15 +11,14 @@ import type { Subsystem } from '../registry.js'
 import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_LOAD_ORDER, isRowId } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
-import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
+import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -40,7 +39,8 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
-import { installedSources, isLoadableRow } from './installed-sources.js'
+import { installedSources } from './installed-sources.js'
+import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -129,17 +129,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
-}
-
-/** The record an installed app was installed from, read from the loader's pins; none until the loader exists. */
-let pinnedRecordChoice: (origin: string) => Promise<RecordType | undefined> = async () => undefined
-
-/**
- * Tells the verifier which record each installed app came from. A mount of the name of an app that has a pin (an update check, the
- * apply of an offer) then follows that record and no other. Set once, by the loader's subsystem, which owns the pins.
- */
-export function configurePinnedRecord (pinnedRecordOf: (origin: string) => Promise<RecordType | undefined>): void {
-  pinnedRecordChoice = pinnedRecordOf
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -307,7 +296,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
   profileOf: (origin) => routesOf()?.hub.profileFor(origin),
-  pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
+  pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
@@ -360,9 +349,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // A site's chosen source must be a row of the registry's load order, and not one Orivon turned off; until the registry is there, any row the table can spell.
-    const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : isLoadableRow(ctx.integrations.entries(), ctx.integrations.revocationOf, row)
-    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnown)
+    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions)
     choiceWorkers = workers
