@@ -8,6 +8,9 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { GatherCall, GatherConfig, GatherFailure } from './gather-protocol.js'
+
+export * from './gather-protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -185,6 +188,13 @@ export interface HostConfig {
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
   /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
   readonly endpointSources?: readonly EndpointSource[]
+  /** The sources installed integrations brought that run as pages, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly gather?: GatherConfig
+  /**
+   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: they leave by the whole
+   * browser's tunnel or by no tunnel, so only the tunnel the whole browser is on is true. Absent: false for both.
+   */
+  readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -420,6 +430,9 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The answer to `gather-call` `id`, or why there is none. */
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -455,3 +468,10 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  /**
+   * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
+   * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
+   */
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
+  /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
+  | { readonly type: 'gather-cancel', readonly id: number }

@@ -9,6 +9,8 @@ import type { EntryUse, IntegrationEntry } from './registry-model.js'
 /** The code a name-resolution integration answers, and the code a Web3 Score provider answers. */
 export const NAMES_CODE = 'NAMES_0_1'
 export const WEB3_SCORE_CODE = 'WEB3_SCORE_0_1'
+/** The code a data-gathering integration that runs as a page answers: the gather group of it. */
+export const DATA_GATHERING_CODE = 'DATA_GATHERING_0_1'
 
 export interface GraphNode {
   readonly id: string
@@ -18,15 +20,17 @@ export interface GraphNode {
 
 /**
  * The codes a declaration answers, by the type that implements a code. A node and a crypto integration answer the
- * codes they list; a resolver and a score provider answer the one code of their kind. An address list is not called
- * under its crypto code and a standard defines a code without answering it, so neither provides one, and a data
- * gatherer provides none until a code of its kind exists.
+ * codes they list; a resolver and a score provider answer the one code of their kind, and a data gatherer that runs
+ * code answers the gather group of its code. An address list is not called under its crypto code and a standard defines
+ * a code without answering it, so neither provides one, and a data gatherer that asks a server provides none.
  */
 export function providesOf (declaration: Integration): readonly StandardCode[] {
   switch (declaration.type) {
     case 'network-node': case 'crypto': return declaration.codes
     case 'name-resolution': return [NAMES_CODE]
     case 'web3-score': return [WEB3_SCORE_CODE]
+    // One that asks a server (`endpoint`) or that gives nothing to run is answered by the browser's own gatherer, not by code.
+    case 'data-gathering': return declaration.endpoint === undefined && (declaration.entry !== undefined || declaration.module !== undefined) && declaration.hosting !== 'data' ? [DATA_GATHERING_CODE] : []
     default: return []
   }
 }

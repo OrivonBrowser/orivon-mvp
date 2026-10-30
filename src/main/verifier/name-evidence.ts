@@ -123,8 +123,8 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
 function stepRow (step: PointerStep, viaFeed: boolean): EvidenceRow {
   switch (step.step) {
     case 'contenthash': return step.provenance.via === 'address' ? { term: 'Address', value: addressLine(step.pointer, viaFeed) } : { term: 'Name', value: provenLine(step.provenance) }
-    case 'ipns-record': return { term: 'IPNS record', value: `Signed by its key ${shortId(step.key)}, sequence ${step.sequence.toString()}` }
-    case 'dnslink': return { term: 'DNSLink', value: `Via DNS: ${step.domain}, which anyone on the network path could forge` }
+    case 'ipns-record': return { term: 'IPNS record', value: step.viaSource === undefined ? `Signed by its key ${shortId(step.key)}, sequence ${step.sequence.toString()}` : `${step.viaSource} says it followed the key ${shortId(step.key)}, which Orivon did not check` }
+    case 'dnslink': return { term: 'DNSLink', value: step.viaSource === undefined ? `Via DNS: ${step.domain}, which anyone on the network path could forge` : `${step.viaSource} says it followed the DNS name ${step.domain}, which Orivon did not check` }
     case 'swarm-feed': return { term: 'Swarm feed', value: `Update ${step.index.toString()}, signed by its owner ${shortId(step.owner)}` }
   }
 }
@@ -280,10 +280,18 @@ function loadedFromRows (loaded: LoadedFrom): EvidenceRow[] {
   ]
 }
 
+/** The installed source that said it followed a hop of the chain, when one did: where the content is then is its word. */
+function sourceOfHop (steps: readonly PointerStep[]): string | undefined {
+  for (const step of steps) if ((step.step === 'ipns-record' || step.step === 'dnslink') && step.viaSource !== undefined) return step.viaSource
+  return undefined
+}
+
 function liveLine (provenance: SiteProvenance, now: number): string {
   const named = provenance.pointers[0]
   const viaDns = provenance.pointers.find((step) => step.step === 'dnslink')
   const term = named?.step === 'contenthash' && named.provenance.via === 'address' ? 'Address' : 'Name'
+  const sourced = sourceOfHop(provenance.pointers)
+  if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
   if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
     const viaFeed = provenance.pointers.some((step) => step.step === 'swarm-feed')
