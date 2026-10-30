@@ -1959,6 +1959,45 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
+````
+PT-S5-07-1  The Nostr key a recovery phrase gives in Orivon is the key an independent NIP-06 client gives from the same phrase, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     The public key (hex and npub) that a page gets from getPublicKey for the Account's first Nostr address equals the one a separate NIP-06 implementation derives from the same recovery phrase at m/44'/1237'/0'/0/0
+  Why here:  The vectors in the unit tests are two published rows run by Orivon's own code and by an independent checker on the machine that runs the tests; only a second program on the real computer, fed the phrase a person would type, shows the whole path from the phrase to the npub agrees on each system
+  Setup:     A test build of this branch with the wallet, a site connection and a window.nostr page on a Windows and a macOS computer, each with a fresh profile and the throwaway phrase "leader monkey parrot ring guide accident before fence cannon height naive bean" imported as the Account (published NIP-06 test phrase, no value on it). A second NIP-06 tool that does not share Orivon's code, for example a browser-based key tool run offline or another Nostr client with its own import. A fixture page that calls window.nostr.getPublicKey() and prints the answer
+  Steps:     1. Open the fixture page in a tab and answer the connection question with a separate address for this site off. 2. Read the key the page prints. 3. In the independent tool, import the same phrase and read the key at account index 0. 4. Compare the two npubs and the two hex keys
+  Expected:  Both tools show 17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917 as the hex key and the npub that encodes it, and the page prints the same pair. The connection question names the Nostr address, not a hex string alone
+  Failure:   A different key from the same phrase: the derivation path or the x-only conversion differs from the standard, and every client that reads a note signed here sees another author. An npub that does not match its hex key: the bech32 encoding is wrong
+  Evidence:  The page's printed pair, the independent tool's pair, and the phrase used
+  Status:    open
+````
+
+````
+PT-S5-07-2  A private message written by a real Nostr client is read in Orivon, and the reverse, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A NIP-44 message that a real client encrypts to Orivon's Nostr key decrypts in Orivon to the same text, and one that Orivon encrypts to that client's key decrypts in the client, with an accented letter and an emoji in the text
+  Why here:  The unit tests check the published NIP-44 vectors and Orivon's own round trips; whether another maintained implementation, with its own handling of padding and of the version byte, accepts what Orivon writes and the reverse, is only seen against a real client
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer. A real Nostr client or library that offers NIP-44 version 2 (not NIP-04) with a key of its own, and a fixture page that calls window.nostr.nip44.encrypt(peer, text) and window.nostr.nip44.decrypt(peer, payload) with the client's public key as peer
+  Steps:     1. In the real client, encrypt "grüße 🌍 from the client" to Orivon's Nostr public key and copy the payload. 2. On the fixture page decrypt that payload with the client's key as peer; the question appears: read it before answering and answer Allow. 3. On the page encrypt "grüße 🌍 from Orivon" to the client's key; read the question, answer Allow, copy the payload. 4. Decrypt that payload in the real client. 5. Cancel the question on one more decrypt call
+  Expected:  Step 2 prints the client's text exactly and the question named a private message from the client's npub without showing its text. Step 3's question shows the text to be encrypted and the recipient's npub. Step 4 prints the Orivon text exactly. Step 5 gives the page an error and no text
+  Failure:   A refusal of the client's payload in step 2: a difference in padding or in the version byte from the standard. A client that cannot read step 3's payload while Orivon can read its own: the same difference on the writing side. A question that shows the hidden text of a message to be read: the facts leak what the person has not chosen to read
+  Evidence:  Both payloads, the texts read at each end, and the two questions
+  Status:    open
+````
+
+````
+PT-S5-07-3  Signing a Nostr event asks every time and shows what the event is, whatever its kind, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A page that signs a note (kind 1), a profile (kind 0), a follow list (kind 3) and a deletion (kind 5) is asked before each signature, the question names the kind and its effect with the text or tag counts, and the strongest kinds read as warnings; the signed event a real client verifies is the one that was shown
+  Why here:  The unit tests decode the facts from the payload bytes and check the tone for each kind; how the question reads in the real window, in both systems' fonts and with a long text, and that a real client accepts the signature, is only judged on the finished build
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer, with the fixture page of the second. A real Nostr client or a relay tool that verifies an event's id and signature. The page signs, one after the other, a note of 2000 characters with a newline, an empty profile object, a follow list of 3 people, and a deletion of one event
+  Steps:     1. Run the four calls one at a time from the page; for each read the question before answering and note its wording and tone. 2. Answer Allow to each and copy the event the page gets. 3. Verify each event in the real client or relay tool. 4. Run the note call again and answer Deny. 5. Open the signing log in the wallet page
+  Expected:  Four separate questions appear, one per call, none skipped after the first Allow. The note is the quietest and names a short note with the start of its text; the profile, the follow list and the deletion each say in a sentence what they change and read louder. Every event verifies (id and signature) in the real tool. Step 4 gives the page an error and no event. The log lists the site, the account, the operation and the time of each call and none of the texts
+  Failure:   A call that signs with no question after the first Allow: the per-call confirmation of the account section was bypassed. A question that shows nothing of the event: the facts were not decoded from the signed bytes. An event the real tool refuses: the id or the serialization differs from NIP-01. A text in the log: the log keeps what it must not
+  Evidence:  The four questions as screenshots, the events as signed, the real tool's verification and the log page
+  Status:    open
+````
+
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
 
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
