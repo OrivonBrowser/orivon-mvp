@@ -355,6 +355,55 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledgerWith(storage).has(SITE, SCORE, 'read')).toBe(false)
   })
 
+  it('forgetCode takes the profiles and the lower minors a definition serves, and never a higher minor, another definer or another name', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    const defined = 'FOO_1_2@x.eth'
+    const stays = ['FOO_1_3@x.eth', 'FOO_1_2@y.eth', 'FOO_2_0@x.eth', 'BAR_1_2@x.eth']
+    for (const code of [defined, 'FOO_1_2_READ@x.eth', 'FOO_1_0@x.eth', 'FOO_1_1_READ@x.eth', ...stays]) ledger.grant(SITE, code, ['read'], { duration: 'remembered' })
+    expect(ledger.forgetCode(defined)).toEqual([SITE])
+    expect(ledger.granted(SITE).map((row) => row.code).sort()).toEqual([...stays].sort())
+    expect(ledgerWith(storage).granted(SITE).map((row) => row.code).sort()).toEqual([...stays].sort())
+  })
+
+  it('forgetCode takes only the same minor at MAJOR 0, where a lower minor is another version', () => {
+    const ledger = ledgerWith()
+    for (const code of ['FOO_0_2@x.eth', 'FOO_0_2_READ@x.eth', 'FOO_0_1@x.eth']) ledger.grant(SITE, code, ['read'], { duration: 'remembered' })
+    ledger.forgetCode('FOO_0_2@x.eth')
+    expect(ledger.granted(SITE).map((row) => row.code)).toEqual(['FOO_0_1@x.eth'])
+  })
+
+  it('revokeCode stays exact: a profile and a lower minor of the code keep their rows', () => {
+    const ledger = ledgerWith()
+    for (const code of ['FOO_1_2@x.eth', 'FOO_1_2_READ@x.eth', 'FOO_1_0@x.eth']) ledger.grant(SITE, code, ['read'], { duration: 'remembered' })
+    expect(ledger.revokeCode(SITE, 'FOO_1_2@x.eth')).toBe(1)
+    expect(ledger.granted(SITE).map((row) => row.code).sort()).toEqual(['FOO_1_0@x.eth', 'FOO_1_2_READ@x.eth'])
+  })
+
+  it('forgetCode tries every principal when the disk refuses one, throws internal after the last, and a retry finishes', () => {
+    const storage = memoryStorage()
+    let refusing = false
+    const flaky: CodeGrantStorage = { ...storage, write: (principal, grants) => { if (refusing && principal === OTHER) throw new Error('EACCES'); storage.write(principal, grants) }, delete: (principal) => { if (refusing && principal === OTHER) throw new Error('EACCES'); storage.delete(principal) } }
+    const ledger = ledgerWith(flaky)
+    for (const who of [SITE, OTHER, THIRD]) ledger.grant(who, SCORE, ['read'], { duration: 'remembered' })
+    refusing = true
+    expect(() => ledger.forgetCode(SCORE)).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect([SITE, THIRD].map((who) => ledger.has(who, SCORE, 'read'))).toEqual([false, false])
+    expect(storage.files.has(OTHER)).toBe(true)
+    expect(ledger.has(OTHER, SCORE, 'read')).toBe(true)
+    refusing = false
+    expect(ledger.forgetCode(SCORE)).toEqual([OTHER])
+    expect(storage.files.size).toBe(0)
+  })
+
+  it('forgetCode forgets the principals it can and throws internal when the stored ones cannot be listed', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith({ ...storage, listPrincipals: () => { throw new Error('EIO') } })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(() => ledger.forgetCode(SCORE)).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.has(SITE, SCORE, 'read')).toBe(false)
+  })
+
   it('leaves everything in memory when the disk refuses the delete, and says internal', () => {
     const storage = { ...memoryStorage(), delete: () => { throw new Error('EACCES') } }
     const ledger = ledgerWith(storage)

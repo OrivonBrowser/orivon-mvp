@@ -28,7 +28,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
-| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
+| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide, and that a code whose definer Orivon turned off is not defined again while that row is installed; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover (a node against the standards its own site defines in the same install as well as the browser's); the check that a score provider answers in its format |
 | `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
 | `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a node or data source it has to test, a page or a component (start it over the files just pinned, call it through its channel, end it), and the standards its codes are read from. Electron-free; `../integration-host/node-hosting.ts` implements it |
@@ -38,11 +38,11 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `library-items.ts` | the two things a library declaration needs of an install: that the module it names is in the bundle, hashes to the declared hash and is WebAssembly (`checkLibrary`), and keeping it in the shared store once the bundle is pinned (`keepLibraries`). A library asks no question: it holds no grant and runs with its caller's |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
+| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, the grants on the code a standard defined, rows, record and the defined standard, then what its code kept in the IPFS node, and the bundle with the site's last integration |
 | `update-plan.ts`, `update-prompt.ts` | what the version a site's name leads to would do to the integrations installed from it (measured against the declaration the person accepted, with the install's refusals run again), and the question 'Update <name>?' that lists only what is new under the name it belongs to |
 | `update-apply.ts`, `update-kept.ts` | moves every installed integration of a site to the accepted version at once (check on the new files, stop the hosts, standards, bundle, grants, records, rows last), and remembers 'Keep the old version' for that version of that site (`integrations/update-kept.json`) |
 | `integration-updates.ts`, `publisher-reader.ts` | the standing look at the sites integrations came from: the publisher against the baseline recorded at the add (stop, `review`), then the offered version; `check`, `review`, `beforeInstall`; and the read of who publishes a site through the verifier |
 | `code-grant-plan.ts`, `item-run-checks.ts` | what the code-grant ledger is told about an integration's uses, and the checks each integration passes on its files before it is added or updated; both shared by the install and the update |
-| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
@@ -198,12 +198,17 @@ released. An answer that is not 'Add to browser' writes nothing and leaves no fi
 refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
 
 **Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
-failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. A standard that
-the integration defined leaves the live registry, and the bundle goes with the site's last non-built-in integration. Installs and removals share
-one queue, so a removal cannot run between the checks and the writes of an install.
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
+IPFS node is let go of after the row is unlisted and the grants are gone and before anything awaits again: until then a host can start on demand and pin, and
+with the row gone none can. A node that cannot be asked is logged and does not stop the removal: the partitions are named anew either way, so the same
+integration added again finds none of what it pinned. A standard that the integration
+defined takes the grants on its code with it, on any principal and on every profile and lower minor of the code, before its row goes, so a disk that
+refuses leaves the integration listed to be removed again; then it leaves the live registry, and the bundle goes with the site's last non-built-in
+integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
-code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.
+code it defines are judged. The code grants other principals hold on a standard that is removed go with it, but a standard that Orivon turned off keeps them, so that a newer list can turn it
+back on: a new declaration of a code those grants cover (the same code, a lower or higher minor at MAJOR 1 or above, a profile) is refused ('revoked-code') while that row is installed and its definition is not in the live registry, and removing the row forgets the grants.
 
 **An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
 window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the

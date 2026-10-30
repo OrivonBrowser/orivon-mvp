@@ -18,6 +18,7 @@ import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
+import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
@@ -78,7 +79,9 @@ export const integrationInstallSubsystem: Subsystem = {
       // A private session cannot start again, and adds no integrations.
       ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
-      endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }
+      endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) },
+      // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
+      forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
     const install = createIntegrationInstall({
       ...installDeps,
