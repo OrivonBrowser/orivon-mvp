@@ -120,7 +120,10 @@ export async function checkProvides (declaration: Integration, name: string, dep
     const module = deps.registry.lookup(code)
     if (module === null) continue
     const report = await runConformance(module, deps.invokeFor?.(declaration, code) ?? unavailable, { groups: deps.registry.groupsFor(code) })
-    if (report.failed.length > 0) return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+    if (report.failed.length > 0) {
+      console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
+      return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+    }
     total = total === undefined ? report : {
       passed: total.passed + report.passed,
       answered: total.answered + report.answered,

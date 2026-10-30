@@ -258,6 +258,15 @@ describe('adding a node that runs as a component', () => {
     }
   })
 
+  it('tests a second component node of the site after the first one pinned the bundle, reading its module from the pin', async () => {
+    const made = rig({ site: siteOf([standard(), wasm(), wasm({ id: 'wasm2', name: 'Second wasm node' })]) })
+    const fake = fakeNodes(made, heightIs(7))
+    const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed' })
+    expect(fake.ended).toEqual(['wasm', 'wasm2'])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()).toHaveLength(3)
+  })
+
   it('is refused when the component answers other than the standard says, and nothing of the site is left: no host, no row, no standard, no bundle', async () => {
     const made = rig({ site: siteOf([standard(), wasm()]) })
     const fake = fakeNodes(made, heightIs(8))

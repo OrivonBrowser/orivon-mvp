@@ -153,6 +153,15 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   }
 }
 
+/** A file of the site for a check: from staging, or from the pin once a node's tests have pinned the bundle, which moves the staged files. */
+async function readCheckedFile (deps: InstallRunDeps, origin: string, bundle: FetchedBundle | undefined, pin: EarlyPin | undefined, path: string, maxBytes: number): Promise<Uint8Array | undefined> {
+  if (bundle === undefined) return undefined
+  const staged = await deps.bundles.readFetched(bundle, path, maxBytes)
+  if (staged !== undefined || pin?.hash() === undefined) return staged
+  const pinned = await deps.bundles.readFile(origin, path)
+  return pinned === undefined || pinned.byteLength > maxBytes ? undefined : pinned
+}
+
 /**
  * What each item proves before the person is asked: its provider answers, its module is the declared file, its vectors pass. The
  * first refusal ends the run. The standards of the site come first, so a node of the site is tested against the code the site
@@ -162,7 +171,7 @@ async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonl
   const { nodes } = deps
   let nodeView: StandardRegistryView = deps.standards.view
   const conformance: ConformanceDeps = {
-    files: { origin: plan.origin, read: async (path, maxBytes) => bundle === undefined ? undefined : await deps.bundles.readFetched(bundle, path, maxBytes) },
+    files: { origin: plan.origin, read: async (path, maxBytes) => await readCheckedFile(deps, plan.origin, bundle, pin, path, maxBytes) },
     decoders: deps.decoders,
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,

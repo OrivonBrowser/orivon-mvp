@@ -78,14 +78,15 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
         good: await withDeclaredTree(componentNodeSiteFiles()),
         bad: await withDeclaredTree(componentNodeSiteFiles({ site: COMPONENT_BAD_NODE_SITE, wrong: true }))
       }, {})
-      app = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'good', [COMPONENT_BAD_NODE_SITE]: 'bad' } })
+      const launched = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'good', [COMPONENT_BAD_NODE_SITE]: 'bad' } })
+      app = launched
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
       // The tests run before the question, and the question says what they found.
       await startInstall(app, GOOD_ORIGIN)
       const page = await waitQuestion(app, 90_000).catch(async (error: unknown) => {
-        throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(app))} (${String(error)})`)
+        throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(launched))} (${String(error)})`)
       })
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
