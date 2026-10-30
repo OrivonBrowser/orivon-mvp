@@ -9,7 +9,7 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID } from '../../network-nodes/builtins.js'
+import { ESPLORA_NODE_ID, PRICE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 
@@ -82,6 +82,40 @@ describe('the health of a row Orivon turned off', () => {
     expect(of(IPFS_NODE_ID).status).toBe('off')
     w.revoked = new Map()
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of an integration that waits for the person to accept its publisher', () => {
+  const principal = 'integration:https://site.example#node'
+  const declaration = nodeDeclaration('node', ['ETH_NET_0_1'])
+  const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
+    const health = createBuiltinHealth({
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
+      hasProvider: () => true, hosted: (who) => w.hosted.get(who), onChange: () => () => {}, now: () => 1000
+    })
+    return () => health.healthOf(w.entries.find((entry) => entry.principal === principal) as IntegrationEntry)
+  }
+
+  it('says why in the words of the stop, before anything else about the row', () => {
+    const stops = new Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>()
+    const of = sourcesOf(world(), stops)
+    expect(of().status).not.toBe('needs-ok')
+    stops.set(principal, { reason: 'new-publisher', at: 1 })
+    expect(of()).toEqual({ status: 'needs-ok', reason: 'new publisher' })
+    stops.set(principal, { reason: 'not-recorded', at: 1 })
+    expect(of()).toEqual({ status: 'needs-ok', reason: 'publisher not recorded' })
+    stops.delete(principal)
+    expect(of().status).not.toBe('needs-ok')
+  })
+
+  it('yields to the word of Orivon when the list turned the row off', () => {
+    const w = world()
+    const stops = new Map([[principal, { reason: 'new-publisher' as const, at: 1 }]])
+    const of = sourcesOf(w, stops)
+    w.revoked = new Map([[`https://site.example#node`, 'It sent addresses away.']])
+    expect(of().status).toBe('off')
   })
 })
 
@@ -271,14 +305,15 @@ describe('the health of an installed integration with a host', () => {
   })
 })
 
-describe('the health of the built-in Bitcoin node', () => {
-  it('works until its strikes make it failing, and then reads the failure, since it began; once it answers it works again', () => {
+describe('the health of the built-in nodes that ask a public service or the Ethereum node', () => {
+  it.each([ESPLORA_NODE_ID, PRICE_NODE_ID])('works until the strikes of the %s node make it failing, and then reads the failure, since it began; once it answers it works again', (id) => {
     const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }))
     const of = healthOver(w)
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(ESPLORA_NODE_ID, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    expect(of(id)).toEqual({ status: 'working' })
+    w.nodes.set(id, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    expect(of(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
     w.nodes.clear()
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(id)).toEqual({ status: 'working' })
   })
 })

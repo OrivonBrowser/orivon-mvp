@@ -67,7 +67,8 @@ export function overlayBounds (
   if (placement.kind === 'dock') return dockBounds(frame)
   if (placement.kind === 'pane') return { ...frame.area }
   if (placement.kind === 'area') {
-    const width = Math.max(0, Math.min(placement.width, frame.width - EDGE * 2))
+    const roomInArea = placement.margin === undefined ? Infinity : frame.area.width - placement.margin * 2
+    const width = Math.max(0, Math.min(placement.width, frame.width - EDGE * 2, roomInArea))
     const areaBottom = frame.area.y + frame.area.height
     if (placement.at === 'center') {
       const height = fitHeight(contentHeight, limits, frame.area.height - EDGE * 2)

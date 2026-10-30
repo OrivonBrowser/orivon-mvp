@@ -5,6 +5,7 @@ import type { IntegrationType, StandardCode } from '../contracts/index.js'
 import { integrationPrincipal } from '../broker/policy/principal.js'
 import type { Principal } from '../broker/policy/principal.js'
 import type { ConformanceReport } from '../standards/conformance.js'
+import type { Publisher, PublisherStop } from './publisher.js'
 import type { EntryScope } from './registry-model.js'
 
 /** One grant the install prompt listed. `id` is the type's name for the grant of the type itself, or another grant's own id. */
@@ -43,6 +44,10 @@ export interface IntegrationGrant {
   /** The bundle of the offering site pinned for this integration. */
   readonly bundleHash?: string
   readonly conformance?: GrantConformance
+  /** Who published the site when the person accepted it, read at a proven block. Absent: none was recorded, which stops the integration at the next check. Every later read is compared with this and nothing else. */
+  readonly publisher?: Publisher
+  /** Present while the integration waits for the person to accept its publisher: its rows are off and its host is not started. */
+  readonly stopped?: PublisherStop
   /** Milliseconds since the epoch. */
   readonly grantedAt: number
 }
