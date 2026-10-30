@@ -33,6 +33,24 @@ describe('createCodeGrantAsker', () => {
     expect(show.mock.calls[0]?.[2]).toBe(caller)
   })
 
+  it('records which kind of source the page was loaded from beside what the person allowed, read before the question is shown', async () => {
+    const order: string[] = []
+    const loadedUnder = vi.fn(async () => { order.push('read'); return 'unchecked' as const })
+    const show = vi.fn<CodeGrantShow>(async () => { order.push('show'); return allow })
+    const answer = await createCodeGrantAsker({ plan: (origin) => planOf(origin, [entry('ETH_NET_0_1', ['read'])]), show, loadedUnder })(ORIGIN, asked, caller, new AbortController().signal)
+    expect(answer).toEqual({ ...allow, givenUnder: 'unchecked' })
+    expect(order).toEqual(['read', 'show'])
+    expect(loadedUnder).toHaveBeenCalledWith(ORIGIN)
+  })
+
+  it('records nothing when the source of the page is not known, or cannot be read', async () => {
+    const plan = (origin: string): CodeGrantPlan => planOf(origin, [entry('ETH_NET_0_1', ['read'])])
+    const unknown = await createCodeGrantAsker({ plan, show: async () => allow, loadedUnder: async () => undefined })(ORIGIN, asked, caller, new AbortController().signal)
+    const broken = await createCodeGrantAsker({ plan, show: async () => allow, loadedUnder: async () => { throw new Error('gone') } })(ORIGIN, asked, caller, new AbortController().signal)
+    expect(unknown).toBe(allow)
+    expect(broken).toBe(allow)
+  })
+
   it('re-plans with no group at all when none was offered, so a narrowed request never grows', async () => {
     const plan = vi.fn((origin: string): CodeGrantPlan => planOf(origin, [entry('XMR_0_1', [])]))
     await createCodeGrantAsker({ plan, show: async () => allow })(ORIGIN, planOf(ORIGIN, [entry('XMR_0_1', [])]), caller, new AbortController().signal)

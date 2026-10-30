@@ -134,7 +134,7 @@ export async function startWebStore (ctx: InstallContext, preloadPath: string): 
       const parsed = readExtensionManifest(manifest)
       if (!parsed.ok) return { action: 'deny' }
       // The store page's own tab shows the question; a frame that is already gone leaves the tab in front.
-      const allowed = await ctx.prompt(describeExtensionInstall(parsed.facts, 'store'), { contents: webContents.fromFrame(frame) })
+      const allowed = await ctx.prompt(describeExtensionInstall(parsed.facts, 'store', ctx.codeGrants?.wordsFor(parsed.facts.requestedCodes)), { contents: webContents.fromFrame(frame) })
       return { action: allowed ? 'allow' : 'deny' }
     },
     onUpdateCheck,

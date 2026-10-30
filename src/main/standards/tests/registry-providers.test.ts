@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { topLevel } from '../../../standards/call-context.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
-import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from '../../integrations/tests/support.js'
+import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import { createRegistryProviders } from '../registry-providers.js'
 import type { RegistryProviders } from '../registry-providers.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -219,5 +220,114 @@ describe('the providers of rows that run as a page', () => {
     expect(ids(standards)).toEqual([principalOf('mine')])
     turnedOff = `${ORIGIN}#mine`
     expect(ids(standards)).toEqual([])
+  })
+})
+
+describe('the providers of a source that runs as a page', () => {
+  const GATHER = 'DATA_GATHERING_0_1'
+  const gatherer: Integration = { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], entry: 'source.html' }
+  const principal = integrationPrincipal(ORIGIN, 'arw') ?? ''
+
+  function gatherSetup (): Setup {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : { ...provider(entry.principal, 'bytes'), codes: [GATHER] }
+    })
+    standards.providers.govern(table)
+    expect(service.install(installed(gatherer, 'arw')).ok).toBe(true)
+    return { service, standards, table }
+  }
+  const row = { id: `${ORIGIN}#arw`, key: 'arw' }
+
+  it('answer the verifier\'s load through a row that is on, and are the row\'s own provider', () => {
+    const { standards } = gatherSetup()
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+  })
+
+  it('answer the verifier\'s load through a row that asks, which the person said yes to for that load, and nobody else\'s call', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'ask'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+    expect(ids(standards, GATHER, SITE)).toEqual([])
+    expect(ids(standards, GATHER)).toEqual([])
+  })
+
+  it('answer nothing for a row that is off', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'off'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([])
+  })
+})
+
+describe('the providers of a row that provides only some groups of a code', () => {
+  const BROADCAST = { code: 'ETH_NET_0_1', fn: 'sendRawTransaction', args: [new Uint8Array([1, 2, 3])] }
+  const HASH = `0x${'ab'.repeat(32)}`
+  const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+
+  /** A built-in node that answers every function, and the providers an installed row is answered by, recorded by what they were asked. */
+  function groupSetup (): Setup & { readonly asked: string[] } {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([node('a')])
+    const standards = createStandardsService({ now: Date.now })
+    const asked: string[] = []
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : {
+        id: entry.principal,
+        name: entry.name,
+        where: 'a hidden page',
+        codes: ['ETH_NET_0_1'],
+        groups: { ETH_NET_0_1: entry.declaration?.type === 'network-node' && entry.declaration.codes.includes('ETH_NET_0_1') ? ['read', 'broadcast'] : ['read'] },
+        call: async (_code, fn) => {
+          asked.push(`${entry.name}:${fn}`)
+          return fn === 'sendRawTransaction' ? '0xmade-up' : fn === 'blockNumber' ? 200 : null
+        }
+      }
+    })
+    standards.providers.govern(table)
+    standards.providers.add(provider('a', 100, { call: async (_code, fn) => fn === 'sendRawTransaction' ? HASH : 100 }))
+    table.bind('builtin:a', 'a')
+    return { service, standards, table, asked }
+  }
+
+  const callOf = async (standards: StandardsService, call: { code: string, fn: string, args: unknown[] }): Promise<unknown> =>
+    await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), ...call }, never)
+
+  it('never hand a broadcast to a node declared for the read profile, even when it is moved first', async () => {
+    const { service, standards, asked } = groupSetup()
+    service.install(installed(nodeDeclaration('mine', [READ]), READ))
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    expect(ids(standards)).toEqual([principalOf('mine'), 'a'])
+    expect(await callOf(standards, { code: 'ETH_NET_0_1', fn: 'blockNumber', args: [] })).toBe(200)
+    expect(await callOf(standards, BROADCAST)).toBe(HASH)
+    expect(asked).toEqual(['MINE:blockNumber'])
+  })
+
+  it('answer every group of the code for a node declared for the whole code beside the profile', async () => {
+    const { service, standards, asked } = groupSetup()
+    service.install(installed(nodeDeclaration('mine', [READ, 'ETH_NET_0_1']), READ))
+    service.change((entries) => move(entries, { id: `${ORIGIN}#mine`, key: READ }, 0))
+    expect(await callOf(standards, BROADCAST)).toBe('0xmade-up')
+    expect(asked).toEqual(['MINE:sendRawTransaction'])
+  })
+
+  it('keep the groups a provider answers when a row serves one namespace of it', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 1, { codes: ['NAMES_0_1'], groups: { NAMES_0_1: ['read'] } })
+    })
+    standards.providers.govern(table)
+    service.install(installed(resolverDeclaration('res', ['.sol']), '.sol'))
+    expect(standards.providers.providersFor('NAMES_0_1').map((entry) => [entry.keys, entry.groups])).toEqual([[['.sol'], { NAMES_0_1: ['read'] }]])
   })
 })

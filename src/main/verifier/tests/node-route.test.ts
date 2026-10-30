@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setOwnRequests } from '../../route/own-requests.js'
 import type { OwnRequests } from '../../route/own-requests.js'
-import { configureNodeRoute, nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../node-route.js'
+import { configureNodeRoute, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../node-route.js'
 
 function routes (everywhere: boolean): OwnRequests {
   return { everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) }
@@ -44,5 +44,39 @@ describe('where the local nodes leave', () => {
   it('runs direct until the setting is read, whatever the tunnel does', () => {
     setOwnRequests(routes(true))
     expect(nodesRunThroughTunnel()).toBe(false)
+  })
+})
+
+describe('where a source that runs as a page may serve', () => {
+  it.each([
+    { everywhere: true, follow: true, nym: true, socks5: false },
+    { everywhere: true, follow: false, nym: true, socks5: false },
+    { everywhere: false, follow: true, nym: false, socks5: false },
+    { everywhere: false, follow: false, nym: false, socks5: false }
+  ])('browser-wide tunnel $everywhere, nodes follow it $follow: a nym website reads it $nym, a socks5 website $socks5', ({ everywhere, follow, nym, socks5 }) => {
+    setOwnRequests(routes(everywhere))
+    configureNodeRoute({ followTunnel: () => follow, nodesTunnel: () => 'nym' })
+    expect(integrationsMayServeTunnelSites('nym')).toBe(nym)
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(socks5)
+  })
+
+  it('serves a website on the tunnel integration only while the whole browser is on that tunnel', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(true)
+    expect(integrationsMayServeTunnelSites('nym')).toBe(false)
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'nym' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
+    setOwnRequests(routes(false))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'integration' })
+    expect(integrationsMayServeTunnelSites('integration')).toBe(false)
+  })
+
+  it('follows the tunnel the whole browser is on, and not the setting that sends the nodes there', () => {
+    setOwnRequests(routes(true))
+    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'socks5' })
+    expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
+    expect(integrationsMayServeTunnelSites('nym')).toBe(false)
+    expect(nodesMayServeTunnelSites('nym'), 'while the nodes the person left direct serve both').toBe(true)
   })
 })

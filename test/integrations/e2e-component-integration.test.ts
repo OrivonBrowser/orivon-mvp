@@ -4,7 +4,7 @@
 // tables it is handed with the failure kind the component returned, a call that will not yield is stopped at its deadline and
 // the next call is served by a fresh Worker, and a component's own call of a code is awaited and answered. A site whose glue was
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
-// seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the component fails an answer that is not a text.
+// seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the component fails an answer that is not a text; a component of a type that holds no keys is answered with a text by a page of its own site and returns that text.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -14,15 +14,15 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, answeringWith } from '../support/question-support.js'
-import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome } from '../support/smoke-helpers.mjs'
 import { eventually, launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
-import { pageLog, pageValue, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
+import { pageLog, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
+import { askFromPage, seam } from './component-page-support.js'
 
 const SITE = 'component-logic.eth'
 const EDITED_SITE = 'component-edited.eth'
@@ -30,9 +30,13 @@ const ORIGIN = `https://${SITE}`
 const EDITED_ORIGIN = `https://${EDITED_SITE}`
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'calc') ?? ''
 const CODE = 'CALC_0_1@component-logic.eth'
+/** The same component declared as a network node, which holds no keys and so may ask for a code of its own site; the page `echo` of that site answers it. */
+const RELAY_PRINCIPAL = integrationPrincipal(ORIGIN, 'relay') ?? ''
+const ECHO_PRINCIPAL = integrationPrincipal(ORIGIN, 'echo') ?? ''
+const RELAY_CODE = 'RELAY_0_1@component-logic.eth'
 /** A code the integration declares, answered by a recording provider in the browser. */
 const SCORE = 'WEB3_SCORE_0_1'
-/** A code the browser does not give this integration: the component's call of it is refused. */
+/** A code of the site whose page answers a text with a text. The crypto integration does not declare it, so the component's call of it is refused; the relay integration does. */
 const ECHO = 'ECHO_0_1@component-logic.eth'
 const GLUE = 'logic/component-logic.p2/component-logic.js'
 const COMPONENT_DOCUMENT = `${ORIGIN}/.orivon-integration/component.html`
@@ -42,14 +46,6 @@ const SPIN_DEADLINE_MS = 1_500
 const SPIN_TOLERANCE_MS = 6_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
 
 interface Facts { readonly url: string, readonly pid: number, readonly type: string, readonly storagePath: string | null }
 interface Started { readonly ok: boolean, readonly reason?: string, readonly detail?: string }
@@ -65,6 +61,8 @@ const filesKept = (userData: string, origin: string): string[] => {
 }
 const calc = async (app: ElectronApplication, fn: string, args: unknown[] = [], deadlineMs = 5_000, answers?: Record<string, Record<string, unknown>>): Promise<Answer> =>
   await seam<Answer>(app, 'callProvided', PRINCIPAL, CODE, fn, args, deadlineMs, answers)
+const relay = async (app: ElectronApplication, text: string): Promise<Answer> =>
+  await seam<Answer>(app, 'callProvided', RELAY_PRINCIPAL, RELAY_CODE, 'relay', [ECHO, 'echo', text], 5_000)
 
 /** The component's site with its glue edited by hand to name a socket, and only the integration that runs it. */
 function editedSite (): Record<string, string | Uint8Array> {
@@ -84,13 +82,15 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
     let rig: Awaited<ReturnType<typeof startRig>> | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles({ uses: [SCORE] })), edited: await withDeclaredTree(editedSite()) }, {})
+      rig = await startRig({ v1: await withDeclaredTree(componentLogicSiteFiles({ uses: [SCORE], echo: true })), edited: await withDeclaredTree(editedSite()) }, {})
       app = await launchPhase(rig, { names: { [SITE]: 'v1', [EDITED_SITE]: 'edited' } })
       const running = app
       const userData = profileOf(app)
 
-      const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`)
-      if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
+      // A network node may use only a code whose definition the browser holds, so the site's standards go in before its integrations.
+      const standards = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['calc-standard', 'echo-standard', 'relay-standard'])
+      const installed = await seam<Installed>(app, 'install', `${ORIGIN}/`, ['calc', 'echo', 'relay'])
+      if (standards.outcome !== 'installed' || installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standards, installed])}`)
       const rows = installedIds(userData)
       check(`the component is installed (${JSON.stringify(rows)})`, rows.includes(`${ORIGIN}#calc`))
 
@@ -145,6 +145,20 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const unanswered = await calc(app, 'relay', [ECHO, 'echo', 'hi'])
       check(`the browser's refusal reaches the component, which returns it as a failure (${JSON.stringify(unanswered)})`, !unanswered.ok && unanswered.code === 'denied')
 
+      // The component that holds no keys may ask a code of its site's own, which a crypto integration never may: a page of the site answers a text, and the component hands that text back.
+      const relayStarted = await seam<Started>(app, 'start', RELAY_PRINCIPAL)
+      if (!relayStarted.ok) throw new Error(`the relay's host did not start: ${JSON.stringify(relayStarted)}`)
+      const echoed = { plain: await relay(app, 'hi'), accented: await relay(app, 'héllo') }
+      check(`the component returns the text the page of its site answered, whatever it was handed (${JSON.stringify(echoed)})`,
+        echoed.plain.ok && echoed.plain.value === 'echo:hi' && echoed.accented.ok && echoed.accented.value === 'echo:héllo')
+      const refusedByPage = await relay(app, 'refuse')
+      check(`and a call the page fails reaches the component as unavailable, the one failure an asker reads (${JSON.stringify(refusedByPage)})`, !refusedByPage.ok && refusedByPage.code === 'unavailable')
+      const alive = await seam<Facts[]>(app, 'hosts')
+      check(`the calls ran in a host for each of the three: the calculator's, the relay's component and the echo page (${String(alive.length)} views)`, alive.length === 3)
+      // The checks below count the calculator's host alone.
+      await seam(app, 'end', RELAY_PRINCIPAL)
+      await seam(app, 'end', ECHO_PRINCIPAL)
+
       // A page of the site asks for the code with `orivon.use`: the router, the host's channel, the preload's provide and the Worker.
       await watchPages(app)
       await clickAddressBarRetrying(findChrome(app), SITE)
@@ -153,12 +167,7 @@ it('a logic component runs in its host\'s Worker, one call at a time, and a site
       const pageUrl = `${ORIGIN}/`
       // The first visit's page is an ordinary website until it is allowed; the call is attributed once it has reloaded as the app.
       check('the site\'s page runs as an app', await eventually(async () => await runsAsApp(running, pageUrl), 60_000))
-      const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string, message?: string } | undefined> => {
-        await pageValue(running, pageUrl, `window.__call = undefined; window.postMessage({ call: ${JSON.stringify({ code: CODE, fn, args })} }, '*'); 1`)
-        let outcome: unknown
-        await waitFor(async () => { outcome = await pageValue(running, pageUrl, 'JSON.stringify(window.__call ?? null)'); return typeof outcome === 'string' && outcome !== 'null' }, 30_000)
-        return typeof outcome === 'string' && outcome !== 'null' ? JSON.parse(outcome) as { value?: unknown, error?: string, message?: string } : undefined
-      }
+      const ask = async (fn: string, args: unknown[]): Promise<{ value?: unknown, error?: string, message?: string } | undefined> => await askFromPage(running, pageUrl, CODE, fn, args)
       const fromPage = await answeringWith(running, 'Allow on this site', ask('add', [2, 40]))
       check(`the page's orivon.use(${CODE}).add(2, 40) is answered by the component (${JSON.stringify(fromPage)}${fromPage?.value === 42 ? '' : ` ${JSON.stringify((await pageLog(running)).slice(-8))}`})`, fromPage?.value === 42)
       const failedForPage = await ask('divide', [1, 0])

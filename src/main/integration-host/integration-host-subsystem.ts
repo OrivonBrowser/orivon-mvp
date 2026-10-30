@@ -20,7 +20,7 @@ import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { hostPartition } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
-import type { AcquireResult, HostPool } from './host-pool.js'
+import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
@@ -37,6 +37,8 @@ import type { TunnelBridge } from './tunnel-bridge.js'
 export interface IntegrationHost extends HostPool {
   /** Starts the host of an installed integration, or finds it live; resolves once its document is up. */
   start: (principal: Principal) => Promise<AcquireResult>
+  /** Starts the host of a page node an install is testing, from the spec it builds, and resolves once its document is up. `end` ends it like any host. */
+  startUnderTest: (spec: HostSpec) => Promise<AcquireResult>
   /** Calls `observer` with the principal and the adapter of every host the pool forks, before the document is opened. The channel of the host is made there. */
   onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => void
   /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
@@ -101,6 +103,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 declarationId: spec.declarationId,
                 source: spec.source,
                 entryUrl: spec.entryUrl,
+                ...(spec.provides === undefined ? {} : { provides: spec.provides }),
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
@@ -162,7 +165,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      const specOf = (principal: Principal): ReturnType<typeof installedHostSpec> => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
+      // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
+      const testing = new Map<Principal, HostSpec>()
+      const specOf = (principal: Principal): HostSpec | null => testing.get(principal) ?? installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code))
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,
@@ -185,10 +190,18 @@ export function createIntegrationHostSubsystem (): Subsystem {
       publishIntegrationHost(ctx, {
         ...made,
         start: async (principal) => await made.acquire(principal, () => specOf(principal)),
-        // The server goes first, so no connection is accepted for a host that is on its way out.
+        startUnderTest: async (spec) => {
+          testing.set(spec.principal, spec)
+          return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
+        },
         end: async (principal) => {
-          await tunnels.stop(principal)
-          await made.end(principal)
+          try {
+            // The server goes first, so no connection is accepted for a host that is on its way out.
+            await tunnels.stop(principal)
+            await made.end(principal)
+          } finally {
+            testing.delete(principal)
+          }
         },
         onFork: (observer) => { observers.push(observer) },
         functionsFrom: (read) => { functionsOf = read },

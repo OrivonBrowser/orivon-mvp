@@ -30,7 +30,9 @@ interface OpenCall {
   readonly controller: AbortController
 }
 
-export function createUseCapability ({ ledger, standards, now, canonical }: UseCapabilityOptions): BrokerUseMethods {
+export function createUseCapability ({ ledger, standards, now, canonical: canonicalOrigin }: UseCapabilityOptions): BrokerUseMethods {
+  /** A site's canonical origin, or an extension's principal as it is: main builds one only from a running extension's own page, for `use.*` and for nothing else. */
+  const canonical = (origin: string): string => parsePrincipal(origin)?.kind === 'extension' ? origin : canonicalOrigin(origin)
   const inFlight = new Map<string, number>()
   const open = new Map<Principal, Set<OpenCall>>()
 
@@ -90,6 +92,13 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
     return principal
   }
 
+  /** `forgetPrincipal`'s door: the principal of an integration or of an extension, the two that hold grants a site does not. */
+  function integrationOrExtension (principal: Principal): Principal {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind !== 'integration' && kind !== 'extension') throw fail('internal', 'this door takes the principal of an integration or an extension')
+    return principal
+  }
+
   const methods: BrokerUseMethods = {
     plan (origin, codes, groups) {
       const principal = canonical(origin)
@@ -103,7 +112,7 @@ export function createUseCapability ({ ledger, standards, now, canonical }: UseC
 
     grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
 
-    forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOnly(principal)) },
+    forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 

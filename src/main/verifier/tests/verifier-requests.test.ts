@@ -101,6 +101,44 @@ describe('verifierEthRpc', () => {
     await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000)
     expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [] }, 5_000, undefined)
   })
+
+  it('names the network of a test network\'s read, and leaves mainnet unnamed so its request is as it was', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({ route: 'nym' as const }), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'sepolia')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym', network: 'sepolia' }, 5_000, undefined)
+    await requests.verifierEthRpc('https://example.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'mainnet')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'eth-rpc', method: 'eth_chainId', params: [], route: 'nym' }, 5_000, undefined)
+  })
+})
+
+describe('verifierEthRpc on a test network that fails', () => {
+  it('logs the reason once for each network and reason, and not the reply of a network that is off or a mainnet failure', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const replies = [
+      { ok: false, failure: 'unavailable', reason: 'invalid network: hoodi' },
+      { ok: false, failure: 'unavailable', reason: 'invalid network: hoodi' },
+      { ok: false, failure: 'unavailable', reason: 'test networks are off' },
+      { ok: false, failure: 'unavailable', reason: 'no light client' }
+    ]
+    const request = vi.fn(async () => replies.shift())
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await requests.verifierEthRpc('https://x.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'hoodi')
+      await requests.verifierEthRpc('https://x.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'hoodi')
+      await requests.verifierEthRpc('https://x.eth', 'eth_chainId', [], 5_000, undefined, undefined, 'sepolia')
+      await requests.verifierEthRpc('https://x.eth', 'eth_chainId', [], 5_000)
+      expect(log.mock.calls).toEqual([['[verifier] hoodi: invalid network: hoodi']])
+    } finally {
+      log.mockRestore()
+    }
+  })
 })
 
 describe('verifierNameRecords', () => {
@@ -138,6 +176,20 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-get', cid: 'bafy', path: 'docs/b.txt', partition: 'code:app.example', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000)
     expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
+  })
+
+  it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
+    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? { route: 'nym' } : {})
+    await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), '/doc.txt', 1000, 9_000, 'https://tunnelled.eth')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'record-fetch', recordType: 'arw', value: 'A'.repeat(43), path: '/doc.txt', partition: 'code:app.example', party: 'fetch for tunnelled.eth', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
+    await requests.verifierRecordFetch('app.example', 'magnet', 'ab'.repeat(20), undefined, 500, 8_000, 'https://Mixed.Example:8443/path?q=1')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'record-fetch', recordType: 'magnet', value: 'ab'.repeat(20), partition: 'code:app.example', party: 'fetch for mixed.example', maxBytes: 500 }, 8_000, undefined)
+  })
+
+  it('fetches for an anonymous page when the caller has no origin, and names no page the browser itself is', async () => {
+    const { request, requests } = up()
+    await requests.verifierRecordFetch('app.example', 'ipfs', 'bafy', undefined, 500, 8_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ party: 'fetch for a-page' }), 8_000, undefined)
   })
 
   it('lists and lets go of pins in the partition of the profile it is told, whatever profile the site runs in now, and on no route', async () => {
@@ -190,20 +242,29 @@ describe('the reads and keeps for a principal\'s code', () => {
     await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 7_000, origin)
     await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000, origin)
     await requests.verifierIpfsPins('app.example', 6_000, origin)
+    await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(5).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(6).fill('code:nym:app.example'))
   })
 })
 
 describe('the partition of a principal\'s code, and the record of what it asked the node to keep', () => {
-  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}) {
+  function upWith (generationOf: (principal: string) => number, noteKept: (principal: string) => void = () => {}, noteRead?: (principal: string) => void) {
     const gate = new ListeningGate(10_000)
     gate.starting()
     gate.listening()
     const request = vi.fn(async () => ({ ok: true }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept })
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, routeOf: () => ({}), choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf, noteKept, ...(noteRead !== undefined && { noteRead }) })
     return { request, requests }
   }
+
+  it('records a principal that reads Swarm content before the read goes out', async () => {
+    const order: string[] = []
+    const { request, requests } = upWith(() => 0, () => {}, (principal) => { order.push(`read ${principal}`) })
+    request.mockImplementation(async () => { order.push('request'); return { ok: true } })
+    await requests.verifierSwarmGet('integration:https://app.example#feed', 'ab'.repeat(32), undefined, 500, 8_000)
+    expect(order).toEqual(['read integration:https://app.example#feed', 'request'])
+  })
 
   it('names generation 0 `code:<principal>`, and a later one apart from every other principal\'s', () => {
     expect(codePartition('https://app.example', 0)).toBe('code:https://app.example')
