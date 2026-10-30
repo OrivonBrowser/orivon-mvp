@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS } from '../load-choices.js'
+import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS, rowKnownIn } from '../load-choices.js'
 
 const dirs: string[] = []
 function tempFile (contents?: string): string {
@@ -159,6 +159,23 @@ describe('LoadChoicesStore', () => {
       expect(store.get('https://badrow.eth')).toEqual({ crossCheck: true })
       for (const dropped of ['https://empty.eth', 'https://falsy.eth', 'https://path.eth', 'https://list.eth']) expect(store.get(dropped)).toEqual({ crossCheck: false })
     })
+  })
+})
+
+describe('rowKnownIn', () => {
+  const source = (id: string, order: number) => ({ id, key: 'DATA_GATHERING_0_1', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
+
+  it('knows the rows of the registry\'s load order, and not a row it does not hold', () => {
+    const known = rowKnownIn({ entries: () => [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)] })
+    expect(known('ipfs-node')).toBe(true)
+    expect(known('https')).toBe(true)
+    expect(known('swarm-node')).toBe(false)
+  })
+
+  it('knows any row id the table can spell until the registry is there', () => {
+    const known = rowKnownIn(undefined)
+    expect(known('swarm-node')).toBe(true)
+    expect(known('not-a-row')).toBe(false)
   })
 })
 
