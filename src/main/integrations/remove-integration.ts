@@ -63,8 +63,18 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
     }
     deps.registry.uninstall(declaration.code, { official: false, host: origin })
   }
-  const remains = deps.integrations.entries().some((entry) => !entry.builtIn && entry.origin === origin)
-  if (remains) return { ok: true, bundleReleased: false }
+  const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
+  if (left.some((entry) => entry.type !== 'library')) return { ok: true, bundleReleased: false }
+  // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
+  for (const entry of left) {
+    try {
+      if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
+    } catch (error) {
+      console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
+      return { ok: true, bundleReleased: false }
+    }
+    if (!deps.integrations.uninstall(entry.id).ok) return { ok: true, bundleReleased: false }
+  }
   try {
     await deps.bundles.release(origin)
   } catch (error) {

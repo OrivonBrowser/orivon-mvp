@@ -38,6 +38,8 @@ export interface CodeProvider {
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
   readonly keys?: readonly string[]
+  /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
+  readonly groups?: Readonly<Record<string, readonly string[]>>
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
@@ -97,6 +99,17 @@ export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
+/**
+ * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
+ * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. A page that asks for the same code keeps the default.
+ */
+const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
+
+/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
+export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
+  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
+  return groups === undefined || groups.includes(group)
+}
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid'])
 
@@ -133,9 +146,9 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
 
-  function take (key: string, moduleCode: string): boolean {
+  function take (key: string, moduleCode: string, internal: boolean): boolean {
     const time = now()
-    const capacity = BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
+    const capacity = (internal ? INTERNAL_BURST_BY_CODE[moduleCode] : undefined) ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
     const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
     bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
     bucket.at = time
@@ -192,6 +205,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     }
     return table.filter((provider) =>
       provider.codes.includes(moduleCode) &&
+      answersGroup(provider, moduleCode, group) &&
       (only === undefined || provider.id === only) &&
       (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key))
     )
@@ -241,14 +255,14 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // resolver would empty the bucket every other site's nested reads through that resolver need.
     const rooted = !internal && context.onBehalfOf !== undefined && parsePrincipal(principal)?.kind === 'integration' ? `${context.onBehalfOf}\n` : ''
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${rooted}${found.moduleCode}`
-    if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
+    if (meter !== null && !take(meter, found.moduleCode, internal)) throw fail('limit', wordsFor('limit'))
     const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
-    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
+    const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
 
     const ticket = tracker?.start({
       caller: context.caller,
@@ -299,7 +313,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
       const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code)
-      return table.some((provider) => provider.codes.includes(module.code))
+      return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }
 

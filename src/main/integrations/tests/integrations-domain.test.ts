@@ -8,9 +8,11 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
 
 const caller = { page: 'integrations' as const, contents: {} as WebContents }
@@ -48,9 +50,9 @@ const withMine = (): IntegrationsService => {
 describe('the integrations domain: what it lists', () => {
   it('says whether this is a private window and which controls the build has', async () => {
     const ask = domainOver(open())
-    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false })
-    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {} })
-    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true })
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true })
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
@@ -297,6 +299,26 @@ describe('the integrations domain: adding from a site', () => {
     expect(findOne).toHaveBeenCalledWith('XMR_0_1', caller)
     expect(await domainOver(open())({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: false, reason: 'unavailable' })
   })
+
+  it('asks the build to find a source for a record type a site can be loaded from, when it can', async () => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: true })
+    expect(findSource).toHaveBeenCalledWith('arw', caller)
+    expect(await domainOver(open())({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([
+    ['a record type that is not one a site loads from', { recordType: 'ddoc' }],
+    ['a made-up record type', { recordType: 'nothing' }],
+    ['a name off the prototype', { recordType: 'constructor' }],
+    ['no record type', {}],
+    ['a record type that is not text', { recordType: 7 }],
+    ['an empty record type', { recordType: '' }]
+  ])('refuses to find a source for %s, and asks the build nothing', async (_, body) => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(findSource).not.toHaveBeenCalled()
+  })
 })
 
 describe('the integrations domain: mixing several Web3 Score providers', () => {
@@ -359,5 +381,74 @@ describe('the integrations domain: in a private window', () => {
     expect(namesIn(list, 'IPFS_0_1')).toEqual(['MINE', 'IPFS-NODE', 'SWARM-NODE'])
     expect(list.rows.find((row) => row.id === 'builtin:ipfs-node')?.state).toBe('off')
     expect(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).toBe(before)
+  })
+})
+
+describe('the integrations domain: the load order', () => {
+  const seededLoading = (): IntegrationsService => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: quiet })
+    service.seedBuiltIns(loadingSource())
+    return service
+  }
+  const idsOf = (service: IntegrationsService): string[] => loadOrderOf(service.entries()).map((row) => row.id)
+
+  it('moves a row to a place among all the rows, whatever their record types', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+  })
+
+  it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: -1 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1.5 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask({ type: 'moveInList', id: 'builtin:load-nope', key: 'https', toIndex: 0 })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'moveInList', id: 7, key: 'https', toIndex: 0 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(idsOf(service)).toEqual(DEFAULT_LOAD_ORDER.map((row) => row.id))
+  })
+
+  it('refuses a place among the rows of a type that is ordered key by key', async () => {
+    const service = open()
+    expect(await domainOver(service)({ type: 'moveInList', id: 'builtin:ipfs-node', key: 'IPFS_0_1', toIndex: 1 })).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+
+  it('arranges the rows it names in the modes it gives them, and puts them in the places the named rows held, and leaves the others where they are', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
+    expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+  })
+
+  it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'arrangeLoading', rows: [{ id: 'torrent', mode: 'on' }] })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'arrangeLoading', rows: [{ id: 'owner', mode: 'ask' }] })).toEqual({ ok: false, reason: 'wrong-state' })
+    for (const rows of [undefined, [], 'owner:on', [{ id: 'owner' }], [{ id: 'owner', mode: 'maybe' }], [{ id: 'owner', mode: 'on' }, { id: 'owner', mode: 'off' }]]) {
+      expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: false, reason: 'invalid-request' })
+    }
+    expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
+  })
+
+  it('does not let the owner row be asked about, and lets every other row be', async () => {
+    const service = seededLoading()
+    const ask = domainOver(service)
+    expect(await ask({ type: 'setState', id: 'builtin:load-owner', key: 'contenthash', state: 'ask' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'setState', id: 'builtin:load-https', key: 'https', state: 'ask' })).toEqual({ ok: true })
+    expect(loadOrderOf(service.entries()).find((row) => row.id === 'https')?.mode).toBe('ask')
+  })
+
+  it('changes the order of a private window for that window alone', async () => {
+    const dir = profile()
+    const normal = createIntegrationsService({ userData: dir, privateSession: false, log: quiet })
+    normal.seedBuiltIns(loadingSource())
+    const privateWindow = createIntegrationsService({ userData: dir, privateSession: true, log: quiet })
+    privateWindow.seedBuiltIns(loadingSource())
+    expect(await domainOver(privateWindow)({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 0 })).toEqual({ ok: true })
+    expect(loadOrderOf(privateWindow.entries())[0]?.id).toBe('https')
+    expect(loadOrderOf(normal.entries())).toEqual(DEFAULT_LOAD_ORDER)
   })
 })

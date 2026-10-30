@@ -1,6 +1,7 @@
 @import '../shared/tokens.css';
 @import '../shared/controls.css';
 @import '../shared/row-menu.css';
+@import '../shared/load-order.css';
 
 .page { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
 
@@ -126,6 +127,18 @@
 .private-switch { font-size: 14px; font-weight: 600; }
 .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
+
+/* Health: a card for each integration that is not working. */
+.health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }
+.health-cards { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
+.health-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+.health-card .row-tile { flex: none; }
+.card-main { display: grid; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.card-name { color: var(--wink-strong); font-weight: 600; overflow-wrap: anywhere; }
+.card-type { font-size: 12.5px; }
+.card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 
 /* Add from a site, top right. */
 .add-from-site { display: grid; justify-items: end; gap: 6px; }

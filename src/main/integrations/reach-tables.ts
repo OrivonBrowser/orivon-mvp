@@ -46,6 +46,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',
   'CRYPTO_ACCESS_0_1.supported': 'free',
+  // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
+  ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
   'ETH_NET_0_1.chainId': 'free',
   'ETH_NET_0_1.blockNumber': 'free',
   'ETH_NET_0_1.getBalance': 'free',

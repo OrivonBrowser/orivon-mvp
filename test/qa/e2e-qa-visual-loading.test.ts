@@ -1,5 +1,5 @@
-// Visual QA of Settings > Web3 > Load sites from: the table at its default order, with a row lifted mid-drag, and with
-// the HTTP row switched on; of the site info popover's Loaded from block and Load from page on a name with two records; of a
+// Visual QA of Integrations > Loading (Load sites from, in this order): the table at its default order, with a row lifted
+// mid-drag, and with the HTTP row switched on, and of the line Settings > Web3 shows for it; of the site info popover's Loaded from block and Load from page on a name with two records; of a
 // name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; of the line that
 // names a second source that sent different bytes; and of a site
 // holding a broad grant held back from its server (the question and the holding page), each in light and in dark, audited,
@@ -16,15 +16,17 @@ import { CID } from 'multiformats/cid'
 import { create as createDigest } from 'multiformats/hashes/digest'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { findSourceQuestion } from '../../src/main/integrations/find-source-sheet.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { answerAccepting, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
+import { answerAccepting, answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -38,33 +40,33 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const ROWS = '#row-web3-load-order .lo-row'
+const ROWS = '.load-order .lo-row'
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
 }
 
-/** Shows the table from its top edge and leaves the pointer in the empty margin, so no row wears the hover look. */
+/** Shows the page from its top edge and leaves the pointer in the empty margin, so no row wears the hover look. */
 async function showTable (settings: Page): Promise<void> {
-  await settings.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }) })
+  await settings.evaluate(() => { window.scrollTo(0, 0) })
   await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
   await settings.mouse.move(1270, 20)
 }
 
 for (const scheme of SCHEMES) {
-  it(`Settings > Web3 > Load sites from looks right at its default, mid-drag and with HTTP switched on (${scheme})`, async () => {
+  it(`Integrations > Loading looks right at its default, mid-drag and with HTTP switched on (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual states of the load order table', async (check) => {
-        const settings = await openSettings(app, chrome, '/web3')
+        const settings = await openIntegrations(app, chrome, '/loading')
         await settings.waitForSelector(ROWS)
         await prepareWindow(app)
         await showTable(settings)
         check('six rows are drawn', await settings.locator(ROWS).count() === 6)
-        await state(check, app, `settings-web3-load-order-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, then "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six rows of the same height, each starting with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown. The rows below the list (lookup service, your IPFS node, the Swarm switch) follow under it.',
-          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
+        await state(check, app, `integrations-loading-${scheme}`, {
+          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six source rows and two more rows below them, all of the same height; the six sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. Under them two quieter rows with no grip and no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
+          action: 'Opened orivon://integrations/loading on a fresh profile.'
         })
 
         const grip = await settings.locator(`${ROWS}[data-id="https"] .drag-grip`).boundingBox()
@@ -75,7 +77,7 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
         await settings.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
         check('the HTTPS row is lifted and a drop line is drawn', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 1 && await settings.locator('.lo-list .drop-line:not([hidden])').count() === 1))
-        await state(check, app, `settings-web3-load-order-dragging-${scheme}`, {
+        await state(check, app, `integrations-loading-dragging-${scheme}`, {
           expected: 'The same list with the "HTTPS" row lifted: it has a soft shadow and sits above its neighbours, and a thin line in the accent colour marks the gap above the "Swarm" row, between the "Orivon\'s IPFS node" row and the Swarm row. The other rows stay where they were and nothing else changed on the page. The pointer is the grabbing hand.',
           action: 'Pressed the HTTPS row\'s grip, moved it up to the top edge of the Swarm row and held the button.'
         })
@@ -86,10 +88,10 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(1270, 20)
         await settings.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ }).click()
         await settings.locator(`${ROWS}[data-id="http"] .segmented button.armed`).click()
-        check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('#row-web3-load-order .lo-warning').isVisible()))
+        check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
         await showTable(settings)
-        await state(check, app, `settings-web3-load-order-http-on-${scheme}`, {
-          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows are as before, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
+        await state(check, app, `integrations-loading-http-on-${scheme}`, {
+          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows below them are as before, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
       })
@@ -97,6 +99,65 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Integrations > Loading offers to find a source for a record type nobody gathers, and the sheet it opens (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the Find one sheet over the load order', async (check) => {
+        const page = await openIntegrations(app, chrome, '/loading')
+        await page.waitForSelector('.load-order .lo-empty')
+        await prepareWindow(app)
+        await showTable(page)
+        check('a row for each of the two record types nobody gathers', await page.locator('.load-order .lo-empty').count() === 2)
+        const candidate = (id: string, name: string, detail: string, score: 1 | 2 | 3 | 4 | null): { option: { id: string, message: string, detail: string, score: 1 | 2 | 3 | 4 | null }, choose: () => void } =>
+          ({ option: { id, message: `Add ${name} to the browser`, detail, score }, choose: () => {} })
+        await askDevQuestion(app, findSourceQuestion('arw', [
+          candidate('catalogue-0', 'Arweave gateway', 'from Orivon Featured \u00b7 Score L3', 3),
+          candidate('catalogue-1', 'Permaweb mirror', 'from Orivon Featured \u00b7 Not rated', null)
+        ], false))
+        const sheet = await waitQuestion(app)
+        await sheet.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(sheet)
+        check('the title names the records', said.title === 'Find a source for Arweave records', said.title)
+        check('the two sources come first and Not now is selected', said.options.join('|') === 'Add Arweave gateway to the browser|Add Permaweb mirror to the browser|Not now' && said.picked === 'Not now', JSON.stringify(said.options))
+        check('the buttons are Cancel and Continue', said.buttons.join('|') === 'Cancel|Continue', said.buttons.join('|'))
+        const fit = await panelFits(sheet)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `integrations-loading-find-one-${scheme}`, {
+          expected: 'orivon://integrations/loading is open as in its default state, six source rows and below them the "Arweave" and "Torrent" rows reading "No source yet" with a "Find one" button each. Over the page a question panel floats under the address pill with the heading "Find a source for Arweave records", the sentence "Orivon has no source that loads Arweave records. Choose one to add to your browser." and three radio rows: "Add Arweave gateway to the browser" with the dim line "from Orivon Featured \u00b7 Score L3" and a small shield marked L3 at its right edge, "Add Permaweb mirror to the browser" with "from Orivon Featured \u00b7 Not rated" and a Not rated shield, and "Not now", which is the selected one (filled dot, framed row). Under them the buttons Cancel and Continue. The panel is whole inside the window, nothing is cut or overlaps, and no row of the table is hovered.',
+          action: 'Opened orivon://integrations/loading on a fresh profile and asked the panel the question the Find one button opens when two catalogue entries list Arweave records, through the test hook.',
+          pointer: 'keep'
+        })
+        await answerQuestion(app, 'Cancel')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`Settings > Web3 shows the load order as one line that leads to Integrations (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual state of the load order line in Settings', async (check) => {
+        const settings = await openSettings(app, chrome, '/web3')
+        await settings.waitForSelector('#row-web3-load-order .value')
+        await prepareWindow(app)
+        await settings.evaluate(() => { document.getElementById('row-web3-load-order')?.scrollIntoView({ block: 'start' }); const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+        await settings.mouse.move(1270, 20)
+        check('the order is one value and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
+        await state(check, app, `settings-web3-load-order-line-${scheme}`, {
+          expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey paragraph that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), written out whole over several lines with no ellipsis, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
+          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
 }
 
 const BLAKE2B_256 = 0xb220
@@ -142,7 +203,7 @@ for (const scheme of SCHEMES) {
         expect((await waitForTab(chrome, { address: 'ipfs://pick.eth/', title: 'pick ipfs' }, 90_000)).ok).toBe(true)
         const popup = await openLoadedFrom(app, chrome)
         await state(check, app, `site-info-loaded-from-${scheme}`, {
-          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Certificate, Permissions, Cookies and site data, Site settings). The popup stops at its 460 px height and scrolls, so its scrollbar shows at the right edge and the Site settings row is cut by the lower edge of the popup. Nothing else is cut or overlapping, the popup is inside the window.',
+          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Certificate, Permissions, Cookies and site data, Site settings). Nothing is cut or overlapping, the last row (Site settings) is fully visible with no scrollbar and no empty band under it, the popup is inside the window.',
           action: 'Opened pick.eth, clicked the shield and its back arrow.'
         })
 
@@ -150,7 +211,7 @@ for (const scheme of SCHEMES) {
         await popup.locator('#loading-page .radio-group').waitFor()
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-load-from-page-${scheme}`, {
-          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its content.ipfs record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. The popup stops at its 460 px height and scrolls (its scrollbar is at the right edge), so the line and the link "Change the order for every site" that follow the help text are below the visible part. Text wraps inside the popup, nothing is cut or overlapping.',
+          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its content.ipfs record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line and the link "Change the order for every site" follow the help text, all of it in view with no scrollbar. Text wraps inside the popup, nothing is cut or overlapping.',
           action: 'Pressed "Load from" on the Loaded from block.'
         })
         await closePopover(app, chrome)

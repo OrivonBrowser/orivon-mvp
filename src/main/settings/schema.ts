@@ -8,7 +8,6 @@ import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText } from '../../protocols/resolution/load-order.js'
 import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 export type SettingSpec =
@@ -103,8 +102,6 @@ const SPECS = {
   'web3.ethRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
   // The person's beacon server, read only while the choice above is 'custom'; empty keeps Orivon's. Same care as above.
   'web3.ethBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
-  // The sources a name's content loads from, in the person's order, and what each does (on, ask, off): `web3.loadOrder` in the load-order module spells it. Applied at once.
-  'web3.loadOrder': { kind: 'text', default: encodeLoadOrder(DEFAULT_LOAD_ORDER), maxLength: 512, check: isLoadOrderText },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
@@ -118,6 +115,8 @@ const SPECS = {
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },
+  // Whether the Sepolia and Hoodi test networks can be read: each starts a light client of its own at its first use, which costs memory. Applied at once.
+  'developer.ethTestnets': { kind: 'bool', default: false },
   // What a launch opens: the new-tab page, the last session, or a list of pages (one address per line, at most eight).
   'startup.mode': { kind: 'enum', options: ['newTab', 'continue', 'pages'], default: 'newTab' },
   // Room for the most addresses at their longest (2048 each), one per line.

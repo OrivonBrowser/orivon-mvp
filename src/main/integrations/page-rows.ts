@@ -5,6 +5,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -23,6 +24,10 @@ export interface ModuleFacts {
 export interface PageHealth {
   readonly status: IntegrationHealth['status']
   readonly reason?: string
+  /** The code a row that needs setup is missing a provider of, so the Health view can offer to find one. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
 }
 
 export interface PageRow {
@@ -33,6 +38,8 @@ export interface PageRow {
   readonly builtIn: boolean
   /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
   readonly site?: string
+  /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
+  readonly endpoint?: string
   readonly state: EntryState
   /** From 0, within the rows of its group. */
   readonly order: number
@@ -72,6 +79,16 @@ export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
   return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
 }
 
+/** What the page is told of a row's health: the status and its reason, the code a row lacks a provider of, and since when a row fails. */
+function pageHealth (health: IntegrationHealth): PageHealth {
+  return {
+    status: health.status,
+    ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
+    ...(health.status === 'needs-setup' && health.code !== undefined ? { code: health.code } : {}),
+    ...(health.status === 'failing' ? { since: health.since } : {})
+  }
+}
+
 export function siteOf (origin: string): string {
   try {
     return new URL(origin).host
@@ -104,8 +121,12 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
   }
 }
 
-/** The codes a type's rows are listed under even before any row answers them, so an unserved code is visible. */
+/**
+ * The keys a type's rows are listed under even before any row answers them, so an unserved code is visible, and so is a
+ * record type no source gathers yet (Loading draws it as 'no source yet').
+ */
 export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
+  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType)
   if (KEY_KIND_BY_TYPE[type] !== 'code') return []
   const keys: string[] = []
   for (const module of modules) {
@@ -159,10 +180,11 @@ export function pageList (
       name: entry.name,
       builtIn: entry.builtIn,
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
+      ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
       state: entry.state,
       order: entry.order,
       isDefault: entry.isDefault === true,
-      health: 'reason' in health && health.reason !== undefined ? { status: health.status, reason: health.reason } : { status: health.status },
+      health: pageHealth(health),
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff })
