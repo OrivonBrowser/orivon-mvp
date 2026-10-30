@@ -158,6 +158,33 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(forks.fork).toHaveBeenCalledTimes(1)
   })
 
+  it('starts a crashed host again after its integration was off and is back, though the restart found it gone', async () => {
+    const { pool, forks, timers } = setup()
+    let present = true
+    await pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    present = false
+    forks.hosts[0]?.gone(139)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    present = true
+    expect((await pool.acquire(principalOf('a'), () => specOf('a'))).ok).toBe(true)
+    expect(forks.fork).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a host whose integration went off while the acquire waited for room', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 1000 })
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    let present = true
+    const wanted = pool.acquire(principalOf('e'), () => present ? specOf('e') : null)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    present = false
+    forks.hosts[0]!.gone(0)
+    expect(await wanted).toEqual({ ok: false, reason: 'unknown' })
+    expect(forks.hosts).toHaveLength(4)
+  })
+
   it('does not restart a host that could not open, and frees its place', async () => {
     const timers: Array<() => void> = []
     const fork = vi.fn((): ReturnType<typeof createHostProcess> => createHostProcess({ open: async () => { throw new Error('no session') }, channel: () => ({ port1: fakePort(), port2: '' }) }))

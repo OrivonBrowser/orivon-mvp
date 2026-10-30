@@ -23,6 +23,7 @@ import { passwordSavePage } from './password-save/page.js'
 import { popupsBlockedPage } from './popups-blocked/page.js'
 import { qrPage } from './qr/page.js'
 import { questionPage } from './question/page.js'
+import { nodeRunnerPage } from './node-runner/page.js'
 import { restorePage } from './restore/page.js'
 import { sadTabPage } from './sad-tab/page.js'
 import { screenSharePickerPage } from './screen-share-picker/page.js'
@@ -55,6 +56,7 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'load-error': loadErrorPage,
   'loading-screen': loadingScreenPage,
   menu: menuPage,
+  'node-runner-sheet': nodeRunnerPage,
   omnibox: omniboxPage,
   'password-fill': passwordFillPage,
   'password-save': passwordSavePage,

@@ -398,8 +398,8 @@ export interface Broker {
   declinedCapabilitiesFor(origin: string): Promise<readonly CapabilityKind[] | undefined>
   /**
    * Remembers that `origin`'s install-consent dialog was just declined for
-   * exactly `capabilities` -- `requestInstallConsent`'s own decline branch
-   * is the only caller. Never rejects on a failed persist: this value can
+   * exactly `capabilities`. The writers are the install question's decline
+   * branch, the site-info switches and a pressed Deny on `app.requestGrant`. Never rejects on a failed persist: this value can
    * never become or imply a grant, so the worst a lost write costs is one
    * avoidable re-prompt next restart, never a security regression.
    */

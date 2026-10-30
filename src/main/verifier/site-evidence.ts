@@ -8,6 +8,11 @@ import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
+import { canTunnel } from '../route/site-partition.js'
+import type { Profile } from '../route/site-partition.js'
+import { allowedTabChoice } from '../route/site-routes.js'
+import { profileForTab, tunnelOfChoice } from '../route/tab-tunnel.js'
+import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import { lastProvenance } from './kept-provenance.js'
 import { chooseNameEvidence } from './name-evidence.js'
@@ -18,6 +23,10 @@ import { nodeEndpointNames } from './node-endpoints.js'
 export interface SiteEvidenceInputs {
   readonly supervisor: () => HostSupervisor | undefined
   readonly routesOf: () => RouteService | undefined
+  /** The choice of a tab that shows, or is loading, the website at `origin` (`tab-tunnel.ts`'s `tabChoiceShowing`): it puts the website in a profile ahead of its own entry, as it does for the page's session. Absent: no tab has one. */
+  readonly tabChoiceOf?: (origin: string) => TabTunnelChoice | undefined
+  /** The choice of the tab whose page is the web contents `webContentsId` (`tab-tunnel.ts`'s `tabChoiceOfContents`), as its window allows it: a read made for that page follows its own tab, never another tab's. Absent: the lookup by origin alone. */
+  readonly tabChoiceOfContents?: (webContentsId: number) => TabTunnelChoice | undefined
   /** What the person chose for the site at `origin` about where it loads from: the mount that is asked about is the one made under it. */
   readonly choiceOf: (origin: string) => HostLoadChoice
   /** The light client's state in words. */
@@ -27,7 +36,12 @@ export interface SiteEvidenceInputs {
 }
 
 export interface SiteEvidence {
+  /** The profile the website at `origin` runs in, as the page's own session has it: its tab's tunnel choice first, else its own entry; undefined for one that follows the default session. */
+  readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
+  /** The route of the profile of `profileOf(origin)`, for the provenance request: the tunnel it is the profile of, none for the direct one. */
   readonly routeOf: (origin: string) => { readonly route?: TunnelRoute }
+  /** Whether a tab showing `origin` carries a tunnel choice that cannot carry the page (this computer's own pages): its verifier reads fail, never go direct. */
+  readonly barredOf: (origin: string, webContentsId?: number) => boolean
   /** Where a protocol origin's content came from and whether DDOC holds, as a tab showing that origin sees it; null when it is not mounted there or the host is down. */
   readonly siteProvenance: (origin: string, route?: { readonly route?: TunnelRoute }) => Promise<SiteProvenance | null>
   /** How a `.eth` name or an address led to the content this tab shows; undefined for any other origin. */
@@ -35,9 +49,14 @@ export interface SiteEvidence {
 }
 
 export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
+  /** The choice a read for `origin` follows: the tab of the page that asked when a page did, else the first tab with a choice that shows the origin. */
+  const choiceFor = (origin: string, webContentsId: number | undefined): TabTunnelChoice | undefined =>
+    webContentsId !== undefined && inputs.tabChoiceOfContents !== undefined ? inputs.tabChoiceOfContents(webContentsId) : inputs.tabChoiceOf?.(origin)
+  const profileOf = (origin: string, webContentsId?: number): Profile | undefined => profileForTab(choiceFor(origin, webContentsId), origin, inputs.routesOf()?.hub.profileFor(origin))
   /** The tunnel of the profile the website at `origin` lives in, if any: its name is then proved, and its files read, only through that tunnel. */
+  const barredOf = (origin: string, webContentsId?: number): boolean => tunnelOfChoice(choiceFor(origin, webContentsId)) !== undefined && !canTunnel(origin)
   const routeOf = (origin: string): { readonly route?: TunnelRoute } => {
-    const profile = inputs.routesOf()?.hub.profileFor(origin) ?? 'direct'
+    const profile = profileOf(origin) ?? 'direct'
     return profile === 'direct' ? {} : { route: profile }
   }
   const siteProvenance = async (origin: string, route = routeOf(origin)): Promise<SiteProvenance | null> => {
@@ -58,5 +77,5 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
     return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())
   }
-  return { routeOf, siteProvenance, verifierNameEvidence }
+  return { profileOf, routeOf, barredOf, siteProvenance, verifierNameEvidence }
 }
