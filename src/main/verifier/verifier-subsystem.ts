@@ -94,6 +94,9 @@ const hostAsks = createHostAsks({
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
+/** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
+export const nameResolversChanged = hostAsks.nameResolvers.changed
+
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
@@ -296,6 +299,7 @@ const hostConfigInputs: HostConfigInputs = {
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
+  nameResolvers: () => hostAsks.nameResolvers.entries(),
   renewal,
   ethServers,
   store: verifierStore,
@@ -367,6 +371,7 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
+    hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)

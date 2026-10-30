@@ -5,7 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { EthProviderEntry, HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { EthProviderEntry, HostConfig, NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -36,6 +36,8 @@ export interface HostConfigInputs {
   readonly ethProviders: () => readonly EthProviderEntry[] | undefined
   /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
   readonly namespaces: () => readonly string[]
+  /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
+  readonly nameResolvers: () => readonly NameResolverEntry[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -82,11 +84,13 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
-  // Read last, with nothing awaited after it: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
+  // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
   const ethProviders = inputs.ethProviders()
+  const nameResolvers = inputs.nameResolvers()
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
+    nameResolvers,
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),

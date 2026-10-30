@@ -96,6 +96,23 @@ describe('the providers of the registry', () => {
     expect(standards.providers.providersFor('NAMES_0_1').map((entry) => entry.keys)).toEqual([['.eth']])
   })
 
+  it('write who answered a name over what an installed resolver claims, and leave a built-in resolver\'s word alone', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+    standards.providers.govern(table)
+    service.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] })])
+    const claim = { ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 1 } }
+    standards.providers.add(provider('ens-adapter', claim, { codes: ['NAMES_0_1'] }))
+    table.bind('builtin:ens', 'ens-adapter')
+    expect(service.install(installed(resolverDeclaration('mine', ['.fixturens']), '.fixturens')).ok).toBe(true)
+    standards.providers.add(provider('mine-adapter', claim, { codes: ['NAMES_0_1'] }))
+    table.bind(`${ORIGIN}#mine`, 'mine-adapter')
+    const context = {} as never
+    const answers = await Promise.all(standards.providers.providersFor('NAMES_0_1').map(async (entry) => await entry.call('NAMES_0_1', 'resolve', ['site.fixturens'], context)))
+    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+  })
+
   it('give an integration the row it named for its own calls, and the person\'s order again once that row is off', () => {
     const { service, standards } = setup()
     const declaration = nodeDeclaration('caller', [READ])

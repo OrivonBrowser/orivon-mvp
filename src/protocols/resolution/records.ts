@@ -46,6 +46,34 @@ export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: tr
 /** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
 export const MAX_NODE_NAME = 64
 
+/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
+const BUILTIN_SOURCE_NAMES: ReadonlySet<string> = new Set(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+
+/** A name as it is compared with `BUILTIN_SOURCE_NAMES`: letters and digits only, in lower case, so spacing and punctuation make no second name. */
+const comparable = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
+export function isBuiltinSourceName (name: string): boolean {
+  return BUILTIN_SOURCE_NAMES.has(comparable(name))
+}
+
+/** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
+const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
+
+/** Printable text without control or format characters (bidi overrides, zero-width joiners). */
+const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
+
+/**
+ * The name an installed resolver's answers are said to come from: its row's name, cleaned and cut to a length the verifier host
+ * may carry, and qualified when it would read as one of Orivon's own sources, so a resolver called "Helios" is never shown as
+ * the light client.
+ */
+export function integrationSourceName (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
+  const base = shown === '' ? 'Name resolver' : shown
+  return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+}
+
 /** How a record reached this machine. */
 export type Provenance =
   /** Read from Ethereum at `block` by `answeredBy`: proven only when that node proves. `offchain`: a CCIP-Read answer took part, checked inside the call. */
@@ -56,6 +84,8 @@ export type Provenance =
   | { readonly via: 'address' }
   /** A test build's fixed name, never compiled into an ordinary build. */
   | { readonly via: 'fixture' }
+  /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
+  | { readonly via: 'integration', readonly provider: string, readonly proven: false }
 
 /** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
 export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined

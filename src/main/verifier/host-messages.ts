@@ -6,10 +6,10 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
+import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
@@ -87,6 +87,8 @@ function isProvenance (value: unknown): value is Provenance {
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
     case 'fixture': return true
+    // Only a record an installed resolver said, which proves nothing, and under a name that does not pass for one of Orivon's own sources.
+    case 'integration': return value['proven'] === false && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
     default: return false
   }
 }
@@ -185,6 +187,12 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
     (value['rows'] === undefined || (Array.isArray(value['rows']) && value['rows'].length <= MAX_LOAD_ROWS && value['rows'].every(isSiteRow))) &&
     (value['recordTypes'] === undefined || (Array.isArray(value['recordTypes']) && value['recordTypes'].length <= MAX_LOAD_ROWS && value['recordTypes'].every(isRecordType))) &&
     (value['crossCheck'] === undefined || isCrossCheckReport(value['crossCheck']))
+}
+
+/** Whether a `provenance` or `mount` reply credits a record to an installed resolver that is not in `known`: the host says who answered, and main alone knows who was asked. */
+export function creditsUnknownResolver (kind: HostRequest['kind'], value: unknown, known: ReadonlySet<string>): boolean {
+  if ((kind !== 'provenance' && kind !== 'mount') || !isRecord(value) || !Array.isArray(value['pointers'])) return false
+  return value['pointers'].some((step) => isRecord(step) && isRecord(step['provenance']) && step['provenance']['via'] === 'integration' && !known.has(step['provenance']['provider'] as string))
 }
 
 function isLightClientState (value: unknown): value is LightClientState {
@@ -364,13 +372,21 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
   return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isCallValue(item, budget, depth + 1))
 }
 
-/** A call to an Ethereum node: the one read-only code, a function name, a node by its handle, and a deadline the host may not stretch. */
+/** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
+const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
+
+/**
+ * A call to an Ethereum node (the one read-only code, a function name) or to an installed name resolver (`NAMES_0_1.resolve` of one name, within a
+ * deadline of its own bound), by the handle main gave it and for a load, with a deadline the host may not stretch.
+ */
 function isCodeCall (message: Record<string, unknown>): boolean {
-  const { args, deadlineMs } = message
-  return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
+  const { args, deadlineMs, code } = message
+  const resolver = code === NAMES_CODE
+  return isCount(message['id']) && (code === ETH_READONLY_CODE || resolver) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
     Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
-    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_CODE_CALL_MS &&
-    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && ETH_HANDLE_PATTERN.test(message['provider'])
+    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) &&
+    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider'])
 }
 
 /**
