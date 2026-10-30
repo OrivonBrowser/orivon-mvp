@@ -68,7 +68,7 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
       },
       finish: () => {
         release()
-        void opened.then((confirmation) => { confirmation?.finish() })
+        opened.then((confirmation) => { confirmation?.finish() }).catch((error: unknown) => { console.error('[confirm-sheet] closing an anchored confirmation failed:', error) })
       }
     }
   }
