@@ -11,7 +11,7 @@ import type { ProcessDeps, ProcessEvents } from '../verifier/process-supervisor.
 export const IDLE_LOCK_MS = 600_000
 /** One answer, once the process is up. A unlock derives a seed, the slowest thing it does. */
 export const REPLY_DEADLINE_MS = 20_000
-/** A freshly forked process gets this much more before its silence counts, until it reports ready. */
+/** A freshly forked process has this long to report that it is sealed before it is ended. */
 const BOOT_ALLOWANCE_MS = 10_000
 
 /** What a caller learns: the signer's reply, or that no signer could answer (it was down, timed out or was refused its seal). */
@@ -30,6 +30,8 @@ export class SignerSupervisor extends ProcessSupervisor<Record<string, never>, F
   private nextId = 0
   private idleToken = 0
   private ready = false
+  /** Callers waiting for the process to report its seal: true once sealed, false when the process is gone or unsealed. */
+  private readonly readyWaiters = new Set<(sealed: boolean) => void>()
 
   constructor (deps: SignerDeps) {
     const startListeners = new Set<() => void>()
@@ -55,9 +57,11 @@ export class SignerSupervisor extends ProcessSupervisor<Record<string, never>, F
 
   protected receive (message: FromSigner): void {
     if (message.type === 'ready') {
+      // A signer that could not remove its ways to a network is not given a seed: nothing is sent before this.
+      if (!message.sealed) { this.fail('the account signer started without its seal', false); return }
       this.ready = true
-      // A signer that could not remove its ways to a network is not given a seed.
-      if (!message.sealed) this.fail('the account signer started without its seal', false)
+      for (const waiter of [...this.readyWaiters]) waiter(true)
+      this.readyWaiters.clear()
       return
     }
     const waiting = this.pending.get(message.id)
@@ -69,6 +73,8 @@ export class SignerSupervisor extends ProcessSupervisor<Record<string, never>, F
 
   protected override abandon (_reason: string): void {
     this.ready = false
+    for (const waiter of [...this.readyWaiters]) waiter(false)
+    this.readyWaiters.clear()
     for (const listener of [...this.goneListeners]) listener()
     for (const [id, waiting] of this.pending) {
       this.pending.delete(id)
@@ -106,6 +112,7 @@ export class SignerSupervisor extends ProcessSupervisor<Record<string, never>, F
     }
     if (this.child === undefined) return { ok: false, reason: 'unavailable' }
     await this.starting
+    if (!await this.sealed()) return { ok: false, reason: 'unavailable' }
     const id = this.nextId
     this.nextId += 1
     return await new Promise<SignerOutcome>((resolve) => {
@@ -120,8 +127,29 @@ export class SignerSupervisor extends ProcessSupervisor<Record<string, never>, F
       this.setTimer(() => {
         if (this.pending.get(id) !== waiting) return
         this.fail(`the account signer stopped answering request ${String(id)} (${kind})`, true)
-      }, REPLY_DEADLINE_MS + (this.ready ? 0 : BOOT_ALLOWANCE_MS))
+      }, REPLY_DEADLINE_MS)
     })
+  }
+
+  /** Resolves true once the current process has reported its seal, false when it goes away or is unsealed first, or stays silent past the boot allowance. */
+  private async sealed (): Promise<boolean> {
+    if (this.ready) return true
+    const child = this.child
+    return await new Promise<boolean>((resolve) => {
+      const waiter = (sealed: boolean): void => { resolve(sealed) }
+      this.readyWaiters.add(waiter)
+      this.setTimer(() => {
+        if (!this.readyWaiters.has(waiter) || this.child !== child) return
+        this.fail('the account signer did not report ready', true)
+      }, BOOT_ALLOWANCE_MS)
+    })
+  }
+
+  override start (): void {
+    const before = this.child
+    super.start()
+    // A process forked with nobody waiting (the backoff restart after a crash) would otherwise stay up, empty, until the next request; asking cancels this timer.
+    if (this.child !== undefined && this.child !== before) this.armIdle()
   }
 
   private armIdle (): void {
