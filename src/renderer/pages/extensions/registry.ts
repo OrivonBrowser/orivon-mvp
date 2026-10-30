@@ -9,6 +9,7 @@ import { detailsView } from './views/details.js'
 import { mediaSection } from './views/details-media.js'
 import { optionalSection } from './views/details-optional.js'
 import { privateWindowsSection } from './views/details-private-windows.js'
+import { siteAccessSection } from './views/details-site-access.js'
 import { listView } from './views/list.js'
 import { shortcutsView } from './views/shortcuts.js'
 
@@ -17,6 +18,7 @@ export type { CardBadge, DetailSection, ExtensionView, PageContext } from './typ
 /** One per line; shown sorted by `order`. */
 export const DETAIL_SECTIONS: readonly DetailSection[] = [
   aboutSection,
+  siteAccessSection,
   mediaSection,
   optionalSection,
   privateWindowsSection,

@@ -42,6 +42,8 @@ import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
 import { createRedirectChains, MAX_REACH_REDIRECTS, redirectTarget } from '../reach/redirects.js'
 import type { RedirectChains } from '../reach/redirects.js'
 import { verifyPinnedTree } from './verify.js'
+import { createLibraryRoutes } from './library-route.js'
+import type { LibrarySource } from './library-route.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
 import type { LoaderStorage } from '../cache/storage.js'
 
@@ -355,7 +357,9 @@ export async function createAppRequestHandler (
    * function had resolved it directly.
    */
   preResolved?: VerifiedBundleResult,
-  grantedMediaSources?: GrantedMediaSources
+  grantedMediaSources?: GrantedMediaSources,
+  /** The shared copies of libraries this app's declared modules are served from when held; absent in a private session, so every module is the app's own. */
+  libraries?: LibrarySource
 ): Promise<AppRequestHandler> {
   const resolved = preResolved ?? await resolveVerifiedBundle(storage, origin)
   if (!resolved.ok) {
@@ -366,6 +370,7 @@ export async function createAppRequestHandler (
   const entryPath = entryCanonicalPath(origin, manifest.entry)
   const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
   const retainedVerdicts: RetainedVerdicts = new Map()
+  const libraryRoutes = libraries === undefined ? undefined : createLibraryRoutes(storage, origin, manifest, libraries)
 
   return async (request: Request): Promise<Response> => {
     // Every https/http request inside this app's OWN partition passes
@@ -393,7 +398,8 @@ export async function createAppRequestHandler (
     const mediaSources = grantedMediaSources === undefined ? {} : await grantedMediaSources()
     if ('redirectTo' in resolved) return redirectResponse(resolved.redirectTo, connectPatterns, securePatterns, manifest.crossOriginIsolated === true, mediaSources)
 
-    const servable = await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts)
+    const shared = resolved.retainedLeaf === undefined ? await libraryRoutes?.servable(resolved.canonicalPath) : undefined
+    const servable = shared === undefined ? await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts) : { ok: true as const, file: shared }
     if (!servable.ok) {
       recordCoverage?.('denied')
       return denyResponse(servable.reason)

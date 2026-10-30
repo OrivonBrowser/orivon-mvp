@@ -13,6 +13,10 @@ export type HealthStatus = 'working' | 'starting' | 'needs-setup' | 'failing' | 
 export interface RowHealth {
   readonly status: HealthStatus
   readonly reason?: string
+  /** The code a row that needs setup is missing a provider of. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
 }
 
 export interface IntegrationRow {
@@ -22,6 +26,7 @@ export interface IntegrationRow {
   readonly name: string
   readonly builtIn: boolean
   readonly site?: string
+  readonly endpoint?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean
@@ -29,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
+  readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
 
 export interface IntegrationGroup {
@@ -62,6 +69,8 @@ export interface PageContext {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  /** Whether this build can look for a source of a record type nobody gathers. */
+  readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
   /** A path of this page, such as `/type/network-node`. */

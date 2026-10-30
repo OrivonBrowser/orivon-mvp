@@ -4,6 +4,7 @@
 // Helios reaches the network only through globals, and nothing else here
 // uses them. README.md's Design notes cover the four wrappers it needs.
 
+import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { withTimeout } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
@@ -14,6 +15,7 @@ import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstra
 import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { failoverRpc } from './rpc-failover.js'
+import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { LightClient } from '../service.js'
@@ -125,12 +127,18 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   if (primary === undefined) throw new Error('no execution RPC configured')
   installTimerScope()
   installHeliosClock()
-  const names = laneNames(route)
-  /** The last trouble each execution server was seen in during this attempt to start, by address: a status or a code, never the address or a server's text. */
-  const problems = new Map<string, string>()
-  const noteProblem = (endpoint: string, problem: string | undefined): void => { if (problem === undefined) problems.delete(endpoint); else problems.set(endpoint, problem) }
+  const names = laneNames(route, config.network)
   /** The execution servers in use: all of them, less those found on another chain. */
   let asked = config.executionRpcs
+  /** A page's signed transaction, sent once to the first of `asked` that answered lately (`single-send.ts`), never through the failover below. */
+  const broadcast = createSingleSend(() => asked, fetch)
+  /** The last trouble each execution server was seen in during this attempt to start, by address: a status or a code, never the address or a server's text. */
+  const problems = new Map<string, string>()
+  const noteProblem = (endpoint: string, problem: string | undefined): void => {
+    if (problem === undefined) problems.delete(endpoint)
+    else problems.set(endpoint, problem)
+    broadcast.heard(endpoint, problem)
+  }
   const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: failoverRpc(asked, fetch, noteProblem), fetch }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -303,7 +311,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     try {
       await checkChain()
       const { createHeliosProvider } = await import('@a16z/helios')
-      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: config.checkpoint, network: 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
+      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: config.checkpoint, network: config.network ?? 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
       helios = client
       await withTimeout(client.waitSynced(), SYNC_TIMEOUT_MS, 'syncing')
       await refreshHead(client)
@@ -358,6 +366,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         const client = helios
         const now = state
         if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
+        if (args.method === SEND_METHOD) return await broadcast.send((args.params as readonly [Hex])[0])
         try {
           return await client.request(args)
         } catch (error) {

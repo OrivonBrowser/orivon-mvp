@@ -10,6 +10,9 @@
 // second registration -- true regardless of A289's own finding, and would
 // still matter once that one is resolved.
 //
+// A second addition, for the page and not the worker: an extension's own page gets `window.orivon.use`, called as the extension
+// (surface/extension-orivon.ts).
+//
 // electron.vite.config.ts's preload build points its 'extension-api' entry
 // here, not at the vendor file directly; extension-host.ts registers the
 // single bundled output (out/preload/extension-api.js) for both 'frame'
@@ -20,6 +23,8 @@ import './extension-apis/register.js'
 import '../../vendor/electron-chrome-extensions/src/preload.js'
 import { installServiceWorkerPreloadHealthCheck } from './extension-sw-verify.js'
 import { installPermissionQueryInExtensionPage } from './permission-query.js'
+import { exposeExtensionOrivon } from './surface/extension-orivon.js'
 
 installServiceWorkerPreloadHealthCheck()
 installPermissionQueryInExtensionPage()
+exposeExtensionOrivon()

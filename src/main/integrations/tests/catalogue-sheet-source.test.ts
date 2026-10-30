@@ -4,7 +4,7 @@ import type { CatalogueEntry } from '../../../integrations/catalogue-feed.js'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
 import { missingProviderQuestion } from '../../consent/missing-provider-sheet.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
-import { catalogueSheetSource } from '../catalogue-sheet-source.js'
+import { catalogueEntries, catalogueSheetSource } from '../catalogue-sheet-source.js'
 import type { CatalogueSheetDeps } from '../catalogue-sheet-source.js'
 import type { CatalogueService, OfferedCandidate } from '../catalogue-service.js'
 import type { InstallRunResult } from '../install-runner.js'
@@ -52,6 +52,17 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
     const { source, asked } = build([candidate('node.eth', 'Node')])
     expect(await source({ ...request, isPrivate: true })).toEqual([])
     expect(asked).toEqual([])
+  })
+
+  it('asks the catalogues for a record type as well, which a sheet that finds a source does', async () => {
+    const queries: unknown[] = []
+    const catalogue: Pick<CatalogueService, 'candidates'> = { candidates: (query) => { queries.push(query); return Promise.resolve([candidate('arweave.eth', 'Arweave gateway', 3)]) } }
+    const deps: CatalogueSheetDeps = { catalogue: () => catalogue, install: () => undefined, refused: () => {} }
+    const entries = await catalogueEntries(deps, { recordType: 'arw' }, false)
+    expect(queries).toEqual([{ recordType: 'arw' }])
+    expect(entries.map((one) => one.option.message)).toEqual(['Add Arweave gateway to the browser'])
+    expect(await catalogueEntries(deps, { recordType: 'arw' }, true)).toEqual([])
+    expect(queries).toHaveLength(1)
   })
 
   it('offers nothing before the catalogues exist', async () => {

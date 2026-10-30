@@ -4,20 +4,22 @@ import { createCatalogueService, MAX_OFFERED } from '../catalogue-service.js'
 import type { ScoreLevel } from '../catalogue-service.js'
 
 const at = (letter: string): string => `ipfs://bafy${letter.repeat(50)}`
-const entry = (address: string, name: string, codes = ['BTC_NET_0_1']): CatalogueEntry => ({ address, name, summary: '', provides: { codes, recordTypes: [], namespaces: [], types: [] } })
+const entry = (address: string, name: string, codes = ['BTC_NET_0_1'], recordTypes: string[] = []): CatalogueEntry => ({ address, name, summary: '', provides: { codes, recordTypes, namespaces: [], types: [] } })
 const catalogue = (id: string, ...entries: CatalogueEntry[]): Catalogue => ({ id, name: `Row ${id}`, feed: { name: id, entries } })
 
 function rig (catalogues: Catalogue[], levels: Record<string, ScoreLevel | null | undefined> = {}, levelOf?: (address: string) => Promise<ScoreLevel | null | undefined>, scoreWaitMs?: number) {
   const asked: string[] = []
   let refreshed = 0
   const found: string[] = []
+  const sourced: Array<readonly [string, object | undefined]> = []
   const service = createCatalogueService({
     feeds: { catalogues: () => Promise.resolve(catalogues), refresh: () => { refreshed += 1; return Promise.resolve() } },
     levelOf: levelOf ?? ((address) => { asked.push(address); return Promise.resolve(levels[address]) }),
     findOne: (code) => { found.push(code); return Promise.resolve() },
+    findSource: (recordType, caller) => { sourced.push([recordType, caller]); return Promise.resolve() },
     ...(scoreWaitMs === undefined ? {} : { scoreWaitMs })
   })
-  return { service, asked, found, refreshed: () => refreshed }
+  return { service, asked, found, sourced, refreshed: () => refreshed }
 }
 
 describe('the candidates for a need', () => {
@@ -75,6 +77,21 @@ describe('the candidates for a need', () => {
   it('answers nothing for a need no entry provides', async () => {
     const { service } = rig([catalogue('a', entry(at('a'), 'Node'))])
     expect(await service.candidates({ recordType: 'arw' })).toEqual([])
+  })
+
+  it('matches a record type by what the entries say they gather, and no entry for another', async () => {
+    const { service } = rig([catalogue('a', entry('arweave.eth', 'Arweave gateway', [], ['arw']), entry('torrent.eth', 'Torrent client', [], ['magnet']), entry('node.eth', 'Node'))])
+    expect((await service.candidates({ recordType: 'arw' })).map((candidate) => candidate.entry.name)).toEqual(['Arweave gateway'])
+    expect((await service.candidates({ recordType: 'magnet' })).map((candidate) => candidate.entry.name)).toEqual(['Torrent client'])
+    expect(await service.candidates({ recordType: 'bzz' })).toEqual([])
+  })
+
+  it('opens the sheet for a record type in the tab that asked', async () => {
+    const { service, sourced } = rig([])
+    const caller = { window: () => undefined, stillOn: () => true }
+    await service.findSource('arw', caller)
+    await service.findSource('magnet')
+    expect(sourced).toEqual([['arw', caller], ['magnet', undefined]])
   })
 
   it('refreshes the feeds and opens the sheet for a code', async () => {

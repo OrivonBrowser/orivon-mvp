@@ -8,6 +8,7 @@ import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroke
 import type { UseCallParams, UseRequestParams } from '../use-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
+import { principalKind } from '../../policy/principal.js'
 import { senderCaller } from '../sender-caller.js'
 
 /** The `use.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
@@ -69,10 +70,11 @@ function openQuestion (frame: object | null, principal: string): () => void {
  * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
  * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts. An answer is recorded only
  * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
+ * An extension is never asked here: it asked for its codes at install, so a code it holds no group of is `null` for it as for a page the person declined.
  */
 async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
-  if (plan.unasked) {
+  if (plan.unasked && principalKind(origin) !== 'extension') {
     const ask = ctx?.askCodeGrant
     if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
     const release = openQuestion(frame, plan.origin)
@@ -85,7 +87,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
       release()
     }
     if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
-    broker.use.grant(origin, plan, answer)
+    broker.use.grant(origin, plan, answer, answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
   const router = ctx?.standards?.useRouter

@@ -4,6 +4,7 @@
 // never the need. Entries are offered in the order of the person's catalogues and then by score.
 import { matchCatalogues, rankCandidates } from '../../integrations/catalogue-feed.js'
 import type { CatalogueCandidate, CatalogueEntry, CatalogueQuery } from '../../integrations/catalogue-feed.js'
+import type { DialogCaller } from '../consent/request-grant.js'
 import type { CatalogueFeeds } from './catalogue-feeds.js'
 
 /** The most entries a sheet lists. */
@@ -34,6 +35,8 @@ export interface CatalogueService {
   readonly refresh: () => Promise<void>
   /** Shows the sheet that offers the entries for `code`, as a Health card's 'Find one' does. */
   readonly findOne: (code: string) => Promise<void>
+  /** Shows the sheet that offers the sources for `recordType`, in the tab `caller` names, as the 'Find one' of a 'no source yet' row does. */
+  readonly findSource: (recordType: string, caller?: DialogCaller) => Promise<void>
 }
 
 export interface CatalogueServiceDeps {
@@ -41,6 +44,7 @@ export interface CatalogueServiceDeps {
   /** The Web3 Score level at an entry's address, `null` when the provider rates it nowhere, `undefined` when it cannot say. */
   readonly levelOf: (address: string) => Promise<ScoreLevel | null | undefined>
   readonly findOne: (code: string) => Promise<void>
+  readonly findSource: (recordType: string, caller?: DialogCaller) => Promise<void>
   readonly scoreWaitMs?: number
 }
 
@@ -75,6 +79,7 @@ export function createCatalogueService (deps: CatalogueServiceDeps): CatalogueSe
       })
     },
     refresh: deps.feeds.refresh,
-    findOne: deps.findOne
+    findOne: deps.findOne,
+    findSource: deps.findSource
   }
 }

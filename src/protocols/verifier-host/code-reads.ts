@@ -4,8 +4,8 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
-import { ipfsSourceOf } from '../resolution/load-order.js'
-import type { LoadRow } from '../resolution/load-order.js'
+import { ipfsSourceOf, rowTypeOf } from '../resolution/load-order.js'
+import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
@@ -22,7 +22,7 @@ export const MAX_CODE_PATH = 1024
 /** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. A principal is at most 200 characters, behind a profile's name (`socks5:`, `direct:`) of at most 7. */
 export const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
 
-const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
+export const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
 const withoutLeadingSlash = (path: string): string => path.startsWith('/') ? path.slice(1) : path
 
@@ -61,16 +61,24 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
 }
 
 /**
- * The load order the reads of a principal's code walk. While the person's node is their IPFS source, the gateways are Off: a read for code
- * never reaches a public gateway then, whatever the node does and wherever the person placed the gateways row. Otherwise the order is theirs.
+ * The load order the reads of a principal's code walk. A read for code has no yes of the person's, so it never reaches a server of someone else's
+ * choosing it was not meant for: while the person's node is their IPFS source, the gateways and every IPFS source an installed integration brought
+ * are Off, whatever the node does and wherever the person placed those rows; a Swarm source an installed integration brought is always Off, since
+ * Swarm is read from the node Orivon runs. Otherwise the order is theirs.
  */
-export function codeOrderOf (order: readonly LoadRow[]): readonly LoadRow[] {
-  if (ipfsSourceOf(order) !== 'node') return order
-  return order.map((row) => row.id === 'ipfs-gateways' ? { id: row.id, mode: 'off' as const } : row)
+export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows = {}): readonly LoadRow[] {
+  const nodeIsSource = ipfsSourceOf(order) === 'node'
+  const remote = (id: string): boolean => {
+    if (id === 'ipfs-gateways') return nodeIsSource
+    const type = rowTypeOf(id, installed)
+    return Object.hasOwn(installed, id) && (type === 'bzz' || (type === 'ipfs' && nodeIsSource))
+  }
+  if (!order.some((row) => remote(row.id))) return order
+  return order.map((row) => remote(row.id) ? { id: row.id, mode: 'off' as const } : row)
 }
 
-/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`. Throws a ResolutionError when the path cannot be opened. */
-export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
+export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array, contentType?: string }>> {
   const relative = withoutLeadingSlash(path ?? '')
   const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
   const file = await site.open(target, undefined, signal)
@@ -92,18 +100,24 @@ export async function readSiteFile (site: MountedSite, path: string | undefined,
   const bytes = new Uint8Array(total)
   let at = 0
   for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
-  return { ok: true, bytes }
+  return { ok: true, bytes, ...(file.contentType !== undefined && { contentType: file.contentType }) }
+}
+
+/** What a read that threw means for the caller, `signal` being the read's own: a read that was stopped says only that, and a lie found meanwhile still says so. */
+export function readFailure (error: unknown, signal: AbortSignal): CodeReply<never> {
+  // What comes after the read was stopped (cancelled, or out of time) says only that: the libraries wrap an abort in whatever they know.
+  if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
+  return codeFailure(error)
 }
 
 /** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
 export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<{ bytes: Uint8Array }>> {
   try {
     const { site } = await sites.get(host, partition, route)
-    return await readSiteFile(site, path, maxBytes, signal)
+    const read = await readSiteFile(site, path, maxBytes, signal)
+    return read.ok ? { ok: true, bytes: read.bytes } : read
   } catch (error) {
-    // What comes after the read was stopped (cancelled, or out of time) says only that: the libraries wrap an abort in whatever they know. A lie found meanwhile still says so.
-    if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
-    return codeFailure(error)
+    return readFailure(error, signal)
   }
 }
 
@@ -118,7 +132,7 @@ export function canonicalCid (text: string): string | undefined {
 }
 
 /** The read's own deadline, and the end of the shell's interest when it is given: a read nobody waits for fetches nothing more. */
-const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
+export const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
   cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])
 
 export async function ipfsGet (request: IpfsGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {

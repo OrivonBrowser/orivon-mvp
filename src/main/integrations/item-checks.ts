@@ -4,7 +4,9 @@
 import type { Integration } from '../../contracts/index.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
-import { checkProvides, checkStandard } from './conformance-at-install.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
 import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
@@ -48,6 +50,12 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
     case 'standard': {
       const checked = await checkStandard(declaration, deps.conformance)
       return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
+    }
+    case 'network-node': case 'data-gathering': {
+      // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
+      if (effectiveHosting(declaration) !== 'page' || (declaration.type === 'data-gathering' && providesOf(declaration).length === 0)) break
+      const tested = await checkNode(declaration, deps.conformance)
+      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
     }
     default:
       break
