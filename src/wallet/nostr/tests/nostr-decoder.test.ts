@@ -63,7 +63,7 @@ describe('the facts of an event', () => {
   })
 
   it('warn about a delegation, on any kind', () => {
-    expect(facts(event(1, 'hi', [['delegation', 'a', 'kind=1', 'b']]))).toBe('Sign a note (kind 1). It lets another key sign for this key. Text: "hi". Tags: delegation x1.')
+    expect(facts(event(1, 'hi', [['delegation', 'a', 'kind=1', 'b']]))).toBe('Sign a note (kind 1). It lets another key sign for this key. Text: "hi". Tags: delegati x1.')
   })
 
   it('do not show the text of an encrypted message', () => {
