@@ -37,9 +37,13 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
   const storage = memoryStorage()
   for (const [hash, bytes] of Object.entries(held)) void storage.writeAsset(STORE, `/${hash}`, bytes)
   const kept: Array<{ ref: LibraryRef, origin: string }> = []
+  const hashes = new Set(Object.keys(held))
   const pending: Array<Promise<unknown>> = []
   const source: LibrarySource = {
-    open: vi.fn(async (hash: string) => await storage.openAsset(STORE, `/${hash}`)),
+    open: vi.fn(async (hash: string) => {
+      const opened = await storage.openAsset(STORE, `/${hash}`)
+      return opened === undefined ? undefined : { ...opened, identity: `store:${opened.identity}` }
+    }),
     keep: vi.fn(async (ref: LibraryRef, origin: string, from: { byteLength: number, chunks: AsyncIterable<Uint8Array> }) => {
       const work = (async () => {
         const parts: Uint8Array[] = []
@@ -47,12 +51,14 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
         const bytes = Buffer.concat(parts)
         if (sha(bytes) !== ref.sha256) return { ok: false, reason: 'hash-mismatch' }
         await storage.writeAsset(STORE, `/${ref.sha256}`, bytes)
+        hashes.add(ref.sha256)
         kept.push({ ref, origin })
         return { ok: true, stored: true }
       })()
       pending.push(work)
       return await work
     }),
+    pathOf: (hash: string) => hashes.has(hash) ? `/store/${hash}` : undefined,
     noteUse: vi.fn(async () => {}),
     remove: vi.fn(async () => true)
   }
@@ -155,5 +161,47 @@ describe('a pinned site that declares a library', () => {
     const response = await get(handler)
     expect(response.status).toBe(200)
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
+  })
+
+  describe('linking the pinned file to the shared copy', () => {
+    const linking = async (files: Record<string, Uint8Array>, held: Record<string, Uint8Array>): Promise<{ linked: ReturnType<typeof vi.fn>, handler: Awaited<ReturnType<typeof handlerFor>>, shared: ReturnType<typeof sharedCopies> }> => {
+      const storage = await siteWith(files, declaring(sha(MODULE)))
+      const linked = vi.fn(async () => true)
+      storage.linkAsset = linked
+      const shared = sharedCopies(held)
+      return { linked, handler: await handlerFor(storage, shared.source), shared }
+    }
+
+    it('links the pinned file once the store holds the copy, when the copy was already held', async () => {
+      const { linked, handler } = await linking({ '/lib/add.wasm': MODULE }, { [sha(MODULE)]: MODULE })
+      await get(handler)
+      await get(handler)
+      await vi.waitFor(() => { expect(linked).toHaveBeenCalledTimes(1) })
+      expect(linked).toHaveBeenCalledWith(ORIGIN, '/lib/add.wasm', `/store/${sha(MODULE)}`, expect.any(String))
+    })
+
+    it('links the pinned file after the store has taken the site\'s own copy', async () => {
+      const { linked, handler, shared } = await linking({ '/lib/add.wasm': MODULE }, {})
+      await get(handler)
+      await shared.settled()
+      await vi.waitFor(() => { expect(linked).toHaveBeenCalledTimes(1) })
+    })
+
+    it('links nothing for a file that is not the declared module, nor when the store holds no copy', async () => {
+      const other = await linking({ '/lib/add.wasm': OTHER }, { [sha(MODULE)]: MODULE })
+      await get(other.handler)
+      const absent = await linking({ '/lib/add.wasm': MODULE }, {})
+      absent.shared.source.keep = vi.fn(async () => ({ ok: false, reason: 'failed' }))
+      await get(absent.handler)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(other.linked).not.toHaveBeenCalled()
+      expect(absent.linked).not.toHaveBeenCalled()
+    })
+
+    it('serves the page whether or not the link could be made', async () => {
+      const { linked, handler } = await linking({ '/lib/add.wasm': MODULE }, { [sha(MODULE)]: MODULE })
+      linked.mockRejectedValue(new Error('the volume refuses links'))
+      for (let request = 0; request < 2; request += 1) expect(new Uint8Array(await (await get(handler)).arrayBuffer())).toEqual(MODULE)
+    })
   })
 })

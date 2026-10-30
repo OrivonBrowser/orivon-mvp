@@ -15,7 +15,7 @@
 import type { Manifest } from '../../contracts/index.js'
 import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES, bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
 import type { BundleTree } from '../../broker/policy/bundle-hash.js'
-import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, canonicalAssetPath } from '../../broker/policy/canonical-path.js'
+import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES } from '../../broker/policy/canonical-path.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { ensurePublicUnicastOrigin } from './install-origin.js'
@@ -25,9 +25,11 @@ import { MAX_MANIFEST_BYTES, describeValue, parseManifest } from '../manifest/ma
 import { BUNDLE_TIMEOUT_MS, ByteBudget, NOT_MODIFIED, fetchWithBudget, joinChunks, raceAbort, rejected, tooLargeRejected } from './budget.js'
 import type { Fetch, FetchBundleRejected } from './budget.js'
 import { retryBackoffFor, retryTransient } from './retry.js'
-import { FETCH_CONCURRENCY, fetchAssetToStaging, forEachBounded, resolveUrl, stageBytes } from './asset.js'
-import type { StagedAsset } from './asset.js'
+import { FETCH_CONCURRENCY, entryCanonicalPath, fetchAssetToStaging, forEachBounded, stageBytes } from './asset.js'
+import type { SharedModules, StagedAsset } from './asset.js'
 import { fetchDdocDeclaration } from '../ddoc-declaration.js'
+import { libraryModules } from '../library-modules.js'
+import type { LibrarySource } from '../library-modules.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import type { LoaderStorage } from '../cache/storage.js'
 import { conditionalHeaders, validatorsFrom } from './update-check.js'
@@ -35,6 +37,7 @@ import type { ManifestValidators } from './update-check.js'
 
 export type { Fetch, FetchResponse } from './budget.js'
 export type { StagedAsset } from './asset.js'
+export { entryCanonicalPath } from './asset.js'
 export { BUNDLE_TIMEOUT_MS, FETCH_IDLE_TIMEOUT_MS, VERIFIER_IDLE_TIMEOUT_MS } from './budget.js'
 
 export interface FetchBundleOk {
@@ -78,23 +81,6 @@ export interface FetchLimits {
 
 const DEFAULT_LIMITS: FetchLimits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES }
 
-/**
- * Resolves the app's entry point to the canonical path bundleTree()'s
- * output must be checked against -- exact-string against `tree.assets`,
- * never a second, looser notion of "matches". Guarded via resolveUrl:
- * validateEntry's own encoding walks `entry` one segment at a time, a
- * different algorithm from resolving the whole string here, so a string
- * that survives one is not proven to survive the other.
- *
- * Exported for serve.ts's use (Rule 3): it needs this identical
- * `manifest.entry` -> canonical-path resolution to decide what a request
- * for `/` serves.
- */
-export function entryCanonicalPath (canonicalOrigin: string, entry: string): string | null {
-  const resolved = resolveUrl(entry, `${canonicalOrigin}/`)
-  return resolved === null ? null : canonicalAssetPath(resolved)
-}
-
 /** Fetches the manifest into memory (it is bounded by MAX_MANIFEST_BYTES) and stages it like any other leaf. */
 async function fetchManifest (
   fetchFn: Fetch,
@@ -137,6 +123,13 @@ async function fetchManifest (
   }
 }
 
+/** The library modules `manifest` declares, for the fetch to stage from `libraries`; nothing when no copies are offered or none is declared. */
+function sharedModulesOf (canonicalOrigin: string, manifest: Manifest, libraries: LibrarySource | undefined): { readonly shared?: SharedModules } {
+  if (libraries === undefined) return {}
+  const hashes = new Map([...libraryModules(canonicalOrigin, manifest)].map(([path, ref]) => [path, ref.sha256]))
+  return hashes.size === 0 ? {} : { shared: { hashes, pathOf: libraries.pathOf } }
+}
+
 const MAX_NAMED_IGNORED_FIELDS = 20
 
 function warnIgnoredFields (canonicalOrigin: string, ignored: readonly string[]): void {
@@ -159,6 +152,10 @@ function warnIgnoredFields (canonicalOrigin: string, ignored: readonly string[])
  *
  * `validators` (update-check.ts) makes the manifest request conditional; a
  * 304 then ends the fetch as `notModified`, before any asset is requested.
+ *
+ * `libraries`: the shared copies a declared library module is staged from, instead
+ * of being asked of the site, when one is held. Passed only for a site already kept
+ * or answered yes (library-modules.ts's `librariesForKept`).
  */
 export async function fetchBundle (
   fetchFn: Fetch,
@@ -166,7 +163,8 @@ export async function fetchBundle (
   resolveFn: Resolver,
   storage: LoaderStorage,
   limits: FetchLimits = DEFAULT_LIMITS,
-  validators?: ManifestValidators
+  validators?: ManifestValidators,
+  libraries?: LibrarySource
 ): Promise<FetchBundleResult> {
   const canonicalOrigin = originFromUrl(hintedUrl)
   if (canonicalOrigin === null) return rejected(`hintedUrl is not a valid app origin: ${hintedUrl}`)
@@ -182,7 +180,7 @@ export async function fetchBundle (
   limits.signal?.addEventListener('abort', forwardLeft, { once: true })
   const bundleTimer = setTimeout(() => { bundleController.abort() }, BUNDLE_TIMEOUT_MS)
   try {
-    return await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, bundleController, validators)
+    return await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, bundleController, validators, libraries)
   } finally {
     clearTimeout(bundleTimer)
     limits.signal?.removeEventListener('abort', forwardLeft)
@@ -196,7 +194,8 @@ async function fetchStaged (
   storage: LoaderStorage,
   limits: FetchLimits,
   bundleController: AbortController,
-  validators: ManifestValidators | undefined
+  validators: ManifestValidators | undefined,
+  libraries: LibrarySource | undefined
 ): Promise<FetchBundleResult> {
   // T12/A46, install-origin.ts -- checked before any network request below.
   // raceAbort gives up waiting once the deadline fires; it cannot force an
@@ -224,7 +223,7 @@ async function fetchStaged (
   // SAME validated literals, never a fresh, unguarded re-resolution.
   let result: FetchBundleResult | undefined
   try {
-    result = await fetchIntoArea(fetchFn, canonicalOrigin, originResult.addresses, storage, area, limits, bundleController, validators)
+    result = await fetchIntoArea(fetchFn, canonicalOrigin, originResult.addresses, storage, area, limits, bundleController, validators, libraries)
     return result
   } finally {
     if (result === undefined || !result.ok) {
@@ -243,7 +242,8 @@ async function fetchIntoArea (
   area: string,
   limits: FetchLimits,
   bundleController: AbortController,
-  validators: ManifestValidators | undefined
+  validators: ManifestValidators | undefined,
+  libraries: LibrarySource | undefined
 ): Promise<FetchBundleResult> {
   const budget = new ByteBudget(limits.bundleBytes)
   const fetchedManifest = await fetchManifest(fetchFn, canonicalOrigin, pinnedAddresses, storage, area, budget, bundleController.signal, validators, retryBackoffFor(canonicalOrigin, limits.retryBackoffMs))
@@ -263,7 +263,7 @@ async function fetchIntoArea (
   if (fetchedDeclaration !== undefined && 'ok' in fetchedDeclaration) return fetchedDeclaration
   const declaration = fetchedDeclaration
 
-  const context = { fetchFn, canonicalOrigin, area, pinnedAddresses, storage, budget, assetCap: limits.assetBytes, bundleSignal: bundleController.signal, retryBackoffMs: retryBackoffFor(canonicalOrigin, limits.retryBackoffMs) }
+  const context = { fetchFn, canonicalOrigin, area, pinnedAddresses, storage, budget, assetCap: limits.assetBytes, bundleSignal: bundleController.signal, retryBackoffMs: retryBackoffFor(canonicalOrigin, limits.retryBackoffMs), ...sharedModulesOf(canonicalOrigin, manifest, libraries) }
   const assets = await forEachBounded(assetPaths, FETCH_CONCURRENCY, async (path) => await fetchAssetToStaging(context, path), () => { bundleController.abort() })
   if (!Array.isArray(assets)) return assets
   const entries = [fetchedManifest.staged, ...assets]
