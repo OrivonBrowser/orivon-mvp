@@ -44,7 +44,7 @@ export interface ByteSource {
 export type KeepResult =
   /** `stored` is false when the copy was held already, and only this use was recorded. */
   | { readonly ok: true, readonly stored: boolean }
-  | { readonly ok: false, readonly reason: 'hash-mismatch' | 'too-large' | 'store-full' | 'failed' }
+  | { readonly ok: false, readonly reason: 'hash-mismatch' | 'not-wasm' | 'too-large' | 'store-full' | 'failed' }
 
 export interface LibraryStore {
   /** The copy with this hash, opened for reading; undefined when none is held or its file is not the size recorded. */
@@ -57,7 +57,7 @@ export interface LibraryStore {
   list: () => readonly LibraryRecord[]
   /** Removes a copy and its file; false when none was held. */
   remove: (sha256: string) => Promise<boolean>
-  /** Takes a deleted site out of every copy's users; the copies stay. */
+  /** Takes a deleted site out of every copy's users; a copy no other site uses is removed with it. */
   forgetSite: (origin: string) => Promise<void>
 }
 
@@ -111,7 +111,9 @@ function sweep (root: string, held: ReadonlySet<string>): void {
   }
 }
 
-type Written = { readonly ok: true } | { readonly ok: false, readonly reason: 'hash-mismatch' | 'failed' }
+type Written = { readonly ok: true } | { readonly ok: false, readonly reason: 'hash-mismatch' | 'not-wasm' | 'failed' }
+
+const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d]
 
 let writes = 0
 
@@ -121,10 +123,15 @@ async function writeVerified (target: string, sha256: string, source: ByteSource
   const temp = `${target}.${String(process.pid)}.${String(writes)}.tmp`
   const hash = createHash('sha256')
   let total = 0
+  let notWasm = false
   try {
     const handle = await open(temp, 'wx', 0o600)
     try {
       for await (const chunk of source.chunks) {
+        if (total === 0 && !WASM_MAGIC.every((byte, index) => chunk[index] === byte)) {
+          notWasm = true
+          break
+        }
         total += chunk.byteLength
         if (total > source.byteLength) break
         hash.update(chunk)
@@ -133,6 +140,10 @@ async function writeVerified (target: string, sha256: string, source: ByteSource
       await handle.sync()
     } finally {
       await handle.close()
+    }
+    if (notWasm) {
+      rmSync(temp, { force: true })
+      return { ok: false, reason: 'not-wasm' }
     }
     if (total !== source.byteLength || hash.digest('hex') !== sha256) {
       rmSync(temp, { force: true })
@@ -222,7 +233,11 @@ export function createLibraryStore (options: LibraryStoreOptions): LibraryStore 
       let changed = false
       for (const [sha256, record] of records) {
         if (!record.usedBy.includes(origin)) continue
-        records.set(sha256, { ...record, usedBy: record.usedBy.filter((each) => each !== origin) })
+        const usedBy = record.usedBy.filter((each) => each !== origin)
+        if (usedBy.length === 0) {
+          records.delete(sha256)
+          rmSync(fileOf(sha256), { force: true })
+        } else records.set(sha256, { ...record, usedBy })
         changed = true
       }
       if (changed) persist()

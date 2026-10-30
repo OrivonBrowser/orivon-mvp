@@ -17,6 +17,7 @@ export interface LibrarySource {
   open: (sha256: string) => Promise<OpenedAsset | undefined>
   keep: (ref: LibraryRef, origin: string, source: { readonly byteLength: number, readonly chunks: AsyncIterable<Uint8Array> }) => Promise<unknown>
   noteUse: (sha256: string, origin: string) => Promise<void>
+  remove: (sha256: string) => Promise<boolean>
 }
 
 export interface LibraryRoutes {
@@ -28,7 +29,7 @@ export interface LibraryRoutes {
 export function libraryModules (origin: string, manifest: Manifest): ReadonlyMap<string, LibraryRef> {
   const modules = new Map<string, LibraryRef>()
   for (const declaration of manifest.integrations ?? []) {
-    if (declaration.type !== 'library') continue
+    if (declaration.type !== 'library' || !declaration.module.endsWith('.wasm')) continue
     const ref = libraryRefOf(declaration)
     const path = entryCanonicalPath(origin, declaration.module)
     if (ref !== null && path !== null && !modules.has(path)) modules.set(path, ref)
@@ -87,7 +88,17 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
         return undefined
       }
       const { byteLength, identity } = shared
+      let sound = false
+      try {
+        sound = await sha256Of(shared) === ref.sha256
+      } catch {
+        sound = false
+      }
       await shared.close()
+      if (!sound) {
+        void source.remove(ref.sha256).catch(() => {})
+        return undefined
+      }
       if (!noted.has(path)) {
         noted.add(path)
         void source.noteUse(ref.sha256, origin).catch(() => {})

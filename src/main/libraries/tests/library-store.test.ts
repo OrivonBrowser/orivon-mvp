@@ -7,7 +7,8 @@ import type { LibraryRef } from '../../../libraries/library-ref.js'
 import { createLibraryStore, MAX_LIBRARIES } from '../library-store.js'
 import type { ByteSource, LibraryStore } from '../library-store.js'
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text)
+const MAGIC = new Uint8Array([0x00, 0x61, 0x73, 0x6d])
+const bytesOf = (text: string): Uint8Array => Uint8Array.from([...MAGIC, ...new TextEncoder().encode(text)])
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 const refOf = (bytes: Uint8Array, name = 'sqlite3'): LibraryRef => ({ id: `lib.${name}`, version: '3.46.0', sha256: sha(bytes) })
 const sourceOf = (bytes: Uint8Array, chunk = 3): ByteSource => ({
@@ -155,5 +156,21 @@ describe('removing', () => {
     await store.noteUse(sha(bytes), B)
     await store.forgetSite(A)
     expect(store.list().map((row) => row.usedBy)).toEqual([[B]])
+  })
+
+  it('removes a copy that only the deleted site used, file and row', async () => {
+    const { root, store } = fresh()
+    const bytes = bytesOf('one user')
+    await store.keep(refOf(bytes), A, sourceOf(bytes))
+    await store.forgetSite(A)
+    expect(store.list()).toEqual([])
+    expect(existsSync(join(root, `${sha(bytes)}.wasm`))).toBe(false)
+  })
+
+  it('refuses bytes that are not a WebAssembly module, whatever they hash to', async () => {
+    const { root, store } = fresh()
+    const text = new TextEncoder().encode('not a module at all')
+    expect(await store.keep(refOf(text), A, sourceOf(text))).toEqual({ ok: false, reason: 'not-wasm' })
+    expect(existsSync(join(root, `${sha(text)}.wasm`))).toBe(false)
   })
 })

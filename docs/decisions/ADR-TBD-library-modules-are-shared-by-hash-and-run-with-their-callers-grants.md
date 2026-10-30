@@ -56,8 +56,8 @@ the same work, which is what keeps the copy's presence from being observable.
 - A module that a site declares as a library must also be in the site's own bundle, which the site's pin holds as it does any other
   file; the saving is on disk and on later downloads, not on the first visit.
 - Every pinned load of a site with a declared library hashes that file once per handler, a cost proportional to the module size.
-- A site removed from this computer forgets its use of each copy; a copy no site uses stays until the person removes it.
-- The store is trusted by size when opened; the hash is checked when a copy is kept.
+- A site removed from this computer forgets its use of each copy, and a copy no other site uses is removed with it.
+- The hash is checked when a copy is kept and again before a pinned load is handed it.
 
 ## Reversibility
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { LibraryRef } from '../../../libraries/library-ref.js'
+import { removeIntegration } from '../remove-integration.js'
 import { buildInstallPlan } from '../install-plan.js'
 import type { InstallPlan } from '../install-plan.js'
 import { ORIGIN, createRig, scoreDeclaration } from './install-rig.js'
@@ -103,6 +104,15 @@ describe('adding a library', () => {
     expect(result).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#add`], bundleHash: undefined })
     expect(made.asked).toHaveLength(1)
     expect(keep).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes with the last other integration of its site when that one is removed, and the site\'s files are released', async () => {
+    const made = rig([scoreDeclaration(), library()])
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    const deps = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {} }
+    const score = made.integrations.entries().find((entry) => !entry.builtIn && entry.type === 'web3-score')
+    expect(await removeIntegration(deps, score?.id ?? '')).toEqual({ ok: true, bundleReleased: true })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
   })
 
   it('refuses a module that is not the file its declaration names, and writes nothing', async () => {

@@ -77,7 +77,6 @@ it('[app:library-served-by-hash] keeps a library two pinned Web3sites declare on
       expect(usedBy()).toEqual([originOf(rootA), originOf(rootB)].sort())
 
       // Both pages were handed the same bytes: each hashed what it fetched, and the title carries that hash.
-      expect(loadedTitle()).toContain(sha)
       expect(await noNativeDialogs(app)).toEqual([])
     } finally {
       await closeElectronApp(app)

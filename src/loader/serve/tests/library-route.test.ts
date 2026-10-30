@@ -9,8 +9,9 @@ import { createAppRequestHandler } from '../serve.js'
 import type { LibrarySource } from '../library-route.js'
 
 const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
-const MODULE = utf8('(a module of some length, as the site ships it)'.padEnd(200, '.'))
-const OTHER = utf8('(a different module, which another site shipped)'.padEnd(200, '.'))
+const MAGIC = '\0asm'
+const MODULE = utf8(MAGIC + '(a module of some length, as the site ships it)'.padEnd(200, '.'))
+const OTHER = utf8(MAGIC + '(a different module, which another site shipped)'.padEnd(200, '.'))
 const STORE = 'https://store.invalid'
 
 const declaring = (hash: string, module = 'lib/add.wasm'): Record<string, unknown> => ({
@@ -52,7 +53,8 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
       pending.push(work)
       return await work
     }),
-    noteUse: vi.fn(async () => {})
+    noteUse: vi.fn(async () => {}),
+    remove: vi.fn(async () => true)
   }
   return { source, storage, kept, settled: async () => { await Promise.all(pending) } }
 }
@@ -125,6 +127,25 @@ describe('a pinned site that declares a library', () => {
     const page = await get(handler, '/')
     expect(await page.text()).toBe('<h1>site</h1>')
     expect(shared.source.open).not.toHaveBeenCalled()
+  })
+
+  it('does not serve a shared copy whose bytes no longer hash to the declared hash, and has it removed', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: OTHER })
+    const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+    const response = await get(handler)
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
+    expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE))
+    expect(shared.source.noteUse).not.toHaveBeenCalled()
+  })
+
+  it('serves a declared file that is not a .wasm path as pinned, and never asks the store', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const video = utf8('a video, not a library'.padEnd(200, '.'))
+    const handler = await handlerFor(await siteWith({ '/lib/clip.mp4': video }, declaring(sha(video), 'lib/clip.mp4')), shared.source)
+    const response = await get(handler, '/lib/clip.mp4')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(video)
+    expect(shared.source.open).not.toHaveBeenCalled()
+    expect(shared.source.keep).not.toHaveBeenCalled()
   })
 
   it('serves its own file when the store fails to open the copy', async () => {

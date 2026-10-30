@@ -181,7 +181,7 @@ function grantsOf (declaration: Integration): readonly PlannedGrant[] {
 /** A library is added without a question, so only from a site whose files the person keeps or whose integrations they have added (or are adding in the same step). */
 function libraryRefusals (declaration: Integration, others: readonly Integration[], origin: string, kept: boolean, entries: readonly IntegrationEntry[]): readonly Refusal[] {
   if (declaration.type !== 'library' || kept) return []
-  const trusted = others.some((other) => other.type !== 'library') || entries.some((entry) => !entry.builtIn && entry.origin === origin)
+  const trusted = others.some((other) => other.type !== 'library') || entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.type !== 'library')
   return trusted ? [] : [libraryNeedsKeptSite(origin)]
 }
 
