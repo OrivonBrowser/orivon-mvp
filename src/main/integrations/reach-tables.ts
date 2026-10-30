@@ -93,6 +93,9 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.save': 'writes',
   'PASSWORD_0_1.remove': 'writes',
   'SWARM_0_1.get': 'sends',
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }
 

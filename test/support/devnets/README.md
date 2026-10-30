@@ -3,14 +3,15 @@
 **What lives here.** A real chain for a spec to talk to, started from a Docker image and stopped when the spec ends, so
 a transaction a spec signs is mined, answered a receipt and spent, which a table of canned answers
 ([`eth-rpc-fixture.ts`](../eth-rpc-fixture.ts)) cannot show. A spec that needs one asks for it here and skips, naming
-the reason, when it cannot have it.
+the reason, when it cannot have it. A mock that runs in the spec's own process, such as the THORNode one, is no devnet and is not opt-in.
 
 | File | What it starts |
 |---|---|
 | [`anvil.ts`](anvil.ts) | Foundry's `anvil`: one Ethereum node on `127.0.0.1`, chain id 31337, ten funded accounts, every transaction mined at once. `startAnvil({ forkUrl })` forks a live chain instead, for a spec that needs a contract that is deployed there |
 | [`bitcoind-esplora.ts`](bitcoind-esplora.ts) | A Bitcoin regtest node with the Esplora explorer's REST API on `127.0.0.1` (Blockstream's all-in-one image; `ORIVON_ESPLORA_IMAGE` names another): `mine`, `fund` and the node's `cli` |
+| [`thorchain-mock.ts`](thorchain-mock.ts) | A THORNode on loopback that prices a swap by a fixed rate and answers the three routes the THORChain node asks (`quote/swap`, `inbound_addresses`, `tx/status`); it records every request and can halt a chain or be down. A mock in the process of the spec: no Docker, not opt-in |
 
-**What it depends on.** The `docker` command and Docker's daemon; `viem` for a spec that signs. Nothing from `src/`.
+**What it depends on.** The `docker` command and Docker's daemon; `viem` for a spec that signs. Nothing from `src/`. A mock that runs in the spec's own process needs only `node:http`.
 
 **What it must never do.** Reach anything but `127.0.0.1` and, once, the image registry on the first pull. The container publishes
 its port on loopback only. A devnet is for the specs of `test/integrations/` (the impact map runs only them for a change here), and
