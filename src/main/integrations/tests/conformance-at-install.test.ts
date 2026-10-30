@@ -155,6 +155,11 @@ describe('checkProvides', () => {
     expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass the tests for WEB3_SCORE_0_1: 1 of 1 failed.' } })
   })
 
+  it('says the build cannot run a page or component resolver when it has no way to reach it, rather than failing its tests', async () => {
+    const resolver: Integration = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], entry: 'resolver.html' }
+    expect(await checkProvides(resolver, 'Sol', depsOver({}, { registry: official }))).toEqual({ refusal: { code: 'not-runnable', words: 'This version of Orivon cannot run name resolution integrations yet.' } })
+  })
+
   it('counts a vector the integration cannot be reached for as failed', async () => {
     const live = OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') as StandardModule
     const asks = { ...live, behaviour: { ...live.behaviour, vectors: [{ fn: 'websiteScore', args: ['ipfs://x'], expect: { kind: 'shape' } }] } } as StandardModule

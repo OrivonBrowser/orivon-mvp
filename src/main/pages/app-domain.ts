@@ -5,6 +5,16 @@ import type { App } from 'electron'
 import { withoutAddresses } from '../launch/launch-context.js'
 import type { InternalDomain } from './internal-ipc.js'
 
+/**
+ * Starts the browser again with the switches it was started with (the profile, the data directory) and closes this run.
+ * `quit`, never `exit`: the stores flush before the browser closes. Without the addresses and files it was started with: the
+ * page launched from another program is not opened again.
+ */
+export function relaunchBrowser (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'>, argv: readonly string[] = process.argv): void {
+  app.relaunch({ args: withoutAddresses(argv.slice(1), app.isPackaged) })
+  app.quit()
+}
+
 /** `argv` is the command line this process started with, whose switches (the profile, the data directory) the new one keeps. */
 export function appDomain (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'>, isPrivate: boolean, argv: readonly string[] = process.argv): InternalDomain {
   return {
@@ -13,10 +23,7 @@ export function appDomain (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'>, i
       const type = typeof command === 'object' && command !== null ? (command as { type?: unknown }).type : undefined
       if (type !== 'relaunch') return undefined
       if (isPrivate) return { ok: false, reason: 'private' }
-      // `quit`, never `exit`: the stores flush before the browser closes.
-      // Without the addresses and files it was started with: the page launched from another program is not opened again.
-      app.relaunch({ args: withoutAddresses(argv.slice(1), app.isPackaged) })
-      app.quit()
+      relaunchBrowser(app, argv)
       return { ok: true }
     }
   }

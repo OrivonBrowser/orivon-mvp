@@ -2030,6 +2030,32 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
 
+````
+PT-S4-13a-1  Restart now, pressed by a person, on each system: the browser comes back on the same profile and the new namespace opens
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     After a name resolver for a namespace the browser does not route is added, pressing Restart now closes the browser and starts it again on the same profile and data directory, and a name under the namespace then reaches the verifier with its certificate accepted
+  Why here:  The e2e spec presses Later and starts the browser again itself, because the test build answers every question with the second button and would restart the build under test; what app.relaunch and app.quit do with the switches and the windows is a platform behaviour that only a run of the real button on a packaged build shows
+  Setup:     A packaged build (node scripts/ci/cross-os.mjs --packaged for Windows and macOS, and one local on Linux) with an Orivon profile of its own; a resolver Web3site for a namespace of its own, such as the one in test/apps/integrations/fixturens-resolver/, served from a name the build reaches
+  Steps:     1. Open the site and add the resolver from the prompt. 2. Read the second question: Restart Orivon to open the namespace's names. 3. Press Restart now. 4. When the browser is back, open a name under the namespace. 5. Remove the resolver in Web3sites and open the name again without restarting
+  Expected:  Step 2 names the namespace and offers Later and Restart now. Step 3 closes the browser and opens it again on the same profile, with the same data directory and no leftover address in the command line. Step 4 shows the verifier's page for a name no resolver answers, with no certificate warning. Step 5 shows the same page: the mapping stays until the next start
+  Failure:   The browser not coming back, or coming back on a fresh profile: the relaunch lost the profile switches. A certificate warning at step 4: the table the certificate check reads did not learn the namespace. A second copy of the old run still open: the quit did not finish, and the stores may not have flushed
+  Evidence:  The two screenshots (the question and the page of step 4) and the process list before and after the restart
+  Status:    open
+````
+
+````
+PT-S4-13a-2  A hand-edited installed file cannot unmap a host or claim a delegated name
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     A profile whose installed-integrations file holds a resolver row for a reserved namespace, a row for a namespace such as .123, a row with a rule-shaped namespace and a row for a resolver the revocation list names starts normally, maps none of them, and keeps the one good row's namespace working
+  Why here:  The unit tests read the file and compose the rules; only a start of the real browser shows that Chromium accepts the switch the list produced and that no name outside the good namespace was sent to the verifier
+  Setup:     A profile with the e2e build's data directory; the file integrations/installed.json edited by hand with the rows above next to the fixture resolver's row; the browser started through node scripts/run-headless.mjs
+  Steps:     1. Start the browser. 2. Resolve a name under each namespace with session.defaultSession.resolveHost from the main process. 3. Open https://example.com/ and a name under .eth
+  Expected:  Only the good namespace and .eth map to 127.0.0.1. A reserved or delegated name resolves as it does without the file. The two pages open as before
+  Failure:   A name outside the good namespace mapping to the verifier: a row got past the re-check before ready. A page that does not open: the composed switch is malformed, and every host after it is lost
+  Evidence:  The list of resolveHost answers, and the browser's command-line switch as read from app.commandLine
+  Status:    open
+````
+
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration

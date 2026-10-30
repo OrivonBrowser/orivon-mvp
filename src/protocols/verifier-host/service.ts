@@ -4,6 +4,7 @@
 
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
+import { withInstalledNames } from '../installed-names.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
@@ -123,7 +124,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean }> = []
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
-  const registry = new ProtocolRegistry(protocols)
+  const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
@@ -140,7 +141,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelRegistry = new ProtocolRegistry(protocolsOf.protocols)
+      const tunnelRegistry = new ProtocolRegistry(withInstalledNames(protocolsOf.protocols, config.namespaces))
       set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
