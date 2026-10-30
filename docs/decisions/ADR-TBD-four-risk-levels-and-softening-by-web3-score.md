@@ -12,7 +12,7 @@ Every request a person is asked to allow has a **risk from 0 to 10**, read from 
 (`src/standards/risk-table.ts`): a capability kind with the patterns it names, and a group of a standard code raised to
 its section's floor (`src/standards/floors.ts`). The re-ask of broad grants reads that table, and the wording's alarm marker is held to it by
 `tests/risk-table-agreement.test.ts` until the prompts draw levels, so no two surfaces can disagree about which request is broad. A grant is
-**broad** from risk 8: a connect kind that names any public address, an address that is not public or too many hosts to
+**broad** from risk 8: a connect kind that names any public address, an address that is not public (the name `localhost` included), or too many hosts to
 weigh, a kind that listens or binds, runs code as another site, shows another site's page, or reaches a key, an
 identity or a device.
 

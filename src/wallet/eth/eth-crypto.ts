@@ -1,0 +1,238 @@
+// The Ethereum Crypto: it holds no key. It turns a site's call into the payload an Account signs (a personal message,
+// typed data, or a transaction with its nonce, gas and fees filled in), and the Account's signature back into what the
+// site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
+import { secp256k1 } from '@noble/curves/secp256k1'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { serializeTransaction } from 'viem'
+import type { TransactionSerializable } from 'viem'
+import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import type { SignRequest } from '../account.js'
+import { addressOfPublicKey, parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js'
+import { ethDigest, ethPayload, ETH_SCHEME, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
+import type { EthPayloadType } from '../sign-payloads/eth.js'
+import { parseUnsignedTransaction } from '../sign-payloads/eth-transaction.js'
+import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../sign-payloads/eth-typed-data.js'
+
+/** One call to ETH_NET_0_1_READONLY: the function name and its arguments. The wallet binds it to the read profile. */
+export type EthNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
+
+export interface EthCryptoDeps {
+  readonly net: EthNetCall
+}
+
+export const ETH_CODE = 'ETH_0_1'
+export const ETH_REQUIRES: CryptoRequires = { scheme: ETH_SCHEME, capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] }
+
+/** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block, and the tip or the price. */
+export const MAX_NET_READS = 5
+/** No transaction may ask for more gas than this: past it, no block takes it. */
+export const MAX_GAS = 30_000_000
+const MAX_DATA_BYTES = 65_536
+const UINT256_MAX = (1n << 256n) - 1n
+const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
+const FIELDS = new Set(['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'nonce', 'chainId'])
+
+class Refusal extends Error {
+  constructor (readonly reason: CryptoRefusal) { super(reason) }
+}
+
+const refuse = (reason: CryptoRefusal): never => { throw new Refusal(reason) }
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array)
+
+function quantity (value: unknown): bigint | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !QUANTITY.test(value)) return refuse('bad-arguments')
+  return BigInt(value)
+}
+
+function whole (value: unknown, max: number): number | undefined {
+  if (value === undefined) return undefined
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max ? value : refuse('bad-arguments')
+}
+
+const hexOf = (value: bigint): string => `0x${value.toString(16)}`
+
+/** A bounded count of reads of the network, so a call can never cost the person's node more than `MAX_NET_READS`. */
+function limited (net: EthNetCall): EthNetCall {
+  let reads = 0
+  return async (fn, args) => {
+    reads += 1
+    if (reads > MAX_NET_READS) return refuse('failed')
+    try {
+      return await net(fn, args)
+    } catch {
+      return refuse('unavailable')
+    }
+  }
+}
+
+async function chainOf (net: EthNetCall): Promise<bigint> {
+  const chain = await net('chainId', [])
+  return typeof chain === 'number' && Number.isSafeInteger(chain) && chain > 0 ? BigInt(chain) : refuse('unavailable')
+}
+
+interface Fees {
+  readonly kind: 'legacy' | 'eip1559'
+  readonly gasPrice: bigint
+  readonly tip: bigint
+  readonly cap: bigint
+}
+
+async function feesOf (net: EthNetCall, given: { gasPrice: bigint | undefined, tip: bigint | undefined, cap: bigint | undefined }): Promise<Fees> {
+  if (given.gasPrice !== undefined) return { kind: 'legacy', gasPrice: given.gasPrice, tip: 0n, cap: 0n }
+  if (given.tip !== undefined && given.cap !== undefined) return { kind: 'eip1559', gasPrice: 0n, tip: given.tip, cap: given.cap }
+  const block = await net('getBlock', ['latest'])
+  const base = isRecord(block) && typeof block.baseFeePerGas === 'string' && QUANTITY.test(block.baseFeePerGas) ? BigInt(block.baseFeePerGas) : null
+  if (base === null && given.tip === undefined && given.cap === undefined) {
+    const price = await net('gasPrice', [])
+    return { kind: 'legacy', gasPrice: typeof price === 'string' && QUANTITY.test(price) ? BigInt(price) : refuse('unavailable'), tip: 0n, cap: 0n }
+  }
+  if (base === null) return refuse('unavailable')
+  const suggested = given.tip === undefined ? await net('maxPriorityFeePerGas', []) : null
+  const tip = given.tip ?? (typeof suggested === 'string' && QUANTITY.test(suggested) ? BigInt(suggested) : refuse('unavailable'))
+  return { kind: 'eip1559', gasPrice: 0n, tip, cap: given.cap ?? 2n * base + tip }
+}
+
+async function buildTransaction (argument: unknown, from: SigningSource, net: EthNetCall): Promise<Uint8Array> {
+  if (!isRecord(argument) || Object.keys(argument).some((key) => !FIELDS.has(key))) return refuse('bad-arguments')
+  const sender = parseAddress(from.address)
+  if (sender === null) return refuse('failed')
+  if (argument.from !== undefined) {
+    const named = parseAddress(argument.from)
+    if (named === null || bytesToHex(named) !== bytesToHex(sender)) return refuse('bad-arguments')
+  }
+  const to = argument.to === undefined ? undefined : parseAddress(argument.to) ?? refuse('bad-arguments')
+  const data = argument.data === undefined ? new Uint8Array() : argument.data instanceof Uint8Array && argument.data.length <= MAX_DATA_BYTES ? argument.data : refuse('bad-arguments')
+  const value = quantity(argument.value) ?? 0n
+  const gasPrice = quantity(argument.gasPrice)
+  const tip = quantity(argument.maxPriorityFeePerGas)
+  const cap = quantity(argument.maxFeePerGas)
+  if ((gasPrice !== undefined && (tip !== undefined || cap !== undefined)) || [value, gasPrice, tip, cap].some((amount) => amount !== undefined && amount > UINT256_MAX)) return refuse('bad-arguments')
+  const nonceGiven = whole(argument.nonce, Number.MAX_SAFE_INTEGER)
+  const gasGiven = whole(argument.gas, MAX_GAS)
+  const claimed = whole(argument.chainId, Number.MAX_SAFE_INTEGER)
+
+  const chainId = await chainOf(net)
+  if (claimed !== undefined && BigInt(claimed) !== chainId) return refuse('bad-arguments')
+  const nonce = nonceGiven ?? (await (async () => {
+    const count = await net('getTransactionCount', [from.address, 'latest'])
+    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : refuse('unavailable')
+  })())
+  const gas = gasGiven ?? (await (async () => {
+    const estimate = await net('estimateGas', [{ from: from.address, ...(to === undefined ? {} : { to: toChecksumAddress(to) }), ...(value === 0n ? {} : { value: hexOf(value) }), ...(data.length === 0 ? {} : { data }) }])
+    return typeof estimate === 'number' && Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? estimate : refuse('unavailable')
+  })())
+  if (gas === 0) return refuse('bad-arguments')
+  const fees = await feesOf(net, { gasPrice, tip, cap })
+  if (fees.kind === 'eip1559' && fees.cap < fees.tip) return refuse('bad-arguments')
+
+  const common = { chainId: Number(chainId), nonce, gas: BigInt(gas), value, data: bytesToHex(data) === '' ? undefined : `0x${bytesToHex(data)}` as const, to: to === undefined ? undefined : toChecksumAddress(to) as `0x${string}` }
+  const transaction: TransactionSerializable = fees.kind === 'legacy'
+    ? { type: 'legacy', ...common, gasPrice: fees.gasPrice }
+    : { type: 'eip1559', ...common, maxPriorityFeePerGas: fees.tip, maxFeePerGas: fees.cap }
+  return hexToBytes(serializeTransaction(transaction).slice(2))
+}
+
+const refused = (reason: CryptoRefusal): { ok: false, reason: CryptoRefusal } => ({ ok: false, reason })
+
+function signRequest (type: EthPayloadType, payload: Uint8Array, from: SigningSource): SignRequest {
+  return { scheme: from.scheme, path: from.path, payloadType: type, payload, context: {} }
+}
+
+const PAYLOAD_OF: Readonly<Record<string, EthPayloadType>> = {
+  signMessage: 'eth-personal-message',
+  signTypedData: 'eth-typed-data',
+  signTransaction: 'eth-transaction'
+}
+
+async function prepareOperation (operation: CryptoOperation, from: SigningSource, net: EthNetCall): Promise<PrepareResult> {
+  const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
+  if (type === undefined) return refused('unsupported-operation')
+  const [argument] = operation.args
+  let body: Uint8Array
+  if (type === 'eth-personal-message') {
+    body = argument instanceof Uint8Array && argument.length <= MAX_MESSAGE_BYTES && operation.args.length === 1 ? argument : refuse('bad-arguments')
+  } else if (type === 'eth-typed-data') {
+    body = typeof argument === 'string' && operation.args.length === 1 ? new TextEncoder().encode(argument) : refuse('bad-arguments')
+    const read = body.length <= MAX_TYPED_DATA_BYTES ? readTypedData(body) : null
+    if (read === null) return refused('bad-arguments')
+    const named = read.data.domain.chainId
+    if (named !== undefined && integerValue('uint256', named) !== await chainOf(net)) return refused('bad-arguments')
+  } else {
+    body = operation.args.length === 1 ? await buildTransaction(argument, from, net) : refuse('bad-arguments')
+  }
+  const payload = ethPayload(type, body)
+  if (ethDigest(type, payload) === null) return refused('bad-arguments')
+  return { ok: true, request: signRequest(type, payload, from), carry: { payload, address: from.address } }
+}
+
+function recoveryOf (signature: Uint8Array, digest: Uint8Array, address: Uint8Array): { r: Uint8Array, s: Uint8Array, recovery: 0 | 1 } | null {
+  if (signature.length !== 64 && signature.length !== 65) return null
+  const compact = signature.subarray(0, 64)
+  const given = signature[64]
+  const candidates: Array<0 | 1> = given === undefined ? [0, 1] : given === 0 || given === 27 ? [0] : given === 1 || given === 28 ? [1] : []
+  for (const recovery of candidates) {
+    try {
+      const parsed = secp256k1.Signature.fromCompact(compact).addRecoveryBit(recovery)
+      if (parsed.hasHighS()) return null
+      const found = addressOfPublicKey(parsed.recoverPublicKey(digest).toRawBytes(false))
+      if (found !== null && bytesToHex(found) === bytesToHex(address)) return { r: compact.subarray(0, 32), s: compact.subarray(32), recovery }
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
+async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
+  const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
+  if (type === undefined) return refused('unsupported-operation')
+  if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || typeof carry.address !== 'string') return refused('failed')
+  const address = parseAddress(carry.address)
+  const digest = ethDigest(type, carry.payload)
+  if (address === null || digest === null) return refused('failed')
+  const found = recoveryOf(signature, digest, address)
+  if (found === null) return refused('failed')
+  if (type !== 'eth-transaction') {
+    const out = new Uint8Array(65)
+    out.set(found.r, 0)
+    out.set(found.s, 32)
+    out[64] = 27 + found.recovery
+    return { ok: true, result: out }
+  }
+  const read = parseUnsignedTransaction(carry.payload.subarray(1))
+  if (read === null) return refused('failed')
+  const common = { chainId: Number(read.chainId), nonce: Number(read.nonce), gas: read.gasLimit, value: read.value, data: read.data.length === 0 ? undefined : `0x${bytesToHex(read.data)}` as const, to: read.to === null ? undefined : toChecksumAddress(read.to) as `0x${string}` }
+  const parts = { r: `0x${bytesToHex(found.r)}` as const, s: `0x${bytesToHex(found.s)}` as const, v: BigInt(27 + found.recovery), yParity: found.recovery }
+  const transaction: TransactionSerializable = read.type === 0
+    ? { type: 'legacy', ...common, gasPrice: read.maxFeePerGas }
+    : { type: 'eip1559', ...common, maxPriorityFeePerGas: read.maxPriorityFeePerGas, maxFeePerGas: read.maxFeePerGas }
+  return { ok: true, result: hexToBytes(serializeTransaction(transaction, parts).slice(2)) }
+}
+
+/** The Crypto of ETH_0_1. `net` is how it reads the chain, nonce, gas and fees; the wallet gives it the read-only profile of ETH_NET_0_1. */
+export function createEthCrypto (deps: EthCryptoDeps): CryptoProvider {
+  return {
+    code: ETH_CODE,
+    requires: ETH_REQUIRES,
+    addressFromKey: async (publicKey: Uint8Array, _request: AddressRequest) => {
+      const address = addressOfPublicKey(publicKey)
+      return address === null ? null : toChecksumAddress(address)
+    },
+    prepare: async (operation, from) => {
+      try {
+        return await prepareOperation(operation, from, limited(deps.net))
+      } catch (error) {
+        if (error instanceof Refusal) return refused(error.reason)
+        return refused('failed')
+      }
+    },
+    finish: async (operation, carry, signature) => {
+      try {
+        return await finishOperation(operation, carry, signature)
+      } catch {
+        return refused('failed')
+      }
+    }
+  }
+}

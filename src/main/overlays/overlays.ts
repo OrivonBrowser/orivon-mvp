@@ -12,6 +12,7 @@ import { downloadsOverlay, downloadsPeekOverlay } from '../downloads/downloads-o
 import { extensionsMenuOverlay } from '../extensions/extensions-menu-overlay.js'
 import { permissionOverlay } from '../extensions/permission-prompt-overlay.js'
 import { findOverlay } from '../find/find-overlay.js'
+import { runnerSheetOverlay } from '../integration-host/runner-sheet.js'
 import { screenshotOverlay, toastOverlay } from '../page-tools/page-overlays.js'
 import { shortcutOverlay } from '../os/shortcut-real.js'
 import { httpsWarningOverlay } from '../privacy/https-warning-overlay.js'
@@ -63,6 +64,7 @@ export const OVERLAYS: readonly OverlayDef[] = [
   questionOverlay,
   questionSheetOverlay,
   restoreOverlay,
+  runnerSheetOverlay,
   sadTabOverlay,
   screenSharePickerOverlay,
   screenshotOverlay,

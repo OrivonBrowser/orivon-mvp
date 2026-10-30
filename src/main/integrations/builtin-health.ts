@@ -14,6 +14,7 @@ import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { AccountHealth } from '../wallet/wallet-health.js'
+import { ESPLORA_NODE_ID } from '../network-nodes/builtins.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
@@ -36,6 +37,8 @@ export interface HealthSources {
   readonly hasProvider: (code: string, caller: Principal) => boolean
   /** How an installed integration's host is doing, when it is not simply working (`IntegrationLifetime.conditionOf`). */
   readonly hosted?: (principal: Principal) => HostedCondition | undefined
+  /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
+  readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   readonly now?: () => number
@@ -131,8 +134,15 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
+    case ESPLORA_NODE_ID: return nodeFailing(entry, sources)
     default: return hostedHealth(entry, sources)
   }
+}
+
+/** A node of the main process works until three calls inside ten minutes found no server to answer them, and works again once it answers. */
+function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
+  const failure = sources.nodeCondition?.(entry.id)
+  return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
 }
 
 /** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works. */
