@@ -251,7 +251,7 @@ describe('checkedHostSpec for a component', () => {
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: 'c'.repeat(64), component: { module: 'node/calc.wasm', hash: HASH } },
-      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, offline: true, codes: { [CODE]: ['add', 'multiply'] } }
+      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, offline: true, background: false, codes: { [CODE]: ['add', 'multiply'] } }
     })
   })
 
