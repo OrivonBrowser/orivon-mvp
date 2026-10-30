@@ -52,6 +52,7 @@ function rig (cert: string | undefined, proxy?: Socks5Fixture): Rig {
   const listeners = new Set<() => void>()
   const state = { through: true, browser: true, endpoint: proxy === undefined ? new Error('no tunnel') : { host: proxy.host, port: proxy.port, userId: 'local-node:esplora', password: 'secret' } as RouteEndpoint | Error, direct: true }
   const deps: NodeFetchDeps = {
+    settled: async () => {},
     throughTunnel: () => state.through,
     browserTunnelled: () => state.browser,
     endpoint: async (name) => { asked.push(name); if (state.endpoint instanceof Error) throw state.endpoint; return state.endpoint },
@@ -99,6 +100,23 @@ describe('the fetch of a node of the main process', () => {
     made.deps = { ...made.deps, direct: () => unexpected }
     expect(await (await createNodeFetch('esplora', made.deps)(URL_OF_NODE)).text()).toBe('ordinary')
     expect(made.asked).toEqual([])
+  })
+
+  it('chooses how to leave only after the sessions settled, and fails the read when they cannot settle', async () => {
+    const made = rig(undefined)
+    made.state.through = false
+    made.state.browser = false
+    let settle: () => void = () => {}
+    const events: string[] = []
+    made.deps = { ...made.deps, settled: async () => { await new Promise<void>((resolve) => { settle = resolve }); events.push('settled') }, ordinary: async () => { events.push('ordinary'); return new Response('ordinary') } }
+    const pending = createNodeFetch('esplora', made.deps)(URL_OF_NODE)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(events).toEqual([])
+    settle()
+    expect(await (await pending).text()).toBe('ordinary')
+    expect(events).toEqual(['settled', 'ordinary'])
+    made.deps = { ...made.deps, settled: async () => { throw new Error('the sessions are not settled') } }
+    await expect(createNodeFetch('esplora', made.deps)(URL_OF_NODE)).rejects.toThrow('not settled')
   })
 
   it.skipIf(!HAS_OPENSSL)('asks the tunnel for its endpoint again after the endpoint moved', async () => {

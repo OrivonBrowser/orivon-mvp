@@ -157,23 +157,28 @@ async function bodyOf (response: Response): Promise<string> {
 export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS, now = Date.now }: EsploraOptions): EsploraClient {
   if (endpoints.length === 0) throw new Error('an Esplora client needs a server to ask')
 
-  /** One request to one server: `text` of a 200, `null` for a 404, a failure for anything else. */
+  /** One request to one server: `text` of a 2xx, `null` for a 404, a failure for anything else. */
   async function once (base: string, path: string, call: EsploraCall | undefined, limitMs: number, init?: RequestInit): Promise<string | null> {
     const signal = call?.signal === undefined ? AbortSignal.timeout(limitMs) : AbortSignal.any([call.signal, AbortSignal.timeout(limitMs)])
-    let response: Response
     try {
-      response = await fetch(`${base}${path}`, { ...init, signal })
+      const response = await fetch(`${base}${path}`, { ...init, signal })
+      if (!response.ok) {
+        if (response.status === 400) {
+          // A listing past the server's own cap is a limit; a refused broadcast is only ever invalid.
+          if (init?.method !== 'POST' && /too many/i.test(await bodyOf(response).catch(() => ''))) throw new EsploraError('limit', 'the address has more than the server lists')
+          throw new EsploraError('invalid', 'the server refused the request')
+        }
+        // Not waited for: a body nobody reads is closed in the background.
+        void response.body?.cancel().catch(() => {})
+        if (response.status === 404) return null
+        throw unavailable(`the server answered ${String(response.status)}`)
+      }
+      return await bodyOf(response)
     } catch (error) {
+      if (error instanceof EsploraError) throw error
       if (call?.signal?.aborted === true) throw call.signal.reason ?? error
       throw unavailable('the server could not be reached')
     }
-    if (response.status !== 200) {
-      // Not waited for: a body nobody reads is closed in the background.
-      void response.body?.cancel().catch(() => {})
-      if (response.status === 404) return null
-      throw response.status === 400 ? new EsploraError('invalid', 'the server refused the request') : unavailable(`the server answered ${String(response.status)}`)
-    }
-    return await bodyOf(response)
   }
 
   /** `read` of the first server that answers; one that cannot, or answers what is not an answer, is passed over. Null when the servers that answered all say they have none of it. */
@@ -257,10 +262,11 @@ export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS,
         found.push(...page)
         // Pages arrive newest first: once a page ends below the height asked for, the rest is older still.
         const oldest = chain.at(-1)
-        const done = chain.length < PAGE_SIZE || oldest === undefined || oldest.height === null || oldest.height < since
-        if (found.length > MAX_ADDRESS_TXS && !done) throw new EsploraError('limit', 'the address has more transactions than the limit')
-        if (done) break
-        path = `${base}/chain/${oldest.txid}`
+        // A page may hold fewer than PAGE_SIZE confirmed transactions because unconfirmed ones share it: the whole page decides.
+        const more = page.length >= PAGE_SIZE && (oldest === undefined || (oldest.height ?? 0) >= since)
+        if (found.length > MAX_ADDRESS_TXS && more) throw new EsploraError('limit', 'the address has more transactions than the limit')
+        if (!more) break
+        path = oldest === undefined ? `${base}/chain` : `${base}/chain/${oldest.txid}`
       }
       const kept = found.filter((entry) => entry.height === null || entry.height >= since)
       if (kept.length > MAX_ADDRESS_TXS) throw new EsploraError('limit', 'the address has more transactions than the limit')

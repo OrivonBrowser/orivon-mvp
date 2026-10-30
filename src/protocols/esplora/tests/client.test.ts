@@ -11,7 +11,7 @@ const TXID = 'a'.repeat(64)
 
 /** What a server answers: built into a fresh `Response` at each request, since a body can be read once. */
 interface Canned { readonly body: string, readonly status: number }
-type Reply = Canned | Error | ((request: { url: string, init?: RequestInit }) => Canned)
+type Reply = Canned | Error | Response | ((request: { url: string, init?: RequestInit }) => Canned)
 const text = (body: string, status = 200): Canned => ({ body, status })
 const json = (value: unknown, status = 200): Canned => text(JSON.stringify(value), status)
 
@@ -25,6 +25,7 @@ function rig (answers: Record<string, Reply>): { fetch: EsploraFetch, requests: 
       const answer = answers[url]
       if (answer === undefined) return new Response('not found', { status: 404 })
       if (answer instanceof Error) throw answer
+      if (answer instanceof Response) return answer
       const canned = typeof answer === 'function' ? answer({ url, ...(init !== undefined && { init }) }) : answer
       return new Response(canned.body, { status: canned.status })
     }
@@ -69,6 +70,29 @@ describe('reads', () => {
       expect(await esplora.utxos(ADDRESS)).toHaveLength(1)
       expect(requests.map((request) => request.url.split('/api')[0])).toEqual(['https://first.test', 'https://second.test'])
     }
+  })
+
+  it('moves to the next server when the body fails or never ends after the headers', async () => {
+    const broken = new Response(new ReadableStream({ start (controller) { controller.error(new TypeError('terminated')) } }), { status: 200 })
+    const silent = new Response(new ReadableStream({ start () {} }), { status: 200 })
+    for (const first of [broken, silent]) {
+      const made = rig({ [`${FIRST}/blocks/tip/height`]: first, [`${SECOND}/blocks/tip/height`]: text('850000') })
+      const esplora = createEsploraClient({ fetch: made.fetch, endpoints: [FIRST, SECOND], attemptMs: 50 })
+      expect(await esplora.tip()).toBe(850_000)
+      expect(made.requests.map((request) => request.url)).toEqual([`${FIRST}/blocks/tip/height`, `${SECOND}/blocks/tip/height`])
+    }
+  })
+
+  it('takes a 203 as an answer, as mempool.space gives the fee estimates', async () => {
+    const { client: esplora, requests } = client({ [`${FIRST}/fee-estimates`]: json({ 1: 20, 3: 10, 6: 5, 144: 1 }, 203) })
+    expect(await esplora.feeEstimates()).toEqual({ fastest: 20, fast: 10, normal: 5, economy: 1 })
+    expect(requests).toHaveLength(1)
+  })
+
+  it('calls an address with more coins than the server lists a limit and tries the next server, not a refusal', async () => {
+    const many = client({ [`${FIRST}/address/${ADDRESS}/utxo`]: text('Too many unspent transaction outputs (>500). Contact support', 400), [`${SECOND}/address/${ADDRESS}/utxo`]: text('Too many unspent outputs', 400) })
+    expect(await failure(many.client.utxos(ADDRESS))).toBe('limit')
+    expect(many.requests).toHaveLength(2)
   })
 
   it('is unavailable when no server can answer, and does not turn a refusal of the request into a failover', async () => {
@@ -189,6 +213,17 @@ describe('the history of an address', () => {
     const listed = await recent.client.addressTxs(ADDRESS, { sinceHeight: 890 })
     expect(listed.map((entry) => entry.height)).toEqual([null, ...Array.from({ length: 11 }, (_, n) => 900 - n)])
     expect(recent.requests).toHaveLength(1)
+  })
+
+  it('keeps paging when unconfirmed transactions fill part of the first page, and when they fill all of it', async () => {
+    const pending = (from: number, count: number): unknown[] => Array.from({ length: count }, (_, n) => tx(id(from + n), null, [[ADDRESS, 1]]))
+    const confirmed = (count: number): unknown[] => Array.from({ length: count }, (_, n) => tx(id(100 - n), 900 - n, [[ADDRESS, 1]]))
+    const some = client({ [`${FIRST}/address/${ADDRESS}/txs`]: json([...pending(500, 30), ...confirmed(20)]), [`${FIRST}/address/${ADDRESS}/txs/chain/${id(81)}`]: json(confirmed(0)) })
+    expect(await some.client.addressTxs(ADDRESS)).toHaveLength(50)
+    expect(some.requests.map((request) => request.url)).toEqual([`${FIRST}/address/${ADDRESS}/txs`, `${FIRST}/address/${ADDRESS}/txs/chain/${id(81)}`])
+    const all = client({ [`${FIRST}/address/${ADDRESS}/txs`]: json(pending(500, 50)), [`${FIRST}/address/${ADDRESS}/txs/chain`]: json(confirmed(10)) })
+    expect(await all.client.addressTxs(ADDRESS)).toHaveLength(60)
+    expect(all.requests).toHaveLength(2)
   })
 
   it('is over the limit, not cut short, when an address has more transactions than the module carries', async () => {

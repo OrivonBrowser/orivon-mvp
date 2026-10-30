@@ -8,7 +8,7 @@ import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider } from '../standards/standard-router.js'
-import { ESPLORA_NODE_NAME, createEsploraProvider } from './esplora-node.js'
+import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 
 export const ESPLORA_NODE_ID = 'builtin:esplora'
 
@@ -23,22 +23,30 @@ export interface NodeSources {
 
 export interface NodeEnvironment extends BuiltinEnvironment, NodeSources {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
+  /** Told whether the node of the row `rowId` answered or could not; absent, nothing is recorded. */
+  readonly report?: (rowId: string) => { readonly answered: () => void, readonly failed: () => void }
 }
 
 interface NetworkNode {
   readonly row: NewBuiltIn
+  /** The id of the provider that answers for the row, which its connection level and its page are read under. */
+  readonly providerId: string
   readonly rating: Pick<ConnectionRating, 'level'>
   readonly create: (env: NodeEnvironment) => CodeProvider
 }
 
 const ESPLORA: NetworkNode = {
+  providerId: ESPLORA_PROVIDER_ID,
   row: { builtIn: true, id: ESPLORA_NODE_ID, type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 },
   // A public server answers, and nothing checks what it says.
   rating: { level: 1 },
-  create: (env) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora })
+  create: (env) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora, ...(env.report === undefined ? {} : { report: env.report(ESPLORA_NODE_ID) }) })
 }
 
 export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA]
+
+/** The provider that answers for each node's row. */
+export const NETWORK_NODE_PROVIDERS: Readonly<Record<string, string>> = Object.fromEntries(NETWORK_NODES.map((node) => [node.row.id, node.providerId]))
 
 /** The rows of the nodes, for the registry's built-ins. */
 export const networkNodeRows = (): readonly NewBuiltIn[] => NETWORK_NODES.map((node) => node.row)

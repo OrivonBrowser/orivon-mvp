@@ -11,6 +11,8 @@ import { PROXY_TIMEOUT_MS } from '../../protocols/local-node/route-source.js'
 import type { RouteEndpoint } from '../../protocols/local-node/protocol.js'
 
 export interface NodeFetchDeps {
+  /** Resolves once the sessions have settled on the tunnel setting (`ownRequestsSettled`), so the choice below is read from a settled state. */
+  readonly settled: () => Promise<void>
   /** Whether a node must run through the tunnel now (`nodesRunThroughTunnel`). */
   readonly throughTunnel: () => boolean
   /** Whether the whole browser is on the tunnel now, so that the ordinary session is the tunnel's. */
@@ -36,6 +38,7 @@ export function createNodeFetch (name: string, deps: NodeFetchDeps): WebFetch {
     return createSocks5Provider({ host: endpoint.host, port: endpoint.port, credentials: { userId: endpoint.userId, password: endpoint.password }, timeoutMs: PROXY_TIMEOUT_MS })
   }
   return async (url, init) => {
+    await deps.settled()
     if (deps.throughTunnel()) {
       routed ??= routedFetch(source, deps.tls)
       return await routed(url, init)

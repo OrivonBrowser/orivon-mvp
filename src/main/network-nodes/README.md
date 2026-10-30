@@ -31,5 +31,17 @@ tunnel, the ordinary one when it is not, so a proxy the system sets is never gon
 `nodesMayServeTunnelSites` holds for that tunnel, and `unavailable` otherwise; one made for an app routed through a tunnel is
 `unavailable`, since the node would leave by its own route and not the app's.
 
-**The level is Orivon's, and a score provider's replaces it.** Connection L1 is the label of a public server nobody checks. A score
-provider's connection subject for the same content replaces it when published; a node a third party installs never labels itself.
+**The level is Orivon's.** Connection L1 is the label of a public server nobody checks, and the row reads it under the provider that
+answers for it. A score provider's connection subject does not replace it yet: there is no content id to publish a subject for, since
+a built-in is not pinned from a bundle. *Provisional*: a subject defined for a built-in node would settle it. A node a third party
+installs never labels itself.
+
+**A broadcast that may have been sent is a `timeout`.** The router offers a call to the next provider when one answers
+`unavailable`, which would send a transaction twice; so a broadcast the explorer refused (a 400) is `invalid`, a refusal before
+anything was sent (a tunnel the node may not serve) is `unavailable`, and every other failure is `timeout`.
+
+**A call is checked against every party it serves.** The tunnel rules above apply to the integration that asks and to the site or
+app it asks for.
+
+**Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
+answer (`node-conditions.ts`).

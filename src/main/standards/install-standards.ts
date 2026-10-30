@@ -12,6 +12,7 @@ import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
+import { nodeConditions } from '../network-nodes/node-conditions.js'
 import type { NodeSources } from '../network-nodes/builtins.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
@@ -57,7 +58,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile } })
+  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile } })
   for (const node of made) {
     standards.providers.add(node.provider)
     standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })

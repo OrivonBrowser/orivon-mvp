@@ -4,6 +4,7 @@
 // person routed through a tunnel is not answered, since this node would leave by its own route and not the app's.
 
 import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { EsploraError, createEsploraClient } from '../../protocols/esplora/client.js'
 import type { EsploraCall, EsploraClient } from '../../protocols/esplora/client.js'
 import { allowlisted } from '../../protocols/gateways/allowlisted-fetch.js'
@@ -26,6 +27,8 @@ export interface EsploraNodeDeps extends BuiltinEnvironment {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
   /** Whether the nodes may serve a website on `tunnel` (`nodesMayServeTunnelSites`). */
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
+  /** Told whether each call was answered or could not be, for the row's health. */
+  readonly report?: { readonly answered: () => void, readonly failed: () => void }
 }
 
 type Args = readonly unknown[]
@@ -35,11 +38,21 @@ const refused = (failure: EsploraError['failure']): never => {
   return failedWith(failure)
 }
 
+/**
+ * A broadcast's failure. The router tries the next provider when this one is `unavailable`, which would send the transaction
+ * twice, so only a refusal (the explorer's 400) is final and everything else, which may have reached the network, is a `timeout`:
+ * the page reads the transaction by its id.
+ */
+const sentFailure = (error: unknown): never => {
+  if (error instanceof EsploraError && error.failure === 'invalid') return refused('invalid')
+  throw fail('timeout', 'the call took too long')
+}
+
 export function createEsploraProvider (deps: EsploraNodeDeps): CodeProvider {
   const client: EsploraClient = createEsploraClient({ fetch: allowlisted(deps.endpoints, deps.fetch, 'the Bitcoin node'), endpoints: deps.endpoints, now: deps.now })
 
   /** A call serving a website on a tunnel of its own, or an app routed through one, may not be answered from here when the nodes are not on that tunnel. */
-  function mayServe (caller: ReturnType<typeof servedBy>['caller']): void {
+  function mayServe (caller: Principal): void {
     const origin = originOf(caller)
     if (origin === undefined) return
     if (deps.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
@@ -76,15 +89,22 @@ export function createEsploraProvider (deps: EsploraNodeDeps): CodeProvider {
     where: 'mempool.space, then blockstream.info',
     codes: ['BTC_NET_0_1'],
     async call (_code, fn, args, context: ProviderContext) {
-      const { caller } = servedBy(deps, context)
+      const { caller, onBehalfOf } = servedBy(deps, context)
       mayServe(caller)
+      // A call an integration makes for a site or an app is answered by the route that site or app chose too.
+      if (onBehalfOf !== undefined) mayServe(onBehalfOf)
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(deps, context))])
       try {
-        return await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
+        const value = await answer(fn, args, { signal, deadlineAt: context.deadlineAt })
+        deps.report?.answered()
+        return value
       } catch (error) {
         if (context.signal.aborted) throw error
+        const coded = error instanceof Error && 'code' in error && typeof error.code === 'string'
+        if (error instanceof EsploraError ? error.failure === 'unavailable' : !coded) deps.report?.failed()
+        if (fn === 'broadcastTransaction' && !coded) return sentFailure(error)
         if (error instanceof EsploraError) return refused(error.failure)
-        if (error instanceof Error && 'code' in error && typeof error.code === 'string') throw error
+        if (coded) throw error
         return refused('unavailable')
       }
     }

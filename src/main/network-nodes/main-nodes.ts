@@ -3,7 +3,7 @@
 
 import { net } from 'electron'
 import { esploraEndpoints } from '../../protocols/esplora/endpoints.js'
-import { onOwnNodeRouteMoved, ownDirectFetch, ownNodeEndpoint, ownRequestsTunnelled } from '../route/own-requests.js'
+import { onOwnNodeRouteMoved, ownDirectFetch, ownNodeEndpoint, ownRequestsSettled, ownRequestsTunnelled } from '../route/own-requests.js'
 import { nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../verifier/node-route.js'
 import { esploraTestUrls } from '../verifier/test-seam.js'
 import type { NodeSources } from './builtins.js'
@@ -12,6 +12,7 @@ import { createNodeFetch } from './node-fetch.js'
 export function mainNodeSources (): NodeSources {
   return {
     fetchFor: (name) => createNodeFetch(name, {
+      settled: ownRequestsSettled,
       throughTunnel: nodesRunThroughTunnel,
       browserTunnelled: ownRequestsTunnelled,
       endpoint: ownNodeEndpoint,

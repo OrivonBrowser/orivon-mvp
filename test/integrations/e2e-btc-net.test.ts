@@ -120,11 +120,11 @@ it('[app:btc-net-0-1-broadcast-sends-once] a granted broadcast posts the signed 
   first.broadcast = 'refuse'
   const refused = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }])
   expect(refused.steps).toEqual([{ ok: false, code: 'invalid' }])
-  // One that is down is unavailable, and the transaction is still sent to no other.
+  // One that is down is a timeout, since the transaction may have reached the network, and it is still sent to no other.
   first.broadcast = 'accept'
   first.down = true
   const down = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }])
-  expect(down.steps).toEqual([{ ok: false, code: 'unavailable' }])
+  expect(down.steps).toEqual([{ ok: false, code: 'timeout' }])
   first.down = false
 
   expect(first.requests.filter((request) => request.method === 'POST')).toHaveLength(3)

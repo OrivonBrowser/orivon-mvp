@@ -10,7 +10,7 @@ import type { BuiltinVerifier } from '../../standards/builtin-providers/environm
 import { installStandards } from '../../standards/install-standards.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
-import { NETWORK_NODES, createNetworkNodes, networkNodeRows } from '../builtins.js'
+import { NETWORK_NODES, NETWORK_NODE_PROVIDERS, createNetworkNodes, networkNodeRows } from '../builtins.js'
 import type { NodeEnvironment } from '../builtins.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from '../esplora-node.js'
 
@@ -116,9 +116,21 @@ describe('BTC_NET_0_1 over Esplora', () => {
     expect(sent.requests).toEqual([{ method: 'POST', url: `${FIRST}/tx` }])
     for (const first of [new Error('reset'), text('busy', 503), text('bad-txns-inputs-missingorspent', 400)]) {
       const failed = rig({ [`${FIRST}/tx`]: first, [`${SECOND}/tx`]: text(TXID) })
-      expect(await code(failed.call('broadcastTransaction', raw))).toBe(first instanceof Error || first.status !== 400 ? 'unavailable' : 'invalid')
+      // Not 'unavailable': the router would hand the transaction to the next provider.
+      expect(await code(failed.call('broadcastTransaction', raw))).toBe(first instanceof Error || first.status !== 400 ? 'timeout' : 'invalid')
       expect(failed.requests).toEqual([{ method: 'POST', url: `${FIRST}/tx` }])
     }
+  })
+
+  it('reports each call as answered or failed, and a refusal or a limit as neither', async () => {
+    const outcomes: string[] = []
+    const report = { answered: () => { outcomes.push('answered') }, failed: () => { outcomes.push('failed') } }
+    const { call } = rig({ [`${FIRST}/blocks/tip/height`]: text('5'), [`${FIRST}/tx`]: text('busy', 503) }, { report })
+    await call('getBlockHeight')
+    await code(call('estimateFees'))
+    await code(call('getUTXOs', 'not an address'))
+    await code(call('broadcastTransaction', new Uint8Array([1])))
+    expect(outcomes).toEqual(['answered', 'failed', 'failed'])
   })
 
   it('is over the limit, and not cut short, for an address with more history than the module carries', async () => {
@@ -142,6 +154,18 @@ describe('whom the Bitcoin node answers', () => {
     expect(routed.requests).toEqual([])
     const direct = rig({ [`${FIRST}/blocks/tip/height`]: text('1') }, { routedApp: () => false })
     expect(await direct.call('getBlockHeight')).toBe(1)
+  })
+
+  it('looks at the site or app an integration calls for too, not only at the integration', async () => {
+    const root = 'https://root.example'
+    const nested = (overrides: Partial<Parameters<typeof createEsploraProvider>[0]>) => rig({ [`${FIRST}/blocks/tip/height`]: text('3') }, { partiesOf: (context) => context === ctx ? { caller: 'https://integration.example', onBehalfOf: root } : undefined, ...overrides })
+    const tunnelled = nested({ siteTunnel: (origin) => origin === root ? 'nym' : undefined, mayServeTunnelSite: () => false })
+    expect(await code(tunnelled.call('getBlockHeight'))).toBe('unavailable')
+    expect(tunnelled.requests).toEqual([])
+    const routed = nested({ routedApp: (origin) => origin === root })
+    expect(await code(routed.call('getBlockHeight'))).toBe('unavailable')
+    expect(routed.requests).toEqual([])
+    expect(await nested({}).call('getBlockHeight')).toBe(3)
   })
 
   it('answers a website on a tunnel of its own only while the nodes may serve that tunnel, as the verifier does', async () => {
@@ -169,6 +193,7 @@ describe('the Bitcoin node as a built-in', () => {
   const requested: string[] = []
 
   it('is one row of the Network nodes list, keyed BTC_NET_0_1, named for the server it asks', () => {
+    expect(NETWORK_NODE_PROVIDERS).toEqual({ 'builtin:esplora': ESPLORA_PROVIDER_ID })
     expect(networkNodeRows()).toEqual([{ builtIn: true, id: 'builtin:esplora', type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 }])
     expect(NETWORK_NODES).toHaveLength(1)
   })
@@ -198,5 +223,20 @@ describe('the Bitcoin node as a built-in', () => {
     expect(standards.connectionLevels.levelOf(ESPLORA_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     expect(await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'BTC_NET_0_1_READONLY', fn: 'getBlockHeight', args: [] }, new AbortController().signal)).toBe(850_000)
     expect(asked).toHaveBeenCalledWith(`${FIRST}/blocks/tip/height`, expect.anything())
+
+  it('never gives a transaction to a second BTC_NET_0_1 provider when the built-in failed to send it', async () => {
+    const subsystem = createSubsystemContext({} as unknown as App)
+    const standards = createStandardsService()
+    publishStandards(subsystem, standards)
+    publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
+    const fetched = vi.fn(async () => { throw new Error('reset') })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => fetched, mayServeTunnelSite: () => true, esplora: [FIRST] } })
+    const second = vi.fn(async () => TXID)
+    standards.providers.add({ id: 'second', name: 'second', where: 'elsewhere', codes: ['BTC_NET_0_1'], call: second })
+    expect(standards.providers.providersFor('BTC_NET_0_1').map((provider) => provider.id)).toEqual([ESPLORA_PROVIDER_ID, 'second'])
+    await expect(standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'BTC_NET_0_1', fn: 'broadcastTransaction', args: [new Uint8Array([2, 0, 1])] }, new AbortController().signal)).rejects.toMatchObject({ code: 'timeout' })
+    expect(fetched).toHaveBeenCalledTimes(1)
+    expect(second).not.toHaveBeenCalled()
+  })
   })
 })

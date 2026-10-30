@@ -54,7 +54,7 @@ export async function startEsploraFixture (): Promise<EsploraFixture> {
       // A real explorer answers any page; whether the page's fetch asks for it is not what the specs measure.
       response.setHeader('access-control-allow-origin', '*')
       const send = (status: number, type: string, payload: string): void => { response.writeHead(status, { 'content-type': type }).end(payload) }
-      const asJson = (value: unknown): void => { send(200, 'application/json', JSON.stringify(value)) }
+      const asJson = (value: unknown, status = 200): void => { send(status, 'application/json', JSON.stringify(value)) }
       if (state.down) send(503, 'text/plain', 'the explorer is down')
       else if (request.method === 'POST' && url === '/tx') {
         if (state.broadcast === 'accept') send(200, 'text/plain', BROADCAST_TXID)
@@ -63,7 +63,8 @@ export async function startEsploraFixture (): Promise<EsploraFixture> {
       else if (url === `/address/${KNOWN_ADDRESS}/txs`) asJson(HISTORY)
       else if (/^\/address\/[A-Za-z0-9]+\/(?:utxo|txs)$/.test(url)) send(200, 'application/json', '[]')
       else if (url === '/blocks/tip/height') send(200, 'text/plain', String(TIP_HEIGHT))
-      else if (url === '/fee-estimates') asJson(FEE_ESTIMATES)
+      // mempool.space answers this route with 203 and a deprecation header.
+      else if (url === '/fee-estimates') { response.setHeader('x-warning-from-mempool', 'deprecated'); asJson(FEE_ESTIMATES, 203) }
       else if (url === `/tx/${CONFIRMED_COIN.txid}/hex`) send(200, 'text/plain', KNOWN_TX_HEX)
       else if (url === `/tx/${CONFIRMED_COIN.txid}/status`) asJson({ confirmed: true, block_height: CONFIRMED_COIN.status.block_height, block_hash: CONFIRMED_COIN.status.block_hash, block_time: CONFIRMED_COIN.status.block_time })
       else send(404, 'text/plain', 'not found')
