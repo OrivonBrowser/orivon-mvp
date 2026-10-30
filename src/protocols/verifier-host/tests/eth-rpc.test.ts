@@ -56,7 +56,7 @@ describe('answerEthRpc', () => {
 
   it('refuses a method or parameters the host never serves, without asking the light client', async () => {
     const light = source()
-    expect(failure(await answerEthRpc(read('eth_sendRawTransaction', ['0x00']), light))).toMatchObject({ failure: 'refused' })
+    expect(failure(await answerEthRpc(read('eth_sendTransaction', [{ to: ACCOUNT }]), light))).toMatchObject({ failure: 'refused' })
     expect(failure(await answerEthRpc(read('eth_getBalance', ['vitalik.eth']), light))).toMatchObject({ failure: 'refused' })
     expect(light.calls).toEqual([])
   })
