@@ -1,0 +1,199 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { createChannelHub } from '../channel-hub.js'
+import type { ChannelHub } from '../channel-hub.js'
+import { createHostPool } from '../host-pool.js'
+import type { HostPool, HostSpec } from '../host-pool.js'
+import { createOffSwitch, integrationIsOn } from '../integration-off.js'
+import type { OffSwitch } from '../integration-off.js'
+import type { ToIntegration } from '../../../integrations/host-protocol.js'
+import { NET, NODE, OTHER_NODE, answersOf, rig } from './channel-fakes.js'
+import { forkRig } from './host-fakes.js'
+
+const ORIGIN = 'https://node.example'
+type Row = Pick<IntegrationEntry, 'builtIn' | 'principal' | 'state'>
+
+const row = (principal: string, state: IntegrationEntry['state'], builtIn = false): Row => ({ builtIn, principal, state })
+const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
+
+function specOf (principal: string, extra: Partial<HostSpec> = {}): HostSpec {
+  return { principal, origin: ORIGIN, declarationId: 'node', kind: 'installed', allowedInPrivate: true, background: false, egress: false, tunnel: false, entryUrl: `${ORIGIN}/node.html`, source: { storage: undefined as never, bundleHash: 'h' }, ...extra }
+}
+
+interface World {
+  readonly rows: Row[]
+  readonly pool: HostPool
+  readonly hub: ChannelHub
+  readonly off: OffSwitch
+  readonly forks: ReturnType<typeof forkRig>
+  readonly cleared: string[]
+  readonly resumed: ReturnType<typeof vi.fn>
+  readonly testing: Set<string>
+  readonly start: (principal?: string) => ReturnType<HostPool['acquire']>
+}
+
+/** The real pool, hub and channel over a fake host, the real use capability and the registry's rows as a list the test edits. */
+function world (): World {
+  const r = rig()
+  const rows: Row[] = [row(NODE, 'on')]
+  const forks = forkRig()
+  const cleared: string[] = []
+  const testing = new Set<string>()
+  const isOn = (principal: string): boolean => testing.has(principal) || integrationIsOn(rows, principal)
+  const attached: { hub?: ChannelHub } = {}
+  const pool = createHostPool({
+    privateSession: false,
+    fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)),
+    clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
+    exitWaitMs: 50
+  })
+  const start = async (principal: string = NODE): ReturnType<HostPool['acquire']> => await pool.acquire(principal, () => isOn(principal) ? specOf(principal) : null)
+  const hub = createChannelHub({
+    start,
+    principalOfPort: pool.principalOfPort,
+    broker: () => r.use,
+    router: () => r.router.forBroker,
+    declared: () => ({ provides: [NET], uses: [NET] }),
+    registry: { functionsFor: () => [] },
+    strike: () => {},
+    mayRun: isOn
+  })
+  attached.hub = hub
+  const resumed = vi.fn()
+  const off = createOffSwitch({ pool, isOn, resumed, log: () => {} })
+  return { rows, pool, hub, off, forks, cleared, resumed, testing, start }
+}
+
+/** What the document of a host answered to request `id`. */
+const answerTo = (forks: ReturnType<typeof forkRig>, id: number, host = 0): unknown => answersOf(forks.ports[host]!.sent as ToIntegration[]).find((answer) => answer.id === id)
+
+const callCode = async (w: World, id: number, host = 0): Promise<unknown> => {
+  w.forks.ports[host]?.arrive({ type: 'call-code', id, code: NET, fn: 'getBlockHeight', args: [] })
+  await later()
+  await later()
+  return answerTo(w.forks, id, host)
+}
+
+describe('an integration is on while one of its rows is not off', () => {
+  it('reads the rows of the integration only, and never a built-in', () => {
+    expect(integrationIsOn([row(NODE, 'on')], NODE)).toBe(true)
+    expect(integrationIsOn([row(NODE, 'off'), row(NODE, 'ask')], NODE)).toBe(true)
+    expect(integrationIsOn([row(NODE, 'off'), row(NODE, 'off')], NODE)).toBe(false)
+    expect(integrationIsOn([row(NODE, 'on')], OTHER_NODE)).toBe(false)
+    expect(integrationIsOn([row(NODE, 'on', true)], NODE)).toBe(false)
+    expect(integrationIsOn([], NODE)).toBe(false)
+  })
+})
+
+describe('switching an integration off, or Orivon turning it off', () => {
+  it('ends its host with its storage kept, and refuses a code call that lands before the host has exited', async () => {
+    const w = world()
+    expect((await w.start()).ok).toBe(true)
+    w.forks.ports[0]?.arrive({ type: 'ready', provides: [NET] })
+    expect(await callCode(w, 1)).toMatchObject({ id: 1, ok: true })
+
+    // The host is slow to leave: its page still sends requests while the browser waits for the exit.
+    w.forks.hosts[0]!.destroyOnClose = false
+    w.rows[0] = row(NODE, 'off')
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([NODE])
+    expect(await callCode(w, 2)).toMatchObject({ id: 2, ok: false, code: 'denied' })
+    w.forks.ports[0]?.arrive({ type: 'use', id: 3, codes: [NET] })
+    await later()
+    expect(answerTo(w.forks, 3)).toMatchObject({ id: 3, ok: false, code: 'denied' })
+
+    w.forks.hosts[0]!.gone(0)
+    await later()
+    expect(w.pool.live()).toEqual([])
+    expect(w.forks.hosts[0]?.closes.count).toBe(1)
+    expect(w.cleared).toEqual([])
+  })
+
+  it('puts the host to sleep at once when it leaves in time, and nothing restarts it on the supervisor\'s backoff', async () => {
+    const w = await readyWorld()
+    w.rows[0] = row(NODE, 'off')
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([])
+    expect(w.forks.hosts[0]?.closes.count).toBe(1)
+    expect(w.cleared).toEqual([])
+    expect(w.forks.fork).toHaveBeenCalledTimes(1)
+    expect((await w.start()).ok).toBe(false)
+  })
+
+  it('leaves the host of an integration with a row still on, and one an install is testing', async () => {
+    const w = await readyWorld()
+    w.rows.push(row(NODE, 'off'))
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([NODE])
+
+    w.rows.length = 0
+    w.testing.add(NODE)
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([NODE])
+    expect(await callCode(w, 4)).toMatchObject({ id: 4, ok: true })
+  })
+
+  it('starts the Background hosts again when the row is switched back on, and not before', async () => {
+    const w = await readyWorld()
+    w.rows[0] = row(NODE, 'off')
+    w.off.settle()
+    await later()
+    w.off.settle()
+    expect(w.resumed).not.toHaveBeenCalled()
+
+    w.rows[0] = row(NODE, 'on')
+    w.off.settle()
+    expect(w.resumed).toHaveBeenCalledTimes(1)
+    w.off.settle()
+    expect(w.resumed).toHaveBeenCalledTimes(1)
+    expect((await w.start()).ok).toBe(true)
+    expect(w.forks.hosts).toHaveLength(2)
+  })
+
+  it('does not ask for a start for an integration that was removed while off', async () => {
+    const w = await readyWorld()
+    w.rows[0] = row(NODE, 'off')
+    w.off.settle()
+    await later()
+    w.off.forget(NODE)
+    w.rows[0] = row(NODE, 'on')
+    w.off.settle()
+    expect(w.resumed).not.toHaveBeenCalled()
+  })
+})
+
+describe('the channel of a node an install is testing', () => {
+  it('may use the browser while the install expects it, though no row of it is on, and not once the install withdraws', async () => {
+    const r = rig()
+    const forks = forkRig()
+    const hub = createChannelHub({
+      start: async () => ({ ok: false, reason: 'unknown' }),
+      principalOfPort: () => undefined,
+      broker: () => r.use,
+      router: () => r.router.forBroker,
+      declared: () => undefined,
+      registry: { functionsFor: () => [] },
+      strike: () => {},
+      mayRun: () => false
+    })
+    const withdraw = hub.expecting(NODE, { provides: [NET], uses: [NET] })
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    await adapter.opened
+    forks.ports[0]?.arrive({ type: 'use', id: 1, codes: [NET] })
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true })
+    withdraw()
+    forks.ports[0]?.arrive({ type: 'use', id: 2, codes: [NET] })
+    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: false, code: 'denied' })
+  })
+})
+
+async function readyWorld (): Promise<World> {
+  const w = world()
+  await w.start()
+  w.forks.ports[0]?.arrive({ type: 'ready', provides: [NET] })
+  return w
+}

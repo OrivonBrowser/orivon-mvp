@@ -71,6 +71,10 @@ Which hosts run, and when:
   offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
 - **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
   exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **Gone when switched off.** An integration whose every row is off, by the person's switch or by Orivon's list, has its host put
+  to sleep at once, whether or not it has Background execution, and is not started again while it is off. Its session keeps what
+  the host stored and its grants stay: off is not removal. A request the host sends before it has exited is answered `denied`.
+  Switching a row on starts a Background host again at once; any other starts at its next call.
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
 
