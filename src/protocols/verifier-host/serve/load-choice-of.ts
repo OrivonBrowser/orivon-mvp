@@ -2,7 +2,7 @@
 
 import type { IncomingMessage } from 'node:http'
 import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../../loader/fetch/content-root.js'
-import { BUILTIN_ROW_IDS } from '../../resolution/load-order.js'
+import { isRowId } from '../../resolution/load-order.js'
 import { RECORD_TYPES } from '../../resolution/records.js'
 import type { RecordType } from '../../resolution/records.js'
 import { HELD_TRANSPORTS } from '../../resolution/walk.js'
@@ -12,7 +12,7 @@ import type { HostLoadChoice, LoadChoice } from '../protocol.js'
 
 export const NO_CHOICE: LoadChoice = { crossCheck: false }
 
-const rowOf = (value: unknown): string | undefined => typeof value === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(value) ? value : undefined
+const rowOf = (value: unknown): string | undefined => isRowId(value) ? value : undefined
 
 /** The transports among `values`, each once in the order the shell stamps them; undefined when there is none. */
 function transportsAmong (values: readonly unknown[]): readonly HeldTransport[] | undefined {

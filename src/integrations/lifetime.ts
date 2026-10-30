@@ -11,8 +11,8 @@ export const IDLE_MS = 10 * 60_000
  */
 export type LifetimeState = 'idle' | 'starting' | 'running' | 'sleeping' | 'failed'
 
-/** `ask`: something needs the host. `up`: its document is up. `sleep`: it is told to leave. `exit`: it left. `crash`: it left and the supervisor starts it again. `fail`: three strikes. `recover`: a call answered well. */
-export type LifetimeEvent = 'ask' | 'up' | 'sleep' | 'exit' | 'crash' | 'fail' | 'recover'
+/** `ask`: something needs the host. `up`: its document is up. `sleep`: it is told to leave. `exit`: it left. `crash`: it left and the supervisor starts it again. `fail`: three strikes. `recover`: a call answered well, so a host is up. `lapse`: the strikes aged out with no host up. */
+export type LifetimeEvent = 'ask' | 'up' | 'sleep' | 'exit' | 'crash' | 'fail' | 'recover' | 'lapse'
 
 /** What a host's health is when it is not simply working. */
 export type HostedCondition =
@@ -37,6 +37,8 @@ export function lifetimeStep (state: LifetimeState, event: LifetimeEvent): Lifet
       return 'failed'
     case 'recover':
       return state === 'failed' ? 'running' : state
+    case 'lapse':
+      return state === 'failed' ? 'idle' : state
   }
 }
 

@@ -3,8 +3,9 @@
 // `?format=ipns-record` for the signed IPNS records it publishes, and the
 // JSON form of DNS-over-HTTPS for DNSLink TXT records, logs every request,
 // and can flip a byte in any file's block so a test can watch the verifier
-// refuse it. Plain HTTP on loopback, on a port the OS picks.
+// refuse it. Plain HTTP on loopback, on a port the OS picks, or HTTPS with a certificate the test names.
 import { createServer } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { importer } from 'ipfs-unixfs-importer'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
@@ -15,7 +16,7 @@ const HOST = '127.0.0.1'
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, hang?: boolean, features?: string }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add` or `pin` the node's `/orivon/*` requests are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `hang`: answer nothing at all, as a dead gateway behind a proxy does
+ * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add` or `pin` the node's `/orivon/*` requests are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -63,6 +64,9 @@ export async function startFixtureGateway (sites, options = {}) {
   const failures = new Map()
   /** @type {Map<string, { ms: number, times: number }>} block -> the next answers it holds back, and for how long */
   const delays = new Map()
+  const { linkBytesPerSecond } = options
+  /** When the shared link, if there is one, is next free. */
+  let linkFreeAt = 0
 
   const sizeOf = (cid) => {
     const bytes = blocks.get(cid)
@@ -106,7 +110,7 @@ export async function startFixtureGateway (sites, options = {}) {
     res.writeHead(404).end('no such request')
   }
 
-  const server = createServer((req, res) => {
+  const handle = (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}`)
     requests.push(`${url.pathname}${url.search}`)
     if (options.hang === true) return
@@ -138,7 +142,14 @@ export async function startFixtureGateway (sites, options = {}) {
       }
       const body = Buffer.from(block)
       if (tampered.has(key)) body[body.length - 1] ^= 0x01
-      const answer = () => { res.writeHead(200, { 'content-type': 'application/vnd.ipld.raw' }).end(body) }
+      const send = () => { res.writeHead(200, { 'content-type': 'application/vnd.ipld.raw' }).end(body) }
+      const answer = linkBytesPerSecond === undefined
+        ? send
+        : () => {
+            const start = Math.max(Date.now(), linkFreeAt)
+            linkFreeAt = start + (body.length / linkBytesPerSecond) * 1000
+            setTimeout(send, linkFreeAt - Date.now())
+          }
       const held = delays.get(key)
       if (held !== undefined && held.times > 0) {
         held.times -= 1
@@ -155,12 +166,13 @@ export async function startFixtureGateway (sites, options = {}) {
       return
     }
     res.writeHead(400).end('not a trustless request')
-  })
+  }
+  const server = options.tls === undefined ? createServer(handle) : createTlsServer(options.tls, handle)
   await new Promise((resolve) => { server.listen(0, HOST, resolve) })
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
 
   return {
-    url: `http://${HOST}:${String(port)}`,
+    url: `${options.tls === undefined ? 'http' : 'https'}://${HOST}:${String(port)}`,
     roots,
     keys,
     requests,

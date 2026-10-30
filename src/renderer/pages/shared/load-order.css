@@ -1,5 +1,6 @@
 /* The load order table: one 44px row per source inside one hairline box, each with a grip, a type badge,
-   the source, a note cut to one line, and the On / Ask / Off control at the right edge. */
+   the source, a note cut to one line, and the On / Ask / Off control at the right edge. A record type no source
+   gathers yet has a quieter row of its own with a grip and a Find one button in place of the control. */
 
 .load-order { display: grid; gap: 10px; width: 100%; }
 
@@ -17,9 +18,9 @@
   background: var(--wsurface);
 }
 
-.lo-row {
+.lo-row, .lo-empty {
   display: grid;
-  grid-template-columns: 24px 56px minmax(0, 170px) minmax(0, 1fr) auto;
+  grid-template-columns: 24px 68px minmax(0, 170px) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   box-sizing: border-box;
@@ -27,11 +28,11 @@
   padding: 6px 10px 6px 8px;
   border-top: 1px solid var(--wborder);
 }
-.lo-row:first-child { border-top: none; border-radius: 7px 7px 0 0; }
-.lo-row:last-of-type { border-radius: 0 0 7px 7px; }
-.lo-row:hover { background: var(--whover); }
-.lo-row .drag-grip { grid-column: 1; width: 24px; height: 28px; }
-.lo-row .drag-grip svg { width: 16px; height: 16px; }
+.lo-row:first-child, .lo-empty:first-child { border-top: none; border-radius: 7px 7px 0 0; }
+.lo-row:last-of-type, .lo-empty:last-of-type { border-radius: 0 0 7px 7px; }
+.lo-row:hover, .lo-empty:hover { background: var(--whover); }
+.lo-row .drag-grip, .lo-empty .drag-grip { grid-column: 1; width: 24px; height: 28px; }
+.lo-row .drag-grip svg, .lo-empty .drag-grip svg { width: 16px; height: 16px; }
 .lo-badge { grid-column: 2; justify-self: start; background: color-mix(in srgb, var(--wink) 7%, transparent); }
 .lo-source { grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 .lo-row.no-badge .lo-source { grid-column: 2 / 4; }
@@ -49,6 +50,10 @@
 .lo-seg { grid-column: 5; justify-self: end; }
 .lo-seg > button { min-width: 48px; font-size: 13px; }
 
+/* A record type no source gathers yet: it keeps its place in the order and has no mode. */
+.lo-empty .lo-source { grid-column: 3 / 5; font-weight: 400; color: var(--wink-dim); }
+.lo-empty .lo-find { grid-column: 5; justify-self: end; }
+
 /* An Off row is dimmed; its grip and its control stay as clear as any. */
 .lo-row.off .lo-badge, .lo-row.off .lo-source, .lo-row.off .lo-note { opacity: 0.6; }
 
@@ -59,19 +64,21 @@
 .lo-seg > button.armed, .lo-seg > button.armed:hover:not([disabled]) { background: var(--wdanger); color: #fff; font-weight: 600; }
 
 /* The row being dragged lifts off the list; the line marks the gap it would land in. */
-.lo-row.drag-lifted { opacity: 1; background: var(--wpanel); box-shadow: 0 6px 18px color-mix(in srgb, var(--wink) 22%, transparent); position: relative; z-index: 2; }
+.lo-row.drag-lifted, .lo-empty.drag-lifted { opacity: 1; background: var(--wpanel); box-shadow: 0 6px 18px color-mix(in srgb, var(--wink) 22%, transparent); position: relative; z-index: 2; }
 
 .lo-warning { margin: 0; color: var(--wdanger-text); font-size: 13px; }
 .lo-warning[hidden], .lo-restore[hidden] { display: none; }
 .lo-restore { justify-self: start; padding-left: 0; }
 
 @media (max-width: 640px) {
-  .lo-row { grid-template-columns: 24px auto minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .lo-row, .lo-empty { grid-template-columns: 24px auto minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .lo-empty .lo-source { grid-column: 3; }
+  .lo-empty .lo-find { grid-column: 4; grid-row: 1; }
   .lo-badge { grid-column: 2; grid-row: 1; }
   .lo-source { grid-column: 3; grid-row: 1; }
   .lo-row.no-badge .lo-source { grid-column: 2 / 4; }
   .lo-note { grid-column: 2 / -1; grid-row: 2; align-items: flex-start; }
   .lo-note-text { white-space: normal; overflow: visible; }
   .lo-seg { grid-column: 4; grid-row: 1; }
-  .lo-row .drag-grip { grid-column: 1; grid-row: 1; }
+  .lo-row .drag-grip, .lo-empty .drag-grip { grid-column: 1; grid-row: 1; }
 }

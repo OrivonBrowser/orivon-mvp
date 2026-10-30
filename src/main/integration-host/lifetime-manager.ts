@@ -7,7 +7,7 @@ import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrations/lifetime.js'
 import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
-import { createStrikes, failingWords } from '../../integrations/strikes.js'
+import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
 import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
@@ -37,8 +37,10 @@ export interface IntegrationLifetime {
 export interface LifetimeManager extends IntegrationLifetime {
   /** Starts the host of an installed integration, or finds it live, and counts the call as use. */
   start: (principal: Principal) => Promise<AcquireResult>
-  /** Starts the host of every integration with Background execution, one after the other. Never rejects. */
+  /** Starts the host of every integration with Background execution, one after the other. Never rejects. A host that does not start is tried again each minute. */
   launch: () => Promise<void>
+  /** The integration's Background execution changed: a host that is up leaves, and one that now has the grant is started at once, unless the integration is failing. Never rejects. */
+  applyBackground: (principal: Principal) => Promise<void>
   /** The pool's word on a host's life. */
   onEvent: (principal: Principal, event: HostEvent) => void
   /** The integration is gone: nothing about it is kept. */
@@ -49,6 +51,8 @@ export interface LifetimeManager extends IntegrationLifetime {
 
 export interface LifetimeDeps {
   readonly pool: Pick<HostPool, 'acquire' | 'sleep'>
+  /** Whether the host of an integration is up now. Without it every integration whose strikes lapse is taken to have a host. */
+  readonly live?: (principal: Principal) => boolean
   /** The host the registry says an installed integration has now; null when it has none. */
   readonly specOf: (principal: Principal) => HostSpec | null
   /** Every installed integration that runs in a host of its own. */
@@ -69,9 +73,16 @@ interface Life {
   lastUsed: number
   background: boolean
   stopTimer: (() => void) | undefined
+  /** Fires when the failing state can lapse, so the cards and the dot follow it with nobody reading. */
+  lapseTimer: (() => void) | undefined
+  /** Fires when a background host that did not start is tried again. */
+  retryTimer: (() => void) | undefined
 }
 
 const TOO_MANY = 'Too many integrations run in the background'
+const NOT_STARTED = 'Could not start in the background'
+/** Refusals that waiting a minute can change. */
+const RETRIED: ReadonlySet<string> = new Set(['failed', 'at-capacity', 'ending', 'restarting'])
 
 const realTimer = (run: () => void, ms: number): (() => void) => {
   const timer = setTimeout(run, ms)
@@ -88,8 +99,15 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const log = deps.log ?? (() => {})
   const lives = new Map<Principal, Life>()
   const refusals = new Map<Principal, AcquireRefusal>()
+  /** The background hosts that were asked to start and did not. */
+  const unstarted = new Set<Principal>()
+  let forgetting = false
+  const applying = new Set<Principal>()
+  /** Whether the standards' providers exist, so a host can be started: the browser's launch or a first call says so. */
+  let launched = false
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {
     for (const listener of [...listeners]) {
@@ -104,7 +122,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const lifeOf = (principal: Principal): Life => {
     let life = lives.get(principal)
     if (life === undefined) {
-      life = { state: 'idle', lastUsed: now(), background: false, stopTimer: undefined }
+      life = { state: 'idle', lastUsed: now(), background: false, stopTimer: undefined, lapseTimer: undefined, retryTimer: undefined }
       lives.set(principal, life)
     }
     return life
@@ -123,13 +141,35 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     life.stopTimer = undefined
   }
 
+  function stopAll (life: Life): void {
+    stopTimer(life)
+    life.lapseTimer?.()
+    life.lapseTimer = undefined
+    life.retryTimer?.()
+    life.retryTimer = undefined
+  }
+
+  /** Reads the strikes when the failing state can lapse: they lapse only when read, and a card must not wait for a reader. */
+  function watchLapse (principal: Principal): void {
+    const life = lifeOf(principal)
+    life.lapseTimer?.()
+    life.lapseTimer = undefined
+    const at = strikes.lapseAt(principal)
+    if (at === undefined) return
+    life.lapseTimer = setTimer(() => {
+      life.lapseTimer = undefined
+      if (strikes.failing(principal) !== undefined) watchLapse(principal)
+    }, Math.max(0, at - now()) + 1)
+  }
+
   /** Puts the host to sleep once it has gone unused for the idle time; a call in the meantime moves the moment back. */
   function watchIdle (principal: Principal): void {
     const life = lifeOf(principal)
     if (life.background || life.stopTimer !== undefined) return
     life.stopTimer = setTimer(() => {
       life.stopTimer = undefined
-      if (life.state !== 'running' && life.state !== 'starting') return
+      // A host that is failing but up still sleeps; only one that is gone or leaving has nothing to put to sleep.
+      if (life.state === 'idle' || life.state === 'sleeping') return
       if (deps.busy?.(principal) === true) life.lastUsed = now()
       if (dueToSleep({ background: life.background, lastUsed: life.lastUsed, now: now(), idleMs })) {
         step(principal, 'sleep')
@@ -145,13 +185,62 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     if (failing !== undefined) {
       log(`[integration-host] ${principal} is failing: ${failingWords(failing)}`)
       step(principal, 'fail')
-    } else {
-      step(principal, 'recover')
+      watchLapse(principal)
+    } else if (!forgetting) {
+      const life = lifeOf(principal)
+      life.lapseTimer?.()
+      life.lapseTimer = undefined
+      // A clean answer or a lapse with a host up is a host that works; a lapse with none up is a host that waits to be asked, or for the browser to start it.
+      const up = deps.live?.(principal) ?? true
+      step(principal, up ? 'recover' : 'lapse')
+      if (!up && deps.specOf(principal)?.background === true) startBackground(principal).catch(logFailure)
     }
     announce(principal)
   })
 
+  /** Starts a host that has Background execution. When it does not start, the person is told and it is tried again after the retry time. */
+  async function startBackground (principal: Principal): Promise<void> {
+    const life = lifeOf(principal)
+    life.retryTimer?.()
+    life.retryTimer = undefined
+    let reason: string
+    try {
+      const result = await start(principal)
+      if (result.ok) {
+        if (unstarted.delete(principal)) announce(principal)
+        return
+      }
+      if (result.reason === 'unknown') {
+        unstarted.delete(principal)
+        return
+      }
+      reason = `${result.reason}${result.reason === 'failed' && result.detail !== undefined ? ` (${result.detail})` : ''}`
+      if (!RETRIED.has(result.reason)) {
+        if (unstarted.delete(principal)) announce(principal)
+        log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
+        return
+      }
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error)
+    }
+    log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
+    if (!unstarted.has(principal)) {
+      unstarted.add(principal)
+      announce(principal)
+    }
+    const current = lives.get(principal) ?? life
+    current.retryTimer = setTimer(() => {
+      current.retryTimer = undefined
+      if (!lives.has(principal) || deps.specOf(principal)?.background !== true || deps.live?.(principal) === true) {
+        if (unstarted.delete(principal)) announce(principal)
+        return
+      }
+      startBackground(principal).catch(logFailure)
+    }, RETRY_AFTER_MS)
+  }
+
   async function start (principal: Principal): Promise<AcquireResult> {
+    launched = true
     const life = lifeOf(principal)
     life.lastUsed = now()
     step(principal, 'ask')
@@ -182,15 +271,28 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   return {
     start,
     async launch () {
+      launched = true
       const specs = deps.installed().flatMap((principal) => deps.specOf(principal) ?? [])
-      for (const principal of wakesAtLaunch(specs)) {
-        try {
-          const result = await start(principal)
-          if (!result.ok) log(`[integration-host] ${principal} runs in the background and was not started: ${result.reason}${result.reason === 'failed' && result.detail !== undefined ? ` (${result.detail})` : ''}`)
-        } catch (error) {
-          log(`[integration-host] ${principal} runs in the background and was not started: ${error instanceof Error ? error.message : String(error)}`)
+      for (const principal of wakesAtLaunch(specs)) await startBackground(principal)
+    },
+    async applyBackground (principal) {
+      if (applying.has(principal)) return
+      applying.add(principal)
+      try {
+        if (deps.live?.(principal) ?? lives.has(principal)) {
+          const life = lifeOf(principal)
+          stopTimer(life)
+          step(principal, 'sleep')
+          try {
+            await deps.pool.sleep(principal)
+          } catch (error) {
+            log(`[integration-host] ${principal} did not stop for its new background setting: ${String(error)}`)
+          }
         }
+      } finally {
+        applying.delete(principal)
       }
+      if (launched && deps.specOf(principal)?.background === true && strikes.failing(principal) === undefined) await startBackground(principal)
     },
     onEvent (principal, event) {
       switch (event.kind) {
@@ -221,7 +323,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       const failing = strikes.failing(principal)
       if (failing !== undefined) return { status: 'failing', reason: failingWords(failing), since: failing.since, strikes: failing.strikes }
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
-      return refusals.get(principal) === 'at-capacity' ? { status: 'needs-setup', reason: TOO_MANY } : undefined
+      if (refusals.get(principal) === 'at-capacity') return { status: 'needs-setup', reason: TOO_MANY }
+      return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED } : undefined
     },
     refusalOf: (principal) => refusals.get(principal),
     strike (principal, kind, reason) {
@@ -238,8 +341,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       }
     },
     outcomes: {
+      asked: (id) => !isIntegration(id) || strikes.asked(id),
       answered: (id) => { if (isIntegration(id)) strikes.clean(id) },
-      missed: (id) => { if (isIntegration(id)) strikes.record(id, 'deadline') }
+      missed: (id, askedAt) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt) }
     },
     states: () => new Map([...lives].map(([principal, life]) => [principal, strikes.failing(principal) === undefined ? life.state : 'failed'])),
     onChange (listener) {
@@ -248,15 +352,21 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     },
     forget (principal) {
       // First, because the strikes tell the listener above, which would make a record for a host that is gone.
-      strikes.forget(principal)
+      forgetting = true
+      try {
+        strikes.forget(principal)
+      } finally {
+        forgetting = false
+      }
       const life = lives.get(principal)
-      if (life !== undefined) stopTimer(life)
+      if (life !== undefined) stopAll(life)
       lives.delete(principal)
       refusals.delete(principal)
+      unstarted.delete(principal)
       announce(principal)
     },
     shutdown () {
-      for (const life of lives.values()) stopTimer(life)
+      for (const life of lives.values()) stopAll(life)
     }
   }
 }

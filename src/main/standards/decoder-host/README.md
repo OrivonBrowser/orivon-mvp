@@ -14,7 +14,7 @@ on the first decode, restarts it on a backoff after a crash and lets it exit aft
 runs under plain vitest.
 
 **What it depends on.** [`../../../standards/wasm-limits.ts`](../../../standards/wasm-limits.ts),
-[`../../verifier/process-supervisor.ts`](../../verifier/process-supervisor.ts) and `node:worker_threads`.
+[`../../verifier/process-supervisor.ts`](../../verifier/process-supervisor.ts), [`../../diagnostics/host-fork.ts`](../../diagnostics/host-fork.ts) (how the process is forked, with its output piped to the log) and `node:worker_threads`.
 
 **What it must never import.** A network or storage module: a decoder gets none, and this process hands it none.
 

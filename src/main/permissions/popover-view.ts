@@ -18,12 +18,13 @@ import { lockNavigation } from '../shell/lock-navigation.js'
 import { isEchoOfClose } from '../shell/press-stamps.js'
 import { SHELL_PARTITION } from '../shell/shell-session.js'
 import type { ShellEntry } from '../shell/shell-session.js'
+import { watchArrival } from './popover-arrival.js'
+import type { ArrivalHold } from './popover-arrival.js'
 import { onThemeUpdated, resolveThemeColor } from '../shell/theme-colors.js'
 import type { ThemeColorPair } from '../shell/theme-colors.js'
 import { recordPopoverShown, recordViewBackground } from '../shell/view-background-test-hook.js'
 
 const WIDTH = 380
-const MAX_HEIGHT = 460
 /** Until the page reports its real content height, and a floor under it --
  * a popup that opens as a 24px sliver while the list loads reads as broken. */
 const INITIAL_HEIGHT = 180
@@ -74,11 +75,8 @@ export interface PopoverSpec {
    * throws if registered twice).
    */
   readonly registerIpc: (webContents: WebContents, url: string, onContentHeight: (height: number) => void) => () => void
-  /** The largest this popup may grow to before its own content scrolls,
-   * independent of `room` below (which still applies on top of this): a
-   * fixed cap for a popup whose list can run long (permissions, site-info),
-   * or `Number.POSITIVE_INFINITY` for one that should simply show all of its
-   * content, so only the window's own height ever makes it scroll. Defaults to `MAX_HEIGHT`, the fixed cap a popup that does not set this field gets. */
+  /** The largest this popup may grow to before its own content scrolls, independent of `room` below (which still
+   * applies on top of this). Defaults to no cap: only the room below the anchor makes the popup scroll. */
   readonly maxHeight?: number
   /** This popup's own `--wbg` token, literally, both themes -- what the view
    * is painted BEFORE its own page has loaded that CSS, so nothing white
@@ -120,6 +118,8 @@ export interface PopoverView {
   toggle: (anchor: PopoverAnchor, extraArgs: readonly string[], key?: string, pressedAt?: number) => void
   close: () => void
   isOpen: () => boolean
+  /** The open popup was opened while `contents`, a tab's page, had not committed its first page. When that page commits and takes the keyboard, the popup takes it back and stays, once; a press in the page, or the page having loaded, ends this and the popup closes as a click away does. A no-op while the popup is closed. */
+  holdAgainstArrival: (contents: WebContents) => void
   /** Builds a `warm` popup's view now, if it is not already built -- a no-op
    * for a non-`warm` popup (nothing to build ahead of an open it always pays
    * for) and a no-op if already built. Idempotent: safe to call from a hover
@@ -148,7 +148,7 @@ export function popoverBounds (win: BaseWindow, anchor: PopoverAnchor, align: Po
 }
 
 export function createPopoverView (win: BaseWindow, contentView: View, spec: PopoverSpec): PopoverView {
-  const maxHeight = spec.maxHeight ?? MAX_HEIGHT
+  const maxHeight = spec.maxHeight ?? Number.POSITIVE_INFINITY
 
   /** The view currently attached to `contentView`, or null while hidden/closed. */
   let shown: WebContentsView | null = null
@@ -170,6 +170,8 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
   /** Which icon the showing popup was opened by, and which one the last close was of. */
   let shownKey = ''
   let lastClosedKey = ''
+  /** Set while the showing popup waits for a tab's first page to commit (`holdAgainstArrival`). */
+  let arrival: ArrivalHold | null = null
 
   /** A view's contents, or undefined once they were destroyed (the view then answers `webContents` with nothing, whatever its type says). */
   function contentsOf (view: WebContentsView): WebContents | undefined {
@@ -226,7 +228,19 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     // toolbar popup rather than a stuck overlay. After the native call, never
     // inside it: Chromium blurs a view a window resize leaves outside from
     // within `setSize`, and removing the view there ends the main process.
-    popup.webContents.on('blur', () => { setImmediate(() => { if (shown === popup) hide() }) })
+    popup.webContents.on('focus', () => { arrival?.popupHoldsKeyboard() })
+    popup.webContents.on('blur', () => {
+      setImmediate(() => {
+        if (shown !== popup) return
+        // The page taking the keyboard as its first page commits is not a click away: the popup takes it back, once.
+        if (arrival?.arrivedWithKeyboard() === true) {
+          arrival.end()
+          contentsOf(popup)?.focus()
+          return
+        }
+        hide()
+      })
+    })
     // A popup whose page is gone (crashed, or its contents destroyed) leaves the window the same way a click away does,
     // so the person's next click on its icon opens a new one instead of closing the dead one.
     const gone = (): void => {
@@ -287,6 +301,7 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
   /** `focusTabAfter`: the popup's page is gone, so it cannot be asked whether it held the keyboard. */
   function hide (focusTabAfter = false): void {
     if (shown === null) return
+    arrival?.end()
     const popup = shown
     const contents = shownContents
     const id = shownContentsId
@@ -359,6 +374,12 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     },
     close: () => { hide() },
     isOpen: () => shown !== null,
+    holdAgainstArrival (contents) {
+      if (shown === null) return
+      arrival?.end()
+      const hold: ArrivalHold = watchArrival(contents, () => { if (arrival === hold) arrival = null })
+      arrival = hold
+    },
     prewarm () { if (spec.warm === true) ensureWarmView() },
     restack () { if (shown !== null && contentsOf(shown) !== undefined) attachShown(contentView, shown) }
   }

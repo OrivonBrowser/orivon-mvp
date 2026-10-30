@@ -3,7 +3,7 @@
 // start, the standards the installed integrations define. Kept apart from the runner, which stays free of Electron, as
 // app-install-subsystem.ts is from app-install.ts.
 //
-// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem.
+// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem (and librariesSubsystem, which sits above the loader).
 import type { Principal } from '../../broker/policy/principal.js'
 import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
@@ -54,6 +54,7 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
+      ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),

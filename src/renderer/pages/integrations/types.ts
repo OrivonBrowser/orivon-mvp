@@ -26,6 +26,7 @@ export interface IntegrationRow {
   readonly name: string
   readonly builtIn: boolean
   readonly site?: string
+  readonly endpoint?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean
@@ -33,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
+  readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
 
 export interface IntegrationGroup {
@@ -46,9 +49,18 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
 
+/** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
+export interface IntegrationGap {
+  readonly id: string
+  readonly key: string
+  /** Its place among the data-gathering rows, counted as their `order` is. */
+  readonly order: number
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
+  readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
 }
@@ -66,6 +78,8 @@ export interface PageContext {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  /** Whether this build can look for a source of a record type nobody gathers. */
+  readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
   /** A path of this page, such as `/type/network-node`. */

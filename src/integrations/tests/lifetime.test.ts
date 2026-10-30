@@ -36,6 +36,12 @@ describe('the life of a host', () => {
     expect(run('failed', 'recover')).toBe('running')
   })
 
+  it('is idle, not running, when the strikes lapse and no host was up', () => {
+    expect(run('failed', 'lapse')).toBe('idle')
+    expect(run('running', 'lapse')).toBe('running')
+    expect(run('idle', 'lapse')).toBe('idle')
+  })
+
   it('leaves a host that is not failing as it is on a recovery', () => {
     expect(run('running', 'recover')).toBe('running')
     expect(run('idle', 'recover')).toBe('idle')

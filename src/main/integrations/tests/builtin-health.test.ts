@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { setState } from '../../../integrations/registry-edit.js'
-import { encodeLoadOrder, DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
@@ -32,7 +31,7 @@ const READY: LocalNodeState = { state: 'ready', peers: 3 }
 
 function world (): World {
   return {
-    settings: { 'web3.lightClient': true, 'web3.loadOrder': encodeLoadOrder(DEFAULT_LOAD_ORDER), 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
+    settings: { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
     light: { state: 'synced', summary: '' },
     forcedOff: false,
     ipfs: READY,
@@ -100,10 +99,10 @@ describe('the health of a node', () => {
   it('needs setup, in the words of the load order, when the person turned its row off, and works again when the node answers', () => {
     const w = world()
     const of = healthOver(w)
-    w.settings['web3.loadOrder'] = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'))
+    w.entries = (setState(w.entries, { id: 'builtin:load-ipfs-node', key: 'ipfs' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
     w.ipfs = { state: 'off', reason: 'Switched off' }
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Integrations, under Loading' })
-    w.settings['web3.loadOrder'] = encodeLoadOrder(DEFAULT_LOAD_ORDER)
+    w.entries = (setState(w.entries, { id: 'builtin:load-ipfs-node', key: 'ipfs' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
     w.ipfs = READY
     expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
     w.settings['web3.swarmNode'] = false
@@ -275,7 +274,6 @@ describe('the health of an installed integration with a host', () => {
 describe('the health of the built-in Bitcoin node', () => {
   it('works until its strikes make it failing, and then reads the failure, since it began; once it answers it works again', () => {
     const w = world()
-    w.entries = seeded(...describeBuiltins({ modules: [] }))
     const of = healthOver(w)
     expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
     w.nodes.set(ESPLORA_NODE_ID, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
@@ -288,7 +286,6 @@ describe('the health of the built-in Bitcoin node', () => {
 describe('the health of the built-in THORChain node', () => {
   it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
     const w = world()
-    w.entries = seeded(...describeBuiltins({ modules: [] }))
     const of = healthOver(w)
     expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
     w.nodes.set(THORNODE_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })

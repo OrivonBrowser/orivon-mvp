@@ -9,6 +9,7 @@ import { feedUpdateAddress } from '../../swarm/chunk.js'
 import { SwarmChunkDatabase } from '../swarm-chunk-database.js'
 import type { SwarmChunkDatabaseOptions } from '../swarm-chunk-database.js'
 import { swarmChunkFile } from '../swarm-chunk-files.js'
+import { partitionStoreKey } from '../partition-key.js'
 
 const SALT = 'ab'.repeat(32)
 const OTHER_SALT = 'cd'.repeat(32)
@@ -652,5 +653,139 @@ describe('the Swarm chunk database', () => {
       expect(store.getFeedUpdate(SITE, FEED)).toBeUndefined()
       expect(() => { store.dropFeedUpdate(SITE, FEED) }).not.toThrow()
     })
+  })
+})
+
+describe('forgetting the chunks of a partition', () => {
+  const keyOf = (partition: string): string => partitionStoreKey(SALT, partition)
+  const OTHER = 'https://two.example'
+
+  it('no longer answers a chunk kept for the partition from disk, and keeps every other site\'s', () => {
+    const [mine, theirs] = chunks(2)
+    const first = database()
+    first.put(SITE, mine!.address, mine!.bytes)
+    first.put(OTHER, theirs!.address, theirs!.bytes)
+    first.close()
+
+    const store = database()
+    expect(store.forget([keyOf(SITE)])).toBe(1)
+    expect(store.get(SITE, mine!.address)).toBeUndefined()
+    expect(store.get(OTHER, theirs!.address)).toEqual(theirs!.bytes)
+    store.close()
+    expect(database().get(SITE, mine!.address), 'a later run').toBeUndefined()
+  })
+
+  it('deletes the rows of every key it is given, in the file and in the age table', () => {
+    const kept = chunks(6)
+    const first = database()
+    for (const chunk of kept.slice(0, 2)) first.put(SITE, chunk.address, chunk.bytes)
+    for (const chunk of kept.slice(2, 4)) first.put(`nym\n${SITE}`, chunk.address, chunk.bytes)
+    for (const chunk of kept.slice(4)) first.put(OTHER, chunk.address, chunk.bytes)
+    first.close()
+    const store = database()
+    expect(store.forget([keyOf(SITE), keyOf(`nym\n${SITE}`), keyOf('socks5\n' + SITE)])).toBe(4)
+    store.close()
+    const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
+    expect((raw.prepare('SELECT count(*) AS n FROM chunk').get() as { n: number }).n).toBe(2)
+    expect((raw.prepare('SELECT count(*) AS n FROM age').get() as { n: number }).n).toBe(2)
+    raw.close()
+  })
+
+  it('drops what still waits to be written for the partition, so it is never written', () => {
+    const [mine, theirs] = chunks(2)
+    const store = database()
+    store.put(SITE, mine!.address, mine!.bytes)
+    store.put(OTHER, theirs!.address, theirs!.bytes)
+    store.forget([keyOf(SITE)])
+    expect(store.get(SITE, mine!.address)).toBeUndefined()
+    store.close()
+    const again = database()
+    expect(again.get(SITE, mine!.address)).toBeUndefined()
+    expect(again.get(OTHER, theirs!.address)).toEqual(theirs!.bytes)
+  })
+
+  it('counts the bytes it keeps right afterwards, so the cap is held against what is there', () => {
+    const options = { maxBytes: 4 * CHUNK }
+    const kept = chunks(6)
+    const store = database(options)
+    for (const chunk of kept.slice(0, 2)) store.put(SITE, chunk.address, chunk.bytes)
+    for (const chunk of kept.slice(2, 4)) store.put(OTHER, chunk.address, chunk.bytes)
+    store.flush()
+    store.forget([keyOf(SITE)])
+    for (const chunk of kept.slice(4)) store.put('https://three.example', chunk.address, chunk.bytes)
+    store.flush()
+    expect(kept.slice(2).every((chunk, at) => store.get(at < 2 ? OTHER : 'https://three.example', chunk.address) !== undefined), 'a stale count would have evicted one').toBe(true)
+    store.close()
+    lines.length = 0
+    database(options).get(SITE, kept[0]!.address)
+    expect(lines).toContain(`swarm: the chunk store opened with ${String(4 * CHUNK)} bytes kept`)
+  })
+
+  it('makes no file when there is none, and forgets nothing it was not given', () => {
+    const store = database()
+    expect(store.forget([keyOf(SITE)])).toBe(0)
+    expect(readdirSync(dir)).toEqual([])
+    const [chunk] = chunks(1)
+    store.put(SITE, chunk!.address, chunk!.bytes)
+    store.flush()
+    expect(store.forget([])).toBe(0)
+    expect(store.get(SITE, chunk!.address)).toEqual(chunk!.bytes)
+  })
+
+  it('refuses a key that is not a partition key, and deletes nothing for it', () => {
+    const [chunk] = chunks(1)
+    const store = database()
+    store.put(SITE, chunk!.address, chunk!.bytes)
+    store.flush()
+    expect(() => store.forget([keyOf(SITE), SITE])).toThrow(/not a partition key/)
+    expect(store.get(SITE, chunk!.address)).toEqual(chunk!.bytes)
+  })
+
+  it('throws, where the rest of the store only logs, when the rows could not be deleted', () => {
+    const [chunk] = chunks(1)
+    const store = database()
+    store.put(SITE, chunk!.address, chunk!.bytes)
+    store.flush()
+    const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
+    raw.exec('BEGIN IMMEDIATE')
+    try {
+      expect(() => store.forget([keyOf(SITE)])).toThrow()
+    } finally {
+      raw.exec('ROLLBACK')
+      raw.close()
+    }
+    expect(store.forget([keyOf(SITE)]), 'once the file is free').toBe(1)
+  })
+
+  it('counts a file of another layout as holding nothing: opening it makes it again', () => {
+    const [chunk] = chunks(1)
+    const first = database()
+    first.put(SITE, chunk!.address, chunk!.bytes)
+    first.close()
+    const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
+    raw.exec('PRAGMA user_version = 7')
+    raw.close()
+    const store = database()
+    expect(store.forget([keyOf(SITE)])).toBe(0)
+    expect(store.get(SITE, chunk!.address)).toBeUndefined()
+  })
+
+  it('forgets the feed update a forgotten key followed and keeps another site\'s', () => {
+    const feed = { owner: 'ab'.repeat(20), topic: 'cd'.repeat(32) }
+    const update = (fill: number): Uint8Array => new Uint8Array(4000).fill(fill)
+    const first = database()
+    first.putFeedUpdate(SITE, feed, 3n, update(1))
+    first.putFeedUpdate(OTHER, feed, 4n, update(2))
+    first.close()
+    const store = database()
+    store.forget([keyOf(SITE)])
+    store.close()
+    const again = database()
+    expect(again.getFeedUpdate(SITE, feed), 'the forgotten site').toBeUndefined()
+    expect(again.getFeedUpdate(OTHER, feed)).toEqual({ index: 4n, chunk: update(2) })
+    again.close()
+    const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
+    expect((raw.prepare('SELECT count(*) AS n FROM feed_update').get() as { n: number }).n).toBe(1)
+    raw.close()
   })
 })

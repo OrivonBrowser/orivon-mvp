@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { createStrikes, RETRY_AFTER_MS } from '../../../integrations/strikes.js'
+import { createStrikes, RETRY_AFTER_MS, STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from '../host-pool.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
 import type { LifetimeManager } from '../lifetime-manager.js'
@@ -23,6 +23,10 @@ interface Rig {
   readonly send: (id: string, event: HostEvent) => void
   readonly changes: string[]
   readonly logs: string[]
+  /** The principals whose host is up. */
+  readonly alive: Set<string>
+  /** The ids that have Background execution now; change it to change what the registry says. */
+  readonly background: Set<string>
 }
 
 function rig (options: { backgrounds?: string[], refuse?: Record<string, AcquireResult>, installed?: string[], busy?: (principal: string) => boolean } = {}): Rig {
@@ -32,19 +36,23 @@ function rig (options: { backgrounds?: string[], refuse?: Record<string, Acquire
   const acquired: string[] = []
   const slept: string[] = []
   const background = new Set(options.backgrounds ?? [])
+  const alive = new Set<string>()
   const pool: Rig['pool'] = {
     acquired,
     slept,
     acquire: vi.fn(async (principal: string, resolve: () => HostSpec | null): Promise<AcquireResult> => {
       acquired.push(principal)
       resolve()
-      return options.refuse?.[principal] ?? { ok: true, adapter: {} as never }
+      const refused = options.refuse?.[principal]
+      if (refused === undefined || refused.ok) alive.add(principal)
+      return refused ?? { ok: true, adapter: {} as never }
     }),
-    sleep: vi.fn(async (principal: string) => { slept.push(principal) })
+    sleep: vi.fn(async (principal: string) => { slept.push(principal); alive.delete(principal) })
   }
   const installed = options.installed ?? [...background]
   const manager = createLifetimeManager({
     pool,
+    live: (principal) => alive.has(principal),
     specOf: (principal) => {
       const id = installed.find((candidate) => principalOf(candidate) === principal)
       return id === undefined ? null : specOf(id, background.has(id))
@@ -70,6 +78,8 @@ function rig (options: { backgrounds?: string[], refuse?: Record<string, Acquire
     timers,
     logs,
     changes,
+    alive,
+    background,
     fire: () => { for (const timer of timers.filter((candidate) => !candidate.cancelled && candidate.at <= time.at)) { timer.cancelled = true; timer.run() } },
     send: (id, event) => { manager.onEvent(principalOf(id), event) }
   }
@@ -343,5 +353,177 @@ describe('health', () => {
     manager.forget(id)
     expect(manager.failing(id)).toBeUndefined()
     expect(manager.stateOf(id)).toBe('idle')
+  })
+})
+
+describe('a host that failed and is not up', () => {
+  const struckOut = (manager: LifetimeManager, id: string): void => { for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(principalOf(id)) }
+
+  it('still goes to sleep when an on-demand host is failing but up', async () => {
+    const { manager, pool, time, fire } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    struckOut(manager, 'a')
+    expect(manager.stateOf(principalOf('a'))).toBe('failed')
+    time.at += IDLE
+    fire()
+    await settle()
+    expect(pool.slept).toEqual([principalOf('a')])
+  })
+
+  it('starts a background host again when its strikes lapse, and not before', async () => {
+    const { manager, pool, send, time, fire, changes } = rig({ backgrounds: ['a'] })
+    await manager.launch()
+    for (let crash = 0; crash < 3; crash++) {
+      send('a', { kind: 'exit' })
+      send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
+    }
+    await settle()
+    send('a', { kind: 'exit' })
+    expect(manager.stateOf(principalOf('a'))).toBe('failed')
+    expect(pool.acquired).toHaveLength(1)
+    time.at += STRIKE_WINDOW_MS + 2
+    changes.length = 0
+    // Nothing reads the strikes: the manager's own timer does.
+    fire()
+    await settle()
+    expect(changes).toContain(principalOf('a'))
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+    expect(pool.acquired).toHaveLength(2)
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+  })
+
+  it('is idle, not running, when the strikes of an on-demand host lapse with no host up', async () => {
+    const { manager, pool, send, time, fire } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    for (let crash = 0; crash < 3; crash++) {
+      send('a', { kind: 'exit' })
+      send('a', { kind: 'down', reason: 'exited with code 139', restarting: true })
+    }
+    await settle()
+    send('a', { kind: 'exit' })
+    time.at += STRIKE_WINDOW_MS + 2
+    fire()
+    await settle()
+    expect(manager.stateOf(principalOf('a'))).toBe('idle')
+    expect(pool.acquired).toHaveLength(1)
+  })
+
+  it('is running when the strikes of a host that is up lapse', async () => {
+    const { manager, time, fire } = rig({ backgrounds: ['a'] })
+    await manager.launch()
+    struckOut(manager, 'a')
+    time.at += STRIKE_WINDOW_MS + 2
+    fire()
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('does not start a host that is being forgotten', async () => {
+    const { manager, pool } = rig({ backgrounds: ['a'] })
+    await manager.launch()
+    struckOut(manager, 'a')
+    manager.forget(principalOf('a'))
+    await settle()
+    expect(pool.acquired).toHaveLength(1)
+  })
+
+  it('counts calls that were in flight together as one deadline missed', () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    const asked = time.at
+    time.at += 5_000
+    for (let miss = 0; miss < 4; miss++) manager.outcomes.missed(principalOf('a'), asked)
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+  })
+
+  it('lets one call through to a failing node after the minute and skips the rest while it is out', () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    struckOut(manager, 'a')
+    expect(manager.outcomes.asked(principalOf('a'))).toBe(false)
+    time.at += RETRY_AFTER_MS + 1
+    expect(manager.outcomes.asked(principalOf('a'))).toBe(true)
+    expect(manager.skipped(principalOf('a'))).toBe(true)
+    expect(manager.outcomes.asked(principalOf('a'))).toBe(false)
+  })
+})
+
+describe('a background host that did not start', () => {
+  it('shows as needing setup, and is tried again after the retry time', async () => {
+    const { manager, pool, fire, time } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
+    await manager.launch()
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup' })
+    time.at += RETRY_AFTER_MS
+    fire()
+    await settle()
+    expect(pool.acquired).toHaveLength(2)
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup' })
+  })
+
+  it('works again once a retry starts it', async () => {
+    const { manager, pool, fire, time } = rig({ backgrounds: ['a'] })
+    vi.mocked(pool.acquire).mockRejectedValueOnce(new Error('no session'))
+    await manager.launch()
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup' })
+    time.at += RETRY_AFTER_MS
+    fire()
+    await settle()
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('stops trying when the grant is gone', async () => {
+    const { manager, pool, fire, time, background } = rig({ backgrounds: ['a'], installed: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed' } } })
+    await manager.launch()
+    background.delete('a')
+    time.at += RETRY_AFTER_MS
+    fire()
+    await settle()
+    expect(pool.acquired).toHaveLength(1)
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+  })
+})
+
+describe('Background execution switched while the host runs', () => {
+  it('ends a background host when the grant goes off, and leaves it to start on demand', async () => {
+    const { manager, pool, background } = rig({ backgrounds: ['a'], installed: ['a'] })
+    await manager.launch()
+    background.delete('a')
+    await manager.applyBackground(principalOf('a'))
+    expect(pool.slept).toEqual([principalOf('a')])
+    expect(pool.acquired).toHaveLength(1)
+  })
+
+  it('restarts an on-demand host as a background one when the grant goes on', async () => {
+    const { manager, pool, background } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    background.add('a')
+    await manager.applyBackground(principalOf('a'))
+    expect(pool.slept).toEqual([principalOf('a')])
+    expect(pool.acquired).toHaveLength(2)
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('starts a host that is not up when the grant goes on, and not while the integration is failing', async () => {
+    const { manager, pool, background } = rig({ installed: ['a', 'b'] })
+    await manager.launch()
+    background.add('a')
+    background.add('b')
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(principalOf('b'))
+    await manager.applyBackground(principalOf('a'))
+    await manager.applyBackground(principalOf('b'))
+    expect(pool.acquired).toEqual([principalOf('a')])
+    expect(pool.slept).toEqual([])
+  })
+
+  it('starts nothing before the browser has launched its hosts', async () => {
+    const { manager, pool, background } = rig({ installed: ['a'] })
+    background.add('a')
+    await manager.applyBackground(principalOf('a'))
+    expect(pool.acquired).toEqual([])
+  })
+
+  it('does nothing for an integration with no host', async () => {
+    const { manager, pool } = rig({ installed: ['a'] })
+    await manager.applyBackground(principalOf('a'))
+    expect(pool.slept).toEqual([])
   })
 })

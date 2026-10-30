@@ -3,7 +3,7 @@
 // and its providers here; nothing else in the host changes.
 
 import { defineProtocol } from '../protocol.js'
-import type { Protocol } from '../protocol.js'
+import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
@@ -25,9 +25,14 @@ import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
+import type { EndpointTransport } from './endpoint-fence.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
+import { createGatherAsker } from './gather-asker.js'
+import type { GatherAsker } from './gather-asker.js'
+import { gatherRows } from './integration-source.js'
 import type { ByteBudget } from './record-source.js'
-import { BufferBudget } from './serve/send-body.js'
+import { BufferBudget } from './serve/buffer-budget.js'
 import type { HostConfig, LightClientConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -67,6 +72,8 @@ export interface SharedStores {
   readonly recordBytes: ByteBudget
   /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
   readonly swarmChunks?: SwarmChunkDatabase
+  /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
+  readonly gather: GatherAsker
 }
 
 export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
@@ -138,16 +145,22 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     ipnsNameServices: config.ipnsNameServices,
     ...common
   }
-  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways) }
+  const installed = ipfsEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
+  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways, installed) }
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
   const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
   return {
     protocol: ipfsProtocolOf({
       node: nodeRow,
       gateways: createIpfsGatherer(viaGateways)
-    }, common.resolveTxt),
+    }, common.resolveTxt, installed),
     node: nodeRow
   }
+}
+
+/** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
+function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -205,16 +218,17 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   const read: Fetch = async (url, init) => await endpointFetch(url, init)
+  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
   return swarmProtocol({
     fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
     endpoints: config.swarmEndpoints,
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
-    log: (line) => { console.error(`[verifier] ${line}`) },
+    log,
     ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
     ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
     ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
-  })
+  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
 }
 
 /**
@@ -231,7 +245,7 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
  * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
  */
-function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
@@ -258,7 +272,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   const route = ethereumRoute(config, deps, tunnel)
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
-    // The main process logs a failed status and shows it on the status page and in a report; this host's own output reaches neither.
+    // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
     resolvers.push(offResolver(why))
@@ -273,11 +287,17 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
+/** `protocol` with the rows of the sources installed integrations brought that run as pages: the names protocol serves them, as it does the rows of a website's own server. */
+export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
+  return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
+}
+
 /** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
   const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
   // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
-  return withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
+  const named = withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
+  return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
@@ -289,6 +309,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
     recordBytes: new BufferBudget(),
+    gather: createGatherAsker(deps.post),
     ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)

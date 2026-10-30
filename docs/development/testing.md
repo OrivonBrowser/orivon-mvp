@@ -126,6 +126,12 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
 
+The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
+that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
+code reproduces every row, and a module of [`scripts/vectors/`](../../scripts/vectors/) reproduces every row again with `node:crypto`
+alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
+rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
+
 ### 5. The update decision table
 
 `decideUpdate({pinnedHash, newHash, grantedPatterns, newPatterns, version, versionFloor})`
@@ -311,6 +317,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
 | [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Integrations > Loading (the load order) and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the line Settings > Web3 shows for the order; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
 | [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
+| [`e2e-qa-visual-extensions-integrations`](../../test/qa/e2e-qa-visual-extensions-integrations.test.ts) | The Site access card on the details page of an extension in light and in dark, with the same checks as `e2e-qa-visual`: the choice for all sites, and for a list of sites with two sites listed and a refused one under the field |
 | [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
 | [`e2e-qa-visual-integrations-health`](../../test/qa/e2e-qa-visual-integrations-health.test.ts) | The Health view of orivon://integrations in light and in dark, with the same checks as `e2e-qa-visual`: cards for the IPFS node switched Off in Loading and for an installed integration that cannot answer, and for rows Orivon turned off with their reason and Remove |
 | [`e2e-qa-visual-component`](../../test/qa/e2e-qa-visual-component.test.ts) | A site's installed component integration, in light and in dark, with the same checks as `e2e-qa-visual`: the first-visit question's row for the code the component provides and the site info popover's Uses page after a page called it, each naming the answerer as "a hidden program of" the site's host |

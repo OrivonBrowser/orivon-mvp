@@ -1,6 +1,6 @@
 // A Bitcoin regtest node with an Esplora explorer on loopback, for a test that must see a real chain: Blockstream's all-in-one image
-// (bitcoind, electrs and the explorer's REST API) runs in a short-lived Docker container, so nothing stays installed. Opt-in: the
-// callers run only with ORIVON_DEVNETS=1 and Docker present. See README.md in this folder.
+// (bitcoind, electrs and the explorer's REST API) runs in a short-lived Docker container, so nothing stays installed. Opt-in: a
+// spec asks `skipReason()` of ./anvil.js, the one place that decides. See README.md in this folder.
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 const run = promisify(execFile)
 export const DEFAULT_IMAGE = process.env['ORIVON_ESPLORA_IMAGE'] ?? 'blockstream/esplora:latest'
 const CONTAINER_PORT = 80
+const NAME_PREFIX = 'orivon-devnet-esplora'
 
 export interface BitcoindEsplora {
   /** The explorer's REST API, `http://127.0.0.1:<port>/api`. */
@@ -22,17 +23,6 @@ export interface BitcoindEsplora {
   stop: () => Promise<void>
 }
 
-/** True when Docker answers and the devnets were asked for, else the reason they cannot run here. */
-export async function bitcoindEsploraAvailable (): Promise<true | string> {
-  if (process.env['ORIVON_DEVNETS'] !== '1') return 'set ORIVON_DEVNETS=1 to run the devnets'
-  try {
-    await run('docker', ['version', '--format', '{{.Server.Version}}'])
-    return true
-  } catch {
-    return 'Docker does not answer'
-  }
-}
-
 async function waitFor (ready: () => Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
   const until = Date.now() + timeoutMs
   while (Date.now() < until) {
@@ -44,7 +34,7 @@ async function waitFor (ready: () => Promise<boolean>, timeoutMs: number, what: 
 
 /** Starts the container and waits for the explorer to answer its tip. */
 export async function startBitcoindEsplora (options: { readonly image?: string, readonly readyTimeoutMs?: number } = {}): Promise<BitcoindEsplora> {
-  const name = `orivon-esplora-${randomBytes(4).toString('hex')}`
+  const name = `${NAME_PREFIX}-${String(process.pid)}-${randomBytes(3).toString('hex')}`
   await run('docker', ['run', '-d', '--rm', '--name', name, '-p', `127.0.0.1::${String(CONTAINER_PORT)}`, options.image ?? DEFAULT_IMAGE, 'bash', '-c', '/srv/explorer/run.sh bitcoin-regtest explorer'])
   let stopped = false
   const stop = async (): Promise<void> => {

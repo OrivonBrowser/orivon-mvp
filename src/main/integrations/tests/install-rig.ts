@@ -102,7 +102,7 @@ const canonical = (origin: string): string => {
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 
-export function createRig (over: { site?: Partial<Site>, privateSession?: boolean, userData?: string, decoders?: InstallRunDeps['decoders'] } = {}): Rig {
+export function createRig (over: { site?: Partial<Site>, privateSession?: boolean, userData?: string, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'] } = {}): Rig {
   const userData = over.userData ?? profile()
   const routes: Record<string, RouteSpec> = {}
   const site: Site = { integrations: [], files: {}, version: '1.0.0', ...over.site }
@@ -136,6 +136,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
     use,
     provider: { isDevEthName: () => false, fetchJson: async (url) => providerFiles[url] ?? { kind: 'missing' } },
     ...(over.decoders === undefined ? {} : { decoders: over.decoders }),
+    ...(over.libraries === undefined ? {} : { libraries: over.libraries }),
     ask: vi.fn(async (_caller, spec: QuestionSpec) => {
       asked.push(spec)
       const on = script.on === undefined ? spec.choices?.filter((choice) => choice.on === true || choice.fixed === true).map((choice) => choice.id) ?? [] : script.on(spec)

@@ -1,7 +1,8 @@
-// The candidates the missing-provider sheet lists for a code (`../consent/missing-provider-sheet.ts`): entries of the
-// person's catalogues that provide it, as 'Add <name> to the browser' rows. Continue on one opens the install question
-// of the site at that name, so the person sees what it would be given before anything is added.
+// The candidates a sheet lists for a need (`../consent/missing-provider-sheet.ts` for a code, `./find-source-sheet.ts` for a
+// record type): entries of the person's catalogues that provide it, as 'Add <name> to the browser' rows. Continue on one
+// opens the install question of the site at that name, so the person sees what it would be given before anything is added.
 import { addableUrl } from '../../integrations/catalogue-feed.js'
+import type { CatalogueQuery } from '../../integrations/catalogue-feed.js'
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
 import type { SheetEntry, SheetEntrySource } from '../consent/missing-provider-sheet.js'
 import type { SubsystemContext } from '../registry.js'
@@ -39,20 +40,24 @@ function entryOf (candidate: OfferedCandidate, index: number, deps: CatalogueShe
   }
 }
 
-export function catalogueSheetSource (deps: CatalogueSheetDeps): SheetEntrySource {
-  return async (request) => {
-    // Nothing can be added from a private window, so no catalogue is read for one.
-    if (request.isPrivate) return []
-    const offered = await deps.catalogue()?.candidates({ code: request.code }, { only: (entry) => addableUrl(entry.address) !== undefined })
-    return (offered ?? []).flatMap((candidate, index) => entryOf(candidate, index, deps) ?? [])
-  }
+/** The rows the catalogues offer for `query`. A private window is offered none and no catalogue is read for it, since nothing found there could be added. */
+export async function catalogueEntries (deps: CatalogueSheetDeps, query: CatalogueQuery, isPrivate: boolean): Promise<readonly SheetEntry[]> {
+  if (isPrivate) return []
+  const offered = await deps.catalogue()?.candidates(query, { only: (entry) => addableUrl(entry.address) !== undefined })
+  return (offered ?? []).flatMap((candidate, index) => entryOf(candidate, index, deps) ?? [])
 }
 
-/** The source over what the running app publishes, every part read when it is needed: the sheet exists before the catalogues do. */
-export function catalogueSheetSourceFor (ctx: Pick<SubsystemContext, 'catalogue' | 'integrationInstall' | 'showNotice'>): SheetEntrySource {
-  return catalogueSheetSource({
+export function catalogueSheetSource (deps: CatalogueSheetDeps): SheetEntrySource {
+  return async (request) => await catalogueEntries(deps, { code: request.code }, request.isPrivate)
+}
+
+/** The deps over what the running app publishes, every part read when it is needed: the sheets exist before the catalogues do. */
+export function catalogueSheetDepsFor (ctx: Pick<SubsystemContext, 'catalogue' | 'integrationInstall' | 'showNotice'>): CatalogueSheetDeps {
+  return {
     catalogue: () => ctx.catalogue,
     install: () => ctx.integrationInstall?.install,
     refused: (name, words) => { ctx.showNotice?.({ title: `${name} was not added`, message: words.join(' ') }) }
-  })
+  }
 }
+
+export const catalogueSheetSourceFor = (ctx: Pick<SubsystemContext, 'catalogue' | 'integrationInstall' | 'showNotice'>): SheetEntrySource => catalogueSheetSource(catalogueSheetDepsFor(ctx))

@@ -1,7 +1,8 @@
-// How an install tests a page node before anything of it is written: the host is started over the bundle the install just
-// pinned, with no network and no grant, and the vectors of each code reach the node through the channel of that host, below the
-// router and its collapse of every failure to `unavailable`, so the code the node reports is the code a vector reads. The host is
-// the integration's alone and is ended, with its session cleared, before the install goes on. No Electron.
+// How an install tests a page it is adding (a page node, or a data source that runs as a page) before anything of it is
+// written: the host is started over the bundle the install just pinned, with no network and no grant, and the vectors of each
+// code reach the page through the channel of that host, below the router and its collapse of every failure to `unavailable`,
+// so the code the page reports is the code a vector reads. The host is the integration's alone and is ended, with its session
+// cleared, before the install goes on. No Electron.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
