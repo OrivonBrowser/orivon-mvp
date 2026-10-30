@@ -23,6 +23,8 @@ export interface NodeStart {
   readonly registry?: NodeRegistry | undefined
   /** The libraries the same install adds, which the node may link. */
   readonly libraries?: readonly Integration[] | undefined
+  /** The integration is installed already (an update): its test host has an identity of its own, so ending it clears nothing the installed one stored. */
+  readonly underTest?: boolean | undefined
 }
 
 export type StartedNode =

@@ -136,6 +136,18 @@ describe('checkedHostSpec', () => {
   })
 })
 
+describe('checkedHostSpec for the test of an update', () => {
+  it('has a principal and a declaration id of its own, within the 64 characters an id may have', () => {
+    const own = checkedHostSpec(ORIGIN, node, BUNDLES, HASH, undefined, undefined, true)
+    const installed = checkedHostSpec(ORIGIN, node, BUNDLES, HASH)
+    expect(own?.principal).not.toBe(installed?.principal)
+    expect(own?.declarationId).toBe('node.under-test')
+    const long = checkedHostSpec(ORIGIN, { ...node, id: 'a'.repeat(64) }, BUNDLES, HASH, undefined, undefined, true)
+    expect(long?.declarationId).toHaveLength(64)
+    expect(long?.principal).not.toBeNull()
+  })
+})
+
 describe('checkedHostSpec for a data source that runs as a page', () => {
   const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
   const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])

@@ -38,6 +38,9 @@ import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
+import { dnslinkValuesOf } from './dnslink-values.js'
+import { dohTxtResolver } from './doh.js'
+import { allowlisted } from './egress.js'
 import { fixtureOwnerOf } from './fixture-resolver.js'
 import { heliosOnly } from '../ens/eth-net-selection.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
@@ -215,6 +218,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
           registry: request.route === undefined ? registry : tunnelSet(request.route).registry,
           ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
         }, cancelled)
+      }
+      case 'dnslink-values': {
+        const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)
+        return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)

@@ -56,7 +56,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
   readonly publisher?: PublisherReader
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
-  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {
@@ -240,10 +240,13 @@ async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<
 interface Done {
   readonly result: InstallRunResult
   readonly items: readonly PlanItem[]
+  /** The name resolvers an update that ran first gave a new namespace: the restart is offered for them with the items, once the turn is released. */
+  readonly updated: readonly PlanItem[]
 }
 
 async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
-  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items })
+  const updated: PlanItem[] = []
+  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items, updated })
   const planned = await buildInstallPlan(deps, request)
   if (!planned.ok) return done(refused(planned.refusal))
   const { plan } = planned
@@ -254,7 +257,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const { items } = fresh
   let fetched = await fetchFiles(deps, plan, items, request)
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
-    const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal)
+    const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
     if (first === 'cancelled') return done({ outcome: 'cancelled' })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }
@@ -325,7 +328,9 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
   return {
     install: async (request) => {
       const finished = await turns(async () => await installOnce(deps, request))
-      return finished.result.outcome === 'installed' ? await withRestartOffer(deps, request, finished.items, finished.result) : finished.result
+      if (finished.result.outcome === 'installed') return await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
+      if (finished.updated.length > 0 && deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
+      return finished.result
     }
   }
 }

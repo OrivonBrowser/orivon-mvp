@@ -4,12 +4,14 @@
 
 /**
  * What stands for the publisher of a name. `ens`: the account that controls the name (the owner the registry names, or, when the
- * name is wrapped, the owner the wrapper names) and, when the name's contenthash is an IPNS key, that key. `fixed`: an address that
- * is its own content, so nobody can publish under it later. `unobservable`: an https or http address, whose publisher this build
- * cannot read, so nothing is compared.
+ * name is wrapped, the owner the wrapper names) and, when the name's contenthash is an IPNS key, that key. `dnslink`: the IPNS key
+ * the DNSLink of a DNS name names, as DNS says it; nobody proves a DNS answer, so it is a baseline to notice a change against and
+ * no more. `fixed`: an address that is its own content, so nobody can publish under it later. `unobservable`: an https or http
+ * address, or a DNS name whose DNSLink names no IPNS key, whose publisher this build cannot read, so nothing is compared.
  */
 export type Publisher =
   | { readonly kind: 'ens', readonly owner: string, readonly key?: string }
+  | { readonly kind: 'dnslink', readonly key: string }
   | { readonly kind: 'fixed' }
   | { readonly kind: 'unobservable' }
 
@@ -47,6 +49,7 @@ export function isPublisher (value: unknown): value is Publisher {
   const record = value as Record<string, unknown>
   const keys = Object.keys(record)
   if (record['kind'] === 'fixed' || record['kind'] === 'unobservable') return keys.length === 1
+  if (record['kind'] === 'dnslink') return keys.length === 2 && typeof record['key'] === 'string' && IPNS_KEY.test(record['key'])
   if (record['kind'] !== 'ens') return false
   const { owner, key } = record
   if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key')) return false
@@ -65,6 +68,7 @@ export function judgePublisher (baseline: Publisher | undefined, read: Publisher
   const now = read.publisher
   if (baseline.kind !== now.kind) return 'changed'
   if (baseline.kind === 'ens' && now.kind === 'ens') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
+  if (baseline.kind === 'dnslink' && now.kind === 'dnslink') return baseline.key === now.key ? 'same' : 'changed'
   return 'same'
 }
 
@@ -74,5 +78,6 @@ const shortOf = (text: string): string => text.length <= 14 ? text : `${text.sli
 export function publisherWords (publisher: Publisher): string {
   if (publisher.kind === 'fixed') return 'an address that is its own content'
   if (publisher.kind === 'unobservable') return 'a site whose publisher this browser cannot read'
+  if (publisher.kind === 'dnslink') return `the key ${shortOf(publisher.key)} that its DNS record names, which DNS does not prove`
   return `the account ${shortOf(publisher.owner)}${publisher.key === undefined ? '' : ` with the key ${shortOf(publisher.key)}`}`
 }

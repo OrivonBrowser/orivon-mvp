@@ -41,7 +41,8 @@ export const onTheFlySubsystem: Subsystem = {
     // What a run that did not end left behind is files of a site nobody chose to keep.
     await rm(root, { recursive: true, force: true })
     leave = async () => { await rm(root, { recursive: true, force: true }) }
-    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now() })
+    // No record names a bundle here, so a newer pin replaces the tree it finds.
+    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set() })
     // Nothing is written to the profile from a private window: its choices end with it.
     const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE))
     const strike = (principal: Principal, reason: string): void => {

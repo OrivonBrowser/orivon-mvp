@@ -10,6 +10,7 @@ import { BLOCK_ROOT_PATTERN, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NET
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
@@ -279,6 +280,12 @@ function isNameOwnerAnswer (reply: Record<string, unknown>): boolean {
     typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
 }
 
+/** A domain's DNSLink values: few, and each in the form of a value, so a lying host cannot hand the shell more than DNS could. */
+function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
+  const { values } = reply
+  return Array.isArray(values) && values.length <= MAX_DNSLINK_VALUES && values.every((value) => typeof value === 'string' && DNSLINK_VALUE_TEXT.test(value))
+}
+
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
 /** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
@@ -401,6 +408,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
+    case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
     default: return false
   }
 }
