@@ -74,3 +74,68 @@ describe('what the verifier host asks of main in the middle of a request', () =>
     await vi.waitFor(() => { expect(logged).toHaveBeenCalled() })
   })
 })
+
+describe('what the verifier host asks of an Ethereum node main reaches', () => {
+  const NODE_ID = 'https://nodes.example#node'
+  const codeCall = (id: number, provider: string): Extract<FromHost, { type: 'code-call' }> => ({
+    type: 'code-call', id, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider
+  })
+  /** A standards service whose only node besides the light client is `NODE_ID`, answering every call with a block. */
+  function withNode (): { service: StandardsService, calls: unknown[][] } {
+    const calls: unknown[][] = []
+    const providers = { providersFor: () => [{ id: NODE_ID, name: 'Third node', codes: ['ETH_NET_0_1'] }] }
+    const service = {
+      providers,
+      view: { groupsFor: () => ['ETH_NET_0_1_READONLY'] },
+      router: { callInternal: async (...args: unknown[]) => { calls.push(args); return { number: 5 } } }
+    } as unknown as StandardsService
+    return { service, calls }
+  }
+
+  it('answers a call to the node the host was told of, and only to that one', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service, calls } = withNode()
+    asks.standardsFrom(() => service)
+    const list = asks.ethereumNodes.entries()
+    const handle = list?.find((entry) => entry.kind === 'node')?.handle as string
+    expect(handle).toBeDefined()
+    const events = asks.events(() => undefined)
+    events.codeCall(codeCall(1, handle))
+    events.codeCall(codeCall(2, 'nunknown'))
+    await vi.waitFor(() => { expect(sent).toHaveLength(2) })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 1, ok: true, value: { number: 5 } })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 2, ok: false, code: 'invalid' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('tells the running host the new list when the registry moves a node, and says what state a node is in', () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service } = withNode()
+    asks.standardsFrom(() => service)
+    asks.ethereumNodes.entries()
+    asks.ethereumNodes.changed()
+    expect(sent).toEqual([])
+    asks.nodeStateFrom(() => 'syncing')
+    asks.ethereumNodes.changed()
+    expect(sent).toMatchObject([{ type: 'eth-providers', providers: [{ kind: 'node', name: 'Third node', state: 'syncing' }] }])
+  })
+
+  it('stops the calls still waiting when the host is gone, and sends nothing for them', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service } = withNode()
+    let aborted = false
+    ;(service.router as unknown as { callInternal: unknown }).callInternal = async (...args: unknown[]) => await new Promise((_resolve, reject) => {
+      (args[4] as { signal: AbortSignal }).signal.addEventListener('abort', () => { aborted = true; reject(new Error('stopped')) })
+    })
+    asks.standardsFrom(() => service)
+    const handle = asks.ethereumNodes.entries()?.find((entry) => entry.kind === 'node')?.handle as string
+    asks.events(() => undefined).codeCall(codeCall(1, handle))
+    asks.hostGone()
+    await vi.waitFor(() => { expect(aborted).toBe(true) })
+    expect(sent).toEqual([])
+  })
+})
+
