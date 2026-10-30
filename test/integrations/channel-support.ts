@@ -11,9 +11,6 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 
-export const SITE = 'nodesite.eth'
-export const ORIGIN = `https://${SITE}`
-export const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 /** The sites whose chains the specs serve. */
 export const CONSUMER = 'https://consumer.eth'
 export const OTHER_CONSUMER = 'https://other-consumer.eth'
@@ -32,6 +29,10 @@ export async function seam<T> (app: ElectronApplication, method: keyof Integrati
 }
 
 export interface NodeRun {
+  /** The address the node's site is served from: a node of Ethereum cannot be served from a `.eth` name, which is read through a node. */
+  readonly origin: string
+  /** The principal of the node's integration. */
+  readonly node: string
   readonly app: ElectronApplication
   readonly rig: Rig
   routed: (request: Omit<RoutedRequest, 'provider'>) => Promise<Routed>
@@ -40,6 +41,8 @@ export interface NodeRun {
   roundTrips: (request: Omit<RoutedRequest, 'provider'>, count: number, via: 'router' | 'channel') => Promise<{ readonly durations: readonly number[], readonly failures: readonly string[] }>
   /** What the page recorded of what happened to it. */
   pageState: () => Promise<{ started: string[], aborted: Array<{ address: string, depth: number, at: number }>, nested: Array<{ site: string, outcome: string, deadlineAt: number }> }>
+  /** What the page's `provide` threw (`invalid`) or `ok`, for an implementation of the names given. */
+  tryProvide: (request: { readonly code: string, readonly names: readonly string[] }) => Promise<string>
   scoreCalls: () => Promise<readonly ScoreCall[]>
   tracked: () => Promise<readonly TrackedWait[]>
   close: () => Promise<void>
@@ -48,13 +51,15 @@ export interface NodeRun {
 /** Launches the shell, installs the page node of a site, starts its host, and says whether the page has provided its code. */
 export async function launchNode (options: { readonly recordScores?: boolean } = {}): Promise<NodeRun> {
   const rig = await startRig({ v1: await withDeclaredTree(ethNodePageSiteFiles()) }, {})
+  const origin = `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
+  const principal = integrationPrincipal(origin, 'node') ?? ''
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
-    await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.channel', 'Node site')))
-    const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])
+    app = await launchPhase(rig, { names: {} })
+    await devGrant(app, grantRequest(origin, manifestOf('app.orivon.integrations.channel', 'Node site')))
+    const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
-    const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(app, 'start', NODE)
+    const started = await seam<{ ok: boolean, reason?: string, detail?: string }>(app, 'start', principal)
     if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
     if (options.recordScores === true) await seam(app, 'recordScores', true)
   } catch (error) {
@@ -64,12 +69,15 @@ export async function launchNode (options: { readonly recordScores?: boolean } =
   }
   const running = app
   return {
+    origin,
+    node: principal,
     app: running,
     rig,
-    routed: async (request) => await seam<Routed>(running, 'routed', { ...request, provider: NODE }),
-    viaChannel: async (request) => await seam<Routed>(running, 'viaChannel', { ...request, provider: NODE }),
-    roundTrips: async (request, count, via) => await seam(running, 'roundTrips', { ...request, provider: NODE }, count, via),
-    pageState: async () => await seam(running, 'call', NODE, 'nodeState'),
+    routed: async (request) => await seam<Routed>(running, 'routed', { ...request, provider: principal }),
+    viaChannel: async (request) => await seam<Routed>(running, 'viaChannel', { ...request, provider: principal }),
+    roundTrips: async (request, count, via) => await seam(running, 'roundTrips', { ...request, provider: principal }, count, via),
+    pageState: async () => await seam(running, 'call', principal, 'nodeState'),
+    tryProvide: async (request) => await seam<string>(running, 'call', principal, 'tryProvide', request),
     scoreCalls: async () => await seam<ScoreCall[]>(running, 'scoreCalls'),
     tracked: async () => await seam<TrackedWait[]>(running, 'tracked'),
     close: async () => {

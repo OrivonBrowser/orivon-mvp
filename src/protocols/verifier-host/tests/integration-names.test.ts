@@ -12,6 +12,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
 import { createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -30,20 +31,20 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 }
 
 /** A host whose resolvers answer from `answers` (a handle's answer, or an error code) and whose calls are listed. */
-async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Record<string, unknown> = { r1: SAID, r2: SAID }): Promise<{ readonly host: RunningHost, readonly calls: Array<Extract<FromHost, { type: 'names-call' }>> }> {
+async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Record<string, unknown> = { r1: SAID, r2: SAID }): Promise<{ readonly host: RunningHost, readonly calls: Array<Extract<FromHost, { type: 'code-call' }>> }> {
   const gateways = fakeGateways(dag.blocks)
   const serve = async (url: string, init?: RequestInit): Promise<Response> => await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
-  const calls: Array<Extract<FromHost, { type: 'names-call' }>> = []
+  const calls: Array<Extract<FromHost, { type: 'code-call' }>> = []
   let started: RunningHost | undefined
   const deps: HostDeps = {
     fetch: serve,
     routedFetch: () => serve,
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: (message) => {
-      if (message.type !== 'names-call') return
+      if (message.type !== 'code-call' || message.code !== 'NAMES_0_1') return
       calls.push(message)
       const answer = answers[message.provider]
-      queueMicrotask(() => { started?.namesReply(typeof answer === 'string' ? { type: 'names-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'names-reply', id: message.id, ok: true, value: answer }) })
+      queueMicrotask(() => { started?.codeReply(typeof answer === 'string' ? { type: 'code-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'code-reply', id: message.id, ok: true, value: answer }) })
     },
     startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
@@ -73,7 +74,7 @@ describe('a name of an installed resolver\'s namespace', () => {
     const page = await get(host.port, 'site.fixturens')
     expect(page).toEqual({ status: 200, body: expect.stringContaining('from a resolver') })
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatchObject({ name: 'site.fixturens', provider: 'r1', onBehalfOf: 'load of site.fixturens' })
+    expect(calls[0]).toMatchObject({ code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens' })
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
     expect(provenance).toMatchObject({ resolver: 'name-resolver', pointers: [{ step: 'contenthash', provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
   })
@@ -144,7 +145,7 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
 
   async function resolveWith (builtIn: NameResolver, reply: unknown = { ownerDefault: null, records: RECORDS }): Promise<{ readonly records: unknown, readonly asked: number, readonly resolver?: string }> {
     let asked = 0
-    const names = createIntegrationNames([ETH_ENTRY], (message) => { POSTED.push(message) })
+    const names = createIntegrationNames([ETH_ENTRY], createNodeAsker((message) => { POSTED.push(message) }))
     const asker = { ask: async () => { asked++; return reply } }
     const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
     const registry = new ProtocolRegistry([protocol as Protocol])

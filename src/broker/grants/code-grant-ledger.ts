@@ -5,8 +5,8 @@
 import { fail, errnoOf } from '../errors.js'
 import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
-import type { Principal } from '../policy/principal.js'
-import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import type { ParsedPrincipal, Principal } from '../policy/principal.js'
+import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
 import { MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
 
@@ -32,6 +32,15 @@ interface PrincipalState {
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
+
+/** Whether a row on `held` was given against the definition of `defined`: that code, any profile of it, and the lower minors it serves. */
+function isServedBy (defined: string, held: string): boolean {
+  const module = moduleCodeOf(held)
+  return held === defined || (module !== undefined && module === moduleCodeOf(defined)) || satisfiesCode(defined, held)
+}
+
+/** The kinds that hold grants: a site, an integration it offers, and an installed extension. An internal principal holds none. */
+const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind === 'site' || kind === 'integration' || kind === 'extension'
 
 export class CodeGrantLedger {
   readonly #storage: CodeGrantStorage | undefined
@@ -108,15 +117,25 @@ export class CodeGrantLedger {
   }
 
   /**
-   * Every group of `code` held by any site or integration, stored or not: the code's definition is gone, so a grant
-   * remembered on it must not meet a later definition of the same code. Returns the principals that lost rows.
+   * Every group of `code`, of any profile of it and of the lower minors it serves, held by any site, integration or extension,
+   * stored or not: the code's definition is gone, so a grant remembered on it must not meet a later definition of the same
+   * code. A row on a lower minor goes with it though that minor may be defined on its own: the person is asked again, which is
+   * the safe way to be wrong. Every principal is tried, and a principal whose file the disk refuses keeps its rows in memory
+   * and on disk, so a second call finishes the work; this throws `internal` after the last, also when the stored principals
+   * could not be listed. Returns the principals that lost rows.
    */
   forgetCode (code: string): readonly Principal[] {
-    const everyone = new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])
+    const listing = this.#listing()
+    let failure = listing.failure
     const changed: Principal[] = []
-    for (const principal of everyone) {
-      if (this.revokeCode(principal, code) > 0) changed.push(principal)
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...listing.stored])) {
+      try {
+        if (this.#forgetServedBy(principal, code) > 0) changed.push(principal)
+      } catch (error) {
+        failure ??= error
+      }
     }
+    if (failure !== undefined) throw failure
     return changed
   }
 
@@ -129,8 +148,7 @@ export class CodeGrantLedger {
    * holds nothing, and finds a remembered row stored on disk before anything has touched the ledger.
    */
   holdsAny (principal: Principal): boolean {
-    const kind = parsePrincipal(principal)?.kind
-    if (kind !== 'site' && kind !== 'integration') return false
+    if (!isHolder(parsePrincipal(principal)?.kind)) return false
     const state = this.#principals.get(principal)
     if (state !== undefined) return state.rows.size > 0
     this.#stored ??= new Set(this.#listStored())
@@ -182,7 +200,7 @@ export class CodeGrantLedger {
   dropPrincipal (principal: Principal): void {
     const kind = parsePrincipal(principal)?.kind
     const state = this.#principals.get(principal)
-    if (state === undefined || (kind !== 'site' && kind !== 'integration')) return
+    if (state === undefined || !isHolder(kind)) return
     state.declined.clear()
     state.visitDeclined = false
     let removed = false
@@ -201,12 +219,30 @@ export class CodeGrantLedger {
   }
 
   /**
-   * Everything held for one site or integration principal. The stored file goes first: when the disk
+   * Every row and answer of every site, in memory and on disk, and never an integration's or an extension's.
+   * Each site is tried even when the disk refuses one, or refuses to list the stored sites: the ones it refused
+   * keep their rows, and this throws `internal` after the last.
+   */
+  forgetAllSites (): void {
+    const listing = this.#listing()
+    let failure = listing.failure
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...listing.stored])) {
+      if (parsePrincipal(principal)?.kind !== 'site') continue
+      try {
+        this.forgetPrincipal(principal)
+      } catch (error) {
+        failure ??= error
+      }
+    }
+    if (failure !== undefined) throw failure
+  }
+
+  /**
+   * Everything held for one site, integration or extension principal. The stored file goes first: when the disk
    * refuses, this throws `internal` with memory untouched, so nothing is half forgotten.
    */
   forgetPrincipal (principal: Principal): void {
-    const kind = parsePrincipal(principal)?.kind
-    if (kind !== 'site' && kind !== 'integration') return
+    if (!isHolder(parsePrincipal(principal)?.kind)) return
     const had = (this.#existing(principal)?.rows.size ?? 0) > 0
     try {
       this.#storage?.delete(principal)
@@ -220,8 +256,7 @@ export class CodeGrantLedger {
 
   /** The state of a principal that exists, read from storage on first touch; undefined for a string that names nobody. */
   #existing (principal: Principal): PrincipalState | undefined {
-    const kind = parsePrincipal(principal)?.kind
-    return kind === 'site' || kind === 'integration' ? this.#state(principal) : undefined
+    return isHolder(parsePrincipal(principal)?.kind) ? this.#state(principal) : undefined
   }
 
   #state (principal: Principal): PrincipalState {
@@ -241,6 +276,32 @@ export class CodeGrantLedger {
     } catch {
       return []
     }
+  }
+
+  /** The principals with a stored file, and the `internal` failure when the disk refuses to list them. */
+  #listing (): { readonly stored: readonly Principal[], readonly failure?: unknown } {
+    try {
+      return { stored: this.#storage?.listPrincipals() ?? [] }
+    } catch (error) {
+      return { stored: [], failure: fail('internal', 'the stored code grants could not be listed', undefined, errnoOf(error)) }
+    }
+  }
+
+  /** Removes the rows the definition of `code` served, the file first: when the disk refuses, the rows stay in memory too and this throws `internal`. The number removed. */
+  #forgetServedBy (principal: Principal, code: string): number {
+    const state = this.#existing(principal)
+    if (state === undefined) return 0
+    const gone = [...state.rows].filter(([, row]) => isServedBy(code, row.code))
+    if (gone.length === 0) return 0
+    for (const [key] of gone) state.rows.delete(key)
+    try {
+      this.#persist(principal, state)
+    } catch (error) {
+      for (const [key, row] of gone) state.rows.set(key, row)
+      throw fail('internal', 'the code grants could not be removed', undefined, errnoOf(error))
+    }
+    this.#tell(principal)
+    return gone.length
   }
 
   #readStored (principal: Principal): readonly PersistedCodeGrant[] {
@@ -265,7 +326,8 @@ export class CodeGrantLedger {
 
   #persist (principal: Principal, state: PrincipalState): void {
     const parsed = parsePrincipal(principal)
-    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal' || !isPersistableOrigin(parsed.origin)) return
+    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
+    if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
     const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
       ({ code, group, grantedAt, askedAtInstall, givenUnder }): PersistedCodeGrant => ({
         code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder })

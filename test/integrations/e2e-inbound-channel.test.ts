@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
-import { CONSUMER, ETH, HOP_MS, NODE, SCORE, launchNode, seam, until } from './channel-support.js'
+import { CONSUMER, ETH, HOP_MS, SCORE, launchNode, seam, until } from './channel-support.js'
 import type { NodeRun } from './channel-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -17,6 +17,7 @@ const ASKER_LEFT_MS = 500
 /** The page learns of a withdrawn call within this, however busy the machine is. */
 const PAGE_HEARS_MS = 4_000
 const ASKER = 'internal:browser'
+const READONLY = 'ETH_NET_0_1_READONLY'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -50,8 +51,14 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       check(`a function that throws invalid reaches the channel as invalid (${JSON.stringify([refused, notAnAddress])})`, !refused.ok && refused.code === 'invalid' && !notAnAddress.ok && notAnAddress.code === 'invalid')
       const asked = await run.routed(balance(NODE_ADDRESSES.refuse))
       check(`and the asker is told unavailable (${JSON.stringify(asked)})`, !asked.ok && asked.code === 'unavailable')
-      const absent = await run.viaChannel({ code: ETH, fn: 'getLogs', args: [{ fromBlock: '0x0', toBlock: '0x1' }] })
-      check(`a function the page does not hold answers unavailable (${JSON.stringify(absent)})`, !absent.ok && absent.code === 'unavailable')
+      const READ = ['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'getStorageAt', 'call', 'estimateGas', 'gasPrice', 'maxPriorityFeePerGas', 'feeHistory', 'getBlock', 'getTransaction', 'getTransactionReceipt', 'getLogs', 'getProof']
+      const attempts = await Promise.all([
+        ['a code its declaration does not provide', { code: 'BTC_NET_0_1', names: ['getUTXOs'] }],
+        ['a function the module does not define', { code: READONLY, names: [...READ, 'notAFunction'] }],
+        ['a function of the code the implementation lacks', { code: READONLY, names: READ.filter((name) => name !== 'getLogs') }],
+        ['a function of a group the browser answers itself', { code: READONLY, names: [...READ, 'sendRawTransaction'] }]
+      ].map(async ([name, request]) => [name, await run.tryProvide(request as { code: string, names: string[] })] as const))
+      check(`provide refuses invalid for each of: ${attempts.map(([name]) => name).join('; ')} (${JSON.stringify(attempts)})`, attempts.every(([, code]) => code === 'invalid'))
 
       const startedAt = Date.now()
       const slow = await run.routed({ ...balance(NODE_ADDRESSES.slow), timeoutMs: BROWSER_DEADLINE_MS })
@@ -74,7 +81,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const page = await run.pageState()
       check(`a request made inside the call is answered (${JSON.stringify(nested)})`, nested.ok && nested.value === 'nested:ok:3')
       check(`it reaches WEB3_SCORE_0_1 as the integration, for whom the chain serves, one level deeper (${JSON.stringify(score)})`,
-        score?.fn === 'websiteScore' && score.address === 'example.test' && score.caller === NODE && score.onBehalfOf === CONSUMER && score.depth === 2)
+        score?.fn === 'websiteScore' && score.address === 'example.test' && score.caller === run.node && score.onBehalfOf === CONSUMER && score.depth === 2)
       const handedDeadline = page.nested.at(-1)?.deadlineAt
       check(`with the time the call has left, less one hop (${String(score?.deadlineAt)} against ${String(handedDeadline)})`,
         handedDeadline !== undefined && score !== undefined && score.deadlineAt === handedDeadline - HOP_MS && Math.abs(handedDeadline - (dead + 8_000)) < 2_000)
@@ -82,7 +89,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const own = await run.routed(balance(NODE_ADDRESSES.own))
       const [ownScore] = (await run.scoreCalls()).slice(-1)
       check(`a request the page makes on its own behalf is a fresh call: depth 1, no one to serve (${JSON.stringify([own, ownScore])})`,
-        own.ok && own.value === 'own:ok:3' && ownScore?.caller === NODE && ownScore.onBehalfOf === undefined && ownScore.depth === 1)
+        own.ok && own.value === 'own:ok:3' && ownScore?.caller === run.node && ownScore.onBehalfOf === undefined && ownScore.depth === 1)
 
       const deeper = (await run.scoreCalls()).length
       const third = await run.routed({ ...balance(NODE_ADDRESSES.nested), onBehalfOf: CONSUMER, parentDepth: 2 })
@@ -94,10 +101,10 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const waiting = run.routed({ ...balance(NODE_ADDRESSES.nestedSlow), onBehalfOf: CONSUMER, timeoutMs: 20_000, leaveAfterMs: 2_500 })
       const tracked = await until(async () => {
         const list = await run.tracked()
-        return list.some((call) => call.caller === NODE && call.code === SCORE) ? list : undefined
+        return list.some((call) => call.caller === run.node && call.code === SCORE) ? list : undefined
       }, PAGE_HEARS_MS)
       check(`while a nested call waits, the status line is told whom the chain serves (${JSON.stringify(tracked)})`,
-        tracked?.some((call) => call.caller === NODE && call.onBehalfOf === CONSUMER && call.code === SCORE) === true && tracked.some((call) => call.caller === ASKER && call.onBehalfOf === CONSUMER && call.code === ETH))
+        tracked?.some((call) => call.caller === run.node && call.onBehalfOf === CONSUMER && call.code === SCORE) === true && tracked.some((call) => call.caller === ASKER && call.onBehalfOf === CONSUMER && call.code === ETH))
       const ended = await waiting
       check(`the asker leaving ends the outer call (${JSON.stringify(ended)})`, !ended.ok && ended.code === 'closed')
       const slowScore = await until(async () => {
@@ -112,7 +119,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
 
       void run.routed({ ...balance(NODE_ADDRESSES.nestedSlow), onBehalfOf: CONSUMER, timeoutMs: 20_000 })
       const open = await until(async () => (await run.scoreCalls()).filter((call) => call.address === 'slow.example' && !call.aborted).length > 0 ? true : undefined, PAGE_HEARS_MS)
-      await seam(run.app, 'end', NODE)
+      await seam(run.app, 'end', run.node)
       const gone = await until(async () => (await run.scoreCalls()).filter((call) => call.address === 'slow.example').every((call) => call.aborted) ? true : undefined, PAGE_HEARS_MS)
       check('a host that exits withdraws every request it had out', open === true && gone === true)
       const afterExit = await run.viaChannel(balance(NODE_ADDRESSES.known))

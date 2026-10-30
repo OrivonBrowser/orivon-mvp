@@ -6,8 +6,7 @@
 // the picker is the real shell, preload, broker and disk.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-picked-paths.test.ts
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
@@ -19,6 +18,7 @@ import { nativeDialogsAsked, stubNativeDialogs } from '../support/question-suppo
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
+import { pickableDir } from '../support/pickable-dir.js'
 
 const PAGE = '<!doctype html><title>picked paths</title><body><button id="go">go</button><script src="/app.js"></script></body>'
 let server: AppServer
@@ -27,7 +27,7 @@ let scratch: string
 beforeAll(async () => {
   const script = new TextDecoder().decode(await bundleForApp(fileURLToPath(new URL('./picked-paths-entry.ts', import.meta.url))))
   server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: PAGE }, '/app.js': { type: 'text/javascript', body: script } })
-  scratch = mkdtempSync(join(tmpdir(), 'orivon-picked-'))
+  scratch = pickableDir('orivon-picked-')
 })
 afterAll(async () => {
   await server.close()

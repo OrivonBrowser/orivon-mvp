@@ -1,0 +1,301 @@
+// The page of one integration in the running shell: who it is and who offered it, the badge the tests that ran at install earn,
+// its health, its grants (a mandatory one labelled, an optional one a switch), what it uses from the browser and the provider
+// the person gave it alone, the sites that use it, its update, and 'Allow in private windows', which is off for an installed
+// integration, settable in a normal window only and kept across a relaunch. A built-in has the same page with a switch and no
+// Remove, and a node Orivon runs has Restart. The providers are the standards' own, with a second one added through the dev
+// hook so an override changes who answers the integration's calls and nobody else's.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Integration } from '../../src/contracts/index.js'
+import type { NewBuiltIn } from '../../src/integrations/registry-edit.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { grantCode } from './code-support.js'
+import { leaveBitcoinUnprovided, registerBareSite } from './use-support.js'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const READ = 'ETH_NET_0_1_READONLY'
+const DESK: Integration = {
+  type: 'network-node',
+  id: 'desk',
+  name: 'Price desk',
+  codes: [CODE],
+  background: true,
+  uses: [{ code: READ, why: 'Reads balances to price things' }, { code: 'BTC_NET_0_1_READONLY', optional: true, why: 'Reads bitcoin balances' }]
+}
+const DESK_ID = `${SITE}#desk`
+const DESK_PRINCIPAL = integrationPrincipal(SITE, 'desk') ?? ''
+const SPARE: NewBuiltIn = { ...builtIn('Spare node', 'network-node', READ), provides: [READ] }
+const HELIOS = 'builtin:helios'
+const BUILT_INS: readonly NewBuiltIn[] = [...ALL_BUILT_INS, SPARE]
+const RAN = { passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: Date.UTC(2026, 9, 3) }
+
+const seedDesk = (dir: string, extra: Parameters<typeof seedGrant>[2] = {}, privateWindows: readonly string[] = []): void => {
+  seedInstalled(dir, [installedRow(DESK, CODE)], privateWindows, BUILT_INS)
+  seedGrant(dir, DESK, {
+    grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'background', risk: 6, optional: true, on: true }],
+    uses: [{ code: READ, groups: ['read'] }],
+    conformance: RAN,
+    ...extra
+  })
+}
+
+type Launch = Parameters<typeof launchShell>[0]
+
+async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const shell = await launchShell(options)
+  await describeBuiltIns(shell.app, BUILT_INS)
+  await leaveBitcoinUnprovided(shell.app)
+  return shell
+}
+
+/** The providers of the standards, with a second one of the Ethereum codes bound to the spare node's row. */
+async function addSpareProvider (app: ElectronApplication): Promise<void> {
+  const added = await app.evaluate(() => {
+    const routing = (globalThis as unknown as { __orivonDevIntegrations?: { routing?: { addProvider: (id: string, code: string) => void, bind: (row: string, provider: string) => void } } }).__orivonDevIntegrations?.routing
+    if (routing === undefined) return false
+    routing.addProvider('spare-eth', 'ETH_NET_0_1')
+    routing.bind('builtin:spare-node', 'spare-eth')
+    return true
+  })
+  expect(added, 'the standards expose their providers to the e2e build').toBe(true)
+}
+
+const answering = async (app: ElectronApplication, caller?: string): Promise<string[]> =>
+  await app.evaluate((_, who) => (globalThis as unknown as { __orivonDevIntegrations: { routing: { answering: (code: string, caller?: string) => string[] } } }).__orivonDevIntegrations.routing.answering('ETH_NET_0_1', who), caller)
+
+async function openEntry (app: ElectronApplication, chrome: Page, id: string): Promise<Page> {
+  const page = await openIntegrations(app, chrome, entryPath(id))
+  await page.waitForSelector('#section-updates')
+  return page
+}
+
+const texts = async (page: Page, selector: string): Promise<string[]> => (await page.locator(selector).allTextContents()).map((text) => text.trim())
+const useLines = async (page: Page): Promise<string[]> => await texts(page, '#section-uses .entry-use-line')
+const fileOf = (app: ElectronApplication, name: string): string => join(profileDirOf(app) ?? '', 'integrations', name)
+const grantsOf = (app: ElectronApplication): { providerOverrides: Record<string, string>, grants: Array<{ id: string, on: boolean }> } =>
+  (JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')) as { grants: Array<{ principal: string, providerOverrides: Record<string, string>, grants: Array<{ id: string, on: boolean }> }> }).grants.find((each) => each.principal === DESK_PRINCIPAL) as never
+const installedOf = (app: ElectronApplication): Array<{ id: string, privateWindows?: boolean }> =>
+  (JSON.parse(readFileSync(fileOf(app, 'installed.json'), 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }).entries
+const request = async (page: Page, command: object): Promise<unknown> =>
+  await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+
+it('shows who an installed integration is, what it earned at install, what it may do and what it uses, and lets the person give it a provider of its own', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    await addSpareProvider(app)
+    const page = await openEntry(app, chrome, DESK_ID)
+
+    expect(await page.locator('h2.type-title').textContent()).toBe('Price desk')
+    expect(await page.locator('.entry-origin').textContent()).toBe('From site.example')
+    expect(await page.locator('.entry-origin a').getAttribute('href')).toBe(SITE)
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', CODE, 'Verified implementation'])
+    expect(await texts(page, '#section-about p')).toEqual(['Reaches a network for your sites.'])
+    expect(await texts(page, '#section-provides .provided')).toEqual([`Codes${CODE}`])
+    expect(await page.locator('#section-provides .verification').textContent()).toBe('Verified implementation · 12 tests passed at install')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection not rated')
+    expect(await page.locator('.health-words').textContent()).toBe('Working')
+    expect(await page.locator('#section-updates p').textContent()).toMatch(/^Version [0-9a-f]{8} · added \d{1,2} \w{3} \d{4}$/)
+    expect(await texts(page, '#section-used-by p')).toEqual(['No site uses it yet.'])
+
+    // Its grants: the one it cannot do without is labelled, the other is a switch that reaches its record.
+    const grants = page.locator('#section-grants .entry-grant')
+    expect(await grants.first().textContent()).toBe('Connects to the network on its ownRequired')
+    expect(await grants.first().locator('.switch').count()).toBe(0)
+    await grants.nth(1).locator('.switch').click()
+    expect(await waitFor(() => grantsOf(app).grants.find((item) => item.id === 'background')?.on === false)).toBe(true)
+    expect(grantsOf(app).grants.find((item) => item.id === 'network-node')?.on).toBe(true)
+
+    // What it uses: answered by the first provider the person ordered, a code nobody answers said so.
+    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by Ethereum light client', 'Bitcoin network · no provider yet'])
+    expect(await page.locator('#section-uses .entry-use').first().locator('.link-btn').textContent()).toBe('Change')
+    expect(await page.locator('#section-uses .entry-use').nth(1).locator('.link-btn').count()).toBe(0)
+    expect(await texts(page, '#section-uses .badge')).toEqual(['Optional'])
+
+    const callerBefore = await answering(app, DESK_PRINCIPAL)
+    expect(callerBefore).toHaveLength(2)
+    expect(callerBefore[1]).toBe('spare-eth')
+
+    // [Change] opens the list: the browser's choice first, then the others.
+    await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
+    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (Ethereum light client)', 'Spare node'])
+    expect(await page.locator('#section-uses .provider-choice input').first().isChecked()).toBe(true)
+    await page.locator('#section-uses .provider-choice', { hasText: 'Spare node' }).click()
+    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Spare node')).toBe(true)
+    expect(await page.locator('#section-uses .provider-choice').count()).toBe(0)
+    expect(await page.locator('#section-uses .entry-use').first().textContent()).toContain('Chosen for this integration alone.')
+    expect(grantsOf(app).providerOverrides).toEqual({ [READ]: 'builtin:spare-node' })
+
+    // Its own calls go to the row it was given; everyone else's go on as the person ordered.
+    expect(await answering(app, DESK_PRINCIPAL)).toEqual(['spare-eth'])
+    expect(await answering(app, 'https://bisq.eth')).toEqual(callerBefore)
+
+    // The browser's choice again.
+    await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
+    expect(await page.locator('#section-uses .provider-choice input').nth(1).isChecked()).toBe(true)
+    await page.locator('#section-uses .provider-choice', { hasText: 'Browser default' }).click()
+    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Ethereum light client')).toBe(true)
+    expect(grantsOf(app).providerOverrides).toEqual({})
+    expect(await answering(app, DESK_PRINCIPAL)).toEqual(callerBefore)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('reads the badge from what ran at install: verified, passed only refusals, passed some, and not checked', async () => {
+  const states: Array<{ run?: typeof RAN, verification: string | undefined, chip: boolean }> = [
+    { run: RAN, verification: 'Verified implementation · 12 tests passed at install', chip: true },
+    { run: { ...RAN, answered: 0 }, verification: '12 tests passed at install', chip: false },
+    { run: { ...RAN, passed: 10, failed: [{ fn: 'call', reason: 'wrong' }] as never }, verification: '10 of 12 tests passed at install', chip: false },
+    { verification: 'Not checked', chip: false }
+  ]
+  for (const state of states) {
+    const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { conformance: state.run as never }) } })
+    try {
+      const page = await openEntry(app, chrome, DESK_ID)
+      expect(await page.locator('#section-provides .verification').textContent()).toBe(state.verification)
+      expect(await page.locator('.verified-chip').count()).toBe(state.chip ? 1 : 0)
+    } finally {
+      await closeElectron(app)
+    }
+  }
+}, QA_TEST_TIMEOUT_MS * 4)
+
+it('keeps Allow in private windows off until the person turns it on in a normal window, and across a relaunch', async () => {
+  const first = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  let profile = ''
+  try {
+    const page = await openEntry(first.app, first.chrome, DESK_ID)
+    const box = page.locator('#section-private-windows .private-switch input')
+    expect(await box.isChecked()).toBe(false)
+    expect(await page.locator('#section-private-windows').textContent()).toContain('It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window. A private window that is already open is not changed.')
+    await box.click()
+    expect(await waitFor(() => installedOf(first.app).every((row) => row.id !== DESK_ID || row.privateWindows === true))).toBe(true)
+    expect(await box.isChecked()).toBe(true)
+    profile = profileDirOf(first.app) ?? ''
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  const second = await launch({ reuseProfile: profile })
+  try {
+    const page = await openEntry(second.app, second.chrome, DESK_ID)
+    expect(await page.locator('#section-private-windows .private-switch input').isChecked()).toBe(true)
+    expect(mainOutput(second.app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('takes a second press to remove an installed integration, and takes its record with it', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
+    await page.getByRole('button', { name: 'Remove' }).click()
+    expect(await page.locator('.entry-actions .btn.armed').textContent()).toBe('Press again to remove')
+    expect(installedOf(app).some((row) => row.id === DESK_ID)).toBe(true)
+    await page.locator('.entry-actions .btn.armed').click()
+    expect(await waitFor(() => new URL(page.url()).pathname === '/type/network-node')).toBe(true)
+    expect(await waitFor(() => !installedOf(app).some((row) => row.id === DESK_ID))).toBe(true)
+    expect(existsSync(fileOf(app, 'grants.json')) ? JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')).grants : []).toEqual([])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('says why Orivon turned an integration off, and gives it no switch and no way to be allowed anywhere, while Remove stays', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    await turnOff(app, { [DESK_ID]: 'It sent addresses away.' })
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await page.locator('.entry-turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
+    expect(await page.locator('#section-health .entry-state').count()).toBe(0)
+    expect(await page.locator('#section-grants .switch').count()).toBe(0)
+    expect(await page.locator('#section-private-windows').count()).toBe(0)
+    expect(await page.locator('#section-uses .link-btn').count()).toBe(0)
+    expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
+    expect(await request(page, { type: 'setState', id: DESK_ID, key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('gives a built-in the same page with its switch and no Remove, the sites that use it, and Restart for a node Orivon runs', async () => {
+  const { app, chrome } = await launch()
+  try {
+    await registerBareSite(app, 'https://used.example', 'used')
+    expect(await app.evaluate(() => (globalThis as unknown as { __orivonDevGrantCode?: unknown }).__orivonDevGrantCode !== undefined)).toBe(true)
+    expect(await grantCode(app, 'https://used.example', READ, ['read'])).toEqual(['read'])
+    const page = await openEntry(app, chrome, HELIOS)
+    expect(await page.locator('h2.type-title').textContent()).toBe('Ethereum light client')
+    expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L2 · Orivon')
+    expect(await page.locator('#section-provides .verification').count()).toBe(0)
+    expect(await page.locator('#section-grants').count()).toBe(0)
+    expect(await page.locator('#section-updates p').textContent()).toBe('Ships with Orivon')
+    expect(await page.locator('.entry-actions').count()).toBe(0)
+    expect(await waitFor(async () => (await texts(page, '#section-used-by .entry-site-name')).join() === 'used.example')).toBe(true)
+    expect(await page.locator('#section-health .entry-state input').getAttribute('aria-label')).toMatch(/ is (on|off)$/)
+
+    // A built-in runs in a private window unless the person says otherwise.
+    const box = page.locator('#section-private-windows .private-switch input')
+    expect(await box.isChecked()).toBe(true)
+    expect(await page.locator('#section-private-windows').textContent()).toContain('Orivon runs it there too.')
+
+    expect(await page.locator('#section-health').getByRole('button', { name: 'Restart' }).count()).toBe(1)
+
+    // A node Orivon runs on this computer can be restarted from its page.
+    const node = await openEntry(app, chrome, 'builtin:ipfs-node')
+    const restart = node.locator('#section-health').getByRole('button', { name: 'Restart' })
+    expect(await restart.count()).toBe(1)
+    await restart.click()
+    expect(await waitFor(async () => (await restart.count()) === 1)).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('reads the built-in Bitcoin node\'s page with the level Orivon gives it', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openEntry(app, chrome, 'builtin:esplora')
+    expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads the answer to Allow in private windows in a private window and changes nothing there', async () => {
+  const home: { dir: string } = { dir: '' }
+  const { app, chrome } = await launch({ args: ['--orivon-private'], seedProfile: (dir: string) => { home.dir = dir; seedDesk(dir, {}, [DESK_ID]) } })
+  try {
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await page.locator('#section-private-windows .private-switch').count()).toBe(0)
+    expect(await page.locator('#section-private-windows .private-state').textContent()).toBe('Allowed in private windows')
+    expect(await page.locator('#section-private-windows .change-elsewhere').textContent()).toBe('Change this in a normal window.')
+    expect(await page.locator('.entry-actions').count()).toBe(0)
+
+    expect(await request(page, { type: 'setPrivateWindows', id: DESK_ID, allowed: false })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await request(page, { type: 'setPrivateWindows', id: HELIOS, allowed: false })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await request(page, { type: 'remove', id: DESK_ID })).toEqual({ ok: false, reason: 'private-session' })
+    expect(JSON.parse(readFileSync(join(home.dir, 'integrations', 'installed.json'), 'utf8')).entries.find((row: { id: string }) => row.id === DESK_ID).privateWindows).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

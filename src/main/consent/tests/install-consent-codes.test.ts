@@ -70,7 +70,7 @@ describe('grantAllowedCodes', () => {
   it('grants remembered, asked at install', () => {
     const calls: BrokerCall[] = []
     grantAllowedCodes(brokerOf(codes.plan, calls), APP, codes)
-    expect(calls).toEqual([{ method: 'use.grant', origin: APP, args: [codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true }] }])
+    expect(calls).toEqual([{ method: 'use.grant', origin: APP, args: [codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true, givenUnder: 'checked' }] }])
   })
 
   it('grants nothing for no answer, or an answer with no group', () => {

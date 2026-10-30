@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS } from '../load-choices.js'
+import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS, rowKnownIn } from '../load-choices.js'
 
 const dirs: string[] = []
 function tempFile (contents?: string): string {
@@ -44,6 +44,20 @@ describe('LoadChoicesStore', () => {
     expect(store.setFrom('https://pick.eth/page', 'ipfs-node')).toBe(false)
     expect(store.setCrossCheck('not a url', true)).toBe(false)
     expect(store.get(SITE)).toEqual({ crossCheck: false })
+  })
+
+  it('takes the id of an installed source as a row, and a row of the registry only while the registry holds it', () => {
+    const installed = 'https://source.example#mirror'
+    expect(new LoadChoicesStore(null).setFrom(SITE, installed)).toBe(true)
+    const held = new Set(['ipfs-node', installed])
+    const store = new LoadChoicesStore(null, (row) => held.has(row))
+    expect(store.setFrom(SITE, installed)).toBe(true)
+    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.get(SITE)).toEqual({ from: installed, crossCheck: false })
+    held.delete(installed)
+    expect(store.get(SITE)).toEqual({ crossCheck: false })
+    held.add(installed)
+    expect(store.get(SITE)).toEqual({ from: installed, crossCheck: false })
   })
 
   it('forgets one site, or all of them, and says so to a listener', () => {
@@ -145,6 +159,30 @@ describe('LoadChoicesStore', () => {
       expect(store.get('https://badrow.eth')).toEqual({ crossCheck: true })
       for (const dropped of ['https://empty.eth', 'https://falsy.eth', 'https://path.eth', 'https://list.eth']) expect(store.get(dropped)).toEqual({ crossCheck: false })
     })
+  })
+})
+
+describe('rowKnownIn', () => {
+  const source = (id: string, order: number) => ({ id, key: 'ipfs', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
+  const held = [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)]
+
+  it('knows the rows of the registry\'s load order, and not a row it does not hold', () => {
+    const known = rowKnownIn({ entries: () => held, revocationOf: () => undefined })
+    expect(known('ipfs-node')).toBe(true)
+    expect(known('https')).toBe(true)
+    expect(known('swarm-node')).toBe(false)
+  })
+
+  it('does not know a row of a source Orivon turned off', () => {
+    const known = rowKnownIn({ entries: () => held, revocationOf: (entry) => entry.id === 'builtin:load-https' ? 'Turned off.' : undefined })
+    expect(known('ipfs-node')).toBe(true)
+    expect(known('https')).toBe(false)
+  })
+
+  it('knows any row id the table can spell until the registry is there', () => {
+    const known = rowKnownIn(undefined)
+    expect(known('swarm-node')).toBe(true)
+    expect(known('not-a-row')).toBe(false)
   })
 })
 
@@ -305,6 +343,20 @@ describe('the grants a person confirmed for a site', () => {
     await store.flush()
     expect(store.persistent).toBe(false)
     expect(store.confirmedGrants(SITE, 'https')).toEqual([KEY])
+  })
+
+  it('keeps a confirmation for a load an Ethereum node pointed at apart from the two web transports, and reads it back from the file', async () => {
+    const file = tempFile()
+    const store = new LoadChoicesStore(file)
+    store.confirmGrants(SITE, [KEY], 'node')
+    store.confirmGrants(SITE, [OTHER], 'https')
+    await store.flush()
+    expect(store.confirmedGrants(SITE, 'node')).toEqual([KEY])
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([OTHER])
+    expect(store.confirmedGrants(SITE, 'http')).toEqual([])
+    const again = new LoadChoicesStore(file)
+    expect(again.confirmedGrants(SITE, 'node')).toEqual([KEY])
+    expect(again.confirmedGrants(SITE, 'https')).toEqual([OTHER])
   })
 
   it('keeps a confirmation for the transport it was given over, and none covers the other', () => {

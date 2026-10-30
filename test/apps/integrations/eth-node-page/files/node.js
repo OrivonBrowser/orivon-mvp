@@ -1,5 +1,7 @@
 // An Ethereum read node that is a page: it answers ETH_NET_0_1_READONLY from a static map of one chain, and a few addresses make
-// it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse).
+// it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse). It
+// refuses what the standard's tests ask it to refuse: an address that is none and a range of logs it will not scan. A site that
+// carries a table of calls (table.js) also answers `call` from it, and follows an offchain lookup the way the standard has a node do.
 const CHAIN_ID = 1
 const HEAD = 19_000_000
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -18,9 +20,9 @@ const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [] }
+const state = { started: [], aborted: [], nested: [], calls: [], gateway: [], blocks: [] }
 window.nodeState = () => state
-window.resetNodeState = () => { state.started.length = 0; state.aborted.length = 0; state.nested.length = 0; return true }
+window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
 const refuse = (code, message) => Object.assign(new Error(message), { code })
 
@@ -67,6 +69,82 @@ async function ownScore () {
 
 const unknown = () => { throw refuse('unavailable', 'this node does not hold that') }
 
+/** The calls this site answers, and the chain around them: written by the site's files (table.js), empty when it has none. */
+const TABLE = window.callTable ?? { head: HEAD, gateways: [], calls: {} }
+/** The most lookups the standard has a node follow in one call. */
+const MAX_LOOKUPS = 4
+
+const hexOf = (value) => typeof value === 'string' ? value.toLowerCase() : `0x${Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+const bytesOf = (hex) => Uint8Array.from((hex.slice(2).match(/../g) ?? []), (pair) => Number.parseInt(pair, 16))
+const answer = (fields) => ({ data: null, revert: null, offchainLookup: null, ...fields })
+
+/** Stands in for the fetch of a lookup: the address is checked against the table and nothing goes over a socket. A lookup to an address the table does not list is a gateway that is down. */
+function fetchedFromGateway (url) {
+  state.gateway.push(url)
+  if (typeof url !== 'string' || !url.startsWith('https://')) throw refuse('invalid', 'a lookup is fetched over https only')
+  if (!TABLE.gateways.includes(url)) throw refuse('unavailable', 'the gateway did not answer')
+}
+
+/**
+ * Answers a call from the table. A call that reverts with an offchain lookup is answered with the revert when it is told to follow
+ * nothing; told to follow, the node fetches each address the lookup names (a batch names many, and at most four are followed in one
+ * call) and answers the result the lookup comes to.
+ */
+function call (_context, transaction, _block, options) {
+  const data = hexOf(transaction?.data ?? new Uint8Array())
+  const follow = options?.ccipRead === true
+  state.calls.push({ data, ccipRead: follow })
+  const entry = TABLE.calls[data]
+  if (entry === undefined) return answer({ revert: new Uint8Array() })
+  if (entry.data !== undefined) return answer({ data: bytesOf(entry.data) })
+  if (entry.revert !== undefined) return answer({ revert: bytesOf(entry.revert) })
+  const { lookup } = entry
+  if (!follow) return answer({ offchainLookup: bytesOf(lookup.revert) })
+  if (lookup.urls.length > MAX_LOOKUPS) throw refuse('limit', `a call follows at most ${String(MAX_LOOKUPS)} lookups`)
+  for (const url of lookup.urls) fetchedFromGateway(url)
+  return answer({ data: bytesOf(lookup.final) })
+}
+
+/** The newest block the table's chain has. */
+function block (_context, tag) {
+  state.blocks.push(tag)
+  return {
+    number: TABLE.head,
+    hash: `0x${'ab'.repeat(32)}`,
+    parentHash: `0x${'00'.repeat(32)}`,
+    timestamp: 1_700_000_000,
+    gasLimit: 30_000_000,
+    gasUsed: 21_000,
+    baseFeePerGas: null,
+    miner: '0x00000000000000000000000000000000000000a1',
+    transactions: []
+  }
+}
+
+/** The widest range of blocks one log query may cover. */
+const MAX_LOG_RANGE = 1024
+
+/** It holds no logs, and it refuses a range wider than it will scan before it says so: the refusal the standard's tests ask of a node. */
+function logs (_context, filter) {
+  const from = Number.parseInt(filter?.fromBlock ?? '0x0', 16)
+  const to = Number.parseInt(filter?.toBlock ?? '0x0', 16)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw refuse('invalid', 'not a block range')
+  if (to - from > MAX_LOG_RANGE) throw refuse('limit', 'that range is wider than this node scans')
+  return unknown()
+}
+
+/** What `provide` says to an attempt, for a spec to read with the host seam's `call`: the code it threw, or `ok`. */
+window.tryProvide = ({ code, names }) => {
+  const implementation = {}
+  for (const name of names) implementation[name] = () => 0
+  try {
+    window.orivonIntegration.provide(code, implementation)
+    return 'ok'
+  } catch (error) {
+    return typeof error?.code === 'string' ? error.code : 'unknown'
+  }
+}
+
 window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
@@ -86,13 +164,13 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   gasPrice: () => '0x3b9aca00',
   getCode: unknown,
   getStorageAt: unknown,
-  call: unknown,
+  call,
   estimateGas: unknown,
   maxPriorityFeePerGas: unknown,
   feeHistory: unknown,
-  getBlock: unknown,
+  getBlock: block,
   getTransaction: unknown,
   getTransactionReceipt: unknown,
-  getLogs: unknown,
+  getLogs: logs,
   getProof: unknown
 })

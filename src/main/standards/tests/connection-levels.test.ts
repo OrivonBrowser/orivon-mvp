@@ -119,6 +119,26 @@ describe('the connection levels of installed providers', () => {
     expect(await levels.refresh('node')).toBe('not rated')
   })
 
+  it('rates content that is not installed yet: asks the score providers about it, then answers what they settled', async () => {
+    const { levels, asked } = sourced({}, { [PINNED]: ATTILA })
+    expect(await levels.refreshContent(PINNED, 3000)).toEqual(ATTILA)
+    expect(asked).toEqual([{ id: PINNED, waitMs: 3000 }])
+  })
+
+  it('says "not rated" for content nobody rated, with no source, and when the source fails', async () => {
+    expect(await sourced({}, {}).levels.refreshContent(PINNED)).toBe('not rated')
+    expect(await createConnectionLevels().refreshContent(PINNED)).toBe('not rated')
+    const levels = createConnectionLevels()
+    levels.attach({ contentIdOf: () => undefined, ask: async () => { throw new Error('the provider is down') }, known: () => undefined })
+    expect(await levels.refreshContent(PINNED)).toBe('not rated')
+  })
+
+  it('does not let a curated rating of a provider stand in for the rating of content', async () => {
+    const { levels } = sourced({ node: PINNED }, {})
+    levels.rate('node', { level: 2, by: 'Orivon' })
+    expect(await levels.refreshContent(PINNED)).toBe('not rated')
+  })
+
   it('forgets a curated rating and leaves what the score providers hold to them, who withdraw it themselves', async () => {
     const { levels, settled } = sourced({ node: PINNED }, { [PINNED]: ATTILA })
     levels.rate('node', { level: 2, by: 'Orivon' })
@@ -128,5 +148,60 @@ describe('the connection levels of installed providers', () => {
     expect(levels.levelOf('node')).toEqual(ATTILA)
     settled.delete(PINNED)
     expect(levels.levelOf('node')).toBe('not rated')
+  })
+})
+
+describe('a provider that shows the level of the one answering beside it', () => {
+  const PINNED = 'sha256:' + 'ab'.repeat(32)
+  const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
+
+  it('shows the level of whichever provider `of` names at the time it is read, and "not rated" while it names none', () => {
+    const levels = createConnectionLevels()
+    levels.rate('helios', { level: 2, by: 'Orivon' })
+    levels.rate('mine', { level: 4, by: 'Attila' })
+    let answering: string | undefined = 'helios'
+    levels.follow('prices', () => answering)
+    expect(levels.levelOf('prices')).toEqual({ level: 2, by: 'Orivon' })
+    answering = 'mine'
+    expect(levels.levelOf('prices')).toEqual({ level: 4, by: 'Attila' })
+    answering = undefined
+    expect(levels.levelOf('prices')).toBe('not rated')
+    answering = 'unknown'
+    expect(levels.levelOf('prices')).toBe('not rated')
+  })
+
+  it('asks the score providers about the provider it follows, and shows what they settle', async () => {
+    const settled = new Map<string, ConnectionRating>()
+    const asked: string[] = []
+    const levels = createConnectionLevels()
+    levels.attach({
+      contentIdOf: (providerId) => providerId === 'mine' ? PINNED : undefined,
+      ask: async (id) => { asked.push(id); settled.set(id, ATTILA) },
+      known: (id) => settled.get(id)
+    })
+    levels.follow('prices', () => 'mine')
+    expect(levels.levelOf('prices')).toBe('not rated')
+    expect(await levels.refresh('prices', 1500)).toEqual(ATTILA)
+    expect(asked).toEqual([PINNED])
+    expect(levels.levelOf('prices')).toEqual(ATTILA)
+  })
+
+  it('keeps a level of its own over the one it follows, and stops after a few hops so two that follow each other rate nothing', () => {
+    const levels = createConnectionLevels()
+    levels.rate('helios', { level: 2, by: 'Orivon' })
+    levels.rate('prices', { level: 1, by: 'Orivon' })
+    levels.follow('prices', () => 'helios')
+    expect(levels.levelOf('prices')).toEqual({ level: 1, by: 'Orivon' })
+    levels.follow('a', () => 'b')
+    levels.follow('b', () => 'a')
+    expect(levels.levelOf('a')).toBe('not rated')
+  })
+
+  it('stops following when it is forgotten', () => {
+    const levels = createConnectionLevels()
+    levels.rate('helios', { level: 2, by: 'Orivon' })
+    levels.follow('prices', () => 'helios')
+    levels.forget('prices')
+    expect(levels.levelOf('prices')).toBe('not rated')
   })
 })

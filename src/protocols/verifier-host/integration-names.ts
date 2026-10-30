@@ -7,8 +7,7 @@ import type { Protocol } from '../protocol.js'
 import { MAX_NODE_NAME, ResolutionError, integrationSourceName, mostSpecificFailure } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { createIntegrationResolver } from './integration-resolver.js'
-import { createNamesAsker } from './names-asker.js'
-import type { NamesAsker } from './names-asker.js'
+import type { NodeAsker } from './node-asker.js'
 import { MAX_NAME_RESOLVERS, NAME_HANDLE_PATTERN } from './protocol.js'
 import type { FromHost, NameResolverEntry } from './protocol.js'
 
@@ -17,8 +16,8 @@ export interface IntegrationNames {
   readonly entries: () => readonly NameResolverEntry[]
   /** The person's order changed. */
   readonly set: (entries: readonly NameResolverEntry[]) => void
-  /** Main's answers to the calls the host made. */
-  readonly asker: NamesAsker
+  /** The way to the resolvers, which only main reaches; the asker the host's other calls to main go through. */
+  readonly asker: Pick<NodeAsker, 'ask'>
 }
 
 const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
@@ -39,9 +38,9 @@ function wellFormed (list: readonly unknown[]): NameResolverEntry[] {
   return kept
 }
 
-export function createIntegrationNames (initial: readonly NameResolverEntry[] | undefined, post: (message: FromHost) => void): IntegrationNames {
+export function createIntegrationNames (initial: readonly NameResolverEntry[] | undefined, asker: Pick<NodeAsker, 'ask'>): IntegrationNames {
   let entries = wellFormed(initial ?? [])
-  return { entries: () => entries, set: (next) => { entries = wellFormed(next) }, asker: createNamesAsker(post) }
+  return { entries: () => entries, set: (next) => { entries = wellFormed(next) }, asker }
 }
 
 export interface IntegrationNamesRoute {

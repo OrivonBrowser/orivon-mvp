@@ -42,6 +42,8 @@ export interface ChannelDeps {
   /** The module code a provided code belongs to (a profile removed). */
   readonly moduleOf: (code: string) => string | undefined
   readonly strike: (reason: string) => void
+  /** The component's background instance ended by itself, in this failure or by returning. */
+  readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   readonly now?: () => number
   readonly provideWaitMs?: number
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
@@ -280,6 +282,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'ready': onReady(message); return
       case 'reply': onReply(message); return
       case 'tunnel-opened': return
+      case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
       case 'call-code': {
         if (outbound.has(message.id)) {

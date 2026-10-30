@@ -14,15 +14,15 @@
 // the same check handler with the same details a picked one does, so the
 // drop exercises the gate itself; only the dialog is left out.
 //
-// Hermetic: one throwaway server on loopback and one temp directory.
+// Hermetic: one throwaway server on loopback and one scratch directory.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, evaluateRetrying } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
+import { pickableDir } from '../support/pickable-dir.js'
 
 const HOST = '127.0.0.1'
 // 8872-8884 are taken by the fixture apps and the other e2e files.
@@ -61,7 +61,7 @@ it('lets an ordinary website read and write a file the person handed it, and ref
   await runPhase('file-system-access', async (check) => {
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     let server: Server | undefined
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-fsa-e2e-'))
+    const dir = pickableDir('orivon-fsa-e2e-')
     const file = join(dir, 'export.txt')
     const folder = join(dir, 'folder')
     const inner = join(folder, 'inner.txt')

@@ -9,6 +9,7 @@ import { effectiveEthServers } from '../eth-servers.js'
 import { ListeningGate } from '../listening-gate.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
+import hoodiShipped from '../hoodi-checkpoint.json'
 import { ethTestSeam } from '../test-seam.js'
 import type { EthTestSeam } from '../test-seam.js'
 import type { VerifierStore } from '../verifier-store.js'
@@ -20,7 +21,7 @@ vi.mock('../host-proxy.js', () => ({
   recordHttpDirectFor: vi.fn(async () => false),
   tunnelProfileFronts: async () => ({})
 }))
-vi.mock('../test-seam.js', () => ({ ethTestSeam: vi.fn(() => undefined) }))
+vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, gateways: undefined, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
 
@@ -68,6 +69,7 @@ describe('buildHostConfig', () => {
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
+    installedSources: { forHost: () => [], gatherForHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
@@ -77,6 +79,8 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    ethProviders: () => undefined,
+    ethTestnets: () => false,
     throughTunnel: () => {}
   })
 
@@ -123,6 +127,28 @@ describe('buildHostConfig', () => {
     expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
   })
 
+  it('hands the host no test network unless the person has them on, whatever a test seam names for them', async () => {
+    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
+    expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()
+  })
+
+  it('hands the host the test networks while they are on: the reason for each when the light client is off, a client for each when it is not, and the seam\'s endpoints', async () => {
+    const on = (switchedOff: boolean): HostConfigInputs => ({ ...inputs('node'), lightClientSwitchedOff: () => switchedOff, ethTestnets: () => true })
+    const off = (await buildHostConfig(on(true))).ethTestnets
+    expect(off?.clients).toEqual({})
+    expect(off?.off?.sepolia).toMatch(/switched off/)
+    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { hoodi: 'http://127.0.0.1:8547' } }))
+    expect((await buildHostConfig(on(true))).ethTestnets?.fixtureRpcs).toEqual({ hoodi: 'http://127.0.0.1:8547' })
+    vi.useFakeTimers({ now: new Date((hoodiShipped.timestamp + 86_400) * 1000), toFake: ['Date'] })
+    try {
+      const renewal = { start: () => undefined, chooseForStart: () => ({ ok: false, problem: 'clock-behind' }), problem: () => undefined } as unknown as CheckpointRenewal
+      const running = (await buildHostConfig({ ...on(false), renewal })).ethTestnets
+      expect(running?.clients.hoodi).toMatchObject({ network: 'hoodi', checkpoint: hoodiShipped.root })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
     expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
     chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
@@ -141,10 +167,41 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
   })
 
+  it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
+    const providers = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => providers })).ethProviders).toEqual(providers)
+    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
+  })
+
+  it('reads the Ethereum nodes after everything it awaits, so a change that arrives while it waits is in the list', async () => {
+    let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
+    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
+  })
+
   it('gives the node while its row is Ask, and none while it is Off', async () => {
     const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', mode) })
     expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()
     expect((await buildHostConfig(withMode('off'))).ipfsNode).toBeUndefined()
+  })
+
+  it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).endpointSources).toBeUndefined()
+    const sources = [{ row: 'https://source.example#mirror', record: 'ipfs' as const, endpoint: 'https://gateway.example', name: 'Example mirror' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources).toEqual(sources)
+    vi.mocked(ethTestSeam).mockReturnValue(seam())
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources, 'a test build serves them too').toEqual(sources)
+  })
+
+  it('hands the host the sources that run as pages with the salt their keys are made with, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).gather).toBeUndefined()
+    const sources = [{ row: 'https://source.example#arw', record: 'arw' as const, name: 'Example Arweave source' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => sources } })).gather).toEqual({ sources, partitionSalt: 'salt' })
+  })
+
+  it('says for each tunnel whether the sources that run as pages may serve its websites', async () => {
+    const config = await buildHostConfig(inputs('node'))
+    expect(Object.keys(config.tunnelSitesReadIntegrations ?? {}).sort()).toEqual(['integration', 'nym', 'socks5'])
   })
 
   it('gives no node when the person reads IPFS from gateways', async () => {

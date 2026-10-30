@@ -15,7 +15,7 @@ shows a high one as medium; `score-softening.ts` answers, per site, whether that
 Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
-become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
+become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
 a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
@@ -32,6 +32,8 @@ question.
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
+[`../verifier/`](../verifier/) (`name-evidence.ts`'s `loadedUnder` and `verifier-subsystem.ts`, which `code-grant-subsystem.ts` and `code-grant-request.ts` ask whether the load was checked; with [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), the origin a verifier load is named by),
+[`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
 [`../../trust/warning-words.ts`](../../trust/warning-words.ts) (`warningFacts`, the red line a question leads its facts with when a provider warns about the asker, `./code-grant-words.ts`, `./install-consent-panel.ts`, `./request-grant-prompt.ts` and `../integrations/install-prompt.ts`) and [`../../trust/score-mix.ts`](../../trust/score-mix.ts) (`MixWarning`, type only),
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
@@ -69,6 +71,18 @@ and, when the caller asks for it, the badge the question panel draws beside the 
 (`softeningFromContext` is the narrow projection the surfaces that need only the level use). `grant-level.ts`'s
 `shownGrantRisk` is the risk a row is drawn with, and the chip and the double press of a question read it. Nothing in the broker reads it. The wording still decides which row carries
 the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
+
+**An update that asks for more is asked about what the person holds or has not refused, and a refusal stays refused.**
+`../../loader/update-route.ts` hands `update-outcomes.ts` the declared set without a kind the person switched off or denied
+and holds nothing of; the question lists those kinds (the ones already allowed in full marked, so the new row stands out), an
+Allow grants those and retires the refusal of those, and every other refusal stands. `app.requestGrant` writes the refusal of a
+pressed Deny into the same record (`request-grant.ts`; Escape, a withdrawn question and a page that left write nothing), so a
+page that loops on it meets a closed door; the site-info switch turns the capability on again and retires the refusal. A Deny of
+more than is held keeps what is held: the held patterns still resolve true with no question, the wider ones false, and turning
+the capability off then on gives the whole declared set. The update
+question carries the risk chip and asks for a second press on Allow when a row is high or severe, as `app.requestGrant`'s does.
+It is about files nobody has judged, so a Level 4 the shield shows for the files pinned now softens nothing there and draws no
+badge; a provider's warning about the site still leads it, and only a developer's override of the site's level softens.
 
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
 only; the list it renders is computed in none of the wording files.** The extensions disclosure
@@ -211,6 +225,14 @@ no grant changed; it answers `load: true` with the keys left on (`kept`) and off
 and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
 page lands on the safe answer. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
 `confirmGrants`.
+
+The question may carry a second list, `others`: the groups of standard codes at a broad risk that the site was given while its files were checked
+(`HeldRow`: its key, its words, the code under them and the risk the one risk table gives it). They follow the capability grants, every switch on, and
+`kept` and `dropped` name keys of both lists, so the caller revokes each through the kind it belongs to.
+
+**A code grant records the kind of source the page came from.** `code-grant-request.ts` reads `loadedUnder(origin)` before it shows the question and
+returns it as `givenUnder` on the answer, which the broker's `use.request` records beside the grant; a question for a page that did not come from the verifier,
+or one that cannot be read, records nothing.
 
 **The code-grant question is the same for every code, and the page learns nothing before the answer.** `code-grant-words.ts` draws a row
 for each group of each code the site asked for and has not been answered about, with `Answered by <provider> (<where>) · Connection L<n> ·

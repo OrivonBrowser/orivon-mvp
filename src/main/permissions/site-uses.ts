@@ -74,19 +74,24 @@ export function useFactsOf (standards: Pick<StandardsService, 'view' | 'provider
   }
 }
 
-function rowOf (grant: CodeGrant, factsOf: UseFactsOf): CodeUseRow {
+/** The source that answered the site's last call of a group, when a provider of the browser noted it: the person is told, the page never is. */
+export type ServedByOf = (code: string, group: string) => string | undefined
+
+function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf): CodeUseRow {
   const facts = factsOf(grant.code, grant.group)
   const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, on: true }
   if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, provider: NO_PROVIDER }
-  return { ...base, icon: facts.icon, words: `${facts.title} (${grant.group})`, detail: facts.detail, provider: facts.provider ?? NO_PROVIDER }
+  const served = servedBy(grant.code, grant.group)
+  const provider = facts.provider ?? NO_PROVIDER
+  return { ...base, icon: facts.icon, words: `${facts.title} (${grant.group})`, detail: facts.detail, provider: served === undefined ? provider : `${provider}, last answered by ${served}` }
 }
 
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
 const byCodeThenGroup = (a: CodeUseRow, b: CodeUseRow): number => compare(a.code, b.code) || compare(a.group, b.group)
 
 /** One row for each group the site holds, by code and then group. */
-export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf): readonly CodeUseRow[] {
-  return grants.map((grant) => rowOf(grant, factsOf)).sort(byCodeThenGroup)
+export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, servedBy: ServedByOf = () => undefined): readonly CodeUseRow[] {
+  return grants.map((grant) => rowOf(grant, factsOf, servedBy)).sort(byCodeThenGroup)
 }
 
 /** The rows the person switched off while this popover has been open, which are no longer grants. */

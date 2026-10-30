@@ -6,15 +6,15 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { createIntegrationResolver, recordsOfReply } from '../integration-resolver.js'
 import type { IntegrationResolverOptions } from '../integration-resolver.js'
-import { createNamesAsker, NamesCallFailed } from '../names-asker.js'
-import type { NamesCall } from '../names-asker.js'
+import { createNodeAsker, NodeCallFailed } from '../node-asker.js'
+import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
 const SOURCE = { via: 'integration', provider: 'Fixture names', proven: false }
 
-type Ask = (call: NamesCall, signal?: AbortSignal) => Promise<unknown>
+type Ask = (call: NodeCall, signal?: AbortSignal) => Promise<unknown>
 
 function resolverOver (ask: Ask, entries: readonly NameResolverEntry[] = [ENTRY], overrides: Partial<IntegrationResolverOptions> = {}) {
   return createIntegrationResolver({ namespace: '.fixturens', entries: () => entries, asker: { ask }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, ...overrides })
@@ -123,11 +123,11 @@ describe('the resolver of a namespace', () => {
     const other: NameResolverEntry = { namespace: '.sol', handle: 'r2', name: 'Other', reaches: false }
     const second: NameResolverEntry = { ...ENTRY, handle: 'r3', name: 'Second' }
     await resolverOver(ask, [ENTRY, other, second]).resolve('site.fixturens')
-    expect(ask.mock.calls.map(([call]) => [call.provider, call.name, call.onBehalfOf])).toEqual([['r1', 'site.fixturens', 'load of site.fixturens'], ['r3', 'site.fixturens', 'load of site.fixturens']])
+    expect(ask.mock.calls.map(([call]) => [call.provider, call.args[0], call.onBehalfOf])).toEqual([['r1', 'site.fixturens', 'load of site.fixturens'], ['r3', 'site.fixturens', 'load of site.fixturens']])
   })
 
   it('answers with the first resolver that has records, and goes on past one that has none or fails', async () => {
-    const replies: Record<string, unknown> = { r1: { ownerDefault: null, records: [] }, r2: new NamesCallFailed('unavailable', 'down'), r3: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } }
+    const replies: Record<string, unknown> = { r1: { ownerDefault: null, records: [] }, r2: new NodeCallFailed('unavailable', 'down'), r3: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } }
     const asked: string[] = []
     const ask: Ask = async (call) => {
       asked.push(call.provider)
@@ -143,7 +143,7 @@ describe('the resolver of a namespace', () => {
 
   it('answers a name nobody has records for with none, and a name nobody answered for with a failure', async () => {
     expect(await resolverOver(answering({ ownerDefault: null, records: [] })).resolve('site.fixturens')).toEqual([])
-    const down: Ask = async () => { throw new NamesCallFailed('timeout', 'slow') }
+    const down: Ask = async () => { throw new NodeCallFailed('timeout', 'slow') }
     await expect(resolverOver(down).resolve('site.fixturens')).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, did not answer in time' })
   })
 
@@ -205,13 +205,13 @@ describe('a reply that comes after the deadline', () => {
     vi.useFakeTimers()
     try {
       const posted: FromHost[] = []
-      const asker = createNamesAsker((message) => { posted.push(message) })
+      const asker = createNodeAsker((message) => { posted.push(message) })
       const resolver = createIntegrationResolver({ namespace: '.fixturens', entries: () => [ENTRY], asker, tunnelled: false, allowLoopback: false, budgetMs: () => 5_000 })
       const outcome = resolver.resolve('site.fixturens').then(() => 'mounted', (error: unknown) => error)
       const call = posted[0]
-      expect(call).toMatchObject({ type: 'names-call', provider: 'r1', deadlineMs: 5_000 })
+      expect(call).toMatchObject({ type: 'code-call', code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', deadlineMs: 5_000 })
       await vi.advanceTimersByTimeAsync(5_001)
-      asker.reply({ type: 'names-reply', id: (call as { id: number }).id, ok: true, value: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } })
+      asker.reply({ type: 'code-reply', id: (call as { id: number }).id, ok: true, value: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } })
       const error = await outcome
       expect(error).toBeInstanceOf(ResolutionError)
       expect(error).toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, did not answer in time' })

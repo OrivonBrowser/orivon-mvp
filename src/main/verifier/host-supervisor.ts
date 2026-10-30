@@ -22,12 +22,18 @@ export interface SupervisorEvents extends ProcessEvents {
   sourceHeld?: (notice: SourceHeldNotice) => void
   /** A resolution began or stopped waiting on a standard code (`code-wait`), whom it serves in the host's words. */
   codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
+  /** The host asks a source that runs as a page for one step of a load (`gather-call`); the answer goes back with `send`. */
+  gatherCall?: (message: Extract<FromHost, { type: 'gather-call' }>) => void
+  /** The host no longer waits for the answer to a `gather-call`. */
+  gatherCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
-  /** The host asks an installed name resolver main reaches for it (`names-call`); the answer goes back as `names-reply`. */
-  namesCall?: (call: Omit<Extract<FromHost, { type: 'names-call' }>, 'type'>) => void
+  /** The host asks an Ethereum node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
+  codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
-  namesCancel?: (id: number) => void
+  codeCancel?: (id: number) => void
+  /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
 }
@@ -121,12 +127,15 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
-      case 'names-call': {
+      case 'code-call': {
         const { type: _type, ...call } = message
-        events.namesCall?.(call)
+        events.codeCall?.(call)
         break
       }
-      case 'names-cancel': events.namesCancel?.(message.id); break
+      case 'code-cancel': events.codeCancel?.(message.id); break
+      case 'gather-call': events.gatherCall?.(message); break
+      case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return

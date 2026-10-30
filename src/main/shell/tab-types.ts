@@ -51,7 +51,10 @@ export interface TabState {
    * redirect) and get "new tab" treatment on content that was never the
    * dashboard. Gated on TabRecord.isDashboardTab too (tabs.ts) -- set at
    * creation, and only ever flipped false, one-way, by a real navigation
-   * (repartitionView()), never from a URL a page can influence. */
+   * (repartitionView()), never from a URL a page can influence. That flag
+   * also makes the tab the new tab before the dashboard has committed an
+   * address (`url` is still empty), so the chrome never draws a tab it
+   * cannot tell is the new tab. */
   isNewTab: boolean
   /** The tab shown beside this one in a split, or null. */
   splitWith: string | null
@@ -79,6 +82,8 @@ export interface TabState {
   sharing?: DisplaySurfaceKind
   /** Another page is showing this tab's contents. Absent reads as false. */
   shared?: boolean
+  /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */
+  blankPage?: boolean
   /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`), or `direct`. Absent when it has none. */
   tunnelChoice?: TabTunnelChoice
 }
@@ -127,6 +132,8 @@ export interface ShellState extends TabsSnapshot {
   tunnel: TunnelMark | null
   /** The tunnel the active page goes through, when it is on one: what the tunnel button names. */
   tunnelVia: TunnelKind | null
+  /** Whether the tab in front is the one the tunnel button is about: its own tunnel choice decides where its sites go and the button opens the tab's list (`tunnel-popover-tab.ts`). Not so for an installed app, nor a page in a session an app or a temporary route made. */
+  tunnelByTab: boolean
   /** The dot on the Available networks button: green while a node runs, amber while one starts or syncs, red when one the person switched on failed, none when nothing runs. */
   networksDot: 'green' | 'amber' | 'red' | 'none'
   /** Which profile this window is, for the chip beside the menu. */
@@ -351,6 +358,10 @@ export interface TabRecord {
   reader?: { source: string, address?: string } | null
   /** The main frame's address while a navigation has started and not yet committed, failed or stopped (inflight-url.ts). Absent when none is in flight. */
   inflightUrl?: string
+  /** Where that navigation leads now: `inflightUrl`, or the address a redirect of it has led to. Absent when none is in flight. */
+  inflightTarget?: string
+  /** Set on a tab that began as a popup a page opened with an opener (`popup-with-opener.ts`): the view Chromium made for it. While that is still the tab's `view` and it has committed nothing, the page that opened it can write into its empty document, which `webContents.opener` cannot say once that page has cut the link. Absent on a tab the browser opened itself and on one a link with a target opened. */
+  popupWithOpener?: WebContentsView
   /** The temporary routed session this tab last left an app for, so Forward onto that page opens it in the same session and never directly (leaving-route.ts). */
   routedAway?: string
   /** The pages of the tab's history that its view does not hold (tab-outer-history.ts). Absent reads as none. */

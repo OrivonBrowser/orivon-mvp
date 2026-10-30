@@ -65,7 +65,17 @@ describe('the providers of integrations that run in a host of their own', () => 
     const { hosted, row } = setup()
     const provider = hosted.providerFor(row('mine') ?? (() => { throw new Error('no row') })())
     expect(provider).toMatchObject({ id: PRINCIPAL, name: 'MINE', codes: ['ETH_NET_0_1'] })
-    expect(provider?.where).toContain('site.example')
+    expect(provider?.where).toBe('a hidden page of site.example')
+  })
+
+  it('answer the groups of a code that the declaration provides, so a node declared for the read profile is never asked to send', () => {
+    const { hosted, service } = setup()
+    expect(service.install(installed(nodeDeclaration('wide', [READ, 'ETH_NET_0_1']), READ)).ok).toBe(true)
+    expect(service.install(installed(nodeDeclaration('both', [READ, 'BTC_NET_0_1']), READ)).ok).toBe(true)
+    const providerOf = (id: string) => hosted.providerFor(service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)!)
+    expect(providerOf('mine')?.groups).toEqual({ ETH_NET_0_1: ['read'] })
+    expect(providerOf('wide')?.groups).toEqual({ ETH_NET_0_1: ['read', 'broadcast'] })
+    expect(providerOf('both')?.groups).toEqual({ ETH_NET_0_1: ['read'], BTC_NET_0_1: ['read', 'broadcast'] })
   })
 
   it('make none for a built-in, and none for a declaration that provides no code', () => {
@@ -85,7 +95,7 @@ describe('the providers of integrations that run in a host of their own', () => 
     expect(service.install(installed(component, 'CALC_0_1@site.eth')).ok).toBe(true)
     const row = service.entries().find((entry) => entry.id === `${ORIGIN}#wasm`)
     expect(row).toBeDefined()
-    expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'] })
+    expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'], where: 'a hidden program of site.example' })
   })
 })
 
@@ -123,5 +133,47 @@ describe('the channel of a host', () => {
     observers[0]?.(integrationPrincipal(ORIGIN, 'gone') ?? '', doc.adapter)
     expect(log.join()).toContain('has no channel')
     await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('the channel of a node an install is testing', () => {
+  const TESTED = integrationPrincipal(ORIGIN, 'tested') ?? ''
+
+  it('is made from what the install expects of it, before any row of it exists, and not once the expectation is withdrawn', () => {
+    const { hosted, doc, observers, log } = setup()
+    const withdraw = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+    observers[0]?.(TESTED, doc.adapter)
+    expect(log.join()).not.toContain('has no channel')
+    withdraw()
+    observers[0]?.(TESTED, document().adapter)
+    expect(log.join()).toContain('has no channel')
+  })
+
+  it('answers a call by the functions the install names for a code, where the browser\'s own standards do not hold it yet', async () => {
+    const call = (hosted: ReturnType<typeof setup>['hosted']) => hosted.hub.channelFor(TESTED).then((channel) => channel.call({ code: 'ETH_NET_0_1', fn: 'definedByTheSite', args: [], depth: 1, deadlineAt: Date.now() + 50, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 50 } }))
+    const named = setup({ ownerOfPort: TESTED })
+    named.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] }, (code) => code === READ ? ['definedByTheSite'] : [])
+    named.observers[0]?.(TESTED, named.doc.adapter)
+    named.doc.deliver({ type: 'ready', provides: [READ] })
+    void call(named.hosted).catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(named.doc.sent).toContainEqual(expect.objectContaining({ type: 'call', code: READ, fn: 'definedByTheSite' }))
+    const unnamed = setup({ ownerOfPort: TESTED })
+    unnamed.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+    unnamed.observers[0]?.(TESTED, unnamed.doc.adapter)
+    unnamed.doc.deliver({ type: 'ready', provides: [READ] })
+    await expect(call(unnamed.hosted)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('leaves the declaration of an installed integration to the registry, and a later expectation of the same principal alone', () => {
+    const { hosted, doc, observers, log } = setup()
+    const first = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+    const second = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+    first()
+    observers[0]?.(TESTED, doc.adapter)
+    expect(log.join()).not.toContain('has no channel')
+    second()
+    observers[0]?.(PRINCIPAL, document().adapter)
+    expect(log.join()).not.toContain('has no channel')
   })
 })

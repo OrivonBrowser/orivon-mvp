@@ -3,8 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_NAME_RESOLVERS } from '../../../protocols/verifier-host/protocol.js'
-import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
-import { createNameResolverService, createNameResolvers } from '../name-resolvers.js'
+import { createNameResolvers } from '../name-resolvers.js'
 
 const integration = (n: number): string => `integration:https://resolver${n}.example#names`
 const provider = (id: string, name: string, keys: readonly string[] | undefined): { id: string, name: string, keys?: readonly string[] } => ({ id, name, ...(keys === undefined ? {} : { keys }) })
@@ -91,21 +90,5 @@ describe('the installed name resolvers handed to the verifier host', () => {
     rows = []
     resolvers.changed()
     expect(resolvers.routeOf(first)).toBeUndefined()
-  })
-})
-
-describe('the service of the installed name resolvers', () => {
-  it('sends the host a list under the type it reads, and has no answer while the standards do not exist', () => {
-    const sent: ToHost[] = []
-    let standards: unknown
-    const made = createNameResolverService({ standardsOf: () => standards as never, reaches: () => false, send: (message) => sent.push(message) })
-    made.resolvers.changed()
-    expect(sent).toEqual([])
-    standards = { providers: { providersFor: () => [provider(integration(1), 'Fixture names', ['.fixturens'])] } }
-    made.resolvers.changed()
-    expect(sent).toHaveLength(1)
-    expect(sent[0]).toMatchObject({ type: 'name-resolvers', resolvers: [{ namespace: '.fixturens', name: 'Fixture names', reaches: false }] })
-    made.calls.answer({ id: 1, name: 'site.fixturens', deadlineMs: 1000, onBehalfOf: 'load of site.fixturens', provider: 'r00' })
-    expect(sent[1]).toEqual({ type: 'names-reply', id: 1, ok: false, code: 'invalid' })
   })
 })

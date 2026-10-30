@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
+import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
@@ -45,6 +46,10 @@ describe('expectedKeys', () => {
   it('lists nothing for a type whose key is not a code', () => {
     expect(expectedKeys('name-resolution', MODULES)).toEqual([])
   })
+
+  it('lists the record types a site can be loaded from for the sources of the load order', () => {
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+  })
 })
 
 describe('pageList', () => {
@@ -62,11 +67,51 @@ describe('pageList', () => {
     ])
   })
 
+  it('lists a record type no source gathers as an empty group of the load order, and one a source gathers as held', () => {
+    const gathering = seeded(
+      builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
+      builtIn('load-swarm-node', 'data-gathering', 'bzz'),
+      builtIn('load-https', 'data-gathering', 'https'),
+      builtIn('load-http', 'data-gathering', 'http')
+    )
+    const { groups } = pageList(gathering, MODULES)
+    const order = groups.filter((group) => group.type === 'data-gathering')
+    expect(order.filter((group) => group.empty).map((group) => group.key)).toEqual(['arw', 'magnet'])
+    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'https', 'http'])
+  })
+
+  it('keeps the place of a record type no source gathers out of every group, and sends it as a gap at its place in the list', () => {
+    const list = seeded(
+      builtIn('load-ipfs-node', 'data-gathering', 'ipfs', { position: 0 }),
+      builtIn('load-https', 'data-gathering', 'https', { position: 1 }),
+      builtIn('no-source-arw', 'data-gathering', 'arw', { state: 'off', placeholder: true, position: 1 }),
+      builtIn('no-source-magnet', 'data-gathering', 'magnet', { state: 'off', placeholder: true })
+    )
+    const { rows, groups, gaps } = pageList(list, MODULES)
+    expect(rows.map((row) => row.id)).toEqual(['builtin:load-ipfs-node', 'builtin:load-https'])
+    expect(gaps).toEqual([{ id: 'builtin:no-source-arw', key: 'arw', order: 1 }, { id: 'builtin:no-source-magnet', key: 'magnet', order: 3 }])
+    const emptied = (key: string): boolean | undefined => groups.find((group) => group.type === 'data-gathering' && group.key === key)?.empty
+    expect([emptied('arw'), emptied('magnet'), emptied('ipfs'), emptied('https')]).toEqual([true, true, false, false])
+    expect(groups.find((group) => group.key === 'arw')).toMatchObject({ canGoBack: false })
+  })
+
   it('lists a code the browser knows and no row answers as an empty group', () => {
     const { groups } = pageList(entries, MODULES)
-    const empty = groups.filter((group) => group.empty).map((group) => group.key)
+    const empty = groups.filter((group) => group.empty && group.type === 'network-node').map((group) => group.key)
     expect(empty).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1_READONLY'])
     expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
+  })
+
+  it('does not call a code unserved when a row listed under another key answers it', () => {
+    const modules: readonly ModuleFacts[] = [{ code: 'ETH_PRICE_0_1', title: 'Ether price', kind: 'network-node' }, { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node' }, { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }]
+    const prices = seeded(builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' }))
+    const groups = pageList(prices, modules).groups
+    expect(groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, answeredBy: 'Chainlink prices' })
+    expect(groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: true })
+    expect(groups.find((group) => group.key === 'ETH_PRICE_0_1')).not.toHaveProperty('answeredBy')
+    expect(pageList(prices, modules).rows[0]).toMatchObject({ note: 'through your Ethereum node' })
+    const off = prices.map((entry) => ({ ...entry, state: 'off' as const }))
+    expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true })
   })
 
   it('offers the way back only when the group is not at the built-in already', () => {
@@ -114,5 +159,24 @@ describe('pageList', () => {
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })
     const failing = pageList(entries, MODULES, (entry) => entry.id === 'builtin:ens' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry))
     expect(failing.rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
+  it('tells the page which code a row lacks a provider of and since when a row fails, and nothing else of its health', () => {
+    const health = (entry: (typeof entries)[number]): IntegrationHealth => entry.id === 'builtin:ens'
+      ? { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' }
+      : entry.id === 'builtin:ipfs-node' ? { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000, strikes: 3 } : defaultHealth(entry)
+    const rows = pageList(entries, MODULES, health).rows
+    expect(rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(rows.find((row) => row.id === 'builtin:ipfs-node')?.health).toEqual({ status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 })
+    expect(rows.find((row) => row.id === 'https://other.example#mynode')?.health).toEqual({ status: 'working' })
+  })
+
+  it('carries the endpoint of a data-gathering row that names one, and of no other row', () => {
+    const mirror = { type: 'data-gathering' as const, id: 'mirror', name: 'Example mirror', records: ['ipfs'], endpoint: 'https://gateway.example' }
+    const plain = { type: 'data-gathering' as const, id: 'plain', name: 'Plain', records: ['arw'] }
+    const rows = pageList(seeded(builtIn('ipfs-node', 'data-gathering', 'ipfs'), installed(mirror, 'ipfs'), installed(plain, 'arw')), MODULES).rows
+    expect(rows.find((row) => row.name === 'Example mirror')?.endpoint).toBe('https://gateway.example')
+    expect('endpoint' in (rows.find((row) => row.name === 'Plain') ?? {})).toBe(false)
+    expect('endpoint' in (rows.find((row) => row.builtIn) ?? {})).toBe(false)
   })
 })

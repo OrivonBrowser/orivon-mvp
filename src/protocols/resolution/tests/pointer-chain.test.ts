@@ -34,6 +34,16 @@ describe('pointerChainVerdict', () => {
     expect(pointerChainVerdict([onChainDnslink, dnslink])).toEqual({ verified: false, unverified: dnslink })
   })
 
+  it('not verified through an IPNS record a source says it followed: the source\'s word is not a signature', () => {
+    const followed: PointerStep = { ...ipnsRecord, viaSource: 'Example source' }
+    expect(pointerChainVerdict([onChainIpns, followed])).toEqual({ verified: false, unverified: followed })
+  })
+
+  it('not verified through a DNSLink a source says it followed, as for any DNSLink', () => {
+    const followed: PointerStep = { ...dnslink, viaSource: 'Example source' }
+    expect(pointerChainVerdict([onChainDnslink, followed])).toEqual({ verified: false, unverified: followed })
+  })
+
   it('not verified when the contenthash itself came from DNS', () => {
     const fromDns: PointerStep = { ...onChainIpfs, provenance: { via: 'dns', domain: 'example.com' } }
     expect(pointerChainVerdict([fromDns])).toEqual({ verified: false, unverified: fromDns })

@@ -2,10 +2,11 @@
 // is refused; nothing here writes a file or reads the clock. A row is addressed by its id and its key.
 
 import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, entriesOf, findEntry, keysOf, scopeOfKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, keysOf, scopeOfKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 
 export type RegistryRefusal =
@@ -37,6 +38,15 @@ export interface NewBuiltIn {
   readonly name: string
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The shared library a `library` row states, by id, version and hash. */
+  readonly library?: LibraryRef
+  /** Where the row starts when the person has no remembered choice for it; `position` is a place in the one list of a one-list type (`ONE_LIST_TYPES`). */
+  readonly state?: EntryState
+  readonly position?: number
+  /** A row that holds a place and gathers nothing (`IntegrationEntry.placeholder`); it starts Off and cannot be switched. */
+  readonly placeholder?: true
+  /** A few words the list row shows after "Built in" (`IntegrationEntry.note`). */
+  readonly note?: string
   readonly installedAt: number
 }
 
@@ -85,8 +95,57 @@ function settle (type: IntegrationType, rows: readonly IntegrationEntry[]): Inte
   })
 }
 
+const refOf = (row: Pick<IntegrationEntry, 'id' | 'key'>): string => `${row.id}\n${row.key}`
+
+/** `entries` with the rows of the type put in the sequence `sequence`, numbered from 0 along it; other types stay where they are, and a row the entries lack goes last. */
+function placeList (entries: readonly IntegrationEntry[], type: IntegrationType, sequence: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const numbered = sequence.map((row, index) => row.order === index ? row : { ...row, order: index })
+  const byRef = new Map(numbered.map((row) => [refOf(row), row]))
+  const placed = new Set<string>()
+  const result: IntegrationEntry[] = []
+  for (const entry of entries) {
+    if (entry.type !== type) {
+      result.push(entry)
+      continue
+    }
+    const next = byRef.get(refOf(entry))
+    if (next === undefined) continue
+    result.push(next)
+    placed.add(refOf(entry))
+  }
+  for (const row of numbered) if (!placed.has(refOf(row))) result.push(row)
+  return result
+}
+
+/**
+ * A one-list type's key after an edit: its rows take the places the key's rows held in the list, in their new order, so no
+ * row of another key moves. A row the key did not have goes right after the key's last row, or at the end of the list.
+ */
+function commitList (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, rows: readonly IntegrationEntry[]): IntegrationEntry[] {
+  const heldIds = new Set(entries.filter((entry) => entry.type === type && entry.key === key).map((entry) => entry.id))
+  const survivors = rows.filter((row) => heldIds.has(row.id))
+  const incoming = rows.filter((row) => !heldIds.has(row.id))
+  const survivorIds = new Set(survivors.map((row) => row.id))
+  const next: IntegrationEntry[] = []
+  let after = -1
+  let taken = 0
+  for (const row of entriesOfType(entries, type)) {
+    if (row.key !== key) {
+      next.push(row)
+      continue
+    }
+    if (!survivorIds.has(row.id)) continue
+    next.push(survivors[taken] as IntegrationEntry)
+    taken += 1
+    after = next.length
+  }
+  next.splice(after < 0 ? next.length : after, 0, ...incoming)
+  return placeList(entries, type, next)
+}
+
 /** Puts a group's rows back among the others, where the group's rows were, and appends the rows that are new. */
 function commit (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, rows: readonly IntegrationEntry[]): IntegrationEntry[] {
+  if (ONE_LIST_TYPES.has(type)) return commitList(entries, type, key, rows)
   const settled = settle(type, rows)
   const byId = new Map(settled.map((row) => [row.id, row]))
   const placed = new Set<string>()
@@ -106,7 +165,7 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
 }
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note'>
 
 /** Who the new row is, or why it cannot be a row of this type and key. */
 function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
@@ -116,8 +175,11 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
       id: input.id,
       name: input.name,
       builtIn: true,
+      ...(input.placeholder === true ? { placeholder: true as const } : {}),
       ...(input.provides === undefined ? {} : { provides: input.provides }),
-      ...(input.uses === undefined ? {} : { uses: input.uses })
+      ...(input.uses === undefined ? {} : { uses: input.uses }),
+      ...(input.library === undefined ? {} : { library: input.library }),
+      ...(input.note === undefined ? {} : { note: input.note })
     }
   }
   const { declaration, origin } = input
@@ -128,7 +190,7 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
 }
 
 /**
- * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it. An exclusive group's new row is
+ * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in. An exclusive group's new row is
  * idle unless none is active, an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
@@ -140,14 +202,21 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   if (typeof identity === 'string') return refuse(identity)
   const members = entriesOf(entries, type, input.key)
   if (entries.some((entry) => entry.id === identity.id && (entry.key === input.key || entry.type !== type))) return refuse('duplicate')
+  const group = GROUP_BY_TYPE[type]
+  const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
   const row: IntegrationEntry = {
     ...identity,
     type,
     key: input.key,
     scope: type === 'tunnel' ? scopeOfKey(input.key) : BROWSER_SCOPE,
-    state: GROUP_BY_TYPE[type] === 'exclusive' && members.some((member) => member.state === 'on') ? 'idle' : 'on',
+    state: started ?? (group === 'exclusive' && members.some((member) => member.state === 'on') ? 'idle' : 'on'),
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     installedAt: input.installedAt
+  }
+  if (input.builtIn && input.position !== undefined && ONE_LIST_TYPES.has(type)) {
+    const list = entriesOfType(entries, type)
+    list.splice(Math.max(0, Math.min(list.length, Math.trunc(input.position))), 0, row)
+    return done(placeList(entries, type, list))
   }
   return done(commit(entries, type, input.key, [...members, row]))
 }
@@ -162,10 +231,25 @@ export function move (entries: readonly IntegrationEntry[], ref: EntryRef, toInd
   return done(commit(entries, row.type, row.key, others))
 }
 
+/**
+ * Moves a row of a one-list type (`ONE_LIST_TYPES`) to a place among all the rows of its type, counted from 0 among the
+ * other rows, whatever their keys. A type whose rows are ordered key by key refuses it: `move` is its edit.
+ */
+export function moveInList (entries: readonly IntegrationEntry[], ref: EntryRef, toIndex: number): RegistryEdit {
+  const row = findEntry(entries, ref)
+  if (row === undefined) return refuse('unknown-entry')
+  if (!ONE_LIST_TYPES.has(row.type)) return refuse('not-switchable')
+  if (!Number.isInteger(toIndex) || toIndex < 0) return refuse('invalid-position')
+  const others = entriesOfType(entries, row.type).filter((member) => refOf(member) !== refOf(row))
+  others.splice(Math.min(toIndex, others.length), 0, row)
+  return done(placeList(entries, row.type, others))
+}
+
 /** Sets a row's state. Turning an exclusive group's row on makes the row that was on idle. */
 export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
+  if (row.placeholder === true) return refuse('not-switchable')
   const group = GROUP_BY_TYPE[row.type]
   if (!STATES_BY_GROUP[group].includes(state)) return refuse('wrong-state')
   const rows = entriesOf(entries, row.type, row.key).map((member) => {
@@ -219,8 +303,9 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
   if (group === 'additive') return refuse('not-switchable')
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
-    const builtIns = members.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
-    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => !member.builtIn)]))
+    const sources = members.filter((member) => member.placeholder !== true)
+    const builtIns = sources.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
+    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn)]))
   }
   const target = members.find((member) => member.builtIn)
   const rows = members.map((member) => {
@@ -263,4 +348,41 @@ export function setPrivateWindows (entries: readonly IntegrationEntry[], id: str
   if (!entries.some((entry) => entry.id === id)) return refuse('unknown-entry')
   if (entries.some((entry) => entry.id === id && entry.type === 'payment')) return refuse('not-switchable')
   return done(entries.map((entry) => entry.id === id && entry.privateWindows !== allowed ? { ...entry, privateWindows: allowed } : entry))
+}
+
+/** The declaration an accepted update moves an installed integration to. */
+export interface UpdatedDeclaration {
+  readonly origin: string
+  readonly declaration: Integration
+  /** SHA-256 of `declaration`, which the caller computed. */
+  readonly declarationHash: string
+  readonly installedAt: number
+}
+
+/**
+ * Moves the rows of the installed integration `id` to `next`, the declaration the person accepted in an update. A row whose key the
+ * new declaration still lists stays where it is, in the state and with the answer to 'Allow in private windows' the person gave it;
+ * a key it no longer lists loses its row, and a new key gets one as an install gives it. An integration that is now of another
+ * type is a new integration under the same id: every row it had goes, and it is added as an install adds it.
+ */
+export function updateDeclaration (entries: readonly IntegrationEntry[], id: string, next: UpdatedDeclaration): RegistryEdit {
+  const rows = entries.filter((entry) => entry.id === id)
+  const first = rows[0]
+  if (first === undefined) return refuse('unknown-entry')
+  if (rows.some((row) => row.builtIn)) return refuse('built-in')
+  const { declaration, declarationHash, origin, installedAt } = next
+  if (integrationPrincipal(origin, declaration.id) !== first.principal || `${origin}#${declaration.id}` !== id) return refuse('invalid-principal')
+  if (!SHA256.test(declarationHash)) return refuse('invalid-entry')
+  const keys = keysOf(declaration)
+  const changedType = first.type !== declaration.type
+  let current: readonly IntegrationEntry[] = entries
+  for (const row of rows) if (changedType || !keys.includes(row.key)) current = withoutRow(current, row)
+  current = current.map((entry) => entry.id === id && !changedType ? { ...entry, name: declaration.name, declaration, declarationHash } : entry)
+  for (const key of keys) {
+    if (!changedType && rows.some((row) => row.key === key)) continue
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt })
+    if (!edit.ok) return edit
+    current = edit.entries
+  }
+  return done(current)
 }

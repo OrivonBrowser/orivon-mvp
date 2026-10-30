@@ -2,6 +2,7 @@
 // the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
 
 import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { LibraryRef } from '../libraries/library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
 
 export const ENTRY_STATES = ['on', 'off', 'ask', 'idle'] as const
@@ -58,6 +59,12 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
   'link-scheme': 'scheme'
 }
 
+/**
+ * The types whose rows are one list across their keys: the person orders the sources of every record type in one
+ * table, so `order` counts over all the type's rows, and the rows of one key keep the relative order they have in it.
+ */
+export const ONE_LIST_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['data-gathering'])
+
 /** The types whose key keeps one default row: the list a site gets unless the person picks another. */
 export const DEFAULTED_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['address-list', 'search'])
 
@@ -92,18 +99,27 @@ export interface IntegrationEntry {
   readonly name: string
   readonly scope: EntryScope
   readonly state: EntryState
-  /** The row's place among the rows of its type and key, from 0. */
+  /** The row's place among the rows of its type and key, from 0; among all the rows of its type for a one-list type (`ONE_LIST_TYPES`). */
   readonly order: number
   /** Set on exactly one row of a key whose type keeps a default (`DEFAULTED_TYPES`). */
   readonly isDefault?: boolean
   /** The person's answer to 'Allow in private windows'; unset, `allowedInPrivateWindows` gives the default. */
   readonly privateWindows?: boolean
+  /**
+   * A built-in row that holds a place in a one-list type and gathers nothing: the stand-in for a record type no source
+   * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
+   */
+  readonly placeholder?: true
   /** SHA-256 of the pinned declaration; an installed row only. */
   readonly declarationHash?: string
   readonly declaration?: Integration
   /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`). */
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The shared library a built-in `library` row states. */
+  readonly library?: LibraryRef
+  /** A few words a built-in's list row shows after "Built in", such as the node it works through. */
+  readonly note?: string
   readonly installedAt: number
 }
 
@@ -120,6 +136,11 @@ export function findEntry (entries: readonly IntegrationEntry[], ref: EntryRef):
 /** The rows of one type and key, in the person's order. */
 export function entriesOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
   return entries.filter((entry) => entry.type === type && entry.key === key).sort((a, b) => a.order - b.order)
+}
+
+/** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
+export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {
+  return entries.filter((entry) => entry.type === type).sort((a, b) => a.order - b.order)
 }
 
 /**

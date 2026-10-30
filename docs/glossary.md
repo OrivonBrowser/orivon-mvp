@@ -159,7 +159,7 @@ is a `link`, shown and never loaded. A `ddoc` record is a check on the files, no
 or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort order. Every other record
 is one the person has chosen to accept. Its row is the first in the recommended order of Load sites from.
 
-**Source row**: one line of the table under Load sites from in Settings > Web3: the Site Owner Default,
+**Source row**: one line of the table under Loading in Integrations: the Site Owner Default,
 Orivon's IPFS node, Orivon's Swarm node, the public IPFS gateways, a site's server over HTTPS, a site's server
 over HTTP. A row has a mode, On, Ask or Off. A load tries the rows in the person's order and uses the first
 that serves a record of its type; Ask stops the load and offers the row for that one load. Surfaces name a row
@@ -216,6 +216,22 @@ that asks for it gets the answer it would get for a code that does not exist.
 
 **Core-answered code**: a code, or a group of one, the core itself answers. No integration may provide it, and its
 decoder is never third-party.
+
+**Account**: the integration type that holds keys and signs. Several can be on at once, and each lists what its keys can
+do in a descriptor. It signs a payload it hashes itself and, when its descriptor lists `nip44-v2`, encrypts and decrypts
+with a conversation key it computes inside itself; it gives out a public key and never a private one. Not the
+*Web3 Accounts* identity system above (`src/wallet/README.md`).
+
+**Crypto**: the integration type that implements one crypto code (`ETH_0_1`) and holds no key. Exactly one is active per
+code. It says which keys it needs, turns a public key into an address, and turns a site's call into a request for an
+Account.
+
+**Address list**: the integration type that turns an Account and a Crypto into addresses by index, and holds no key. A
+derivation list is a path template with one `{i}`; a fixed list names addresses and is for viewing only. A code keeps one
+default list, and a person can pick another for a site.
+
+**Address group**: a set of addresses a site or a persona is given, one index for each code it has been asked for. The
+main group is what a site gets unless the person asks for a separate address. An index belongs to one group only.
 
 ## Compatibility tiers
 **Tier 1** already a web app · **Tier 2** Electron/Node · **Tier 3** native/JVM/Qt ·

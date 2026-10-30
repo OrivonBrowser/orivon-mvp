@@ -30,6 +30,8 @@ export interface LocalNodeSubsystemSpec {
 export interface LocalNodeSubsystem {
   /** A mount needs the node: starts it if need be, and answers once it is ready, has failed, is off, or has been given the time a mount can spare. */
   ensure: () => Promise<LocalNodeState>
+  /** Stops the node and starts it again; answers as `ensure` does. A test build's stand-in has no process to restart. */
+  restart: () => Promise<LocalNodeState>
   /** What the node is doing; off while nothing has asked for it. */
   state: () => LocalNodeState
   /** The node's process while it runs. */
@@ -71,6 +73,7 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
   const READY: LocalNodeState = { state: 'ready', peers: 0 }
   return {
     ensure: async () => spec.standIn?.() !== undefined ? READY : await created().ensure(),
+    restart: async () => spec.standIn?.() !== undefined ? READY : await created().restart(),
     state: () => spec.standIn?.() !== undefined ? READY : controller?.state() ?? { state: 'off' },
     processInfo: () => controller?.processInfo(),
     endpoint: () => spec.standIn?.()?.endpoint ?? `http://127.0.0.1:${String(nodePort(spec.kind.name))}`,

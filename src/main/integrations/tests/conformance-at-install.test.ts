@@ -152,7 +152,7 @@ describe('checkProvides', () => {
     const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(`${code}.${fn}`); return { provider: 'A', level: 2 } }
     const result = await checkProvides(score, 'Score', depsOver({}, { registry: registryOf, invokeFor }))
     expect(reached).toEqual(['WEB3_SCORE_0_1.websiteScore'])
-    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass 1 of its 1 tests, so it is not added.' } })
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass the tests for WEB3_SCORE_0_1: 1 of 1 failed.' } })
   })
 
   it('says the build cannot run a page or component resolver when it has no way to reach it, rather than failing its tests', async () => {
@@ -164,5 +164,43 @@ describe('checkProvides', () => {
     const live = OFFICIAL_MODULES.find((module) => module.code === 'WEB3_SCORE_0_1') as StandardModule
     const asks = { ...live, behaviour: { ...live.behaviour, vectors: [{ fn: 'websiteScore', args: ['ipfs://x'], expect: { kind: 'shape' } }] } } as StandardModule
     expect(await checkProvides(score, 'Score', depsOver({}, { registry: createStandardRegistry([asks]) }))).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+
+  describe('for a node declared for a profile', () => {
+    const node = (codes: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', codes, entry: 'node.html' })
+    const refusals = (broadcast: unknown): ConformanceInvoke => async (fn) => {
+      if (fn === 'sendRawTransaction' && broadcast !== undefined) return broadcast
+      throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' })
+    }
+
+    it('runs the vectors of the groups the profile covers, and not those of a group it never claimed', async () => {
+      const reached: string[] = []
+      const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn, args) => { reached.push(`${code}.${fn}`); return await refusals(`0x${'11'.repeat(32)}`)(fn, args) }
+      const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
+      expect(reached).toEqual(['ETH_NET_0_1_READONLY.getBalance', 'ETH_NET_0_1_READONLY.getLogs'])
+      expect(result).toEqual({ report: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } })
+    })
+
+    it('runs the send vector too for a node declared for the whole code', async () => {
+      const reached: string[] = []
+      const invokeFor = (): ConformanceInvoke => async (fn, args) => { reached.push(fn); return await refusals(undefined)(fn, args) }
+      const result = await checkProvides(node(['ETH_NET_0_1']), 'Node', depsOver({}, { registry: official, invokeFor }))
+      expect(reached).toEqual(['getBalance', 'getLogs', 'sendRawTransaction'])
+      expect(result).toMatchObject({ report: { passed: 3, ran: 3 } })
+    })
+
+    it('refuses in the words of the code and the tests of its groups that failed', async () => {
+      const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
+      const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
+      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+    })
+
+    it('stops at the first code that fails and says which', async () => {
+      const reached: string[] = []
+      const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(code); throw Object.assign(new Error(fn), { code: 'unavailable' }) }
+      const result = await checkProvides(node(['ETH_NET_0_1_READONLY', 'BTC_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
+      expect(new Set(reached)).toEqual(new Set(['ETH_NET_0_1_READONLY']))
+      expect(result).toMatchObject({ refusal: { words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+    })
   })
 })

@@ -57,7 +57,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Extensions', 'Health'])
+    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Standards', 'Extensions', 'Libraries', 'Health'])
     expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
     expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
@@ -74,7 +74,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
 
     // A code the browser knows a module for and nothing answers is listed, and says so.
     const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
-    expect(await empty.locator('.empty-key').textContent()).toContain('Nobody provides this yet')
+    expect(await empty.locator('.empty-key span').textContent()).toBe('Nobody provides this yet')
     expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.

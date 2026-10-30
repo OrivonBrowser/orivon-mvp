@@ -217,8 +217,8 @@ export async function answerAndRead (app: App, label: string): Promise<QuestionT
 }
 
 /** Waits for the panel and presses its first listed button, the accepting one in every consent question (`Allow`, or `Grant all` where the question is a panel of switches), returning what it said first. */
-export async function answerAccepting (app: App): Promise<QuestionText> {
-  const page = await waitQuestion(app)
+export async function answerAccepting (app: App, timeoutMs?: number): Promise<QuestionText> {
+  const page = await waitQuestion(app, timeoutMs)
   const said = await readQuestion(page)
   await page.waitForSelector('.q:not(.arming)')
   await pressButton(page, '.q .btn-row .btn[data-button="0"]')
@@ -294,4 +294,14 @@ export async function askDevQuestion (app: App, spec: QuestionSpec): Promise<voi
 /** The answers the test hook's questions have been given so far, oldest first. */
 export async function devQuestionResults (app: App): Promise<QuestionResult[]> {
   return await app.evaluate(() => (globalThis as unknown as { __orivonDevAskQuestion?: { results: unknown[] } }).__orivonDevAskQuestion?.results ?? []) as QuestionResult[]
+}
+
+/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
+export async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
+  const m = await panel.evaluate(() => {
+    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
+    const root = document.documentElement
+    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
+  })
+  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
 }

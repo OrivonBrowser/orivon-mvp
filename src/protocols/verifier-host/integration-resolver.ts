@@ -9,10 +9,10 @@ import type { TextRecordType } from '../ens/record-keys.js'
 import { RECORD_TYPES, ResolutionError, integrationSourceName } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
-import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS } from './protocol.js'
+import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from './protocol.js'
 import type { NameResolverEntry } from './protocol.js'
-import { NamesCallFailed } from './names-asker.js'
-import type { NamesAsker } from './names-asker.js'
+import { NodeCallFailed } from './node-asker.js'
+import type { NodeAsker } from './node-asker.js'
 import { checkUrl } from './url-fence.js'
 
 /** The pointer kinds an ENS contenthash can name, which is all a resolver's default may name. */
@@ -32,7 +32,7 @@ export interface IntegrationResolverOptions {
   readonly namespace: Namespace
   /** The installed resolvers in the person's order, read at each resolution so a change applies to the next name. */
   readonly entries: () => readonly NameResolverEntry[]
-  readonly asker: Pick<NamesAsker, 'ask'>
+  readonly asker: Pick<NodeAsker, 'ask'>
   /** The host serves a website in a tunnel's profile: a resolver that uses other codes reaches the network by routes that are not the tunnel's. */
   readonly tunnelled: boolean
   /** A record naming a server on this computer is honoured: a test build only. */
@@ -92,7 +92,7 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
 
 function failureWords (entry: NameResolverEntry, error: unknown): ResolutionError {
   if (error instanceof ResolutionError) return error
-  if (error instanceof NamesCallFailed) return new ResolutionError('unavailable', error.code === 'timeout' ? `your name resolver, ${entry.name}, did not answer in time` : `your name resolver, ${entry.name}, could not answer`)
+  if (error instanceof NodeCallFailed) return new ResolutionError('unavailable', error.code === 'timeout' ? `your name resolver, ${entry.name}, did not answer in time` : `your name resolver, ${entry.name}, could not answer`)
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
@@ -115,7 +115,7 @@ export function createIntegrationResolver (options: IntegrationResolverOptions):
         }
         try {
           const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-          const reply = await options.asker.ask({ provider: entry.handle, name: host, onBehalfOf: `load of ${host}`, deadlineMs }, signal)
+          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs }, signal)
           const records = await recordsOfReply(reply, entry, options.allowLoopback)
           if (records.length > 0) return records
           answered = true

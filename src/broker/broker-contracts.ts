@@ -398,8 +398,8 @@ export interface Broker {
   declinedCapabilitiesFor(origin: string): Promise<readonly CapabilityKind[] | undefined>
   /**
    * Remembers that `origin`'s install-consent dialog was just declined for
-   * exactly `capabilities` -- `requestInstallConsent`'s own decline branch
-   * is the only caller. Never rejects on a failed persist: this value can
+   * exactly `capabilities`. The writers are the install question's decline
+   * branch, the site-info switches and a pressed Deny on `app.requestGrant`. Never rejects on a failed persist: this value can
    * never become or imply a grant, so the worst a lost write costs is one
    * avoidable re-prompt next restart, never a security regression.
    */
@@ -489,4 +489,10 @@ export interface Broker {
    * an app, such as a local file.
    */
   forgetCodeGrants(origin: string): Promise<void>
+  /**
+   * Takes away the standard-code grants of every site, remembered ones and the stored files included, and never an
+   * integration's: Clear browsing data's site settings call this. Every site is tried; rejects `internal` after the last
+   * when a stored file could not be removed, and the sites whose file was refused keep their grants.
+   */
+  forgetAllSiteCodeGrants(): Promise<void>
 }

@@ -87,6 +87,9 @@ export type Provenance =
   /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
   | { readonly via: 'integration', readonly provider: string, readonly proven: false }
 
+/** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
+export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined
+
 /**
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
  * set to say where the site is.
@@ -119,9 +122,12 @@ export interface NameRecord {
 export type PointerStep =
   /** `record`: the type of the record the pointer came from; absent means the contenthash. */
   | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
-  /** A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. */
-  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string }
-  | { readonly step: 'dnslink', readonly domain: string, readonly target: string }
+  /**
+   * A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. `viaSource`: an installed source
+   * that runs as a page said it followed this hop, and nothing was checked; the name is the source's.
+   */
+  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string, readonly viaSource?: string }
+  | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
   /** A signed feed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. */
   | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 
@@ -204,10 +210,11 @@ export class SourceOffered extends ResolutionError {
 /**
  * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
  * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
- * `SourceOffered`, whose link would put an offer of that very source on the page.
+ * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node
+ * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against.
  */
 export class SourceHeld extends ResolutionError {
-  constructor (readonly row: string, message: string, readonly server?: string) {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string) {
     super('unavailable', message)
   }
 }

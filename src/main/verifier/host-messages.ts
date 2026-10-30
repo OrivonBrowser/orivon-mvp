@@ -6,16 +6,16 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAME_HANDLE_PATTERN, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
-import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
-import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
+import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
+import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { BUILTIN_ROW_IDS } from '../../protocols/resolution/load-order.js'
+import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { DECIMAL } from './verifier-store.js'
 
 function isRecord (value: unknown): value is Record<string, unknown> {
@@ -72,10 +72,11 @@ function isContentPointer (value: unknown): value is ContentPointer {
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
-/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. */
+/** The node that answered a read: its id, the name the person sees, and whether it proves its answers. Only the light client the host runs itself is believed to prove them. */
 export function isAnsweredBy (value: unknown): value is AnsweredBy {
   return isRecord(value) && isShortString(value['id'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['id']) &&
-    isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) && typeof value['proven'] === 'boolean'
+    isShortString(value['provider'], MAX_NODE_NAME) && !UNSHOWABLE.test(value['provider']) &&
+    (value['proven'] === false || (value['proven'] === true && value['id'] === HELIOS.id))
 }
 
 function isProvenance (value: unknown): value is Provenance {
@@ -98,12 +99,15 @@ function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity 
   return (value.kind === 'ipfs' || value.kind === 'swarm') && typeof value['cid'] === 'string'
 }
 
+/** The name of the installed source that said it followed a hop: absent, or a short string the person can be shown. */
+const isViaSource = (value: unknown): boolean => value === undefined || (isShortString(value, MAX_SOURCE_NAME) && !UNSHOWABLE.test(value))
+
 function isPointerStep (value: unknown): value is PointerStep {
   if (!isRecord(value)) return false
   switch (value.step) {
     case 'contenthash': return typeof value['name'] === 'string' && isContentPointer(value['pointer']) && isProvenance(value['provenance']) && (value['record'] === undefined || isRecordType(value['record']))
-    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string'
-    case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string'
+    case 'ipns-record': return typeof value['key'] === 'string' && typeof value['sequence'] === 'bigint' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
+    case 'dnslink': return typeof value['domain'] === 'string' && typeof value['target'] === 'string' && isViaSource(value['viaSource'])
     case 'swarm-feed': return typeof value['owner'] === 'string' && typeof value['topic'] === 'string' && typeof value['index'] === 'bigint' && typeof value['target'] === 'string'
     default: return false
   }
@@ -162,10 +166,18 @@ function isCrossCheckReport (value: unknown): value is CrossCheckReport {
     (value['failed'] === undefined || (typeof value['failed'] === 'string' && value['failed'].length <= MAX_SOURCE_MESSAGE))
 }
 
+/** The source of a mount: the row that loaded it, whether it is one of the rows Orivon ships (a row only an installed integration can bring is never built in), and the name the person reads. */
+function isSiteSource (value: unknown): boolean {
+  return isRecord(value) && isShortString(value['id'], MAX_SOURCE_ID) && typeof value['builtIn'] === 'boolean' &&
+    value['builtIn'] === (BUILTIN_ROW_IDS as readonly string[]).includes(value['id']) &&
+    isShortString(value['name'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(value['name'])
+}
+
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
     typeof value['resolver'] === 'string' &&
+    (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
@@ -194,7 +206,7 @@ function isLightClientState (value: unknown): value is LightClientState {
   }
 }
 
-const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed'])
+const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined'])
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
 /** The most hex digits of revert data a reply may carry: a call's answer is bounded by what the light client holds, and this by a megabyte. */
 const MAX_REVERT_HEX = 2 * 1024 * 1024
@@ -217,6 +229,7 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
   const by = value['answeredBy']
   if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
+  if (by['network'] !== undefined && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
   const lookup = value['offchainLookup']
   if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
   return isBoundedJson(value['result'], { nodes: 0 })
@@ -254,11 +267,61 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
     typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
 }
 
+const ADDRESS_TEXT = /^0x[0-9a-f]{40}$/
+const KEY_TEXT = /^[A-Za-z0-9._-]+$/
+
+/** A name's owner within the bounds the shell compares: a lower-case account, an IPNS key or none, and a source the person can be told of. */
+function isNameOwnerAnswer (reply: Record<string, unknown>): boolean {
+  const { owner, wrapped, ipnsKey, provenance } = reply
+  return typeof owner === 'string' && ADDRESS_TEXT.test(owner) && typeof wrapped === 'boolean' &&
+    (ipnsKey === null || (isShortString(ipnsKey, MAX_IPNS_KEY) && KEY_TEXT.test(ipnsKey))) &&
+    isRecord(provenance) && isShortString(provenance['by'], MAX_ANSWERED_BY) && !UNSHOWABLE.test(provenance['by']) &&
+    typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
+}
+
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
+/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
+const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
+  (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
+  typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
+
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
-function isOnBehalfOfLoad (value: unknown): value is string {
+export function isOnBehalfOfLoad (value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [a-z0-9.-]{1,253}$/.test(value)
+}
+
+/** Whom a call to a source is made for: a load of a name, or a page's fetch (`fetch for <host>`, the host in its punycode spelling). */
+function isGatherParty (value: unknown): value is string {
+  return isOnBehalfOfLoad(value) || (typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && FETCH_PARTY.test(value))
+}
+
+const MOUNT_ID = /^[\x21-\x7e]+$/
+const PARTITION_KEY = /^[A-Za-z0-9_-]+$/
+
+/** One call to a source that runs as a page, in the shapes of the gather group of `DATA_GATHERING_0_1`. */
+function isGatherCall (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const mountId = (): boolean => isShortString(value['mountId'], MAX_MOUNT_ID) && MOUNT_ID.test(value['mountId'])
+  switch (value.fn) {
+    case 'mount': return (GATHER_RECORD_TYPES as readonly unknown[]).includes(value['recordType']) && isShortString(value['value'], MAX_GATHER_VALUE) &&
+      isShortString(value['partition'], MAX_GATHER_PARTITION) && PARTITION_KEY.test(value['partition'])
+    case 'read': return mountId() && isShortString(value['path'], MAX_GATHER_PATH) && value['path'].startsWith('/') && isCount(value['offset']) &&
+      isCount(value['length']) && value['length'] >= 1 && value['length'] <= MAX_GATHER_READ_BYTES
+    case 'report': return mountId()
+    default: return false
+  }
+}
+
+/** A call the host makes to a source: a row of the load order, a load it serves, the space it is for, a time to answer in, and one call. */
+function isGatherAsk (message: Record<string, unknown>): boolean {
+  if (!isCount(message['id']) || !isRowId(message['row']) || !isGatherParty(message['onBehalfOf'])) return false
+  if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
+  if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
+  const call = message['call'] as { readonly fn: string, readonly partition?: string }
+  // A mount names the space in its own arguments too, and the two are the one key.
+  return call.fn !== 'mount' || call.partition === message['partition']
 }
 
 /** A top-level-domain name in the spelling `servedName` reads it as. */
@@ -278,18 +341,45 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
-/** A call to an installed name resolver: a name in its punycode spelling, the resolver by its handle, the load it serves, and a deadline the host may not stretch. */
-function isNamesCall (message: Record<string, unknown>): boolean {
-  const { deadlineMs } = message
-  return isCount(message['id']) && typeof message['name'] === 'string' && /^[a-z0-9.-]{1,253}$/.test(message['name']) &&
-    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= MAX_NAMES_CALL_MS &&
-    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && NAME_HANDLE_PATTERN.test(message['provider'])
-}
-
 /** The row of a load that was held and the name it was for: a row of the table, and a name the host serves. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
   return isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']) &&
-    (message['server'] === undefined || isHeldServer(message['server'])) && typeof message['navigation'] === 'boolean'
+    (message['server'] === undefined || isHeldServer(message['server'])) &&
+    (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
+    typeof message['navigation'] === 'boolean'
+}
+
+const MAX_CALL_VALUE_NODES = 1_000
+const MAX_CALL_VALUE_DEPTH = 6
+const MAX_CALL_TEXT = 4_096
+const MAX_CALL_BYTES = 128 * 1024
+
+/** An argument of a call to a node: plain JSON or bytes, small. The module's own shape check is the router's; this only bounds what main will look at. */
+function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boolean {
+  if (++budget.nodes > MAX_CALL_VALUE_NODES || depth > MAX_CALL_VALUE_DEPTH) return false
+  if (value === null || typeof value === 'boolean') return true
+  if (typeof value === 'string') return value.length <= MAX_CALL_TEXT
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (value instanceof Uint8Array) return value.length <= MAX_CALL_BYTES
+  if (Array.isArray(value)) return value.every((item) => isCallValue(item, budget, depth + 1))
+  return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isCallValue(item, budget, depth + 1))
+}
+
+/** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
+const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
+
+/**
+ * A call to an Ethereum node (the one read-only code, a function name) or to an installed name resolver (`NAMES_0_1.resolve` of one name, within a
+ * deadline of its own bound), by the handle main gave it and for a load, with a deadline the host may not stretch.
+ */
+function isCodeCall (message: Record<string, unknown>): boolean {
+  const { args, deadlineMs, code } = message
+  const resolver = code === NAMES_CODE
+  return isCount(message['id']) && (code === ETH_READONLY_CODE || resolver) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
+    Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
+    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) &&
+    typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider'])
 }
 
 /**
@@ -304,10 +394,13 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
+    case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
+    case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
     default: return false
   }
 }
@@ -332,9 +425,12 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
-    case 'names-call': return isNamesCall(message)
-    case 'names-cancel': return isCount(message['id'])
     case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
+    case 'code-call': return isCodeCall(message)
+    case 'code-cancel': return isCount(message['id'])
+    case 'gather-call': return isGatherAsk(message)
+    case 'gather-cancel': return isCount(message['id'])
+    case 'checkpoint-wanted': return isCount(message['id']) && ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork)
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message

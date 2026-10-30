@@ -1,18 +1,19 @@
 // The installed name resolvers that answer a name, as the verifier host is told of them: the standards' own order for `NAMES_0_1` (the rows that
 // are on, in the person's order), each row of an integration once for each namespace it serves. The host never learns a provider's id: it is
-// handed a short handle for each, and main maps a handle back only for the list it last sent (`names-call-answerer.ts`).
+// handed a short handle for each, and main maps a handle back only for the list it last sent (`code-call-answerer.ts`).
 
 import { createHash } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
-import { MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
-import type { NameResolverEntry, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { MAX_NAME_RESOLVERS, NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
+import type { NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
 import type { ProviderTable } from '../standards/standard-router.js'
-import type { StandardsService } from '../standards/standards-service.js'
-import { createNamesCallAnswerer } from './names-call-answerer.js'
-import type { NamesCallAnswerer, NamesRoute } from './names-call-answerer.js'
 
-const MODULE_CODE = 'NAMES_0_1'
+/** The provider a handle stands for, and the namespace it was made for. */
+export interface NamesRoute {
+  readonly provider: string
+  readonly namespace: string
+}
 
 export interface NameResolversDeps {
   /** The standards' provider table; undefined until the standards exist. */
@@ -45,7 +46,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   function read (): { readonly list: readonly NameResolverEntry[], readonly map: ReadonlyMap<string, NamesRoute> } {
     const map = new Map<string, NamesRoute>()
     const list: NameResolverEntry[] = []
-    for (const provider of deps.providers()?.providersFor(MODULE_CODE) ?? []) {
+    for (const provider of deps.providers()?.providersFor(NAMES_CODE) ?? []) {
       if (parsePrincipal(provider.id)?.kind !== 'integration') continue
       for (const namespace of provider.keys ?? []) {
         const handle = handleOf(provider.id, namespace)
@@ -82,10 +83,4 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
     routeOf: (handle) => behind.get(handle),
     names: () => new Set((handed ?? []).map((entry) => entry.name))
   }
-}
-
-/** The resolvers and the answerer of the host's calls to them, over the standards as they exist when asked. `send` reaches the host, and says nothing when none runs. */
-export function createNameResolverService (deps: { readonly standardsOf: () => StandardsService | undefined, readonly reaches: (providerId: string) => boolean, readonly send: (message: ToHost) => void }): { readonly resolvers: NameResolvers, readonly calls: NamesCallAnswerer } {
-  const resolvers = createNameResolvers({ providers: () => deps.standardsOf()?.providers, reaches: deps.reaches, send: (list) => { deps.send({ type: 'name-resolvers', resolvers: list }) } })
-  return { resolvers, calls: createNamesCallAnswerer({ router: () => deps.standardsOf()?.router, routeOf: resolvers.routeOf, reply: deps.send }) }
 }

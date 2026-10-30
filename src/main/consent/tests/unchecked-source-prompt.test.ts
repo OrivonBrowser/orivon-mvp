@@ -33,6 +33,18 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
   })
 
+  it('names the Ethereum node instead of a server when the node chose what the name points to', () => {
+    const spec = uncheckedSourceQuestion(facts({ node: 'dRPC' }))
+    expect(spec.title).toBe('pick.eth now loads what dRPC says')
+    expect(spec.message).toBe('dRPC is an Ethereum node you use, and it does not prove its answers, so Orivon cannot tell that what it says pick.eth points to is what its owner chose. pick.eth holds permissions you gave it while its files were checked.')
+    expect(spec.message).not.toContain('pick.example.org')
+    expect(spec.buttons).toEqual(['Not now', 'Load what the node says'])
+    expect(spec.choicesNote).toBe('Switch off what it should not keep when it loads what the node says.')
+    expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.doublePressWhenRisky).toEqual([LOAD])
+  })
+
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
     const spec = uncheckedSourceQuestion(facts())
     expect(spec.buttons).toEqual(['Not now', 'Load from the server'])
@@ -86,6 +98,36 @@ describe('uncheckedSourceQuestion', () => {
     const view = viewOf('q1', spec)
     expect(view).toMatchObject({ cancelId: NOT_NOW, focus: NOT_NOW, guarded: [NOT_NOW, LOAD], warning: true })
     expect(view.origin).toBe(formatOriginForDisplay('https://pick.eth'))
+  })
+})
+
+describe('the groups of standard codes it holds', () => {
+  const OTHERS = [
+    { key: 'use:CRYPTO_ACCESS_0_1:sign', words: 'Sign messages with your keys', detail: 'CRYPTO_ACCESS_0_1', risk: 9, icon: 'code-network' },
+    { key: 'use:ETH_NET_0_1:broadcast', words: 'Send transactions', risk: 8, icon: 'code-network' }
+  ]
+
+  it('has a switch for each after the capability grants, on, with its words, its detail and its risk', () => {
+    const { choices } = uncheckedSourceQuestion(facts({ others: OTHERS }))
+    expect(choices).toHaveLength(GRANTS.length + OTHERS.length)
+    expect(choices?.slice(GRANTS.length)).toEqual([
+      { id: '2', icon: 'code-network', message: 'Sign messages with your keys', detail: 'CRYPTO_ACCESS_0_1', warning: true, on: true, risk: 'high' },
+      { id: '3', icon: 'code-network', message: 'Send transactions', warning: true, on: true, risk: 'high' }
+    ])
+  })
+
+  it('is asked for a site that holds only these, with no capability grant at all', () => {
+    expect(uncheckedSourceQuestion(facts({ grants: [], others: OTHERS })).choices?.map((choice) => choice.id)).toEqual(['0', '1'])
+  })
+
+  it('names the ones switched off beside the capability grants, by key, and never keeps one it did not offer', async () => {
+    askQuestion.mockReset()
+    askQuestion.mockResolvedValueOnce(pressed(LOAD, ['0', '3', '9']))
+    expect(await askAboutUncheckedSource(undefined, facts({ others: OTHERS }))).toEqual({
+      load: true,
+      kept: [GRANTS[0].key, OTHERS[1]?.key],
+      dropped: [GRANTS[1].key, OTHERS[0]?.key]
+    })
   })
 })
 

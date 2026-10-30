@@ -8,6 +8,7 @@ import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
@@ -38,6 +39,8 @@ export interface CodeProvider {
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types it serves; absent, every key. */
   readonly keys?: readonly string[]
+  /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
+  readonly groups?: Readonly<Record<string, readonly string[]>>
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 
@@ -68,6 +71,8 @@ export interface InternalCallOptions {
 export interface ServedParties {
   readonly caller: Principal
   readonly onBehalfOf?: string
+  /** The web contents of the page the chain serves, when a page started it. */
+  readonly sender?: number
 }
 
 export interface StandardRouter extends UseRouter {
@@ -88,13 +93,31 @@ export interface StandardRouterOptions {
   readonly providers: ProviderTable
   readonly now: () => number
   readonly tracker?: CallTracker | undefined
+  /** Who hears which provider answered and which missed its deadline. Read at each call, because what keeps the record starts after the router. */
+  readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
 }
 
 /** A principal's bucket on one code holds this many calls, and gains `REFILL_PER_SECOND` a second. */
 export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
+/** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
+export const MIN_BUDGET_TO_STRIKE_MS = 1_000
+/** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
+const CLOCK_SLACK_MS = 5
+
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
+/**
+ * Codes whose bucket holds more for the browser's own calls, which a page never makes: the browser reads a site from a source that runs as a page one
+ * 1 MiB chunk at a time, so one load of a few hundred files or of a file of a few hundred MiB must not stop midway. A page that asks for the same code keeps the default.
+ */
+const INTERNAL_BURST_BY_CODE: Readonly<Record<string, number>> = { DATA_GATHERING_0_1: 1024 }
+
+/** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
+export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
+  const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
+  return groups === undefined || groups.includes(group)
+}
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid'])
 
@@ -124,16 +147,16 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
   const buckets = new Map<string, Bucket>()
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
 
-  function take (key: string, moduleCode: string): boolean {
+  function take (key: string, moduleCode: string, internal: boolean): boolean {
     const time = now()
-    const capacity = BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
+    const capacity = (internal ? INTERNAL_BURST_BY_CODE[moduleCode] : undefined) ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
     const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
     bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
     bucket.at = time
@@ -190,6 +213,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     }
     return table.filter((provider) =>
       provider.codes.includes(moduleCode) &&
+      answersGroup(provider, moduleCode, group) &&
       (only === undefined || provider.id === only) &&
       (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key))
     )
@@ -239,14 +263,14 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     // resolver would empty the bucket every other site's nested reads through that resolver need.
     const rooted = !internal && context.onBehalfOf !== undefined && parsePrincipal(principal)?.kind === 'integration' ? `${context.onBehalfOf}\n` : ''
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${rooted}${found.moduleCode}`
-    if (meter !== null && !take(meter, found.moduleCode)) throw fail('limit', wordsFor('limit'))
+    if (meter !== null && !take(meter, found.moduleCode, internal)) throw fail('limit', wordsFor('limit'))
     const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
-    const heldKey = internal ? `internal\n${principal}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
+    const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
 
     const ticket = tracker?.start({
       caller: context.caller,
@@ -258,6 +282,8 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (outcomes?.()?.asked(provider.id) === false) continue
+        const asked = now()
         const controller = new AbortController()
         const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
         parents.set(handed, context)
@@ -271,10 +297,15 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
         } catch (error) {
           if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
           const kind = unreachable(error)
+          // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
+          // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
+          const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
+          if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
         if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        outcomes?.()?.answered(provider.id)
         return value
       }
       throw fail('unavailable', wordsFor('unavailable'))
@@ -297,7 +328,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
       const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code)
-      return table.some((provider) => provider.codes.includes(module.code))
+      return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }
 
@@ -313,7 +344,7 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }) }
+      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }), ...(served.sender === undefined ? {} : { sender: served.sender }) }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller)),
     async callInternal (principal, code, fn, args, options) {

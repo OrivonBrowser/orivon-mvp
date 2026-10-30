@@ -105,6 +105,35 @@ describe('forgetting what a node kept', () => {
   })
 })
 
+describe('restarting a node', () => {
+  it('stops the running process, waits for it to exit and starts a new one', async () => {
+    const h = harness()
+    const asked = h.controller.ensure()
+    await settle()
+    h.nodes[0]?.say({ type: 'ready', peers: 2 })
+    await asked
+    const restarting = h.controller.restart()
+    await settle()
+    expect(h.nodes[0]?.killed).toBe(true)
+    expect(h.nodes).toHaveLength(1)
+    h.nodes[0]?.exit(0)
+    await settle()
+    expect(h.nodes).toHaveLength(2)
+    h.nodes[1]?.say({ type: 'ready', peers: 0 })
+    expect(await restarting).toEqual({ state: 'ready', peers: 0 })
+  })
+
+  it('starts a node that is not running, and one a refusal was remembered for', async () => {
+    const h = harness()
+    h.disabled = 'switched off'
+    expect(await h.controller.ensure()).toEqual({ state: 'off', reason: 'switched off' })
+    h.disabled = undefined
+    void h.controller.restart()
+    await settle()
+    expect(h.nodes).toHaveLength(1)
+  })
+})
+
 describe('what the node resolves names with', () => {
   it('hands the node the DNS-over-HTTPS endpoints it resolves names with first', async () => {
     const h = harness(undefined, undefined, { dohEndpoints: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'] })

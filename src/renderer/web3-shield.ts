@@ -82,8 +82,8 @@ export function shieldLabel (score: Web3Score | null): string {
   const warning = warned === undefined ? '' : ` · ${warned}`
   if (score.overridden) return `${base} (developer override)${warning}`
   const others = differenceNote(score.disagreeing)
-  const judged = score.judgedBy === undefined
-    ? others === undefined ? base : `${base}; ${others}`
-    : `${base}, judged by ${score.judgedBy}${others === undefined ? '' : `; ${others}`}`
-  return `${score.localDev ? `${judged} (developer mode)` : judged}${warning}`
+  const judged = score.judgedBy === undefined ? base : `${base}, judged by ${score.judgedBy}`
+  const capped = score.cappedBy === undefined ? judged : `${judged}, capped by its source (${score.cappedBy})`
+  const shown = others === undefined ? capped : `${capped}; ${others}`
+  return `${score.localDev ? `${shown} (developer mode)` : shown}${warning}`
 }

@@ -152,7 +152,7 @@ describe('what an install checks first', () => {
   })
 
   it('refuses a request one of whose integrations the plan refuses, naming every reason', async () => {
-    const made = rig({ site: { integrations: [scoreDeclaration(), { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], entry: 'node.html' } as never], files: { 'node.html': '<p>node</p>' } } })
+    const made = rig({ site: { integrations: [scoreDeclaration(), { type: 'data-gathering', id: 'gather', name: 'Gather', records: ['arw'], hosting: 'component', module: 'gather.wasm', hash: sha256('gather') } as never], files: { 'gather.wasm': 'gather' } } })
     const result = await made.runner.install({ hintedUrl: ORIGIN })
     expect(refusalCodes(result)).toEqual(['not-runnable'])
     expect(made.asked).toEqual([])

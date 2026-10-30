@@ -4,7 +4,7 @@
 
 import type { CallContext } from '../standards/call-context.js'
 import type { Section } from '../standards/floors.js'
-import type { CodeGrant } from './grants/code-grant-storage.js'
+import type { CodeGrant, GivenUnder } from './grants/code-grant-storage.js'
 import type { Principal } from './policy/principal.js'
 
 export type { StandardRegistryView } from '../standards/registry.js'
@@ -49,6 +49,8 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
   readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+  /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
+  readonly givenUnder?: GivenUnder
 }
 
 /**
@@ -80,7 +82,7 @@ export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, caller: CodeG
 /** Where grants came from, recorded with each row. */
 export interface GrantContext {
   readonly askedAtInstall?: boolean
-  readonly givenUnder?: 'checked' | 'unchecked'
+  readonly givenUnder?: GivenUnder
 }
 
 /** One call to a code's function, with everything the browser (never the page) decided about it. */
@@ -131,11 +133,13 @@ export interface BrokerUseMethods {
    * Main's alone, for the answer the person gave at install; throws `internal` for any other principal. No transport calls it.
    */
   grantPrincipal (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
-  /** Everything stored and held for an integration's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
+  /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
-   * Every row any site or integration holds on `code`, for a standard whose definition is removed: a grant remembered on it
-   * would otherwise meet whatever module later defines the same code. Main's alone, no transport calls it.
+   * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
+   * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
+   * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
+   * refused one or could not list the stored ones, and a second call finishes the rest.
    */
   forgetCodeEverywhere (code: string): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
