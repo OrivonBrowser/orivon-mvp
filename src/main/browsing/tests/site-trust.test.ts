@@ -202,17 +202,17 @@ describe('web3Score -- the toolbar shield IPC\'s reply, the smallest slice of Si
 
   it('carries the displayed level and delivery, and whether each is overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000, undefined, 4, 3)
-    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, pending: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
   it('overridden is false on each axis when nothing was overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000)
-    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
   it('localDev names a level that rests on a developer-mode local DDOC', () => {
     const trust = buildSiteTrust('http://127.0.0.1:8875', null, false, undefined, undefined, 2_000, undefined, undefined, undefined, LOCAL_HASH)
-    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false, unprotected: false, server: undefined })
+    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 })
 
@@ -292,6 +292,28 @@ describe('a Web3 Score provider\'s verdict', () => {
     expect(withProviderVerdict(installed(), judged(3), HOME, mix).mix).toBe(mix)
     expect(withProviderVerdict(installed(), judged(3), HOME).mix).toBe(NO_MIX)
     expect(installed().mix).toBe(NO_MIX)
+  })
+
+  it('carries the providers that judged another level beside the level shown, and nobody when the level shown is not the first provider\'s', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, disagreeing: [{ by: 'Kann', level: 2 }] }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, { ...mix, shown: { level: 2, by: 'Test provider' } }))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, mix))?.disagreeing).toEqual([])
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.disagreeing).toEqual([])
+    expect(web3Score(installed())?.disagreeing).toEqual([])
+  })
+
+  it('carries every provider\'s warning, whatever level is shown and whether or not a developer override stands', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, warnings: [{ by: 'Attila', kind: 'phishing' as const }, { by: 'Kann', kind: 'drainer' as const }] }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(withProviderVerdict({ ...installed(), levelOverride: 4 }, judged(3), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(installed())?.warnings).toEqual([])
+  })
+
+  it('carries what every provider said, in the person\'s order, for the page that lists them', () => {
+    const providers = [{ name: 'Test provider', first: true, says: { level: 3 } }, { name: 'Kann', first: false, says: 'no-answer' as const }]
+    expect(withProviderVerdict(installed(), judged(3), HOME, { ...NO_MIX, providers }).mix.providers).toEqual(providers)
   })
 
   it('marks a Level 2 page as unscored until a provider has judged it, however the provider failed to', () => {

@@ -8,6 +8,7 @@ checkpoint ([`ADR-0031`](../../../docs/decisions/ADR-0031-helios-is-the-light-cl
 host verified between runs (IPNS sequences, Swarm feed indexes, and the address scheme each `.eth` name's content was last found under), the per-site partition stamp and the person's choice of where each site loads from (and the hold on a site that holds a broad grant, below), the partitions a site's code reads and keeps in ([`code-partitions.ts`](code-partitions.ts)), the gateway proxy check, and the
 wording of the status and a name's evidence for Settings and the site-info popover, and the light client's failures and syncs as lines of the main process's log, where a bug report finds them.
 Which Ethereum servers the light client asks is decided here: Orivon's ([`endpoints.ts`](endpoints.ts)), or the ones the person named in Settings > Web3 ([`eth-servers.ts`](eth-servers.ts) reads the three settings; [`eth-servers-source.ts`](eth-servers-source.ts) remembers what the running host was started with, so only a change to the servers restarts it; [`light-client-config.ts`](light-client-config.ts) builds the light client's part of the host's configuration from them, and the one log line that says the person's servers are asked).
+The sources that integrations the person installed brought, and that load a name by asking a server, are held by [`installed-sources.ts`](installed-sources.ts): it reads them from the registry when a host is built, and remembers which set that host was built with, so that only a source added, taken away or pointed elsewhere restarts it.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
 (`lightClientForcedOff`, the one place that reads it), and
@@ -21,7 +22,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../../protocols/`](../../protocols/) (`verifier-host/protocol.ts`,
-`builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`verifier-host/swarm-chunk-files.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -31,10 +32,12 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 (this directory's own boundary, below).
 
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
-runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Three files of the host are
+runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Four files of the host are
 the exception, because main and the host must apply one rule: `light-client/endpoint-mask.ts` (the mask every shown address goes
-through), `light-client/server-address.ts` (what a server address may be) and `local-rpc-fetch.ts` (how a server on this
-computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local). They import
+through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
+computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
+`swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
+cleared, exactly the files the host names and sweeps; it imports only `node:crypto`). The first three import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
@@ -81,6 +84,11 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
+resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
+routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
+host the same list, so a namespace added while the browser runs is routed from the next start.
+
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
 What is here has no other home.
@@ -109,7 +117,7 @@ reusing `partition.ts` rather than copying it.
 
 **A site that keeps data is offered the plain http row, not loaded from it.** The origin's cookies, local storage, IndexedDB and caches are the same whichever record loaded the name, and a `content.http` page can be rewritten by anyone on the path, so it would read what the site stored while its files were checked. While the `http` row is On (with it Off or Ask nothing is read), the stamp ([`stamped-choice.ts`](stamped-choice.ts)) waits for [`site-data-hold.ts`](site-data-hold.ts) to say what the origin keeps and adds `x-orivon-site-data: 1` (`LoadChoice.holdsSiteData`, stripped from every request that has none). The read is `siteKeepsData` in [`../site-storage/storage-kept-runner.ts`](../site-storage/storage-kept-runner.ts), handed in through `configureVerifier`; an answer stands for 15 s, requests share one read, a request waits for it at most 3 s, and a site that cannot be read in time or at all counts as keeping data. The walk (`isDataStep`) then raises the offer of the http row, as for a row set to Ask, unless the person chose the row for the site (`from`) or said yes on the offer page; the offer page is the one a failed Ask row shows, so no new question exists. A site that starts keeping data during a visit is mounted again, under the key that names the mark, at the next read. An `https` row is not held for stored data, and a site with an unconfirmed broad grant is asked about that first.
 
-**An installed app is mounted again from the record it was installed from.** The pin of an app installed at a name records the text record its bundle came from (`ContentAddress.record`, set by [`content-address.ts`](content-address.ts) from the first pointer step), and none for the owner's contenthash. `verifierContentAddress` asks the loader's pins through `configurePinnedRecord` (set by the loader's subsystem, which owns the pins) and mounts an origin that has a pin of that kind with `only` set to that record, `contenthash` when the pin names none, (only for the loader's own calls, which pass no partition: a caller's lookup, such as a website's score, never follows the person's pin) so an update check compares like with like: another record of the name moving, or the person's choice of source for the site changing, offers nothing. A name that no longer has the record is not found, and the installed version keeps running.
+**An installed app is mounted again from the record it was installed from.** The pin of an app installed at a name records the text record its bundle came from (`ContentAddress.record`, set by [`content-address.ts`](content-address.ts) from the first pointer step), and none for the owner's contenthash. `verifierContentAddress` asks the loader's pins through `configurePinnedRecord` ([`pinned-record.ts`](pinned-record.ts), set by the loader's subsystem, which owns the pins) and mounts an origin that has a pin of that kind with `only` set to that record, `contenthash` when the pin names none, (only for the loader's own calls, which pass no partition: a caller's lookup, such as a website's score, never follows the person's pin) so an update check compares like with like: another record of the name moving, or the person's choice of source for the site changing, offers nothing. A name that no longer has the record is not found, and the installed version keeps running.
 
 **The same handler marks the requests of a website in a tunnel's profile.** `installPartitionStamp` is told by `website-sessions.ts` which tunnel a session is the profile of, if any, and sets `x-orivon-route: nym` or `socks5` on every request that session makes to the verifier, or strips the header on every other session (the embed's included), so a page cannot choose a route. The host serves a marked request from protocols that fetch only through that tunnel's profile front (`protocols/verifier-host/README.md`). Main asks the host about a website in a profile with the same mark in its mount and provenance requests (`routeOf`, in [`site-evidence.ts`](site-evidence.ts), which also builds the site-info popover's provenance and name evidence), and hands it the front of each tunnel's profile when it starts (`host-proxy.ts`).
 
@@ -205,8 +213,10 @@ the person accepts for one load, and the page then says which served it; Setting
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
-`forgetIpfsNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
-exited, and replaces the partition salt (`verifier-store.ts`).
+`forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
+exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
+seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
+started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`,

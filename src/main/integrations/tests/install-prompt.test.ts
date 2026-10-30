@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
 import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer } from '../install-prompt.js'
@@ -104,6 +104,43 @@ describe('the question for one integration', () => {
   })
 })
 
+describe('the connection of a network node', () => {
+  const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
+
+  it('says how well connected the node is, by whom, beside the tests', () => {
+    const facts = describeInstall(model([{ ...node, connection: { level: 2, by: 'Attila' }, conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }])).question.facts
+    expect(facts).toEqual(['Web3 Score: L3 by Attila', 'Checked: 2 tests passed', 'Connection: L2 by Attila', 'Uses from your browser: none'])
+  })
+
+  it('says Not rated for a node nobody rated, which is no level', () => {
+    expect(describeInstall(model([{ ...node, connection: 'not rated' }])).question.facts).toContain('Connection: Not rated')
+  })
+
+  it('says nothing of connection for an integration that is not a node, or when it was not asked', () => {
+    expect(describeInstall(model([score])).question.facts).toEqual(['Web3 Score: L3 by Attila', 'Uses from your browser: none'])
+    expect(describeInstall(model([node])).question.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+  })
+
+  it('names each node in the one line when several nodes are added at once, so the facts stay within their limit', () => {
+    const other: PromptItem = { ...node, id: `${ORIGIN}#other`, name: 'Other node', connection: 'not rated' }
+    const facts = describeInstall(model([{ ...node, connection: { level: 4, by: 'Orivon' } }, other])).question.facts
+    expect(facts).toContain('Connection: Open node L4 by Orivon, Other node Not rated')
+  })
+
+  it('keeps the connection and the line about softened risk through the panel\'s limit on facts, as the line that says nothing is used goes first', () => {
+    const risky: PromptItem = { ...node, grants: [{ id: 'network-node', risk: 7, words: 'Answers your Ethereum questions', optional: false }], connection: 'not rated', conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }
+    const shown = normaliseSpec(describeInstall(model([risky], { level: 4, by: 'Attila' }, 4)).question).facts ?? []
+    expect(shown).toHaveLength(MAX_FACTS)
+    expect(shown.some((fact) => fact.startsWith('Connection'))).toBe(true)
+    expect(shown.some((fact) => fact.startsWith('Shown as Medium'))).toBe(true)
+  })
+
+  it('survives the panel\'s own cleaning whole', () => {
+    const question = describeInstall(model([{ ...node, connection: { level: 1, by: 'Attila' } }])).question
+    expect(normaliseSpec(question).facts).toEqual(question.facts)
+  })
+})
+
 describe('the rows for what an integration uses', () => {
   const item: PromptItem = { ...score, grants: score.grants.slice(0, 1), uses: [ethRead, ipfsStore], titles: { ETH_NET_0_1_READONLY: 'Ethereum network', IPFS_0_1: 'IPFS' } }
   const { question, rows } = describeInstall(model([item]))
@@ -152,6 +189,34 @@ describe('softening by the site\'s score', () => {
     const softened = describeInstall(model([high], { level: 4, by: 'Attila' }, 4)).question
     expect(softened.choices?.[0]?.risk).toBe('medium')
     expect(softened.facts).toContain('Shown as Medium because Attila rates https://score.example Level 4.')
+  })
+})
+
+describe('a provider\'s warning about the site', () => {
+  const high: PromptItem = { ...score, grants: [{ id: 'dashboard', risk: 8, words: 'Replaces your new tab page', optional: false }], type: 'dashboard' }
+  const warned = (warnings: NonNullable<PromptModel['score']['warnings']>): PromptModel => ({ origin: ORIGIN, score: { level: 4, badge: { level: 4, by: 'Attila' }, warnings }, items: [high] })
+
+  it('is the first fact, in the words of "Warning from <provider>: <kind>"', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'phishing' }]))
+    expect(question.facts?.[0]).toBe('Warning from Kann: phishing')
+    expect(question.facts?.[1]).toBe('Web3 Score: L4 by Attila')
+    expect(normaliseSpec(question).facts?.[0]).toBe('Warning from Kann: phishing')
+  })
+
+  it('counts the others in one line, so the facts keep room', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'phishing' }, { by: 'Kann', kind: 'drainer' }, { by: 'Mira', kind: 'malware' }]))
+    expect(question.facts?.filter((fact) => fact.startsWith('Warning from'))).toEqual(['Warning from Kann: phishing (+2 more)'])
+  })
+
+  it('never softens a row, whatever level the site is rated', () => {
+    const { question } = describeInstall(warned([{ by: 'Kann', kind: 'drainer' }]))
+    expect(question.choices?.[0]?.risk).toBe('high')
+    expect(question.facts?.some((fact) => fact.startsWith('Shown as Medium'))).toBe(false)
+  })
+
+  it('adds nothing when no provider warns', () => {
+    expect(describeInstall(model([score])).question.facts?.some((fact) => fact.startsWith('Warning from'))).toBe(false)
+    expect(describeInstall(warned([])).question.facts?.some((fact) => fact.startsWith('Warning from'))).toBe(false)
   })
 })
 

@@ -1,16 +1,20 @@
-// Inside the Worker: runs a logic component's jco output over the WASI 0.2 host with no sockets, serves its `provider.call` one call
-// at a time, and carries the component's `uses.call` to the host document. See README.md's Design notes for what the Worker holds.
+// Inside the Worker: runs a component's jco output over the WASI 0.2 host, serves its `provider.call` one call at a time, and carries
+// the component's `uses.call` to the host document. It has no sockets unless it was started `egress`, and then they are the
+// browser's (socket-binding.ts). See README.md's Design notes for what the Worker holds.
 
 import type { WasiFs } from '../wasi/context.js'
 import { VIRTUAL_ROOT } from '../virtual-root.js'
+import { isTermination } from '../wasi/termination.js'
 import { glueRefusal } from '../wasi-p2/glue-check.js'
 import { componentImports } from '../wasi-p2/imports.js'
 import { InputStream, OutputStream } from '../wasi-p2/io.js'
 import { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
 import type { Instantiate } from '../wasi-p2/run.js'
 import { isComponentFailure } from './integration-component-protocol.js'
-import type { ComponentCall, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, ToComponent } from './integration-component-protocol.js'
+import type { ComponentCall, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, NetValue, ToComponent } from './integration-component-protocol.js'
 import type { WitValue } from './integration-value.js'
+import { createSocketBinding, valueOf } from './socket-binding.js'
+import type { NetCall } from './socket-binding.js'
 
 export interface IntegrationParent {
   post: (message: FromComponent) => void
@@ -42,7 +46,7 @@ export function failureOf (error: unknown): ComponentFailure {
   return isComponentFailure(payload) ? payload : 'unavailable'
 }
 
-async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, uses: (call: ComponentUsesCall) => Promise<ComponentOutcome>): Promise<Record<string, unknown>> {
+async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, uses: (call: ComponentUsesCall) => Promise<ComponentOutcome>, net: NetCall): Promise<Record<string, unknown>> {
   const text = await deps.fetchText(start.glue)
   const refusal = glueRefusal(text, { egress: start.egress })
   if (refusal !== null) throw new Error(refusal)
@@ -52,7 +56,7 @@ async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, u
   const imports = {
     ...componentImports({
       fs: deps.fs,
-      sockets: false,
+      sockets: start.egress ? createSocketBinding(net) : false,
       preopens: { '/': VIRTUAL_ROOT },
       args: [],
       env: {},
@@ -91,12 +95,23 @@ export async function runIntegrationComponent (start: ComponentStart, parent: In
     waiting.set(nextUse, resolve)
     parent.post({ type: 'component-uses', id: nextUse, ...call })
   })
+  const netWaiting = new Map<number, { resolve: (value: NetValue) => void, reject: (error: unknown) => void }>()
+  let nextNet = 0
+  const net: NetCall = async (request) => await new Promise((resolve, reject) => {
+    nextNet += 1
+    netWaiting.set(nextNet, { resolve, reject })
+    parent.post({ type: 'component-net', id: nextNet, request })
+  })
   let running = false
   let exports: Record<string, unknown>
   parent.onMessage((message) => {
     if (message.type === 'component-uses-reply') {
       waiting.get(message.id)?.(message.outcome)
       waiting.delete(message.id)
+    } else if (message.type === 'component-net-reply') {
+      const asked = netWaiting.get(message.id)
+      netWaiting.delete(message.id)
+      try { asked?.resolve(valueOf(message.outcome)) } catch (error) { asked?.reject(error) }
     } else if (message.type === 'component-call') {
       void serve(message)
     }
@@ -114,6 +129,8 @@ export async function runIntegrationComponent (start: ComponentStart, parent: In
       post({ ok: true, value: value as WitValue })
     } catch (error) {
       post(fail(failureOf(error)))
+      // A withdrawn network ends the component rather than letting it retry; the document starts a fresh Worker for the next call.
+      if (isTermination(error)) parent.post({ type: 'component-failed', reason: 'the browser ended the component' })
     } finally {
       running = false
     }
@@ -121,7 +138,7 @@ export async function runIntegrationComponent (start: ComponentStart, parent: In
   let run: (() => Promise<unknown>) | undefined
   let hasBackground = false
   try {
-    exports = await prepare(start, deps, uses)
+    exports = await prepare(start, deps, uses, net)
     if (start.role === 'provider' && callProvider() === undefined) throw new Error(`the component does not export ${REACTOR_EXPORT}`)
     run = start.role === 'background' ? callExport(exports, BACKGROUND_EXPORT, 'run') : undefined
     hasBackground = run !== undefined || (start.role !== 'background' && exportsBackground(exports))

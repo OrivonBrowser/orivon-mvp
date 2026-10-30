@@ -18,8 +18,8 @@ export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The longest source or row identifier a message may carry. */
-export const MAX_SOURCE_ID = 128
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -52,12 +52,12 @@ export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
 
-/** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
-export type TunnelRoute = 'nym' | 'socks5'
+/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
+export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym` and `socks5`: a website in that tunnel's profile, which only that profile's front carries
+ * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
@@ -99,8 +99,33 @@ export interface NodeWanted { readonly type: 'node-wanted', readonly node: strin
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
 
+/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
+export const MAX_ENDPOINT_SOURCES = 32
+export const MAX_ENDPOINT_SOURCE_NAME = 80
+
+/**
+ * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
+ * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
+ * (`endpoint-sources.ts`).
+ */
+export interface EndpointSource {
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
+  readonly row: string
+  readonly record: 'ipfs' | 'bzz'
+  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
+  readonly endpoint: string
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
+}
+
 export interface HostConfig {
   readonly port: number
+  /**
+   * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
+   * host reads each again and drops what it would not route (a reserved or malformed name), so a snapshot that is not what main
+   * checked cannot widen what the host serves. Absent: none.
+   */
+  readonly namespaces?: readonly string[]
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
@@ -140,6 +165,8 @@ export interface HostConfig {
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
    */
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
+  /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly endpointSources?: readonly EndpointSource[]
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -149,8 +176,16 @@ export interface HostConfig {
   readonly swarmEndpoints: readonly string[]
   /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
   readonly swarmFeedIndexes: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: before each Swarm mount the host asks main for it (`node-wanted`) and waits for its state. */
+  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
   readonly swarmNode?: boolean
+  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
+  readonly swarmSwitchedOff?: boolean
+  /**
+   * Where verified Swarm chunks are kept between runs (`swarm-chunk-database.ts`): the verifier's directory in the profile, and the
+   * per-profile salt in hex that keys the rows and names the file. Present in every run that reads Swarm, whether or not the IPFS node
+   * is chosen; absent, chunks are kept in memory alone.
+   */
+  readonly swarmChunks?: { readonly dir: string, readonly salt: string }
   /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
   readonly ipfsNode?: {
     readonly endpoint: string
@@ -229,8 +264,12 @@ export interface SiteProvenance {
   readonly crossCheck?: CrossCheckReport
 }
 
-/** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed'
+/**
+ * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
+ * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
+ * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
+ */
+export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
 
 /** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
 export interface EthAnsweredBy {
@@ -309,7 +348,7 @@ export type HostRequest =
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
+  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }

@@ -1,0 +1,9 @@
+// Every payload type an Account knows how to hash and sign, as one list. A package that adds a payload type adds its
+// word on a line here, beside the file that signs it; a request naming a word that is not here is refused.
+
+export const PAYLOAD_TYPES: readonly string[] = [
+]
+
+export function isPayloadType (text: string): boolean {
+  return PAYLOAD_TYPES.includes(text)
+}

@@ -5,7 +5,6 @@
 // single god-object covering both the grant list and the per-site
 // popover (code-guidelines.md Rule 2).
 
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
@@ -14,6 +13,10 @@ import { buildSiteInfo } from './site-info.js'
 import { declaredCodeNames } from './declared-code-names.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { NO_TABS } from './site-info-tab.js'
+import { createTabTunnelController, nymSwitchedOff } from './site-info-tab-controller.js'
+import type { Routes } from './site-info-tab-controller.js'
+import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
@@ -21,8 +24,7 @@ import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoiceAccess } from './load-choice-access.js'
 import { placementOf } from '../browsing/site-home.js'
 import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
@@ -36,6 +38,7 @@ import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
+import { shownAsBuiltIn } from '../route/route-state.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
@@ -96,18 +99,6 @@ export interface SiteTrustSources {
   readonly loadChoices?: LoadChoiceAccess
 }
 
-/** The person's choices of where each site loads from, and the order they fall back to. */
-export interface LoadChoiceAccess {
-  readonly get: (origin: string) => LoadChoice
-  /** False when the row is not one of the table. */
-  readonly setFrom: (origin: string, row: string | undefined) => boolean
-  readonly setCrossCheck: (origin: string, on: boolean) => boolean
-  /** The order the verifier loads by now. */
-  readonly order: () => readonly LoadRow[]
-  /** Resolves once the service workers a change of the site's choice took off are gone. */
-  readonly workersDropped?: (origin: string) => Promise<void>
-}
-
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
 const PROVIDER_WAIT_MS = 3_000
 
@@ -143,6 +134,10 @@ export interface SiteInfoController {
   addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
+  /** The tunnel popover's facts about the tab `tabId`: the tunnel its websites go through and what it is doing. Undefined for a tab that is not open, and while routes are not running. */
+  tabInfoFor: (tabId: string) => SiteInfo | undefined
+  /** Gives the tab the tunnel `kind` for every website it opens, or none (null): false when it could not be done (the tab is gone, the tunnel cannot be chosen, the settings cannot be read, a window held to Nym, or the tab could not move to the session the choice calls for). */
+  setTabTunnel: (tabId: string, kind: SiteTunnelKind | null) => boolean
   /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
   setTunnel: (origin: string, kind: SiteTunnelKind | null) => Promise<boolean>
   /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
@@ -171,22 +166,9 @@ export interface SiteInfoController {
   afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
 
-type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The tunnel the person chose for everything that has no choice of its own: Nym, or their own address (also while none is set). */
-function tunnelKindOf (routes: Routes): 'nym' | 'socks5' {
-  return routes.defaultKind()
-}
-
-/** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
-function nymSwitchedOff (routes: Routes): boolean {
-  const nym = routes.nym.state()
-  return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
-}
-
 const TUNNELS: readonly SiteTunnelKind[] = ['nym', 'socks5']
 
-export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP): SiteInfoController {
+export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS): SiteInfoController {
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
   // README.md's Design notes for why this is computed once, ahead of the
   // registered/unregistered branch `siteInfoFor` makes below.
@@ -223,14 +205,14 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     // What Nym is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
-    const kind = ctx.routes === undefined ? undefined : routedKind ?? tunnelKindOf(ctx.routes)
+    const kind = ctx.routes === undefined ? undefined : shownAsBuiltIn(routedKind ?? ctx.routes.defaultKind())
     return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** The profile the website lives in now. */
   function profileOf (origin: string): { readonly profile?: SiteTunnelProfile } {
     const profile = ctx.routes?.hub.profileFor(origin)
-    return profile === undefined ? {} : { profile }
+    return profile === undefined ? {} : { profile: shownAsBuiltIn(profile) }
   }
 
   /** What goes through the person's proxy now: the sites and apps that picked it, and the whole browser when it is on the proxy. */
@@ -245,12 +227,14 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { sites, apps, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
   }
 
+  const tabPart = createTabTunnelController({ ctx, tabTunnels, proxyAddress: () => proxySetup.address(), proxyUsers, empty: () => EMPTY_SITE_INFO('', []) })
+
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. */
   function tunnelFor (origin: string): SiteTunnel | undefined {
     const routes = ctx.routes
     const subject = trustSources.isOriginServedFromCacheSync(origin) ? 'app' : 'site'
     if (routes === undefined || (subject === 'site' && !canTunnel(origin))) return undefined
-    const via = routes.hub.kindOf(origin) ?? null
+    const via = shownAsBuiltIn(routes.hub.kindOf(origin)) ?? null
     const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
     const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
     for (const kind of TUNNELS) {
@@ -258,12 +242,12 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       if (why === 'no-proxy' || why === 'not-cached') blocked[kind] = why === 'no-proxy' ? 'no-proxy' : 'not-kept'
       if (kind !== via) {
         const moves = routes.routeSwitch.noticeFor(origin, kind)
-        if (moves !== undefined) notices[kind] = moves
+        if (moves !== undefined) notices[kind] = shownAsBuiltIn(moves)
       }
     }
     if (via !== null) {
       const leaves = routes.routeSwitch.noticeFor(origin, null)
-      if (leaves !== undefined) notices.off = leaves
+      if (leaves !== undefined) notices.off = shownAsBuiltIn(leaves)
     }
     if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
     return {
@@ -275,7 +259,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       ...profileOf(origin),
       swarm: BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace === 'bzz:',
       unreadable: routes.hub.unreadable(),
-      defaultKind: routes.defaultKind(),
+      defaultKind: shownAsBuiltIn(routes.defaultKind()),
       proxy: { address: proxySetup.address(), users: proxyUsers(routes) }
     }
   }
@@ -288,8 +272,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function inSession (info: SiteInfo, session: object | undefined): SiteInfo {
     const routes = ctx.routes
     if (routes === undefined || session === undefined || info.tunnel === undefined) return info
-    const sessionKind = routes.controller.tunnelOf(session)
-    if (sessionKind === 'held') return info
+    const sessionTunnel = routes.controller.tunnelOf(session)
+    if (sessionTunnel === 'held') return info
+    const sessionKind = sessionTunnel === undefined ? undefined : shownAsBuiltIn(sessionTunnel)
     // A page of a tunnelled origin in a session that is not pointed at a tunnel yet (the tab is still moving, or the move failed) is not on its tunnel: it is not shown as if it were.
     if (sessionKind === undefined) return info.tunnel.via === null ? info : { ...info, route: 'moving' }
     const temporary = isTemporaryRouteSession(session)
@@ -376,7 +361,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
       const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
+      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
@@ -416,6 +401,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async testTunnel (kind) {
       return ctx.routes === undefined || ctx.privateTunnel === 'nym' ? null : await proxySetup.test(kind)
     },
+
+    ...tabPart,
 
     async setTunnel (origin, kind) {
       const routes = ctx.routes

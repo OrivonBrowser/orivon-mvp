@@ -102,4 +102,24 @@ describe('defineProtocol sources', () => {
   it('refuses a row the load order does not have, since the walk would never try it', () => {
     expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer }] })).toThrow(/other-ipfs is not a row of the load order/)
   })
+
+  it('accepts the row an installed integration brought beside the built-in rows, with its type and name', () => {
+    const row = 'https://fast.example#gateway'
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-gateways', gatherer }, { row, gatherer, installed: { type: 'ipfs', name: 'Fast gateway' } }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-gateways', row])
+    expect(protocol.sources[1]?.installed).toEqual({ type: 'ipfs', name: 'Fast gateway' })
+    expect(Object.isFrozen(protocol.sources[1]?.installed)).toBe(true)
+  })
+
+  it('refuses an installed row that is not a registry id, one that is a built-in row, and one declared twice', () => {
+    const installed = { type: 'ipfs', name: 'Fast gateway' } as const
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
+    const row = 'https://fast.example#gateway'
+    expect(() => defineProtocol(descriptor, { sources: [{ row, gatherer, installed }, { row, gatherer, installed }] })).toThrow(/twice/)
+  })
+
+  it('refuses a registry id for a row that says nothing of what an installed integration brought', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'https://fast.example#gateway', gatherer }] })).toThrow(/source row/)
+  })
 })

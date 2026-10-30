@@ -64,11 +64,14 @@ describe('swarmEndpoints', () => {
 })
 
 describe('buildHostConfig', () => {
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}) } as unknown as VerifierStore
+  let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
+    installedSources: { forHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
+    namespaces: () => ['.fixturens'],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
@@ -78,6 +81,7 @@ describe('buildHostConfig', () => {
   })
 
   beforeEach(() => {
+    chunkPlace = undefined
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
     vi.mocked(tunnelFront).mockResolvedValue(undefined)
@@ -96,6 +100,11 @@ describe('buildHostConfig', () => {
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
   })
 
+  it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
+    expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
+    expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
+  })
+
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {
     const ethServers = new EthServersSource()
     ethServers.configure(() => effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }))
@@ -104,6 +113,12 @@ describe('buildHostConfig', () => {
     expect(config.lightClient?.executionRpcs).toEqual(['https://rpc.example.com/x'])
     expect(config.lightClient?.ownServers).toEqual({ execution: true, consensus: false })
     expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
+  })
+
+  it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
+    expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
+    chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
+    expect((await buildHostConfig(inputs('node'))).swarmChunks).toEqual({ dir: '/profile/verifier', salt: 'salt' })
   })
 
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
@@ -122,6 +137,14 @@ describe('buildHostConfig', () => {
     const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', mode) })
     expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()
     expect((await buildHostConfig(withMode('off'))).ipfsNode).toBeUndefined()
+  })
+
+  it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).endpointSources).toBeUndefined()
+    const sources = [{ row: 'https://source.example#mirror', record: 'ipfs' as const, endpoint: 'https://gateway.example', name: 'Example mirror' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources).toEqual(sources)
+    vi.mocked(ethTestSeam).mockReturnValue(seam())
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources, 'a test build serves them too').toEqual(sources)
   })
 
   it('gives no node when the person reads IPFS from gateways', async () => {

@@ -10,7 +10,7 @@ operation), `bookmark-file.ts` (reading and writing the file, pure),
 `search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines open in the registry, then the ones a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
 `favicon-cache.ts` (the icons already fetched), `bookmark-types.ts` (the node, bar item and import shapes, types only), `site-trust.ts` (the Web3 Score page and the
-toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks one Web3 Score provider, `ADR-0054`, for a website's bucket or for the `connection` bucket of an installed integration's pinned content), `mixed-score-client.ts` (asks each provider that is on through a client of its own and mixes the answers, `ADR-TBD-several-web3-score-providers-are-mixed`), `page-score-lookup.ts` (what
+toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks one Web3 Score provider, `ADR-0054`, for a website's bucket or for the `connection` bucket of an installed integration's pinned content), `mixed-score-client.ts` (asks each provider that is on through a client of its own and mixes the answers, `ADR-TBD-several-web3-score-providers-are-mixed`), `operation-score.ts` (the lowest score the providers give the contract an operation calls, for its confirmation), `page-score-lookup.ts` (what
 `orivon.trust.websiteScore` answers, `ADR-0058`), and `eth-gateway.ts` (which web addresses are an ENS gateway's copy of a `.eth` name, `eth.limo` and `eth.link`, and the `.eth` address each stands for (`ethGatewayTarget`, `isEthGatewayAddress`), in a tab's own address and in what a page loads; pure, with no `electron`; [`../shell/eth-gateway-redirect.ts`](../shell/eth-gateway-redirect.ts) acts on it). `site-trust.ts` is pure: its caller,
 [`../permissions/site-info-controller.ts`](../permissions/site-info-controller.ts), hands it the
 pin, pin coverage, a `.eth` name's evidence and the developer overrides, so it never reaches for
@@ -76,6 +76,13 @@ verdicts: the page and the integration made from the same content have one ident
 `connectionKnown` then reads, without a request, the first provider in the order whose last settled verdict rated it, so a prompt
 that draws at once shows a level an earlier ask found, and a provider turned off or forgotten takes its rating with it.
 
+**No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
+calls into its CAIP-10 account (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
+every provider that is on and takes the lowest level (`../../trust/operation-mix.ts`). It waits 1500 ms: a provider that has not
+answered is passed over, and "not rated" is shown, so a slow provider never holds a signature. Unlike a page's or a connection's
+verdict, an operation's is not carried over a failed ask, because a confirmation must not read a level the provider has since lowered.
+The files fetched are kept 10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be asked leaves "not rated", never the level it gave earlier. The lookup carries on, so the next ask for the same contract is answered from the file it fetched.
+
 **A page's score lookups share nothing with the shell's, or with another page's.** `page-score-lookup.ts` keeps one
 `createMixedScoreClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:
 one cache for everyone would let a page time an answer to learn which sites the person had opened. A `.eth` name is
@@ -83,6 +90,12 @@ resolved in the caller's own verifier partition for the same reason (A256). Each
 (128 lookups, refilling 2 a second): Explore asks about some sixty sites on one load, a page that loops is refused
 `limit`. Every other failure, a provider that is down, a name that does not resolve, an address that names no
 content, answers `level: null`, because none of them is the page's fault.
+
+**An integration asks for scores as the site it came from.** `builtin-providers/web3-score.ts` passes the calling origin, and for
+an integration's principal that is the origin that offered it, so a site and every integration it offered share one token
+bucket and one client. The origin is the key because the route and the tunnel are the origin's, and because a site that
+could install integrations to get a bucket for each would multiply its share of the lookups and the clients kept for it (sixteen).
+A site and the integrations it offers are one publisher, so nothing is learned across a boundary by sharing.
 
 **A page's score answers the question the shield answers, through the same rules.** A judged Level 3 or 4 describes
 a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): at a

@@ -23,6 +23,8 @@ export interface LoadOrderRow extends LoadRow {
   readonly kind?: string
   /** The site that brought an installed row. */
   readonly site?: string
+  /** The server an installed row asks for its records, when its declaration names one. */
+  readonly endpoint?: string
   /** Whether the row is a source Orivon ships. */
   readonly builtIn: boolean
   /** The record type whose place this row holds, when no source gathers it yet. */
@@ -45,13 +47,14 @@ export interface LoadOrderState {
 }
 
 /** The rows of the table from what the Integrations page holds of the registry. */
-export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string })[]): LoadOrderRow[] {
+export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string })[]): LoadOrderRow[] {
   return loadSlotsOf(sources).map(({ row, source, gap }) => ({
     ...row,
     name: source.name,
     builtIn: source.builtIn && gap === undefined,
     ...(gap !== undefined ? { gap } : source.builtIn ? {} : { kind: source.key }),
-    ...(source.site === undefined ? {} : { site: source.site })
+    ...(source.site === undefined ? {} : { site: source.site }),
+    ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint })
   }))
 }
 
@@ -75,8 +78,15 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
 const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
 const ALL_MODES: readonly LoadMode[] = ['on', 'ask', 'off']
 
-/** What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. */
-const installedNote = (row: LoadOrderRow): string => row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
+/**
+ * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. A row that asks a
+ * server for IPFS or Swarm content says so, since every block it gets is checked and the server learns which content is opened.
+ */
+export function installedNote (row: LoadOrderRow): string {
+  const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
+  const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
+  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${brought}; ${server} sees which content you open` : brought
+}
 
 /** What the IPFS node's row says about who learns what it fetches: its peers always, the two lookup services while the setting below asks them. */
 export function ipfsNodeNote (lookupOn: boolean): string {

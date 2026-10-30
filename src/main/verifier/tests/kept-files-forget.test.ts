@@ -59,7 +59,7 @@ describe('what Delete forgets of a principal\'s files in the IPFS node', () => {
     keep(SITE, undefined, 'bafy-shared')
     for (const profile of PROFILES) keep(SITE, profile, `bafy-${profile}`)
     const named = [undefined, ...PROFILES].map((profile) => codePartition(SITE, 0, profile))
-    expect(named).toEqual([`code:${SITE}`, `code:nym:${SITE}`, `code:socks5:${SITE}`, `code:direct:${SITE}`])
+    expect(named).toEqual([`code:${SITE}`, `code:nym:${SITE}`, `code:socks5:${SITE}`, `code:integration:${SITE}`, `code:direct:${SITE}`])
 
     await createCodeFilesForgetter(kept)(SITE)
 

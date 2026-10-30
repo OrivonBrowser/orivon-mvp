@@ -9,6 +9,7 @@ import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
 import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
@@ -157,14 +158,14 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
-/** A source by the name the Settings table gives its row, and for a web server also the host its record gave. */
-function rowLabel (row: string, host?: string): string {
-  const name = rowNameOf(row)
+/** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */
+function rowLabel (row: string, installed: InstalledRows, host?: string): string {
+  const name = rowNameOf(row, installed)
   return (row === 'https' || row === 'http') && host !== undefined ? `${name} (${host})` : name
 }
 
-function failureLine (failure: SourceFailure): string {
-  const label = rowLabel(failure.source)
+function failureLine (failure: SourceFailure, installed: InstalledRows): string {
+  const label = rowLabel(failure.source, installed)
   return failure.sourceFault ? `${label} sent data that failed its check` : `${label} could not load it: ${failure.message}`
 }
 
@@ -187,10 +188,10 @@ function recordWords (provenance: SiteProvenance, record: RecordType | undefined
 const SHOWN_PATH = 60
 
 /** What the cross-check found, in words: a difference names the second source and the first path, and what could not be compared says why. */
-function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords | undefined {
+function crossCheckWords (report: CrossCheckReport | undefined, installed: InstalledRows): CrossCheckWords | undefined {
   if (report === undefined) return undefined
   if (report.with === undefined) return { text: 'No second source to compare with', tone: 'muted' }
-  const source = rowNameOf(report.with)
+  const source = rowNameOf(report.with, installed)
   const [first, ...more] = report.differed
   if (first !== undefined) {
     const path = first.path.length > SHOWN_PATH ? `${first.path.slice(0, SHOWN_PATH - 1)}…` : first.path
@@ -201,21 +202,21 @@ function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords
 }
 
 /** Where a page came from, built from the row that served it; undefined when the mount names none. */
-function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
+function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): LoadedFrom | undefined {
   const served = provenance.servedFrom
   if (served?.source === undefined || served.checks === undefined) return undefined
   const checks = provenance.ddoc.status === 'failed' ? { ...CHECK_WORDS[served.checks], tone: 'danger' as const } : CHECK_WORDS[served.checks]
-  const label = rowLabel(served.source, serverOf(provenance)?.host)
+  const label = rowLabel(served.source, installed, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
   const failures = served.failed ?? []
-  const crossChecked = crossCheckWords(provenance.crossCheck)
+  const crossChecked = crossCheckWords(provenance.crossCheck, installed)
   return {
     row: served.source,
     text: `${label} · ${checks.words}${because}`,
     tone: checks.tone,
     record: recordWords(provenance, served.record),
-    failed: failures.map(failureLine),
-    faulty: failures.filter((failure) => failure.sourceFault).map(failureLine),
+    failed: failures.map((failure) => failureLine(failure, installed)),
+    faulty: failures.filter((failure) => failure.sourceFault).map((failure) => failureLine(failure, installed)),
     ...(served.reason !== undefined && { choice: 'chosen' as const }),
     ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
@@ -252,8 +253,8 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
-export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false): NameEvidence {
-  const loaded = loadedFromOf(provenance)
+export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}): NameEvidence {
+  const loaded = loadedFromOf(provenance, installed)
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
@@ -313,10 +314,11 @@ export function chooseNameEvidence (
   now: number,
   address: boolean,
   endpointNames: EndpointNames = {},
-  keptLive = false
+  keptLive = false,
+  installed: InstalledRows = {}
 ): NameEvidence {
   if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address)
-  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive)
+  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }
 }

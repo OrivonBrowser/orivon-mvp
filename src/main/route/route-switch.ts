@@ -20,6 +20,13 @@ export interface RouteSwitchWorld {
   readonly dropServiceWorkers?: (partition: string | undefined, origin: string) => Promise<void>
 }
 
+/** The tunnel integration the person had chosen is gone, and what chose it goes through `builtIn` now. The words are the page's. */
+export interface TunnelFallback {
+  /** The name the person read for the integration. */
+  readonly name: string
+  readonly builtIn: TunnelKind
+}
+
 /** One origin that has a setting of its own, or storage of its own, for the Settings list. */
 export interface TunnelRow {
   readonly origin: string
@@ -48,6 +55,14 @@ export interface RouteSwitch {
   choose: (origin: string, kind: TunnelKind | null) => Promise<void>
   /** Every origin with a setting of its own or storage in a profile. */
   rows: () => TunnelRow[]
+  /** The last fall back from a removed tunnel integration that no active one has replaced since, for a page that opens later; undefined when there is none. */
+  fallback: () => TunnelFallback | undefined
+  /** Called at the moment what chose the third-party tunnel started going through the built-in one. Returns the removal. */
+  onFallback: (listener: (fallback: TunnelFallback) => void) => () => void
+  /** Records a fall back and tells the listeners. Called by the route service, which knows an integration was removed. */
+  noteFallback: (fallback: TunnelFallback) => void
+  /** Forgets the fall back: a tunnel integration is active again. */
+  clearFallback: () => void
   /** Clears what a website stored in the profiles, keeping its setting, and lets go of the files it kept in the IPFS node under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when the node may still hold files it kept in a profile, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
 }
@@ -55,7 +70,16 @@ export interface RouteSwitch {
 export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defaultKind' | 'store' | 'controller' | 'hub'>, world: RouteSwitchWorld): RouteSwitch {
   const { store } = routes
   const entryOf = (kind: TunnelKind | null): TunnelEntry | undefined => entryFor(kind ?? 'off', routes.hub.isEverywhere())
+  let fellBack: TunnelFallback | undefined
+  const listeners = new Set<(fallback: TunnelFallback) => void>()
   return {
+    fallback: () => fellBack,
+    onFallback: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    noteFallback: (fallback) => {
+      fellBack = fallback
+      for (const listener of [...listeners]) listener(fallback)
+    },
+    clearFallback: () => { fellBack = undefined },
     // An app whose files are not held here has a first visit to pause; an origin not written to disk would be routed until the next start and then go direct.
     blockedFor: (origin, kind) => {
       if (routes.targetOf(kind) === undefined) return 'no-proxy'
