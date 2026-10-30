@@ -9,7 +9,7 @@ import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import { decideUpdate } from '../broker/policy/update.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
+import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
 import { installAndNotify } from './cache/install.js'
 import type { LoaderStorage } from './cache/storage.js'
 import type { StagedAsset } from './fetch/bundle.js'
@@ -92,19 +92,18 @@ export async function decideAndRoute (
   const existingPin = parsePinRecord(rawPin)
   const pinnedHash = existingPin?.bundleHash ?? ''
 
-  // The full declared set still names `requestedPatterns` below on a real
-  // capability-prompt outcome (every screen shows the WHOLE outstanding
-  // request, install-consent.ts's own convention) -- only the WIDENING
-  // CHECK itself is narrowed, so a capability the person switched off does
-  // not read as newly requested on every later visit while it stays off.
+  // What is asked is the declared set without a kind the person switched off and holds nothing of: it narrows the
+  // widening check, so that kind does not read as newly requested on every later visit, and it narrows the question
+  // and the grant that follows, so an Allow for one new host cannot also give back what was refused.
   const declaredPatterns = patternSetFromCapabilities(manifest.capabilities)
+  const askedPatterns = withoutSwitchedOffCapabilities(declaredPatterns, context.grantedPatterns, context.declinedCapabilities)
   const previousManifest = await pinnedManifest(options.storage, canonicalOrigin, existingPin)
   const facts = integrationFactsAgainst(previousManifest, manifest)
   const decision = decideUpdate({
     pinnedHash,
     newHash: tree.root,
     grantedPatterns: context.grantedPatterns,
-    newPatterns: withoutSwitchedOffCapabilities(declaredPatterns, context.grantedPatterns, context.declinedCapabilities),
+    newPatterns: askedPatterns,
     version: manifest.version,
     versionFloor: context.versionFloor,
     // The comparison LoadContext.acknowledgedRollbackVersion's own doc
@@ -128,7 +127,7 @@ export async function decideAndRoute (
   // asked about too; an unchanged one ('silent', 'rollback-notice') is the manifest already pinned.
   const unreadablePin = previousManifest === undefined && existingPin?.assets.some((asset) => asset.path === MANIFEST_PATH) === true
   const decisionSeenLive = (decision === 'silent' || decision === 'reconsent' || decision === 'rollback-notice') &&
-    (widensInvisibleLimits(previousManifest?.capabilities, manifest.capabilities) || (decision === 'reconsent' && unreadablePin))
+    (widensAskedLimits(previousManifest?.capabilities, manifest.capabilities, askedPatterns) || (decision === 'reconsent' && unreadablePin))
     ? 'capability-prompt'
     : decision
 
@@ -136,6 +135,8 @@ export async function decideAndRoute (
     case 'rollback-choice':
       return withFacts({ outcome: 'needs-rollback-choice', canonicalOrigin, manifest, tree, entries, declaration, content, versionFloor: context.versionFloor }, facts)
     case 'capability-prompt':
+      // A limit grew (a quota, a curve, a socket count) on kinds nothing holds: no authority is at stake, only the changed code.
+      if (Object.keys(askedPatterns).length === 0) return withFacts({ outcome: 'needs-reconsent', canonicalOrigin, manifest, tree, entries, declaration, content }, facts)
       return withFacts({
         outcome: 'needs-capability-prompt',
         canonicalOrigin,
@@ -144,7 +145,7 @@ export async function decideAndRoute (
         entries,
         declaration,
         content,
-        requestedPatterns: declaredPatterns
+        requestedPatterns: askedPatterns
       }, facts)
     case 'reconsent':
       return withFacts({ outcome: 'needs-reconsent', canonicalOrigin, manifest, tree, entries, declaration, content }, facts)

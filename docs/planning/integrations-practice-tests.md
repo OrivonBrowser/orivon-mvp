@@ -2198,6 +2198,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
+````
+PT-S4-15-1  The runner panel of a real node integration shows sync progress, peers and disk use, readable in both themes
+  Added:     2026-10-29, S4-15, branch wip/int-S4-15
+  Check:     The runner page of a network node that really syncs and really holds peers and files, opened from its page in the Integrations tab, shows its sync progress, its peer count and the disk it uses as they change, whole inside the sheet and readable in light and in dark
+  Why here:  The e2e spec and the visual state draw a fixture node whose numbers never move, in a window the test sizes; only a node that really syncs shows the numbers changing under the panel, the status line following the node when it is stopped or restarted from outside, and a real page's own layout fitting the sheet
+  Setup:     A test build of this branch with the developer grant, on a fresh profile. A real network node packaged as a Web3site integration whose declaration names a `runner` page (a node that serves a chain or a storage network and reports its sync, peers and disk through the BroadcastChannel its runner page listens on). Installed from its site. A second profile run in the dark theme
+  Steps:     1. Open orivon://integrations, then the node's page, and press Open node runner. 2. Watch the sheet for two minutes while the node syncs; read the sync figure, the peer count and the disk figure every 30 seconds. 3. Press Pause (or the page's own stop control) and read the page and the sheet's status line. 4. Resize the window to 700 by 500 and to 1280 by 800. 5. Press Close. 6. Open it again. 7. Repeat steps 1 to 4 with the browser in the dark theme
+  Expected:  The sheet reads "<name> · Node runner" with a status line that follows the node. The sync figure, peers and disk change between readings and never go backwards by more than the node itself reports. Pausing changes the page within a second. At 700 by 500 the sheet stays whole and its page stays inside its frame without a horizontal scroll bar. Close ends the panel and leaves the node running. Opening it again shows the current numbers at once. In the dark theme every figure and label is readable against its plate
+  Failure:   Numbers that never change mean the page and the host are not in one session or the node posts to another channel. A page cut off at an edge or drawn over the sheet's head means the placement did not follow the resize. A status line that still says Running after the node stopped means the lifetime state was not read again. Text that is hard to read in one theme is the runner page's own colours, not the browser's
+  Evidence:  A screenshot of the sheet at each of the two sizes in each theme, and the readings of step 2
+  Status:    open
+````
+
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
 
 ````
@@ -2343,6 +2356,30 @@ PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on
 ````
 
 ### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
+
+````
+PT-S5-09a-1  A real mempool.space read through Nym with 'Use tunnel to run network nodes' on: the explorer sees the tunnel's exit
+  Added:     2026-10-29, S5-09a, branch wip/int-S5-09a
+  Check:     With the whole browser on Nym and 'Use tunnel to run network nodes' on, BTC_NET_0_1 reads from the real mempool.space and the explorer sees the tunnel's exit, never this computer's address, under a sign-in of the node's own (local-node:esplora)
+  Why here:  The unit tests drive the route over a loopback SOCKS5 fixture and a self-signed certificate; only the real mempool.space certificate chain, the real mixnet exit and the real latency of a TLS handshake over Nym show whether the read finishes inside the function's deadline and which address the explorer logs
+  Setup:     The ordinary build, Nym enabled with Send everything through the tunnel and Use tunnel to run network nodes on, a profile with a site allowed BTC_NET_0_1_READONLY (a page that calls getBlockHeight and getUTXOs for a known address), and a way to learn the address a server sees (an address-echo service reached with the same tunnel for comparison)
+  Steps:     1. Open the site and call getBlockHeight; time it. 2. Call getUTXOs for an address with coins. 3. Read the address an echo service sees from the tunnel and compare with this computer's. 4. Turn off 'Use tunnel to run network nodes' and call getBlockHeight again. 5. Stop Nym and call getBlockHeight with the setting on
+  Expected:  Steps 1 and 2 answer inside the deadline (10 s and 20 s) with the real height and coins. In step 3 the exit differs from this computer's address, and the explorer-side log, if there is one, shows the exit. In step 4 the read still answers, now from this computer's address (the row says Connection L1 either way). In step 5 the call is unavailable and nothing reaches mempool.space from this computer
+  Failure:   A read that takes longer than its deadline through Nym: the node needs a longer deadline for the first connection. A read in step 5 that succeeds: the node fell back to a direct socket. This computer's address seen in step 3: the node left around the tunnel
+  Evidence:  The timings of steps 1 and 2, the two addresses of step 3, and the result of steps 4 and 5
+  Status:    open
+
+PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
+  Added:     2026-10-29, S5-09a, branch wip/int-S5-09a
+  Check:     With mempool.space unreachable, a read of BTC_NET_0_1 is answered by blockstream.info, and a broadcast is not sent to blockstream.info
+  Why here:  The unit tests and the specs fail the first server with a loopback fixture; only a real block (a firewall rule, a hosts-file entry) shows how long a connection that never completes holds a read, and whether the fallback still answers inside the function's deadline
+  Setup:     The ordinary build on a machine where mempool.space can be blocked (a hosts-file entry pointing it at 127.0.0.1 and a local port with nothing listening, then one with a listener that never answers), a site allowed BTC_NET_0_1
+  Steps:     1. Block mempool.space with a refused connection and call getBlockHeight. 2. Block it with a listener that accepts and never answers and call getBlockHeight; time it. 3. With the same block, call broadcastTransaction with a signed transaction for coins you own on testnet through a copy that points at blockstream.info, and read blockstream.info's mempool afterwards. 4. Unblock and repeat step 1
+  Expected:  Step 1 answers from blockstream.info at once. Step 2 answers after about half of the call's time (the first server gets half of the 10 s of getBlockHeight) and still inside the deadline. Step 3 answers timeout, because a broadcast that may have left is never reported as unsent, and the transaction is not in blockstream.info's mempool. Step 4 answers from mempool.space
+  Failure:   A silent first server that uses the whole deadline so the fallback is never asked: the first attempt must be shorter than the call's deadline. A transaction found on blockstream.info after step 3: a broadcast was failed over
+  Evidence:  The timings, the hosts-file entries and the mempool check of step 3
+  Status:    open
+````
 
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
 
@@ -3248,6 +3285,32 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Status:    open
 ````
 
+
+### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
+
+````
+PT-FX-55-1  An installed Web3site's update that asks for unlimited network access and a secret store needs a second press and shows the risk, on Windows and macOS
+  Added:     2026-10-30, FX-55, branch wip/int-FX-55
+  Check:     The question an update opens, when its new version declares unlimited network access and the secret store beside a host the person already allowed, marks the held row, shows the High risk chip and the line "Press Allow twice", and grants nothing on a single press
+  Why here:  The unit tests read the question's spec; whether the panel draws the chip and the note whole at those systems' fonts, and whether one click or one key press 500 ms after it appears is held back by the guard and the second-press rule in the real panel, is only seen on a real window of each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. A Web3site installed with version 1.0.0, which declares net.https.connect with one host (host:443) and was allowed; a version 1.1.0 of it, at the same name, which keeps that net.https.connect list unchanged and adds net.tcp.connect with ['*:*'] and secrets, served so that the build's update check finds it
+  Steps:     1. Open the site's address so the build finds 1.1.0; the update question appears. 2. Read it: the title, the rows, the chip beside the message and the line above the buttons. 3. Press Allow once and wait 3 seconds. 4. Press Allow a second time within 1.5 seconds of the first press, repeated from a fresh question. 5. Open the key button's card
+  Expected:  Step 2 shows a row for the allowed host marked "[Already allowed]", a row for unlimited network access and one for the secret store, a High (or Severe) chip, and "Press Allow twice". Step 3 leaves the question open and the site on 1.0.0. Step 4 installs 1.1.0 and the card lists the three capabilities on
+  Failure:   The question closing after one press in step 3: the second-press rule is not armed for this question. No chip or no note: the spec did not carry them. The allowed host row without its mark: the held rows were not read
+  Evidence:  A screenshot of the question in step 2 and of the card after step 4
+  Status:    open
+
+PT-FX-55-2  A capability the person switched off stays off through an update that widens something else, and the card can still turn it on, on Windows and macOS
+  Added:     2026-10-30, FX-55, branch wip/int-FX-55
+  Check:     After the person switches the secret store off in the key's card, an update that widens an unrelated host and still declares the secret store does not list it in the question, does not grant it on Allow, and leaves its switch off in the card, which can still turn it on
+  Why here:  The unit tests use a fake broker and a stub loader; the record of a refusal is read from the profile on disk, and whether it survives the install of the new version and a restart is only seen on a real profile of each system
+  Setup:     The same site as PT-FX-55-1 but with 1.0.0 declaring a host and secrets, both allowed, and 1.1.0 declaring a wider host range and secrets
+  Steps:     1. Open the key's card, switch the secret store off and confirm. 2. Let the build find 1.1.0; read the update question. 3. Press Allow (twice if asked). 4. Open the card. 5. Switch the secret store on, confirm, and reload the page
+  Expected:  Step 2 lists the host row and no row for the secret store. Step 4 shows the secret store switched off and the host widened. Step 5 shows it on, and the page reads its secrets after the reload
+  Failure:   A row for the secret store in step 2, or the switch on in step 4: the update gave back what was refused. The switch refusing to turn on in step 5: the refusal record is not retired by the switch
+  Evidence:  A screenshot of the question in step 2 and of the card after steps 4 and 5
+  Status:    open
+````
 ### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
 
 ````

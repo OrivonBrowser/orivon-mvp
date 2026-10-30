@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../contracts/index.js'
 import { validateModule } from '../validate-module.js'
-import { HEX_64, keyedModuleJson, moduleJson } from './module-fixture.js'
+import { HEX_64, keyedModuleJson, moduleJson, sharingModuleJson } from './module-fixture.js'
 
 type Json = Record<string, any>
 
@@ -105,6 +105,35 @@ describe('validateModule: the head', () => {
     expectRefusedWith((m) => { m.browserOnly = false }, 'browserOnly')
     expectRefusedWith((m) => { m.coreAnswered = 'yes' }, 'coreAnswered')
     expectRefusedWith((m) => { m.groups.read.browserOnly = 1 }, 'browserOnly')
+  })
+})
+
+describe('validateModule: the group that shares resources', () => {
+  it('accepts the group share in the resource-sharing section of a network node, browser-only', () => {
+    expect(validateModule(sharingModuleJson()).ok).toBe(true)
+  })
+
+  it('accepts it in a module that is browser-only as a whole', () => {
+    const module = sharingModuleJson()
+    delete module.groups.share.browserOnly
+    module.browserOnly = true
+    module.groups = { share: module.groups.share }
+    module.functions = { setSharing: module.functions.setSharing }
+    module.behaviour = { text: 'setSharing turns sharing on or off.', vectors: [] }
+    expect(validateModule(module).ok).toBe(true)
+  })
+
+  it('refuses a group of the resource-sharing section that is not browser-only: a site never asks for it', () => {
+    expectRefusedWith((m) => { delete m.groups.share.browserOnly }, 'groups.share.browserOnly', sharingModuleJson)
+  })
+
+  it('refuses the group share in any other section, and any other group in the resource-sharing section', () => {
+    expectRefusedWith((m) => { m.groups.share.section = 'read' }, 'groups.share.section', sharingModuleJson)
+    expectRefusedWith((m) => { m.groups.broadcast.section = 'resource-sharing'; m.groups.broadcast.browserOnly = true }, 'groups.broadcast.section', sharingModuleJson)
+  })
+
+  it('refuses it in a module of another kind', () => {
+    expectRefusedWith((m) => { m.kind = 'crypto' }, 'only a module of kind "network-node"', sharingModuleJson)
   })
 })
 
