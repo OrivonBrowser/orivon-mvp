@@ -10,7 +10,7 @@ const ROWS = [{ origin: 'https://news.example', kind: 'site', entry: 'nym', stat
 
 const NYM_OFF: RouteDomainDeps['nym'] = { state: () => ({ state: 'off' }), test: async () => ({ ok: true, ms: 1234 }) }
 
-function domain (proxy: string, probe: (target: { host: string, port: number }) => Promise<Socks5Probe>, routeSwitch: Partial<RouteSwitch> = {}, kind: 'nym' | 'socks5' = 'socks5', nym: RouteDomainDeps['nym'] = NYM_OFF) {
+function domain (proxy: string, probe: (target: { host: string, port: number }) => Promise<Socks5Probe>, routeSwitch: Partial<RouteSwitch> = {}, kind: 'nym' | 'socks5' | 'integration' = 'socks5', nym: RouteDomainDeps['nym'] = NYM_OFF) {
   return routeDomain({ proxy: () => proxy, kind: () => kind, probe, nym, routeSwitch: { rows: () => [...ROWS], removeSiteStorage: async () => true, ...routeSwitch } })
 }
 
@@ -48,6 +48,13 @@ describe('routeDomain', () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
     const answer = await domain('127.0.0.1:9050', probe, {}, 'nym').handle({ type: 'test' }, CALLER)
     expect(answer).toEqual({ nym: true, ok: true, ms: 1234 })
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('tests no tunnel integration from the page: it answers when a site uses it, and a test of the default says nothing while that is the default', async () => {
+    const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
+    expect(await domain('127.0.0.1:9050', probe, {}, 'integration').handle({ type: 'test' }, CALLER)).toBeUndefined()
+    expect(await domain('127.0.0.1:9050', probe, {}, 'integration').handle({ type: 'test', kind: 'nym' }, CALLER)).toEqual({ nym: true, ok: true, ms: 1234 })
     expect(probe).not.toHaveBeenCalled()
   })
 
