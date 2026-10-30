@@ -2230,6 +2230,45 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-03 Built-in Account keystore sealed by the OS keyring, created at first launch per profile
 
+````
+PT-S5-03-1  The first start with the system keyring creates Main account without a question, and it is still the same account after a restart, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     On a fresh profile of a computer whose keyring works (GNOME Keyring or KWallet on Linux, the Keychain on macOS, the Credential Manager on Windows) the first start makes exactly one account named Main account with twelve words, shows no question and no card, writes the phrase to the profile folder only under the keyring, and the same account is there after a restart
+  Why here:  The tests use a fake keyring that reports a working backend and a locked one; only the real keyring shows whether it opens without a prompt that holds the start, whether the backend it names is the one Orivon reads as real, and that a second start opens the seal the first one made
+  Setup:     A test build of this branch (the test phrase and the fake keyring off) started with the ordinary launcher on each system, with a profile folder that does not exist yet and a keyring that is unlocked. On Linux, a desktop session with GNOME Keyring or KWallet running, and the Settings > Passwords page used once so the keyring is known to answer. A text editor to read the profile folder
+  Steps:     1. Start the browser on the fresh profile and watch the first window until it is drawn. 2. Open the Available networks popup and the Health view of the Integrations page. 3. Read wallet/keystore.json in the profile folder. 4. Quit and start the browser again on the same profile. 5. Read the file again. 6. Lock the keyring (log out of the keyring or lock the Keychain) and start the browser once more
+  Expected:  Step 1: the window draws at its usual speed with no question and no window of the keyring blocking it (a keyring's own unlock prompt may appear on its own first use). Step 2: no card for the Account, and the amber dot is not caused by it. Step 3: one account with a label, a count of twelve words, a createdAt, backedUp false and a long sealed string; none of the twelve words appears in the file. Step 4 and 5: the file is byte for byte the one of step 3. Step 6: the window draws, the file is unchanged and no second account appears
+  Failure:   A question or a window held open at the first start: the keyring was waited for in the start. A readable word of the phrase in the file: it was written without the keyring. A second account after step 4 or 6: a locked or slow keyring was taken for a first start, which would put a new wallet where the person's own is
+  Evidence:  The file before and after each restart, the popup and the Health view, and the time to the first drawn window
+  Status:    open
+````
+
+````
+PT-S5-03-2  On a Linux computer with no keyring there is no wallet, a card says so, and nothing is written, until a phrase is imported and kept in memory
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     With no secret service on the session bus (or with --password-store=basic), the first start makes no account and no wallet folder, the Available networks popup and the Health view show Main account (this computer) with Needs setup: no OS keyring and a button that opens Integrations, the toolbar dot is amber, and the card is still there after a restart
+  Why here:  The end-to-end test starts every browser with --password-store=basic and checks the card; whether the backends a real computer reports with no keyring (basic_text, and unknown before the app is ready) both read as none, and how the card reads beside the other cards in the person's window, is only seen on the computer
+  Setup:     A Linux desktop session with no running secret service (a minimal window manager, or a container with a display), or the browser started with --password-store=basic. A test build of this branch with the test phrase off
+  Steps:     1. Start the browser on a fresh profile. 2. Open the Available networks popup. 3. Press Open in Integrations. 4. Look for a wallet folder in the profile. 5. Quit and start again
+  Expected:  The card names Main account (this computer), says Account, and reads Needs setup: no OS keyring; the button opens the Health view with the same card; the dot is amber; there is no wallet folder; after the restart the card is the same
+  Failure:   A wallet folder or a keystore file: something was written with no keyring. No card: the person has no wallet and no way to know why. A card on a computer with a working keyring: the backend was read before the app was ready
+  Evidence:  The popup and the Health view as screenshots, the profile folder's listing, and the output of the secret-service check used for the setup
+  Status:    open
+````
+
+````
+PT-S5-03-3  A private window never makes, shows or lists an account, whether it is opened from a running window or started as a private process, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     From a window that has the built-in account and a working keyring, a new private window has no wallet folder in its own temporary profile, no Account card in its popup or Health view, no account in its list, and no row for the built-in Account unless the person turned on Allow in private windows for it; turning that switch on in a normal window lists the row in the next private window and still makes and shows no account there
+  Why here:  The tests start a private process with the keyring and a test phrase in its environment, which is how a private window is opened from a running one; only a person's own session shows that the real keyring, the real profile and a window opened from the menu do the same, on every system, and how the page reads in a private window
+  Setup:     A test build of this branch (fake keyring and test phrase off) on each system with a profile that has made Main account; the first practice test done first. The Integrations page open in a normal window to reach Allow in private windows
+  Steps:     1. Open a private window from the menu. 2. In it, open the Available networks popup, the Health view and the Accounts list in the Integrations page if present. 3. Look for a wallet folder in the private window's temporary profile while it is open (the folder named in its process arguments). 4. Close it. In a normal window open the page of the built-in Account and turn on Allow in private windows. 5. Open a new private window and repeat 2 and 3. 6. Turn the switch off again
+  Expected:  Step 2 and 3: no card, no account, no wallet folder, no row for the built-in Account. Step 5: the row is listed, with no account, no card and no wallet folder. The normal window's keystore is byte for byte the same throughout. After step 6 the next private window lists no row
+  Failure:   A wallet folder in a private profile: an account or a keystore was made or copied there. A card in a private window on a computer with no keyring: the card was drawn from the keyring and not from the process. The switch on and an account made in the private window: creating there is not refused
+  Evidence:  The private window's popup and Health view, the listing of its temporary profile, and the normal window's keystore before and after
+  Status:    open
+````
+
 ### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
 
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
