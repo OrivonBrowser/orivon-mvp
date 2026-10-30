@@ -15,7 +15,7 @@ import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 
 const E2E_TIMEOUT_MS = 180_000
@@ -265,13 +265,15 @@ it('a navigation to an ipfs:// address cancels the sheet before the loading scre
   }
 }, E2E_TIMEOUT_MS)
 
-it('a confirmation with no tab opens the wallet activity page and asks there, and answers cancelled when that tab closes', async () => {
+it('a confirmation with no tab opens a tab of its own to ask on, and answers cancelled when that tab closes', async () => {
   const { app, chrome } = await launchShell()
   try {
+    // The wallet's activity page itself is proven with the wallet; here the tab the sheet asks on is a new, active one.
+    const tabsBefore = (await tabIds(chrome)).length
     await askAnchored(app, HIGH, { kind: 'internal' })
     const sheet = await waitConfirm(app)
     expect((await readConfirm(sheet)).headline).toBe('Send 0.50 ETH to 0x12ab...90ef')
-    expect((await waitForTab(chrome, { address: 'orivon://wallet/activity' })).ok).toBe(true)
+    expect((await tabIds(chrome)).length).toBe(tabsBefore + 1)
     await pressReject(sheet)
     expect(await waitFor(async () => (await anchoredResults(app)).length === 1)).toBe(true)
     expect(await anchoredResults(app)).toEqual(['reject'])
