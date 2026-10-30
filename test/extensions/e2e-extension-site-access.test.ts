@@ -61,9 +61,13 @@ async function ask (app: ElectronApplication, chrome: Page, command: object): Pr
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 
-/** Whether the fixture's content script ran on a fresh visit of `url`: it has run by the time the page is idle, so a short settle covers an absence. */
+let visits = 0
+
+/** Whether the fixture's content script ran on a fresh visit of `url`: it has run by the time the page is idle, so a short settle covers an absence.
+ * Each visit asks for a page of its own: a tab left showing the same address would answer for the visit with the marker it already holds. */
 async function marked (app: ElectronApplication, chrome: Page, url: string): Promise<boolean> {
-  const view = await visit(app, chrome, url)
+  visits += 1
+  const view = await visit(app, chrome, `${url}visit-${visits}`)
   const ran = await waitFor(async () => await evaluateRetrying(view, () => document.documentElement.dataset['orivonExtensionMarker']) === 'ran', SETTLE_MS)
   if (!ran) await delay(SETTLE_MS)
   return ran
