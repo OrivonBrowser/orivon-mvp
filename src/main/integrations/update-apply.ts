@@ -19,7 +19,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, moduleInvalid } from './run-refusals.js'
+import { bundleUnavailable, fileMissing, moduleInvalid, nodeUpdateUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
@@ -95,8 +95,9 @@ export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers:
     const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
     if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
     const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
-    const checked = await checkAll(deps, plan, moving, staged)
-    if ('refusal' in checked) return { ok: false, refusal: checked.refusal }
+    // No host is started here: a page integration is tested over the pinned bundle, and the new files are pinned only after the checks.
+    const checked = await checkAll({ ...deps, nodes: undefined }, plan, moving, staged)
+    if ('refusal' in checked) return { ok: false, refusal: checked.refusal.code === 'node-unchecked' ? nodeUpdateUnchecked() : checked.refusal }
     if (signal?.aborted === true) return failed('The update was withdrawn, so nothing was updated.')
     for (const item of items) {
       try {

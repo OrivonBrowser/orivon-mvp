@@ -237,3 +237,4 @@ integration's snapshot with the offered declaration (`integrationWideningFrom`),
 the queue of installs and removals; the press is applied inside it, after the plan is read again and found to be the same version
 (`integration-updates.ts`). An install that needs files the installed integrations run another version of asks the same update first.
 `update-apply.ts` fetches and checks the new files before anything stops or is written, and pins the bundle before the records move.
+In this build an update that moves an integration which runs as a page is refused whole: its tests run through a host over the pinned bundle, and an update pins the new files only after its checks pass.
