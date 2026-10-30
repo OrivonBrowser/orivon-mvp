@@ -87,7 +87,6 @@ describe('the echo network component\'s sites', () => {
     if (!result.ok) throw new Error(result.refusal.words)
     const node = result.plan.items.find((item) => item.declaration.id === 'echo')
     expect(node?.files).toEqual(['node/echo-net-component.wasm', 'node/echo-net-component.p2/echo-net-component.js'])
-    // The install gate stays shut on a component node; only the test build's install seam skips it.
-    expect(node?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
+    expect(node?.refusals).toEqual([])
   })
 })

@@ -149,6 +149,22 @@ describe('the channel of a node an install is testing', () => {
     expect(log.join()).toContain('has no channel')
   })
 
+  it('answers a call by the functions the install names for a code, where the browser\'s own standards do not hold it yet', async () => {
+    const call = (hosted: ReturnType<typeof setup>['hosted']) => hosted.hub.channelFor(TESTED).then((channel) => channel.call({ code: 'ETH_NET_0_1', fn: 'definedByTheSite', args: [], depth: 1, deadlineAt: Date.now() + 50, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 50 } }))
+    const named = setup({ ownerOfPort: TESTED })
+    named.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] }, (code) => code === READ ? ['definedByTheSite'] : [])
+    named.observers[0]?.(TESTED, named.doc.adapter)
+    named.doc.deliver({ type: 'ready', provides: [READ] })
+    void call(named.hosted).catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(named.doc.sent).toContainEqual(expect.objectContaining({ type: 'call', code: READ, fn: 'definedByTheSite' }))
+    const unnamed = setup({ ownerOfPort: TESTED })
+    unnamed.hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
+    unnamed.observers[0]?.(TESTED, unnamed.doc.adapter)
+    unnamed.doc.deliver({ type: 'ready', provides: [READ] })
+    await expect(call(unnamed.hosted)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
   it('leaves the declaration of an installed integration to the registry, and a later expectation of the same principal alone', () => {
     const { hosted, doc, observers, log } = setup()
     const first = hosted.hub.expecting(TESTED, { provides: [READ], uses: [] })
