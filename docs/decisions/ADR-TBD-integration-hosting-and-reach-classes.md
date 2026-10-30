@@ -26,7 +26,7 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   grant, runs over the bundle the install pinned for the purpose, and is ended with its session cleared before the install goes on.
   The bundle is pinned before the person is asked, so the node's tests run against the files that would be added; a refusal or a
   cancel releases it unless another integration of the origin holds it, and leaves no row, record or code grant. A node that runs as a
-  component is tested the same way, in a host of its own with the host's document and a Worker that has no sockets, and the standards
+  component is tested the same way, in a host of its own with the host's document and a Worker started offline (its glue may name sockets, and the document refuses every socket it opens, so nothing is reached), and the standards
   the site defines in the same install are read as the browser's own for the test, so a node is tested against the code its site defines.
 - **A host is told what its page may provide.** Its launch carries each code its declaration provides with the functions the official
   module defines for the groups a page answers (never a group the browser answers itself), and `provide` refuses `invalid` for

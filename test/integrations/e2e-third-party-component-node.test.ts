@@ -9,20 +9,18 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
+import { bundleDirectory, outcome, outcomes, rowIds, seam, startInstall } from './install-seam-support.js'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 
 const ORIGIN = `https://${COMPONENT_NODE_SITE}`
@@ -35,37 +33,6 @@ afterAll(async () => {
 
 const NODE = integrationPrincipal(ORIGIN, 'calc-net') ?? ''
 
-interface Outcome { readonly outcome: string, readonly ids?: readonly string[], readonly bundleHash?: string, readonly refusals?: ReadonlyArray<{ code: string, words: string }> }
-
-async function outcomes (app: ElectronApplication): Promise<Outcome[]> {
-  return await app.evaluate(() => {
-    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: { outcomes: unknown[] } }).__orivonDevIntegrationInstall
-    if (hook === undefined) throw new Error('the install test hook is not in this build')
-    return [...hook.outcomes] as Outcome[]
-  })
-}
-
-async function startInstall (app: ElectronApplication): Promise<void> {
-  await app.evaluate((_, url) => {
-    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
-  }, `${ORIGIN}/`)
-}
-
-async function outcome (app: ElectronApplication, count: number): Promise<Outcome> {
-  expect(await waitFor(async () => (await outcomes(app)).length === count, 90_000)).toBe(true)
-  return (await outcomes(app))[count - 1]!
-}
-
-async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
-
-const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
-const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
 
 /** A browser of its own over the site with `files`, closed with its rig whatever `run` does. */
 async function withSite (files: Record<string, string | Uint8Array>, run: (app: ElectronApplication, userData: string) => Promise<void>): Promise<void> {
@@ -86,7 +53,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
   await runPhase('third-party-component-node', async (check) => {
     // The tests run before the question, and the question says what they found.
     await withSite(componentNodeSiteFiles(), async (app, userData) => {
-      await startInstall(app)
+      await startInstall(app, ORIGIN)
       const page = await waitQuestion(app, 90_000).catch(async (error: unknown) => {
         throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(app))} (${String(error)})`)
       })
@@ -125,7 +92,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
 
     // A component that answers other than its site's standard says is turned away before anyone is asked, and leaves nothing.
     await withSite(componentNodeSiteFiles({ wrong: true }), async (app, userData) => {
-      await startInstall(app)
+      await startInstall(app, ORIGIN)
       const refused = await outcome(app, 1)
       const reason = refused.refusals?.[0]
       check(`it is refused for failing its tests (${JSON.stringify(refused)})`, refused.outcome === 'refused' && reason?.code === 'conformance-failed')

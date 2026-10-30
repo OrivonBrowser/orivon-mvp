@@ -23,17 +23,13 @@ export const MAX_MODULE_BYTES = 256 * 1024
 /**
  * The browser's standards with the modules a site defines in the same install, which the browser holds only once the install
  * writes them. A node of the site is tested against the code the site defines. A module of a code the browser holds already is
- * left out, so what the browser holds decides. The browser's own view when the modules cannot be held together.
+ * left out, so what the browser holds decides. Modules that cannot be held together throw, which refuses the install.
  */
 export function withSiteStandards (held: StandardRegistryView, site: Iterable<StandardModule>): StandardRegistryView {
   const known = new Set(held.list().map((module) => module.code))
   const added = [...site].filter((module) => !known.has(module.code))
   if (added.length === 0) return held
-  try {
-    return createStandardRegistry([...held.list(), ...added]).asView()
-  } catch {
-    return held
-  }
+  return createStandardRegistry([...held.list(), ...added]).asView()
 }
 
 /** The files of the bundle the site offers, by the path a declaration writes. */
