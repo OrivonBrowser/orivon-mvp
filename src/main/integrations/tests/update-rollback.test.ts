@@ -133,7 +133,7 @@ describe('an update that does not complete leaves the code grants and the standa
   it('keeps the uses an integration held when the registry change fails', async () => {
     const { made, up } = await installedThenServing()
     const principal = principalOf('search') as Parameters<typeof made.ledger.granted>[0]
-    made.ledger.grant(principal, TRADE, ['read'], { askedAtInstall: true })
+    made.ledger.grant(principal, TRADE, ['read'], { duration: 'remembered', askedAtInstall: true })
     const held = made.ledger.granted(principal)
     expect(held.length).toBeGreaterThan(0)
     vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
@@ -186,7 +186,7 @@ describe('an update that does not complete leaves the code grants and the standa
   it('does not clear the grants of a redefined code before the change is saved', async () => {
     const { made, up } = await installedThenServing()
     const principal = principalOf('search') as Parameters<typeof made.ledger.granted>[0]
-    made.ledger.grant(principal, TRADE, ['read'], { askedAtInstall: true })
+    made.ledger.grant(principal, TRADE, ['read'], { duration: 'remembered', askedAtInstall: true })
     const changed = JSON.parse(trade) as { groups: { read: { words: string } } }
     changed.groups.read.words = 'Read something else entirely'
     const file = JSON.stringify(changed)

@@ -79,7 +79,7 @@ describe('an install that asks the update first', () => {
     made.serve({ version: '2.0.0', integrations: [resolver('.sol', '.bonk'), standardDeclaration(trade), swapDeclaration], files: { ...old, 'resolver.html': '<!doctype html><title>resolver 2</title>', 'swap.json': swap } })
     const order: string[] = []
     const ask: typeof made.deps.ask = async (caller, spec, signal) => {
-      order.push(spec.buttons[0] === 'Later' ? 'restart' : spec.title)
+      order.push(spec.buttons[0] === 'Later' ? 'restart' : spec.title ?? '')
       return spec.buttons[0] === 'Later' ? pressed(LATER) : await made.deps.ask(caller, spec, signal)
     }
     const up = updatesRig(made, { ask, restartOffer: { routed: () => false, restart: vi.fn() }, skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
