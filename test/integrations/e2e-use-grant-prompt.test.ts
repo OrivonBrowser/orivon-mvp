@@ -90,8 +90,13 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   expect(again).toMatchObject({ handles: [{ code: 'WEB3_SCORE_0_1' }] })
   expect(await questionGone(app)).toBe(true)
 
-  // The group left off is asked about again, and only that one; the page learns nothing before the answer.
-  const leftOff = askUseTracked(site, view, ['BTC_NET_0_1'])
+  // The group left off is declined for the visit: asking for it again draws no question, and the page gets the answer it had.
+  expect(await askUse(site, view, ['BTC_NET_0_1'])).toMatchObject({ handles: [null] })
+  expect(await questionGone(app)).toBe(true)
+
+  // The next visit asks about it again, and only that one; the page learns nothing before the answer.
+  const next = await leaveAndReturn(site)
+  const leftOff = askUseTracked(site, next, ['BTC_NET_0_1'])
   const second = await waitQuestion(app)
   await second.waitForSelector('.q:not(.arming)')
   const secondRows = await readRows(second)

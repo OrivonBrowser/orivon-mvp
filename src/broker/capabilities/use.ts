@@ -58,7 +58,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     const groups = ids.flatMap((id): PlanGroup[] => {
       const group = view.groups.find((candidate) => candidate.id === id)
       if (group === undefined) return []
-      return [{ id, words: group.words, risk: group.risk, section: group.section, alreadyGranted: ledger.has(principal, code, id) }]
+      return [{ id, words: group.words, risk: group.risk, section: group.section, alreadyGranted: ledger.has(principal, code, id), ...(ledger.isGroupDeclined(principal, code, id) ? { declined: true } : {}) }]
     })
     const grantedInFull = groups.length > 0 && groups.every((group) => group.alreadyGranted)
     return { code, known: groups.length > 0, groups, declined: declined || (visitDeclined && !grantedInFull) }
@@ -84,6 +84,12 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     }
     // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
     for (const row of plan.codes) if (!row.known) ledger.declineFor(principal, row.code)
+    // A group the person was offered and switched off is an answer too: asking again at once would make the switch a delay.
+    if (context.declineLeftOff !== true) return
+    for (const row of plan.codes) {
+      if (!row.known || row.declined) continue
+      for (const group of row.groups) if (!ledger.has(principal, row.code, group.id)) ledger.declineGroup(principal, row.code, group.id)
+    }
   }
 
   /** The doors below are main's alone, and open only for an integration's principal, which `canonical` would refuse. */
@@ -104,7 +110,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       const principal = canonical(origin)
       const visitDeclined = ledger.isVisitDeclined(principal)
       const rows = [...new Set(codes)].map((code) => planCode(principal, code, groups, visitDeclined))
-      const unasked = rows.some((row) => !row.declined && (!row.known || row.groups.some((group) => !group.alreadyGranted)))
+      const unasked = rows.some((row) => !row.declined && (!row.known || row.groups.some((group) => !group.alreadyGranted && group.declined !== true)))
       return { origin: principal, codes: rows, unasked } satisfies CodeGrantPlan
     },
 

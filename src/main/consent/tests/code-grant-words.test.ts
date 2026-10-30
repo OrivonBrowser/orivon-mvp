@@ -108,6 +108,15 @@ describe('describeCodeGrant rows', () => {
     expect(content.choices[0]?.message).toContain('a standard this browser does not describe')
   })
 
+  it('leaves out a group the person switched off this visit, and a code whose groups are all granted or switched off', () => {
+    const content = describe_(plan(
+      code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4, { declined: true })]),
+      code('WEB3_SCORE_0_1', [group('read', 2, { declined: true })]),
+      code('IPFS_0_1', [group('read', 2), group('stats', 2, { declined: true })])
+    ))
+    expect(content.rows).toEqual([{ code: 'IPFS_0_1', group: 'read' }])
+  })
+
   it('leaves out a declined code, a group already granted, and a code with nothing left to ask', () => {
     const content = describe_(plan(
       code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4)]),

@@ -229,7 +229,7 @@ for each group of each code the site asked for and has not been answered about, 
 sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. A row is named by
 its position (`r0`, `r1`), never by its code, because a code may be 96 characters and a question cuts an id at 60. `code-grant-prompt.ts`
 answers only for a pressed button: Escape, a closed tab, an abort and the toolbar wait all end the question as `closed`, and nothing is
-recorded for them, so only a pressed Not now ends all asking for the visit. `code-grant-request.ts` re-reads the plan when a question's
+recorded for them, so only a pressed Not now ends all asking for the visit. A group the question offered and an Allow or Only this time left switched off is declined for the visit too (the broker's `record`, for an answer recorded with `declineLeftOff`), and `code-grant-words.ts` draws no row for it, so the page's next `orivon.use` is not a second question about what the person just refused. `code-grant-request.ts` re-reads the plan when a question's
 turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it
 settles at once when its page leaves or stops waiting, also while it waits for the turns ahead, because the frame's place for a question is
 held until it does. The broker, not this directory, records the answer (`../../broker/transport/dispatch/use.ts`).

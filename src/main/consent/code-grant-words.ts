@@ -71,9 +71,9 @@ const TAG_FITS = 40
 const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
-/** The rows of one code still to be asked: its groups not yet granted, or the one generic row when no module describes it. */
+/** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
 function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
-  const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted)
+  const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted && candidate.declined !== true)
   if (!entry.known || facts === undefined) {
     return [{
       row: { code: entry.code, group: undefined },

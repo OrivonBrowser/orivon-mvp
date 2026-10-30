@@ -26,6 +26,7 @@ export type CodeGrantListener = (principal: Principal) => void
 
 interface PrincipalState {
   readonly rows: Map<string, CodeGrant>
+  /** Codes the person said Not now to, and groups they switched off (`rowKey`): neither is asked again until the visit ends. */
   readonly declined: Set<string>
   /** The person said Not now to a question: nothing more is asked of this principal until its visit ends. */
   visitDeclined: boolean
@@ -86,6 +87,7 @@ export class CodeGrantLedger {
       }))
     }
     state.declined.delete(code)
+    for (const group of groups) state.declined.delete(rowKey(code, group))
     this.#changed(principal, state)
   }
 
@@ -152,6 +154,17 @@ export class CodeGrantLedger {
 
   isDeclined (principal: Principal, code: string): boolean {
     return this.#existing(principal)?.declined.has(code) === true
+  }
+
+  /** A group the question offered and the person switched off: not asked again for this principal until its visit ends, a grant of it sooner. Kept in memory only. */
+  declineGroup (principal: Principal, code: string, group: string): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined || kind === 'internal') return
+    this.#state(principal).declined.add(rowKey(code, group))
+  }
+
+  isGroupDeclined (principal: Principal, code: string, group: string): boolean {
+    return this.#existing(principal)?.declined.has(rowKey(code, group)) === true
   }
 
   /**

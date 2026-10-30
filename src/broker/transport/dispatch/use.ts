@@ -87,7 +87,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
       release()
     }
     if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
-    broker.use.grant(origin, plan, answer, answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder })
+    broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
   const router = ctx?.standards?.useRouter

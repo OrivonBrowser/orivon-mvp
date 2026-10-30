@@ -205,6 +205,49 @@ describe('CodeGrantLedger Not now and Only this time', () => {
   })
 })
 
+describe('CodeGrantLedger a group switched off', () => {
+  it('is declined for one group of one code of one principal, until a grant of that group or the end of the visit', () => {
+    const ledger = ledgerWith()
+    ledger.declineGroup(SITE, BTC, 'broadcast')
+    expect(ledger.isGroupDeclined(SITE, BTC, 'broadcast')).toBe(true)
+    expect(ledger.isGroupDeclined(SITE, BTC, 'read')).toBe(false)
+    expect(ledger.isGroupDeclined(SITE, SCORE, 'broadcast')).toBe(false)
+    expect(ledger.isGroupDeclined(OTHER, BTC, 'broadcast')).toBe(false)
+    expect(ledger.isDeclined(SITE, BTC)).toBe(false)
+    ledger.grant(SITE, BTC, ['read'], { duration: 'remembered' })
+    expect(ledger.isGroupDeclined(SITE, BTC, 'broadcast')).toBe(true)
+    ledger.grant(SITE, BTC, ['broadcast'], { duration: 'this-time' })
+    expect(ledger.isGroupDeclined(SITE, BTC, 'broadcast')).toBe(false)
+  })
+
+  it('ends with the visit, like a Not now, and is forgotten with the principal', () => {
+    const ledger = ledgerWith()
+    ledger.declineGroup(SITE, BTC, 'broadcast')
+    ledger.dropOrigin(SITE)
+    expect(ledger.isGroupDeclined(SITE, BTC, 'broadcast')).toBe(false)
+    ledger.declineGroup(SITE, BTC, 'broadcast')
+    ledger.forgetPrincipal(SITE)
+    expect(ledger.isGroupDeclined(SITE, BTC, 'broadcast')).toBe(false)
+  })
+
+  it('is kept in memory only, and held by nobody who holds no grants', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.declineGroup(SITE, BTC, 'broadcast')
+    expect(storage.files.size).toBe(0)
+    ledger.declineGroup('internal:shell', BTC, 'broadcast')
+    expect(ledger.isGroupDeclined('internal:shell', BTC, 'broadcast')).toBe(false)
+  })
+
+  it('does not mistake a code for a group of another: a code and a group are told apart', () => {
+    const ledger = ledgerWith()
+    ledger.declineGroup(SITE, 'AB_0_1', 'c')
+    expect(ledger.isGroupDeclined(SITE, 'AB_0_1', 'c')).toBe(true)
+    expect(ledger.isGroupDeclined(SITE, 'ABC_0_1', '')).toBe(false)
+    expect(ledger.isDeclined(SITE, 'AB_0_1')).toBe(false)
+  })
+})
+
 describe('CodeGrantLedger Not now for the whole visit', () => {
   it('holds a visit-wide Not now for one principal until its visit ends', () => {
     const ledger = ledgerWith()
@@ -367,10 +410,10 @@ describe('CodeGrantLedger forgetting', () => {
 describe('CodeGrantLedger persistence', () => {
   it('restores remembered rows into a fresh ledger over the same storage', () => {
     const storage = memoryStorage()
-    ledgerWith(storage, 7).grant(SITE, SCORE, ['read'], { duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked' })
+    ledgerWith(storage, 7).grant(SITE, SCORE, ['read'], { duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked-http' })
     const restored = ledgerWith(storage, 99)
     expect(restored.granted(SITE)).toEqual([{
-      principal: SITE, code: SCORE, group: 'read', grantedAt: 7, duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked'
+      principal: SITE, code: SCORE, group: 'read', grantedAt: 7, duration: 'remembered', askedAtInstall: true, givenUnder: 'unchecked-http'
     }])
   })
 
