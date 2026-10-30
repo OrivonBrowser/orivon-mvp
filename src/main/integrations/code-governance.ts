@@ -2,9 +2,7 @@
 import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { subjectOfEntry } from '../../integrations/revocations.js'
-import type { RevocationSubject } from '../../integrations/revocations.js'
-import { mayDefine, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { mayDefine, parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
@@ -58,18 +56,20 @@ export function governanceRefusals (declaration: Integration, origin: string, vi
 }
 
 /**
- * A standard Orivon turned off leaves the live registry but stays listed with the grants on its code, so a newer list can
- * turn it back on. A new declaration of the same code would meet those grants and answer them without a question, so it is
- * refused while the turned-off row is installed; removing that row forgets the grants. A row of the same id is the same
- * integration, not a new definition.
+ * A standard whose definition is not in the live registry (Orivon turned it off, or it could not be restored) stays listed with
+ * the grants on its code, so a newer list can turn it back on. A new declaration of a code its grants cover (the same code, a
+ * higher or lower minor at MAJOR 1 or above, a profile) would meet those grants and answer them without a question, so it is
+ * refused while that row is installed; removing the row forgets the grants. A row of the same id is the same integration, not a
+ * new definition.
  */
-export function redefinitionRefusals (declaration: Integration, origin: string, entries: readonly IntegrationEntry[], revocationFor: (subject: RevocationSubject) => string | undefined): readonly Refusal[] {
+export function redefinitionRefusals (declaration: Integration, origin: string, entries: readonly IntegrationEntry[], view: StandardRegistryView): readonly Refusal[] {
   if (declaration.type !== 'standard') return []
   const own = registryIdOf(origin, declaration)
-  const turnedOff = entries.some((row) => {
-    if (row.id === own || row.declaration?.type !== 'standard' || row.declaration.code !== declaration.code) return false
-    const subject = subjectOfEntry(row)
-    return subject !== undefined && revocationFor(subject) !== undefined
+  const held = entries.some((row) => {
+    if (row.id === own || row.declaration?.type !== 'standard') return false
+    const code = row.declaration.code
+    if (!satisfiesCode(code, declaration.code) && !satisfiesCode(declaration.code, code)) return false
+    return view.lookup(code)?.code !== code
   })
-  return turnedOff ? [revokedCode(declaration.code)] : []
+  return held ? [revokedCode(declaration.code)] : []
 }

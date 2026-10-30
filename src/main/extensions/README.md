@@ -66,6 +66,7 @@ page's "Site access" card and its `setSiteAccess` request).
 `shortcuts-page.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
 `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
+[`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only),
 [`../route/site-partition.ts`](../route/site-partition.ts) (durable: which profile a session name stands for, and the names of the two profile sessions), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts)'s `webRequestOwnerFor`/
 `RUN_LAST` and [`../install/granted-origin-csp.ts`](../install/granted-origin-csp.ts)'s
 `withAppendedCsp` (`extension-sandbox-csp.ts`'s own dependencies -- the same header-composition

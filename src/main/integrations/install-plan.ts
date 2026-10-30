@@ -95,7 +95,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
-    ...redefinitionRefusals(declaration, origin, entries, context.revocationFor),
+    ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])

@@ -74,14 +74,14 @@ describe('removing an installed integration', () => {
     expect(made.ledger.granted(principalOf('search'))).not.toEqual([])
   })
 
-  it('lets go of what the integration kept once its host has ended and before its grants go', async () => {
+  it('lets go of what the integration kept once its host has ended, its row is unlisted and its grants are gone', async () => {
     const made = await installed('search')
     const seen: string[] = []
     const endHost = vi.fn(async () => { seen.push('host ended') })
-    const forgetKept = vi.fn(async () => { seen.push(`kept forgotten, grants ${String(made.ledger.granted(principalOf('search')).length)}`) })
+    const forgetKept = vi.fn(async () => { seen.push(`kept forgotten, rows ${String(made.integrations.entries().filter((entry) => !entry.builtIn).length)}, grants ${String(made.ledger.granted(principalOf('search')).length)}`) })
     expect(await removeIntegration(depsOf(made, endHost, forgetKept), SEARCH)).toEqual({ ok: true, bundleReleased: true })
     expect(forgetKept).toHaveBeenCalledExactlyOnceWith(principalOf('search'))
-    expect(seen).toEqual(['host ended', 'kept forgotten, grants 1'])
+    expect(seen).toEqual(['host ended', 'kept forgotten, rows 0, grants 0'])
   })
 
   it('removes the integration anyway, and says so, when the node cannot let go of what it kept', async () => {

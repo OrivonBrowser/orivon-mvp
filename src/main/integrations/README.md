@@ -38,7 +38,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `library-items.ts` | the two things a library declaration needs of an install: that the module it names is in the bundle, hashes to the declared hash and is WebAssembly (`checkLibrary`), and keeping it in the shared store once the bundle is pinned (`keepLibraries`). A library asks no question: it holds no grant and runs with its caller's |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
-| `remove-integration.ts` | `removeIntegration`: the host first, then what its code kept in the IPFS node, the code grants, the grants on the code a standard defined, rows, record and the defined standard, and the bundle with the site's last integration |
+| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, the grants on the code a standard defined, rows, record and the defined standard, then what its code kept in the IPFS node, and the bundle with the site's last integration |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
@@ -193,17 +193,18 @@ record, and the rows last as one change. A step that fails takes back the ones b
 released. An answer that is not 'Add to browser' writes nothing and leaves no file. The same declaration added again is skipped, a changed one is
 refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
 
-**Removal is fail-closed in its order.** The host ends and is waited for, what the principal's code kept in the IPFS node is let go of, the principal's
-code grants go, and only then the rows and the record, so a failure part-way leaves an integration that is still listed and still ended, never one that is
-gone with its grants kept. The kept files go after the host has ended so nothing can pin again, and a node that cannot be asked is logged and does not stop
-the removal: the partitions are named anew either way, so the same integration added again finds none of what it pinned. A standard that the integration
+**Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
+IPFS node is let go of after the row is unlisted and the grants are gone and before anything awaits again: until then a host can start on demand and pin, and
+with the row gone none can. A node that cannot be asked is logged and does not stop the removal: the partitions are named anew either way, so the same
+integration added again finds none of what it pinned. A standard that the integration
 defined takes the grants on its code with it, on any principal and on every profile and lower minor of the code, before its row goes, so a disk that
 refuses leaves the integration listed to be removed again; then it leaves the live registry, and the bundle goes with the site's last non-built-in
 integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
 code it defines are judged. The code grants other principals hold on a standard that is removed go with it, but a standard that Orivon turned off keeps them, so that a newer list can turn it
-back on: a new declaration of its code is refused ('revoked-code') while that row is installed, and removing the row forgets the grants.
+back on: a new declaration of a code those grants cover (the same code, a lower or higher minor at MAJOR 1 or above, a profile) is refused ('revoked-code') while that row is installed and its definition is not in the live registry, and removing the row forgets the grants.
 
 **An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
 window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the

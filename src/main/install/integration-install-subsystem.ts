@@ -69,7 +69,7 @@ export const integrationInstallSubsystem: Subsystem = {
       ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) },
-      // After the host has ended, so nothing can pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
+      // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
     const install = createIntegrationInstall(installDeps)

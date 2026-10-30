@@ -120,7 +120,7 @@ export const revoked = (reason: string): Refusal =>
   refusal('revoked', `Orivon has turned this integration off: ${reason}`)
 
 export const revokedCode = (code: StandardCode): Refusal =>
-  refusal('revoked-code', `An integration that defined ${code} is installed and turned off by Orivon, and what people granted on ${code} would carry over to a new definition. Remove that integration first, or define a new version of the code.`)
+  refusal('revoked-code', `An integration that defined ${code} is installed and turned off by Orivon, and what people granted on ${code} would carry over to a new definition. Remove that integration first, or define a new MAJOR version of the code.`)
 
 export const libraryNeedsKeptSite = (origin: string): Refusal =>
   refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)

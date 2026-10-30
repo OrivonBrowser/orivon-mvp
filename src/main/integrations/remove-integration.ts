@@ -1,5 +1,5 @@
-// Removes an installed integration with everything its install put in the browser: its host first, then what its code kept in
-// the IPFS node, its code grants, its rows and record, the standard it defined and, with the last integration of its site, the
+// Removes an installed integration with everything its install put in the browser: its host first, then its code grants, its rows
+// and record, the standard it defined, what its code kept in the IPFS node and, with the last integration of its site, the
 // site's files it ran from. A built-in is never removed: it can be turned off.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -40,13 +40,6 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
     console.warn(`[integrations] the host of ${principal} did not stop, so it is not removed: ${String(error)}`)
     return refused('host-running')
   }
-  // The host is gone, so nothing can pin again. A node that cannot be asked does not stop the removal: the forget names the partitions anew
-  // before it rejects, so a reinstall finds nothing, and a refusal would find nothing to retry.
-  try {
-    await deps.forgetKept(principal)
-  } catch (error) {
-    console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
-  }
   // Grants first: if the disk refuses, nothing else has moved, and a removed integration never leaves grants for a reinstall to inherit.
   try {
     deps.use.forgetPrincipal(principal)
@@ -67,6 +60,14 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   const removed = deps.integrations.uninstall(id)
   if (!removed.ok) return refused(removed.reason === 'built-in' ? 'built-in' : removed.reason === 'private-session' ? 'private-session' : removed.reason === 'unknown-entry' ? 'unknown' : 'not-saved')
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
+  // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
+  // refusal would find nothing to retry.
+  try {
+    await deps.forgetKept(principal)
+  } catch (error) {
+    console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
+  }
   const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
   if (left.some((entry) => entry.type !== 'library')) return { ok: true, bundleReleased: false }
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
