@@ -13,11 +13,13 @@ import { watchPages } from '../children/watch-pages.js'
 import type { HistoryService } from '../history/history-service.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
+import { move } from '../../integrations/registry-edit.js'
 import { ADD_TO_BROWSER } from '../integrations/install-prompt.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps, InstallRunResult } from '../integrations/install-runner.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { StandardsService } from '../standards/standards-service.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import { conformanceStandIn, createHostCallSeam } from './dev-integration-calls.js'
 import type { HostCallSeam } from './dev-integration-calls.js'
 
@@ -36,6 +38,8 @@ export interface HostFacts {
 export interface IntegrationHostSeam extends HostCallSeam {
   /** Installs what the site at `url` offers, the question answered Add to browser. */
   install: (url: string, ids?: readonly string[]) => Promise<InstallRunResult>
+  /** Puts the row of integration `id` under `key` at place `index` among the rows of that key, as dragging it on the Integrations page does. */
+  place: (id: string, key: string, index: number) => { readonly ok: boolean, readonly reason?: string }
   /** Starts the host of `principal` and resolves once its document is up. */
   start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
@@ -97,11 +101,22 @@ function contentsOf (host: IntegrationHost, principal: Principal): WebContents {
   return found
 }
 
+/**
+ * Test builds only: how the vectors of a code reach the integration that provides it, for an install that runs through the
+ * ordinary service. A run with no network cannot reach the installed page, so each vector that expects a refusal is answered with
+ * it (`conformanceStandIn`). An ordinary build has none: its installs reach the integration through its channel.
+ */
+export function testBuildInvokeFor (view: Pick<StandardRegistryView, 'lookup'>): InstallRunDeps['invokeFor'] {
+  return SEAM_ENABLED ? conformanceStandIn(view) : undefined
+}
+
 /** Installs the seam when this is a test build. `install` is what the ordinary install is made of. */
 export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService): void {
   if (!SEAM_ENABLED || host === undefined) return
+  // No restart is offered here: this seam answers every question with its second button, which would restart the test build.
+  const { restartOffer: _restartOffer, ...withoutRestart } = install
   const runner = createInstallRunner({
-    ...install,
+    ...withoutRestart,
     skipRunnableGate: true,
     invokeFor: conformanceStandIn(install.standards.view),
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })
@@ -112,6 +127,10 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
   globalThis.__orivonDevIntegrationHosting = {
     ...createHostCallSeam({ router: standards.router, providers: standards.providers, tracker: standards.tracker, channels: () => hostedChannelsOf(standards) }),
     install: async (url, ids) => await runner.install({ hintedUrl: url, ...(ids === undefined ? {} : { ids }) }),
+    place: (id, key, index) => {
+      const result = install.integrations.change((entries) => move(entries, { id, key }, index))
+      return result.ok ? { ok: true } : { ok: false, reason: result.reason }
+    },
     start: async (principal) => {
       const result = await host.start(principal)
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }

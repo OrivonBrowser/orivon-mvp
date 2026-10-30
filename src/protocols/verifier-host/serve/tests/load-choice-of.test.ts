@@ -11,6 +11,11 @@ describe("the person's choice a request carries", () => {
     expect(loadChoiceOf(request({ 'x-orivon-cross-check': '1' }))).toEqual({ crossCheck: true })
   })
 
+  it('is the id of an installed source too, a row the registry holds beside the built-in ones', () => {
+    expect(loadChoiceOf(request({ 'x-orivon-load-from': 'https://source.example#mirror' }))).toEqual({ from: 'https://source.example#mirror', crossCheck: false })
+    expect(choiceOfRequest({ loadFrom: 'https://source.example#mirror' })).toEqual({ from: 'https://source.example#mirror', crossCheck: false })
+  })
+
   it('is no choice for a request that carries none', () => {
     expect(loadChoiceOf(request({}))).toEqual({ crossCheck: false })
   })

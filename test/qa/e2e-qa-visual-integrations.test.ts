@@ -39,6 +39,7 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
@@ -418,7 +419,7 @@ for (const scheme of SCHEMES) {
         await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-turned-off-${scheme}`, {
-          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds four rows one under another, each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that wraps onto a second line inside the same status column as the other rows, with a grey dot, never green; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
+          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds four rows one under another, each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that wraps onto a second line inside the same status column as the other rows, with a grey dot, never green; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. In the column of types at the left, Health carries a small amber dot after its name, since two integrations need the person. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
           action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
         })
       })
@@ -717,9 +718,10 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await runPhase('visual state of the Brings its own section', async (check) => {
         const site = underName(served)
+        const feed = `ipfs://${await feedCid(feedText('Atlas picks', [{ address: 'fixture.eth', name: 'Fixture entry' }]))}`
         await registerBareSite(app, site.origin, 'visual-brings', [
           { type: 'web3-score', id: 'score', name: 'Atlas score', address: 'atlas.eth' },
-          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed: 'https://atlas.example/catalogue.json' },
+          { type: 'catalogue', id: 'picks', name: 'Atlas picks, a catalogue with a name long enough to wrap onto a second line', feed },
           { type: 'search', id: 'find', name: 'Atlas search', url: 'https://search.example/?q=%s' }
         ])
         const view = await visit(app, chrome, `${site.origin}/`)

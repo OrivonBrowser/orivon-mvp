@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -40,6 +40,64 @@ describe('needsAttention', () => {
     expect(needsAttention(with_({ health: { status: 'starting' } }))).toBe(false)
     expect(needsAttention(with_({}))).toBe(false)
     expect(needsAttention(with_({ state: 'off', health: { status: 'needs-setup' } }))).toBe(false)
+  })
+
+  it('is true for a row Orivon turned off, off or not, since the Health view has a card for it', () => {
+    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [] })
+    expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
+    expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
+  })
+})
+
+describe('the cards of the Health view', () => {
+  const snapshot = (rows: IntegrationRow[], groups: IntegrationGroup[] = []): Snapshot => ({ rows, groups })
+
+  it('has one card for each integration that is not working, whatever number of keys it answers', () => {
+    const rows = [
+      row('a', 'IPFS_0_1', 0, { health: { status: 'needs-setup', reason: 'no IPFS node' } }),
+      row('a', 'SWARM_0_1', 0, { health: { status: 'needs-setup', reason: 'no IPFS node' } }),
+      row('b', 'IPFS_0_1', 1)
+    ]
+    expect(problemRows(snapshot(rows)).map((each) => each.id)).toEqual(['a'])
+    expect(problemRows(snapshot([row('b', 'k', 0), row('c', 'k', 1, { state: 'off', health: { status: 'off' } })]))).toEqual([])
+  })
+
+  it('lists what Orivon turned off first, then what fails, then what needs setup', () => {
+    const rows = [
+      row('setup', 'k', 0, { health: { status: 'needs-setup', reason: 'x' } }),
+      row('failing', 'k', 1, { health: { status: 'failing', reason: 'y', since: 1 } }),
+      row('revoked', 'k', 2, { turnedOff: 'It sent addresses away.' })
+    ]
+    expect(problemRows(snapshot(rows)).map((each) => each.id)).toEqual(['revoked', 'failing', 'setup'])
+  })
+
+  it('names a card by the type in the words a person says', () => {
+    expect(typeNoun('network-node')).toBe('Network node')
+    expect(typeNoun('web3-score')).toBe('Web3 Score provider')
+  })
+
+  it('offers the built-in instead for an installed row that can go back, and Find one for a code nobody answers', () => {
+    const installed = row('https://s.example#n', 'ETH_NET_0_1', 0, { builtIn: false, site: 's.example', health: { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' } })
+    const data = snapshot([installed, row('builtin:helios', 'ETH_NET_0_1', 1)], [group('ETH_NET_0_1', { canGoBack: true }), group('BTC_NET_0_1', { canGoBack: true })])
+    const card = healthCard(installed, data, false, true)
+    expect(card).toMatchObject({ typeWords: 'Network node', words: 'Needs setup: no Ethereum node', findCode: 'ETH_NET_0_1_READONLY', remove: false })
+    expect(card.goBack.map((each) => each.key)).toEqual(['ETH_NET_0_1'])
+    expect(card.since).toBeUndefined()
+    expect(healthCard(installed, data, false, false).findCode).toBeNull()
+  })
+
+  it('offers no way back for a built-in, and says since when a row fails', () => {
+    const builtIn = row('builtin:ipfs-node', 'IPFS_0_1', 0, { health: { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 } })
+    const card = healthCard(builtIn, snapshot([builtIn], [group('IPFS_0_1', { canGoBack: true })]), false, true)
+    expect(card).toMatchObject({ words: 'Failing: It stopped', since: 1_700_000_000_000, goBack: [], findCode: null, remove: false })
+  })
+
+  it('reads Turned off by Orivon with Remove and nothing else, for an installed row in a normal window', () => {
+    const revoked = row('https://s.example#n', 'k', 0, { builtIn: false, turnedOff: 'It sent addresses away.', health: { status: 'needs-setup', reason: 'no node', code: 'X' } })
+    const data = snapshot([revoked], [group('k', { canGoBack: true })])
+    expect(healthCard(revoked, data, false, true)).toMatchObject({ words: 'Turned off by Orivon: It sent addresses away.', goBack: [], findCode: null, remove: true })
+    expect(healthCard(revoked, data, true, true).remove).toBe(false)
+    expect(healthCard({ ...revoked, builtIn: true }, data, false, true).remove).toBe(false)
   })
 })
 
@@ -91,6 +149,7 @@ describe('the words', () => {
   it('puts a refusal in words and never shows a code', () => {
     expect(refusalWords('private-session')).toBe('Integrations are added, removed and allowed in a normal window.')
     expect(refusalWords('built-in')).toContain('never removed')
+    expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
   })

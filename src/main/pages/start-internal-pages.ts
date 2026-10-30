@@ -7,6 +7,8 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
+import { detailDeps } from '../integrations/detail-deps.js'
+import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
@@ -205,7 +207,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
-      ...(health === undefined ? {} : { healthOf: health.healthOf })
+      ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...detailDeps(ctx)
     }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
@@ -260,6 +263,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
     route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
+      loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
@@ -287,13 +291,15 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
+  integrations.grants.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
+  watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import']) })
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })

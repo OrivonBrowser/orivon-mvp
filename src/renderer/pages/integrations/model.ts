@@ -20,11 +20,6 @@ export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type'
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
 }
 
-/** Whether any row needs the person: it cannot answer until they act, or it fails. */
-export function needsAttention (snapshot: Snapshot): boolean {
-  return snapshot.rows.some((row) => row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
-}
-
 /**
  * Where a row dropped at `index` of the list as it stands (counted with the dragged row still in it) lands once it is
  * lifted out: the registry counts a move among the other rows.
@@ -74,11 +69,84 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
+    case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
+  }
+}
+
+/** The nouns the Health view names a row's type by: singular, as a person says it. */
+const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
+  account: 'Account',
+  crypto: 'Cryptocurrency',
+  'address-list': 'Address list',
+  payment: 'Payment',
+  'network-node': 'Network node',
+  tunnel: 'Tunnel',
+  'name-resolution': 'Name resolution',
+  'data-gathering': 'Data gathering',
+  'web3-score': 'Web3 Score provider',
+  extension: 'Extension',
+  library: 'Library',
+  standard: 'Standard',
+  catalogue: 'Catalogue',
+  dashboard: 'Dashboard',
+  search: 'Search engine',
+  'link-scheme': 'Link scheme'
+}
+
+export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
+
+/**
+ * The integrations the Health view has a card for, each once however many keys it answers: one Orivon turned off, one that
+ * fails, and one that cannot answer until the person acts. A row the person switched off is not a problem. Those Orivon turned
+ * off come first, then the failing ones.
+ */
+export function problemRows (snapshot: Snapshot): IntegrationRow[] {
+  const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
+  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  const first = new Map<string, IntegrationRow>()
+  for (const row of snapshot.rows) {
+    const held = first.get(row.id)
+    if (isProblem(row) && (held === undefined || rank(row) < rank(held))) first.set(row.id, row)
+  }
+  return [...first.values()].sort((a, b) => rank(a) - rank(b))
+}
+
+/** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+
+/** What a card of the Health view says and offers for a row. */
+export interface HealthCard {
+  readonly row: IntegrationRow
+  readonly typeWords: string
+  readonly words: string
+  /** When a failing row started to fail. */
+  readonly since?: number
+  /** The groups 'Use the built-in instead' puts back, when the row is an installed one that can go back. */
+  readonly goBack: readonly IntegrationGroup[]
+  /** The code 'Find one' looks for a provider of. */
+  readonly findCode: string | null
+  readonly remove: boolean
+}
+
+export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: boolean, canFindOne: boolean): HealthCard {
+  const controls = offersControls(row)
+  const keys = snapshot.rows.filter((each) => each.id === row.id)
+  const goBack = controls && !row.builtIn
+    ? snapshot.groups.filter((group) => group.canGoBack && keys.some((each) => each.type === group.type && each.key === group.key))
+    : []
+  return {
+    row,
+    typeWords: typeNoun(row.type),
+    words: controls ? healthWords(row.health) : turnedOffWords(row.turnedOff as string),
+    ...(controls && row.health.status === 'failing' && row.health.since !== undefined ? { since: row.health.since } : {}),
+    goBack,
+    findCode: controls && canFindOne && row.health.status === 'needs-setup' && row.health.code !== undefined ? row.health.code : null,
+    remove: showsRemove(row, isPrivate)
   }
 }
 

@@ -1,11 +1,12 @@
 // The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
-// collapses every failure to `unavailable`, so the router walks on to the next provider. 'invalid', 'timeout' and 'limit' come
+// collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
 // only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. Plain TypeScript.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
+import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ServedParties } from './standard-router.js'
 
@@ -17,6 +18,8 @@ export interface IntegrationProviderOptions {
   readonly codes: readonly string[]
   /** For a keyed code, the namespaces or record types the row serves. */
   readonly keys?: readonly string[]
+  /** For each of those codes, the groups of its functions the pinned declaration provides: a call outside them is never routed here. */
+  readonly groups?: CodeProvider['groups']
   /** The channel of the integration's host, starting the host when none runs. */
   readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
   /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
@@ -35,6 +38,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
     where: options.where,
     codes: options.codes,
     ...(options.keys === undefined ? {} : { keys: options.keys }),
+    ...(options.groups === undefined ? {} : { groups: options.groups }),
     async call (code, fn, args, context) {
       try {
         const parties = options.partiesOf(context)
@@ -49,6 +53,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch {
+        // A write may already be on the network: `timeout` ends the router's walk, `unavailable` would hand the same bytes to the next provider.
+        if (OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes') throw fail('timeout', 'the call took too long')
         throw unavailable('the integration could not answer')
       }
     }

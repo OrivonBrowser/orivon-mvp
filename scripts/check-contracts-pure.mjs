@@ -38,6 +38,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'ipc.ts',
   'trust.ts',
   'standards.ts',
+  'pay.ts',
   'integration-host.ts',
   'devices.ts',
   'index.ts'
