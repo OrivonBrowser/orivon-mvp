@@ -286,6 +286,11 @@ it(
         check('while the question is open the page cannot take its tab elsewhere', running.windows().some((w) => w.url() === url) && !running.windows().some((w) => w.url().includes('/held-away')))
         await answerQuestion(running, 'Deny')
         check('[app:declined-capability-is-refused] and a Deny resolves false', (await answered) === false)
+        const askedAfterDeny = await asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
+          const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
+          return await orivon.app.requestGrant({ capability: 'fs' })
+        })
+        check('[app:declined-capability-is-refused] a Deny is remembered and keeps what is held: asking again for the fs the site still holds resolves true with no question', askedAfterDeny === true && await questionGone(running))
         await tabView().evaluate(() => { location.href = '/after-deny' })
         check('once answered the page can navigate again', await waitFor(() => running.windows().some((w) => w.url() === `${url}after-deny`), 10_000))
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)

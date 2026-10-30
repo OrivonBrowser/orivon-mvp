@@ -8,6 +8,7 @@ the reason, when it cannot have it.
 | File | What it starts |
 |---|---|
 | [`anvil.ts`](anvil.ts) | Foundry's `anvil`: one Ethereum node on `127.0.0.1`, chain id 31337, ten funded accounts, every transaction mined at once. `startAnvil({ forkUrl })` forks a live chain instead, for a spec that needs a contract that is deployed there |
+| [`bitcoind-esplora.ts`](bitcoind-esplora.ts) | A Bitcoin regtest node with the Esplora explorer's REST API on `127.0.0.1` (Blockstream's all-in-one image; `ORIVON_ESPLORA_IMAGE` names another): `mine`, `fund` and the node's `cli` |
 
 **What it depends on.** The `docker` command and Docker's daemon; `viem` for a spec that signs. Nothing from `src/`.
 

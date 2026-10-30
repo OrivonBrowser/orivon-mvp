@@ -1,0 +1,142 @@
+// The one place an integration's own page is drawn inside the browser's window: an attached view in the session of the
+// integration's sealed host, loading a page of the integration's pinned bundle. The node-runner sheet uses it, and so does
+// any later panel (the confirmation sheet's); each adds only where the panel goes. See README.md's Design notes.
+import { WebContentsView } from 'electron'
+import type { BaseWindow, Session, WebContents } from 'electron'
+import { attachShown } from '../shell/attach-view.js'
+import { lockNavigation } from '../shell/lock-navigation.js'
+import { validPanelRect } from './panel-rect.js'
+import type { PanelRect } from './panel-rect.js'
+import { assertHostConfined } from './host-session.js'
+import type { TunnelOf } from './host-session.js'
+import { markIntegrationHost } from './host-view.js'
+
+/** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
+export type PanelClosedReason = 'closed' | 'parent-gone' | 'gone'
+
+export interface PanelViewSpec {
+  /** The session of the integration's host. A panel in any other session is refused: it must be held to the discard port. */
+  readonly session: Session
+  readonly tunnelOf: TunnelOf
+  /** The page to load, an address the session answers from the integration's own bundle. */
+  readonly url: string
+  readonly parent: BaseWindow
+  /** Where the panel goes in the window's content now, read at each `reposition`; anything that is not a rectangle inside the window hides the panel. */
+  readonly placement: () => PanelRect | null
+  /** Called once, when the panel ends for any reason after it opened. */
+  readonly onClosed: (reason: PanelClosedReason) => void
+}
+
+export interface PanelView {
+  readonly webContents: WebContents
+  /** Reads the placement and moves the panel there; false, with the panel hidden, when the placement is not valid. */
+  reposition: () => boolean
+  /** Lifts the panel above everything else in the window, which the overlay host asks after it puts its own views back. */
+  restack: () => void
+  /** Ends the panel; does nothing after it has ended. */
+  close: () => void
+  isOpen: () => boolean
+}
+
+const open = new WeakMap<BaseWindow, Set<PanelView>>()
+
+/** Lifts every open panel of `parent`, in the order they opened. */
+export function restackPanelViews (parent: BaseWindow): void {
+  for (const panel of [...open.get(parent) ?? []]) panel.restack()
+}
+
+function contentSizeOf (parent: BaseWindow): { width: number, height: number } {
+  const [width = 0, height = 0] = parent.getContentSize()
+  return { width, height }
+}
+
+/**
+ * Opens the panel: a view with nothing the host's own view has either (no preload, no way to navigate away, no popup, no
+ * dialog), loaded once the session is confirmed confined, and recorded as an integration's so no count of a site's pages
+ * includes it. Throws, leaving nothing open, when the session is not confined or the page does not load at `url`.
+ */
+export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> {
+  const { session, parent, url } = spec
+  const view = new WebContentsView({
+    webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, disableDialogs: true }
+  })
+  const { webContents } = view
+  markIntegrationHost(webContents)
+  const discard = (): void => { if (!webContents.isDestroyed()) webContents.close() }
+  try {
+    webContents.setAudioMuted(true)
+    webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+    lockNavigation(webContents)
+    await assertHostConfined(session, spec.tunnelOf)
+    await webContents.loadURL(url)
+    if (webContents.getURL() !== new URL(url).href) throw new Error('the panel did not settle at the address it was asked for')
+    if (parent.isDestroyed()) throw new Error('the window the panel was for is gone')
+  } catch (error) {
+    discard()
+    throw error
+  }
+
+  let ended = false
+  let inWindow = false
+  let visible = false
+
+  const panel: PanelView = {
+    webContents,
+    reposition: () => {
+      if (ended || parent.isDestroyed()) return false
+      let wanted: unknown = null
+      try { wanted = spec.placement() } catch (error) { console.error('[orivon][integration-host panel] the placement failed:', error) }
+      const rect = validPanelRect(wanted, contentSizeOf(parent))
+      if (rect === null) {
+        if (inWindow && visible) view.setVisible(false)
+        visible = false
+        return false
+      }
+      view.setBounds(rect)
+      if (!inWindow) {
+        attachShown(parent.contentView, view)
+        inWindow = true
+      } else if (!visible) {
+        view.setVisible(true)
+      }
+      visible = true
+      return true
+    },
+    restack: () => {
+      if (ended || !inWindow || !visible || parent.isDestroyed()) return
+      attachShown(parent.contentView, view)
+    },
+    close: () => { finish('closed') },
+    isOpen: () => !ended
+  }
+
+  function finish (reason: PanelClosedReason): void {
+    if (ended) return
+    ended = true
+    open.get(parent)?.delete(panel)
+    if (!parent.isDestroyed()) {
+      parent.removeListener('closed', onParentClosed)
+      if (inWindow && parent.contentView.children.includes(view)) parent.contentView.removeChildView(view)
+    }
+    discard()
+    try {
+      spec.onClosed(reason)
+    } catch (error) {
+      console.error('[orivon][integration-host panel] the panel\'s owner failed when it ended:', error)
+    }
+  }
+  function onParentClosed (): void { finish('parent-gone') }
+
+  parent.once('closed', onParentClosed)
+  webContents.once('destroyed', () => { finish('gone') })
+  // A crashed renderer leaves the view standing and fires no 'destroyed': end the panel here so its owner hears and the dead rectangle goes.
+  webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[orivon][integration-host panel] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
+    finish('gone')
+  })
+  const held = open.get(parent) ?? new Set<PanelView>()
+  held.add(panel)
+  open.set(parent, held)
+  panel.reposition()
+  return panel
+}

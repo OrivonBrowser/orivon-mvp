@@ -12,6 +12,8 @@ import { askCaller } from '../consent/ask-caller.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { createPublisherReader } from '../integrations/publisher-reader.js'
+import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
@@ -24,8 +26,15 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
+import { dialogCallerFor } from './dialog-caller.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
+import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
+
+/** A first look soon after the start, for what changed while the browser was closed. */
+const FIRST_LOOK_MS = 60_000
 
 const CONNECTION_WAIT_MS = 3_000
 
@@ -43,6 +52,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
+    const publisher = createPublisherReader({ nameOwner: verifierNameOwner })
     const installDeps = {
       loader,
       integrations,
@@ -65,6 +75,7 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      publisher,
       // A private session cannot start again, and adds no integrations.
       ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
@@ -72,9 +83,35 @@ export const integrationInstallSubsystem: Subsystem = {
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
-    const install = createIntegrationInstall(installDeps)
+    const install = createIntegrationInstall({
+      ...installDeps,
+      updateExtras: {
+        hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
+        relaunch: async () => { await ctx.integrationHost?.launch() },
+        publisher,
+        kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
+        // A site the person routed through a tunnel is never asked about from this machine, and neither is one that supplies the tunnel the browser needs.
+        paused: (origin, suppliesTunnel) => ctx.routes?.hub.isRouted(origin) === true || (suppliesTunnel && ctx.routes?.hub.isEverywhere() === true),
+        callerFor: (origin) => {
+          const tab = ctx.openTabs?.on(origin)[0]
+          return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
+        }
+      }
+    })
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
+    // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.
+    const { updates } = install
+    if (updates !== undefined) {
+      startUpdateWatch({
+        openOrigins: updates.origins,
+        check: async (origin) => { await updates.check(origin) },
+        intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS,
+        paused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+        initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
+        what: 'the integrations of a site'
+      })
+    }
     installIntegrationInstallTestHook(install)
     installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
   }

@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUse, askUseTracked, callHeld, closeSiteInfo, dismissMissingProviderSheet, holdHandle, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
+import { askUse, askUseTracked, callHeld, closeSiteInfo, dismissMissingProviderSheet, holdHandle, leaveBitcoinUnprovided, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const WEB3_SCORE_PROVIDER = 'Your Web3 Score provider (the Web3 Score providers you have on)'
@@ -27,6 +27,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  await leaveBitcoinUnprovided(app)
 }, 120_000)
 
 afterAll(async () => {
