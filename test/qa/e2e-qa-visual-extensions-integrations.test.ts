@@ -14,8 +14,8 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
 
-/** The address text of the details page: it ends in the extension's id, which changes on every run. */
-const ADDRESS: Rect = { x: 215, y: 46, width: 420, height: 22 }
+/** The address field's text: it names the extension by an id that changes on every run, and it is centred, so the whole field is left out. */
+const ADDRESS: Rect = { x: 215, y: 44, width: 880, height: 26 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
