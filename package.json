@@ -57,7 +57,7 @@
     "check:advisories": "node scripts/check-advisories.mjs"
   },
   "dependencies": {
-    "@a16z/helios": "0.11.1",
+    "@a16z/helios": "0.12.0",
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@ipld/dag-pb": "^4.2.0",
