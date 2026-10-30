@@ -1,7 +1,9 @@
 // Moves the installed integrations of one site to the version the person accepted: every one of them at once, on one bundle,
-// because the site's integrations share it. The new files are fetched beside the pinned ones and checked first; the hosts stop;
-// only then is anything written, in the order that leaves the least to mend if a step fails: standards, the bundle, code grants and
-// records, and the registry's rows last. Runs inside the install's turn, never asks.
+// because the site's integrations share it. The new files are fetched beside the pinned ones and checked first (an integration that
+// runs as a page is tested over the new files pinned for the purpose, the hosts of the site stopped before); the hosts stop; only
+// then is anything written, in the order that leaves the least to mend if a step fails: standards, the bundle, code grants and
+// records, and the registry's rows last. The files it replaces stay on disk while the records name them, so a step that fails after
+// the pin puts them back and the records still find what they name. Runs inside the install's turn, never asks.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
@@ -19,8 +21,10 @@ import type { IntegrationsService } from './integrations-service.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, moduleInvalid, nodeUpdateUnchecked } from './run-refusals.js'
+import { bundleUnavailable, fileMissing, inUpdate, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
+import { createUpdatePin } from './update-pin.js'
+import type { UpdatePin } from './update-pin.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
 export interface ApplyDeps extends CheckDeps {
@@ -80,9 +84,45 @@ function retireOldStandard (deps: ApplyDeps, origin: string, item: UpdateItem): 
   deps.registry.uninstall(old.code, { official: false, host: origin })
 }
 
+interface HostStopper {
+  /** The words of what did not stop, or undefined once every host has. */
+  readonly stop: () => Promise<string | undefined>
+  /** The words of the host that did not stop, if one did not. */
+  readonly failure: () => string | undefined
+  /** Whether a host was asked to stop, so that the ones that run in the background are started again when the update does not go on. */
+  readonly touched: () => boolean
+}
+
+/** Stops the host of each integration being moved, once each: a host of an integration of another type ends and its session is cleared. */
+function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateItem[]): HostStopper {
+  const stopped = new Set<string>()
+  let touched = false
+  let failure: string | undefined
+  return {
+    stop: async () => {
+      for (const item of items) {
+        if (stopped.has(item.id)) continue
+        touched = true
+        try {
+          await (item.kind === 'type-changed' ? deps.hosts.end(item.principal) : deps.hosts.sleep(item.principal))
+          stopped.add(item.id)
+        } catch (error) {
+          console.warn(`[integrations] the host of ${item.principal} did not stop, so ${origin} is not updated: ${String(error)}`)
+          failure = `${item.next?.declaration.name ?? item.installed.name} is still running, so it was not updated.`
+          return failure
+        }
+      }
+      return undefined
+    },
+    failure: () => failure,
+    touched: () => touched
+  }
+}
+
 /**
  * Moves every installed integration of `update.origin` to the offered version. `answers` is what the person agreed to, by
- * integration. Nothing is written until the files are fetched, every integration is checked on them and every host has stopped.
+ * integration. Nothing is written until the files are fetched, every integration is checked on them and every host has stopped; an
+ * update that does not complete leaves the files pinned as they were and starts the hosts again.
  */
 export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, signal?: AbortSignal): Promise<ApplyResult> {
   const { origin, offered: plan, items } = update
@@ -90,32 +130,60 @@ export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers:
   const fetched = needed.length === 0 ? undefined : await deps.bundles.stage(plan.read, hintedUrl, signal)
   if (fetched !== undefined && !fetched.ok) return { ok: false, refusal: bundleUnavailable(origin, fetched.reason) }
   const staged: FetchedBundle | undefined = fetched
-  const progress = { pinned: false }
+  const hosts = hostStopper(deps, origin, items)
+  const pin = staged === undefined ? undefined : createUpdatePin(deps.bundles, origin, staged, hosts.stop)
+  let completed = false
   try {
-    const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
-    if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
-    const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
-    // No host is started here: a page integration is tested over the pinned bundle, and the new files are pinned only after the checks.
-    const checked = await checkAll({ ...deps, nodes: undefined }, plan, moving, staged)
-    if ('refusal' in checked) return { ok: false, refusal: checked.refusal.code === 'node-unchecked' ? nodeUpdateUnchecked() : checked.refusal }
-    if (signal?.aborted === true) return failed('The update was withdrawn, so nothing was updated.')
-    for (const item of items) {
-      try {
-        await (item.kind === 'type-changed' ? deps.hosts.end(item.principal) : deps.hosts.sleep(item.principal))
-      } catch (error) {
-        console.warn(`[integrations] the host of ${item.principal} did not stop, so ${origin} is not updated: ${String(error)}`)
-        return failed(`${item.next?.declaration.name ?? item.installed.name} is still running, so it was not updated.`)
-      }
-    }
-    return await write(deps, update, answers, staged, checked, progress)
+    const result = await attempt(deps, update, answers, { staged, needed, hosts, pin, signal })
+    completed = result.ok
+    return result
   } finally {
-    if (staged !== undefined && !progress.pinned) await staged.discard()
+    if (!completed) {
+      await pin?.rollback()
+      if (hosts.touched()) await deps.relaunch()
+    }
+    if (staged !== undefined && pin?.pinned() !== true) await staged.discard()
   }
 }
 
-async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, staged: FetchedBundle | undefined, checked: Checked, progress: { pinned: boolean }): Promise<ApplyResult> {
+interface Attempt {
+  readonly staged: FetchedBundle | undefined
+  /** The files of the site the moving integrations run from. */
+  readonly needed: readonly string[]
+  readonly hosts: HostStopper
+  readonly pin: UpdatePin | undefined
+  readonly signal: AbortSignal | undefined
+}
+
+async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, { staged, needed, hosts, pin, signal }: Attempt): Promise<ApplyResult> {
+  const { origin, offered: plan, items } = update
+  const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
+  if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
+  const moving = items.flatMap((item) => item.next === undefined ? [] : [item.next])
+  const checked = await checkAll(deps, plan, moving, staged, pin)
+  // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
+  const running = hosts.failure()
+  if ('refusal' in checked) return running === undefined ? { ok: false, refusal: inUpdate(checked.refusal) } : failed(running)
+  if (signal?.aborted === true) return failed('The update was withdrawn, so nothing was updated.')
+  const stillRunning = await hosts.stop()
+  if (stillRunning !== undefined) return failed(stillRunning)
+  return await write(deps, update, answers, pin, checked)
+}
+
+async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
+  // What the records and the code grants were before they switched, once they have.
+  let switched: { readonly before: readonly IntegrationGrant[], readonly granted: Principal[] } | undefined
+  const switchBack = (): void => {
+    if (switched === undefined) return
+    try {
+      deps.integrations.grants.putAll(switched.before)
+    } catch (error) {
+      console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+    }
+    for (const principal of switched.granted) deps.use.forgetPrincipal(principal)
+  }
   try {
     for (const item of items) {
       retireOldStandard(deps, origin, item)
@@ -127,10 +195,9 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       if (installed.redefined.length > 0) deps.use.forgetCodeEverywhere(module.code)
     }
     let bundleHash: string | undefined
-    if (staged !== undefined) {
-      const pinned = await deps.bundles.pin(staged)
+    if (pin !== undefined) {
+      const pinned = await pin.ensure()
       if (!pinned.ok) return { ok: false, refusal: bundleUnavailable(origin, pinned.reason) }
-      progress.pinned = true
       bundleHash = pinned.bundleHash
     }
     const at = deps.now()
@@ -145,6 +212,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     }
     deps.integrations.grants.putAll(after)
     const granted: Principal[] = []
+    switched = { before, granted }
     for (const item of items) {
       const given = answers.get(item.id)
       if (!after.some((record) => record.principal === item.principal)) continue
@@ -171,18 +239,16 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       return edit
     })
     if (!changed.ok) {
-      try {
-        deps.integrations.grants.putAll(before)
-      } catch (error) {
-        console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
-      }
-      for (const principal of granted) deps.use.forgetPrincipal(principal)
+      switchBack()
       return failed('Orivon could not save the change, so the integrations were not updated.')
     }
+    // No record names the files that were replaced now.
+    await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
     deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
     return { ok: true, bundleHash }
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
+    switchBack()
     return failed('Orivon could not save the change, so the integrations were not updated.')
   }
 }

@@ -10,7 +10,7 @@ import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
-import { createIntegrationBundles } from '../integrations/integration-bundles.js'
+import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
@@ -45,7 +45,7 @@ export const integrationInstallSubsystem: Subsystem = {
       console.error('[integrations] adding integrations is not available: the loader, the broker, the standards or the registry did not start')
       return
     }
-    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now() })
+    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
@@ -95,6 +95,10 @@ export const integrationInstallSubsystem: Subsystem = {
         }
       }
     })
+    // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
+    for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
+      await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
+    }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.

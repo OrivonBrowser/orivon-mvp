@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { PlanItem } from '../install-plan.js'
-import { LATER, RESTART_NOW, namespacesToRestartFor, offerRestart, restartQuestion } from '../restart-offer.js'
+import { LATER, RESTART_NOW, namespacesToRestartFor, offerRestart, restartQuestion, resolversAddedBy } from '../restart-offer.js'
+import type { UpdateItem } from '../update-plan.js'
 import { cryptoDeclaration, resolverDeclaration } from './support.js'
 
 const item = (declaration: Integration): PlanItem => ({ declaration }) as unknown as PlanItem
@@ -15,6 +16,20 @@ describe('the namespaces a restart opens', () => {
     expect(namespacesToRestartFor(items, (namespace) => namespace === '.eth')).toEqual(['.sol', '.bonk'])
     expect(namespacesToRestartFor(items, () => true)).toEqual([])
     expect(namespacesToRestartFor([item(cryptoDeclaration('monero'))], none)).toEqual([])
+  })
+})
+
+describe('the namespaces an update added', () => {
+  const update = (installed: Integration, next: Integration | undefined): UpdateItem => ({ installed, next: next === undefined ? undefined : { declaration: next } }) as unknown as UpdateItem
+
+  it('are those a resolver declares now that the person had not accepted, listed alone', () => {
+    const added = resolversAddedBy([update(resolverDeclaration('a', ['.sol']), resolverDeclaration('a', ['.sol', '.bonk'])), update(resolverDeclaration('b', ['.sui']), resolverDeclaration('b', ['.sui']))])
+    expect(added.map((planned) => planned.declaration)).toEqual([resolverDeclaration('a', ['.bonk'])])
+  })
+
+  it('are all of them for a resolver that was another type, and none for a removed one or another type', () => {
+    expect(resolversAddedBy([update(cryptoDeclaration('monero'), resolverDeclaration('a', ['.sol']))]).map((planned) => planned.declaration)).toEqual([resolverDeclaration('a', ['.sol'])])
+    expect(resolversAddedBy([update(resolverDeclaration('a', ['.sol']), undefined), update(cryptoDeclaration('monero'), cryptoDeclaration('monero'))])).toEqual([])
   })
 })
 
