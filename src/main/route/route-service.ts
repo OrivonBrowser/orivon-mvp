@@ -62,6 +62,10 @@ export interface RouteService {
    * tunnel waits on the registry, and what chose it refuses; after it, no active integration means the built-in tunnel. Call once.
    */
   followThirdPartyTunnels: (tunnels: ThirdPartyTunnels) => void
+  /** The tunnel integration the routes read as active now, with the name the person reads for it; undefined while none is, and until the registry has said. */
+  activeTunnel: () => ActiveTunnel | undefined
+  /** Called once the routes and the fall back notice are settled after the active tunnel integration, or its name, changed. Returns the removal. */
+  onActiveTunnelChange: (listener: () => void) => () => void
 }
 
 const KEY = 'network.route.proxy'
@@ -173,6 +177,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
   })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
+  const activeListeners = new Set<() => void>()
+  const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
   /** Whether anything went through the third-party tunnel: the whole browser by the setting, or an origin by its entry. */
   const chosenThirdParty = (): boolean => (kind === 'integration' && everywhere()) || options.store.entries().some(([, entry]) => entry === 'integration')
   return {
@@ -189,6 +195,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     nodeEndpoint,
     onNodeRouteMoved,
     nym: options.nym,
+    activeTunnel: () => active,
+    onActiveTunnelChange: (listener) => { activeListeners.add(listener); return () => { activeListeners.delete(listener) } },
     followThirdPartyTunnels: (tunnels) => {
       const waitingDefault = defaultKind()
       thirdParty = tunnels
@@ -199,6 +207,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         if (next?.principal === before?.principal) {
           // The same integration under another name: nothing leaves another way.
           active = next
+          if (next?.name !== before?.name) announceActive()
           return
         }
         const previousDefault = defaultKind()
@@ -211,11 +220,13 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
           for (const listener of [...movedListeners]) listener()
         }
         if (next !== undefined) routeSwitch.clearFallback()
-        else if (before !== undefined && used) routeSwitch.noteFallback({ name: before.name, builtIn: hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' })
+        else if (before !== undefined && used) routeSwitch.noteFallback({ name: before.name, builtIn: hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym', ...(tunnels.installed?.(before.principal) === true ? { stillInstalled: true as const } : {}) })
+        announceActive()
       }
       // What chose the third-party tunnel was waiting on the registry, and now goes where it says.
       hub.integrationChanged(waitingDefault)
       tunnels.onChange(read)
+      announceActive()
     },
     forget: (origin) => {
       try {

@@ -66,8 +66,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'applyUpdate', cid } satisfies SiteInfoCommand)
       return (result ?? { ok: false, reason: 'no answer' }) as ApplyOutcome
     },
-    /** The tunnel of the website or app: Nym, the person's proxy, or none. Main decides what it can do and answers the info after. */
-    setTunnel: async (kind: 'nym' | 'socks5' | null): Promise<TunnelResult | null> => {
+    /** The tunnel of the website or app: Nym, the person's proxy, the tunnel integration the person made active, or none. Main decides what it can do and answers the info after. */
+    setTunnel: async (kind: 'nym' | 'socks5' | 'integration' | null): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setTunnel', kind } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },

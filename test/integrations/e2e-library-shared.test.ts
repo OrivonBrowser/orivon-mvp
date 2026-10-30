@@ -4,12 +4,12 @@
 // visited a second time once pinned, because only a pinned site is served from its pin (where the library route lives).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-shared.test.ts
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { libraryWasm, librarySha256, loadedTitle } from '../apps/integrations/libraries/site.mjs'
+import { LIBRARY_MODULE, libraryWasm, librarySha256, loadedTitle } from '../apps/integrations/libraries/site.mjs'
 import { librarySiteAFiles } from '../apps/integrations/library-a/site.mjs'
 import { librarySiteBFiles } from '../apps/integrations/library-b/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -32,12 +32,23 @@ const storeIndex = (userData: string): StoredLibrary[] => {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { libraries: StoredLibrary[] }).libraries : []
 }
 
+/** Whether the site's pinned module and the store's copy are one file on disk, and how many names that file has. */
+const linkedTo = (userData: string, origin: string, sha256: string): { shared: boolean, names: number } => {
+  try {
+    const pinned = statSync(join(userData, 'apps', originHash(origin), 'code', LIBRARY_MODULE))
+    const held = statSync(join(userData, 'libraries', `${sha256}.wasm`))
+    return { shared: pinned.ino === held.ino && pinned.dev === held.dev, names: held.nlink }
+  } catch {
+    return { shared: false, names: 0 }
+  }
+}
+
 const heldCopies = (userData: string): string[] => {
   const folder = join(userData, 'libraries')
   return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.wasm')).sort() : []
 }
 
-it('[app:library-served-by-hash] keeps a library two pinned Web3sites declare once, serves it to both with the bytes unchanged, and never touches the store in a private window', async () => {
+it('[app:library-served-by-hash] [app:library-module-pinned-as-one-file] keeps a library two pinned Web3sites declare once, holds it on disk as one file under both pins, serves it to both with the bytes unchanged, and never touches the store in a private window', async () => {
   const sha = librarySha256()
   const gateway = await startFixtureGateway({ a: librarySiteAFiles(), b: librarySiteBFiles() })
   try {
@@ -65,16 +76,23 @@ it('[app:library-served-by-hash] keeps a library two pinned Web3sites declare on
         expect(await waitFor(() => usedBy().includes(originOf(root)), LOAD_TIMEOUT_MS)).toBe(true)
         const loaded = await waitForTab(chrome, { title: loadedTitle() }, LOAD_TIMEOUT_MS)
         expect(loaded.ok, JSON.stringify(loaded.info)).toBe(true)
+        // The load that made the store take the file served it as pinned; the next load links it.
+        await clickAddressBarRetrying(chrome, `ipfs://${root}/?pinned&again`)
+        expect((await waitForTab(chrome, { title: loadedTitle() }, LOAD_TIMEOUT_MS)).ok).toBe(true)
       }
 
       await install(rootA)
       expect(heldCopies(userData)).toEqual([`${sha}.wasm`])
       expect(usedBy()).toEqual([originOf(rootA)])
+      // The store took the site's own file, and the site's pinned file then became the store's: one file on disk.
+      expect(await waitFor(() => linkedTo(userData, originOf(rootA), sha).shared, LOAD_TIMEOUT_MS)).toBe(true)
       expect(readFileSync(join(userData, 'libraries', `${sha}.wasm`))).toEqual(Buffer.from(libraryWasm()))
 
       await install(rootB)
       expect(heldCopies(userData)).toEqual([`${sha}.wasm`])
       expect(usedBy()).toEqual([originOf(rootA), originOf(rootB)].sort())
+      expect(await waitFor(() => linkedTo(userData, originOf(rootB), sha).shared, LOAD_TIMEOUT_MS)).toBe(true)
+      expect(linkedTo(userData, originOf(rootA), sha)).toEqual({ shared: true, names: 3 })
 
       // Both pages were handed the same bytes: each hashed what it fetched, and the title carries that hash.
       expect(await noNativeDialogs(app)).toEqual([])

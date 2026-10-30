@@ -78,6 +78,7 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    ethProviders: () => undefined,
     ethTestnets: () => false,
     throughTunnel: () => {}
   })
@@ -155,6 +156,18 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('gateways'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+  })
+
+  it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
+    const providers = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => providers })).ethProviders).toEqual(providers)
+    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
+  })
+
+  it('reads the Ethereum nodes after everything it awaits, so a change that arrives while it waits is in the list', async () => {
+    let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
+    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
   })
 
   it('gives the node while its row is Ask, and none while it is Off', async () => {

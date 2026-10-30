@@ -37,6 +37,8 @@ export interface SheetChoice {
 /** One more way out of the sheet, offered by a source: the catalogue's candidates, the site's own copy. */
 export interface SheetEntry {
   readonly option: Omit<QuestionOption, 'selected'>
+  /** The entry the sheet opens on instead of Not now: the first source's first such entry. */
+  readonly preselected?: boolean
   /** Runs when the person picks the entry and presses Continue. */
   readonly choose: (choice: SheetChoice) => void | Promise<void>
 }
@@ -82,17 +84,18 @@ const titleLine = (site: string | undefined, title: string, code: string): strin
 
 /**
  * The sheet as the panel is asked it. `entries` are the sources' ways out; Explore follows them (not in a private window,
- * where nothing found there could be added) and Not now ends the list, selected. With nothing to choose between, the sheet is a
- * notice that says why.
+ * where nothing found there could be added) and Not now ends the list, selected unless an entry asks to be. With nothing to
+ * choose between, the sheet is a notice that says why.
  */
 export function missingProviderQuestion (request: SheetRequest, entries: readonly SheetEntry[]): QuestionSpec {
   const site = request.origin === undefined ? undefined : formatOriginForDisplay(request.origin)
   const title = titleLine(site, request.title, request.code)
   const origin = site === undefined ? {} : { origin: site }
+  const first = entries.find((entry) => entry.preselected === true)
   const picks: QuestionOption[] = [
-    ...entries.map((entry) => entry.option),
+    ...entries.map((entry) => entry === first ? { ...entry.option, selected: true } : entry.option),
     ...(request.isPrivate ? [] : [{ id: EXPLORE_ID, message: 'Look for one in Explore', detail: `Opens Explore in a new tab, searching for ${request.code}.` }]),
-    { id: NOT_NOW_ID, message: 'Not now', selected: true }
+    { id: NOT_NOW_ID, message: 'Not now', ...(first === undefined ? { selected: true } : {}) }
   ]
   if (picks.length === 1) return { kind: 'notice', ...origin, title, message: PRIVATE_WORDS, buttons: ['OK'], cancelId: 0 }
   return {

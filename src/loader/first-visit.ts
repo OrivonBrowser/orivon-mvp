@@ -13,6 +13,7 @@ import type { ContentAddress } from '../broker/policy/pin.js'
 import { MAX_DDOC_BYTES, fetchDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import { fetchBundle } from './fetch/bundle.js'
+import type { LibrarySource } from './library-modules.js'
 import { BUNDLE_TIMEOUT_MS, ByteBudget } from './fetch/budget.js'
 import type { FetchBundleRejected } from './fetch/budget.js'
 import { ensurePublicUnicastOrigin } from './fetch/install-origin.js'
@@ -107,9 +108,11 @@ export interface FirstVisitApi {
   /**
    * Downloads every file of the app `read` described, from the same root, into staging. Nothing is
    * pinned, registered or served. Fails when a file cannot be downloaded, and when the manifest it
-   * received is not the one `read` holds.
+   * received is not the one `read` holds. `answered`: the person has said yes already, and a library module
+   * declared there that this computer holds is then not asked of the site (before the answer the site is asked
+   * for every file, so it cannot tell what is held).
    */
-  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal): Promise<FirstBundle>
+  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answered?: boolean): Promise<FirstBundle>
 }
 
 /** `read`, or an `unread` once `ms` have passed; the read is left running. */
@@ -143,9 +146,10 @@ export function createFirstVisit (
     return { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content }
   }
 
-  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal): Promise<FirstBundle> {
+  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answered = false): Promise<FirstBundle> {
     const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...(signal === undefined ? {} : { signal }) }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, read.content?.cid), hintedUrl, options.resolve, options.storage, limits)
+    const libraries: LibrarySource | undefined = answered ? options.libraries : undefined
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, read.content?.cid), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched
       const moved = servedByVerifier(read.canonicalOrigin) && kind.status === 409
