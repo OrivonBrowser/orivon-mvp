@@ -25,7 +25,7 @@ import { openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
-import { closeSiteInfo, openSiteInfo, waitMissingProviderSheet } from './use-support.js'
+import { closeSiteInfo, leavePricesUnprovided, openSiteInfo, waitMissingProviderSheet } from './use-support.js'
 
 const SITE = 'pricesite.eth'
 const ORIGIN = `https://${SITE}`
@@ -196,6 +196,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other', 'thirdsite.eth': 'third' } })
       const running = app
       await stubNativeDialogs(app)
+      await leavePricesUnprovided(app)
       const chrome = findChrome(app)
       const userData = profileOf(app)
       const home = await activeTabId(chrome)
@@ -361,6 +362,7 @@ it('[app:integration-on-the-fly-private] offers a site\'s own integration in a p
       app = await launchPhase(rig, { names: { [SITE]: 'site', 'othersite.eth': 'other' }, args: ['--orivon-private'] })
       const running = app
       await stubNativeDialogs(app)
+      await leavePricesUnprovided(app)
       const chrome = findChrome(app)
       const profile = profileOf(app)
       const privateData = await userDataOf(app)
