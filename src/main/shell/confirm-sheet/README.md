@@ -18,7 +18,7 @@ draw the body between them. Nothing here is signed; the caller asks and acts on 
 
 **Tied to Electron.** `confirm-cover-overlay.ts`, `confirm-sheet-overlay.ts`, `ask-confirmation.ts` and `input-block.ts` (overlay views, `webContents` events). `confirm-spec.ts` and `confirm-gate.ts` are durable.
 
-**What it depends on.** `../../overlays/` (the host and the tab slots), `../window-registry.ts`.
+**What it depends on.** `../../overlays/` (the host and the tab slots), `../window-registry.ts`, `../question/question-spec.ts` (the guard and double-press timings), `../../consent/risk-scale.ts` (the risk table), `../../../trust/website-level.ts` (score levels) and `../../loading-screen/` (the dev hook).
 
 **What it must never import.** A wallet, an Account or any integration: the sheet is asked, it never asks. The
 sheet's page is [`../../../renderer/overlay/confirm-sheet/`](../../../renderer/overlay/confirm-sheet/).

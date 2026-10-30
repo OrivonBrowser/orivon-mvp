@@ -52,6 +52,26 @@ function cancelAll (hold: TabHold): void {
   for (const sheet of [...hold.sheets]) sheet.cancel()
 }
 
+/**
+ * Calls `onEnd` at the tab's first main-frame navigation to another document, from the page, the address bar or anything
+ * else, and when the tab's contents are destroyed: the answer is about the page that asked, and the commit is not
+ * waited for. Returns the stop.
+ */
+function watchNavigation (window: ShellWindow, tabId: string, onEnd: () => void): () => void {
+  const contents = window.tabs.liveWebContents(tabId)
+  if (contents === undefined) return () => {}
+  const onNavigation = (details: { isMainFrame: boolean, isSameDocument: boolean }): void => {
+    if (details.isMainFrame && !details.isSameDocument) onEnd()
+  }
+  contents.on('did-start-navigation', onNavigation)
+  contents.once('destroyed', onEnd)
+  return () => {
+    if (contents.isDestroyed()) return
+    contents.removeListener('did-start-navigation', onNavigation)
+    contents.removeListener('destroyed', onEnd)
+  }
+}
+
 function holdFor (window: ShellWindow, tabId: string): TabHold {
   const byTab = holds.get(window) ?? new Map<string, TabHold>()
   holds.set(window, byTab)
@@ -59,22 +79,7 @@ function holdFor (window: ShellWindow, tabId: string): TabHold {
   if (existing !== undefined) return existing
   const hold: TabHold = { sheets: new Set(), withdrawing: false, cover: undefined, stopWatching: () => {} }
   byTab.set(tabId, hold)
-  const contents = window.tabs.liveWebContents(tabId)
-  if (contents !== undefined) {
-    // The first main-frame navigation to another document, from the page, the address bar or anything else, ends the
-    // sheets: the answer is about the page that asked, and the commit is not waited for.
-    const onNavigation = (details: { isMainFrame: boolean, isSameDocument: boolean }): void => {
-      if (details.isMainFrame && !details.isSameDocument) cancelAll(hold)
-    }
-    const onDestroyed = (): void => { cancelAll(hold) }
-    contents.on('did-start-navigation', onNavigation)
-    contents.once('destroyed', onDestroyed)
-    hold.stopWatching = () => {
-      if (contents.isDestroyed()) return
-      contents.removeListener('did-start-navigation', onNavigation)
-      contents.removeListener('destroyed', onDestroyed)
-    }
-  }
+  hold.stopWatching = watchNavigation(window, tabId, () => { cancelAll(hold) })
   for (const overlay of [CONFIRM_COVER_OVERLAY, CONFIRM_SHEET_OVERLAY]) {
     try { window.overlays.prewarm(overlay) } catch (error) { console.error('[confirm-sheet] warming an overlay failed:', error) }
   }
@@ -128,6 +133,8 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
   let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
   const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
   const whenEnded: Array<() => void> = []
+  // Until start() hands the watch to the tab's hold, a page waiting for fullscreen to end is watched here.
+  let stopWaitWatch: () => void = () => {}
 
   const settle = (result: ConfirmAnswer): void => {
     if (settled) return
@@ -144,6 +151,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
   function end (): void {
     if (ended) return
     ended = true
+    stopWaitWatch()
     settle('cancelled')
     if (id !== undefined) releaseConfirmation(id)
     options.signal?.removeEventListener('abort', onAbort)
@@ -157,6 +165,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     if (ended) return
     if (tabIsGone(window, tabId)) { end(); return }
     started = true
+    stopWaitWatch()
     hold = holdFor(window, tabId)
     hold.sheets.add(sheet)
     id = holdConfirmation(window, spec, settle)
@@ -180,6 +189,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
   if (!inFront || window.chrome.getVisible()) {
     start()
   } else {
+    stopWaitWatch = watchNavigation(window, tabId, () => { sheet.cancel() })
     window.tabs.exitHtmlFullscreen(tabId)
     const poll = (waited: number): void => {
       if (ended) return

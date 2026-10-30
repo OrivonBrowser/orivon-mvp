@@ -55,7 +55,7 @@ export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?:
   try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
-/** Handlers by window, so the body of an integration (S5-11) can tell the sheet that a key went to it. */
+/** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
 const sheets = new WeakMap<ShellWindow, { rearm: () => void }>()
 
 /** A key was pressed in the integration's body: the guard starts over, as for a key pressed in the sheet itself. */

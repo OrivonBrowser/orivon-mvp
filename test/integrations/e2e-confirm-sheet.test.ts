@@ -15,7 +15,7 @@ import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 
 const E2E_TIMEOUT_MS = 180_000
@@ -238,15 +238,51 @@ it('a navigation of the tab cancels its sheet at once, and Escape on the sheet r
   }
 }, E2E_TIMEOUT_MS)
 
+it('a navigation to an ipfs:// address cancels the sheet before the loading screen can show', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+
+    await askConfirm(app, HIGH)
+    await waitConfirm(app)
+    let loadingShown = false
+    const watching = (async () => {
+      while (!(await confirmGone(app))) {
+        if (await popoverShown(app, 'overlay=loading-screen')) loadingShown = true
+        await delay(25)
+      }
+    })()
+    await page.evaluate(() => { window.location.href = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }).catch(() => {})
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['cancelled'])
+    await watching
+    expect(loadingShown).toBe(false)
+    expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
 it('a confirmation with no tab opens the wallet activity page and asks there, and answers cancelled when that tab closes', async () => {
   const { app, chrome } = await launchShell()
   try {
     await askAnchored(app, HIGH, { kind: 'internal' })
     const sheet = await waitConfirm(app)
     expect((await readConfirm(sheet)).headline).toBe('Send 0.50 ETH to 0x12ab...90ef')
+    expect((await waitForTab(chrome, { address: 'orivon://wallet/activity' })).ok).toBe(true)
     await pressReject(sheet)
     expect(await waitFor(async () => (await anchoredResults(app)).length === 1)).toBe(true)
     expect(await anchoredResults(app)).toEqual(['reject'])
+
+    await askAnchored(app, HIGH, { kind: 'internal' })
+    await waitConfirm(app)
+    const { activeId } = await activeTabInfo(chrome)
+    await (chrome as Page).evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, activeId as string)
+    expect(await waitFor(async () => (await anchoredResults(app)).length === 2)).toBe(true)
+    expect(await anchoredResults(app)).toEqual(['reject', 'cancelled'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
     expect(chrome.isClosed()).toBe(false)
   } finally {
     await closeElectron(app)

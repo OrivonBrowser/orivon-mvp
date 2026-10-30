@@ -147,6 +147,15 @@ describe('openConfirmation: a navigation of the tab', () => {
     expect(covers()[0]?.cancelled).toBe(1)
   })
 
+  it('withdraws the wash with the sheets, so a cover asked after the navigation is never refused by it', async () => {
+    const fake = fakeWindow()
+    const asked = openConfirmation(fake.window, 'a', SPEC)
+    navigate(fake.contents.get('a') as FakeContents)
+    await expect(asked.answer).resolves.toBe('cancelled')
+    expect(covers()[0]?.cancelled).toBe(1)
+    expect(covers()[0]?.done).toBe(true)
+  })
+
   it('does not end for a subframe\'s navigation or one inside the same document', async () => {
     const fake = fakeWindow()
     const asked = openConfirmation(fake.window, 'a', SPEC)
@@ -191,6 +200,39 @@ describe('openConfirmation: a page that holds the whole screen', () => {
     vi.advanceTimersByTime(6_000)
     await expect(asked.answer).resolves.toBe('cancelled')
     expect(slots.asks).toHaveLength(0)
+  })
+
+  it('is cancelled by a navigation of the tab while it waits for the page to leave fullscreen, and shows nothing after', async () => {
+    vi.useFakeTimers()
+    const fake = fakeWindow()
+    fake.state.chromeVisible = false
+    const contents = fake.contents.get('a') as FakeContents
+    const asked = openConfirmation(fake.window, 'a', SPEC)
+    expect(contents.listenerCount('did-start-navigation')).toBe(1)
+    navigate(contents)
+    fake.state.chromeVisible = true
+    vi.advanceTimersByTime(200)
+    await expect(asked.answer).resolves.toBe('cancelled')
+    expect(slots.asks).toHaveLength(0)
+    expect(contents.listenerCount('did-start-navigation')).toBe(0)
+  })
+
+  it('is cancelled when the tab\'s contents are destroyed during the wait, and hands the watch to the tab once it shows', async () => {
+    vi.useFakeTimers()
+    const fake = fakeWindow()
+    fake.state.chromeVisible = false
+    const contents = fake.contents.get('a') as FakeContents
+    const gone = openConfirmation(fake.window, 'a', SPEC)
+    contents.emit('destroyed')
+    await expect(gone.answer).resolves.toBe('cancelled')
+    expect(slots.asks).toHaveLength(0)
+    const shown = openConfirmation(fake.window, 'a', SPEC)
+    fake.state.chromeVisible = true
+    vi.advanceTimersByTime(60)
+    expect(sheets()).toHaveLength(1)
+    expect(contents.listenerCount('did-start-navigation')).toBe(1)
+    navigate(contents)
+    await expect(shown.answer).resolves.toBe('cancelled')
   })
 
   it('does not wait for a tab that is behind: its sheet waits in the slot', () => {

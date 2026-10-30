@@ -210,9 +210,6 @@ export async function windowGeometry (app) {
   }))
 }
 
-/** One PNG per window, views drawn in z-order at their bounds. Views are
- * matched to pages by URL, then by size, so two tabs on one URL can swap: the
- * per-view PNGs are the ground truth and this one is for a quick look. */
 /** Source-over of a translucent view (the wash of a confirmation) onto the canvas: a plain copy would replace the page under it with the wash's own pixels. */
 function blendOver (src, canvas, width, height, dx, dy) {
   for (let y = 0; y < height; y++) {
@@ -227,6 +224,9 @@ function blendOver (src, canvas, width, height, dx, dy) {
   }
 }
 
+/** One PNG per window, views drawn in z-order at their bounds. Views are
+ * matched to pages by URL, then by size, so two tabs on one URL can swap: the
+ * per-view PNGs are the ground truth and this one is for a quick look. */
 function compose (geometry, snaps) {
   const pool = snaps.filter((s) => s.png !== undefined).map((s) => ({ snap: s, image: undefined }))
   const decoded = (entry) => { entry.image ??= PNG.sync.read(entry.snap.png); return entry.image }

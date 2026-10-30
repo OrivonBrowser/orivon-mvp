@@ -44,6 +44,19 @@ describe('cleanLine', () => {
   })
 })
 
+describe('cleanConfirmSpec: a spec with nothing to read is refused', () => {
+  const blank = '\u200B\u202E'
+  it.each([
+    ['site origin', { asker: { kind: 'site', origin: blank, scoreLevel: 4 } }],
+    ['internal label', { asker: { kind: 'internal', label: blank } }],
+    ['verb', { verb: blank }],
+    ['code', { code: blank }],
+    ['headline', { facts: { headline: blank, rows: [], chips: [] } }]
+  ] as Array<[string, Partial<ConfirmSpec>]>)('when the %s cleans to nothing', (_name, override) => {
+    expect(() => cleanConfirmSpec({ ...SPEC, ...override })).toThrow()
+  })
+})
+
 describe('cleanConfirmSpec', () => {
   it('keeps a clean spec as it is', () => {
     expect(cleanConfirmSpec(SPEC)).toEqual(SPEC)

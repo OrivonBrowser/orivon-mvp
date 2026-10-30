@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ANCHOR_URL, askConfirmationAnchored, bindAskAnchored, createAskAnchored, type AnchorDeps } from '../confirm-anchor.js'
+import type { Confirmation } from '../ask-confirmation.js'
 import type { ConfirmAnswer } from '../confirm-spec.js'
 import { SPEC } from './confirm-support.js'
 
@@ -7,12 +8,18 @@ const window = { window: { isDestroyed: () => false } } as never
 
 function setup (overrides: Partial<AnchorDeps> = {}) {
   const opened: unknown[] = []
-  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void }> = []
+  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], finished: number }> = []
   const deps: AnchorDeps = {
-    windows: { focused: () => window },
+    windows: { lastFocused: () => window },
     isPrivate: () => false,
     open: async (target) => { opened.push(target); return 'anchor-tab' },
-    ask: async (_window, tabId) => await new Promise<ConfirmAnswer>((resolve) => { asked.push({ tabId, resolve }) }),
+    ask: (_window, tabId) => {
+      let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
+      const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
+      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], finished: 0 }
+      asked.push(entry)
+      return { answer, failed: async (reason) => { entry.failures.push(reason) }, finish: () => { entry.finished++ } }
+    },
     ...overrides
   }
   return { ask: createAskAnchored(deps), opened, asked }
@@ -23,7 +30,7 @@ const flush = async (): Promise<void> => { for (let turn = 0; turn < 5; turn++) 
 describe('a confirmation with no tab', () => {
   it('opens or focuses the anchor in the window last used and asks there', async () => {
     const { ask, opened, asked } = setup()
-    const answer = ask(SPEC, { kind: 'internal' })
+    const answer = ask(SPEC, { kind: 'internal' }).answer
     await flush()
     expect(opened).toEqual([window])
     expect(asked.map((entry) => entry.tabId)).toEqual(['anchor-tab'])
@@ -33,7 +40,7 @@ describe('a confirmation with no tab', () => {
 
   it('is cancelled when the anchor tab closes while the sheet waits', async () => {
     const { ask, asked } = setup()
-    const answer = ask(SPEC, { kind: 'internal' })
+    const answer = ask(SPEC, { kind: 'internal' }).answer
     await flush()
     asked[0]?.resolve('cancelled')
     await expect(answer).resolves.toBe('cancelled')
@@ -41,47 +48,47 @@ describe('a confirmation with no tab', () => {
 
   it('is cancelled, and opens nothing, when there is no window', async () => {
     const open = vi.fn(async () => 'anchor-tab')
-    const { ask } = setup({ windows: { focused: () => undefined }, open })
-    await expect(ask(SPEC, { kind: 'internal' })).resolves.toBe('cancelled')
+    const { ask } = setup({ windows: { lastFocused: () => undefined }, open })
+    await expect(ask(SPEC, { kind: 'internal' }).answer).resolves.toBe('cancelled')
     expect(open).not.toHaveBeenCalled()
   })
 
   it('is cancelled when the anchor cannot be opened', async () => {
     const { ask, asked } = setup({ open: async () => undefined })
-    await expect(ask(SPEC, { kind: 'internal' })).resolves.toBe('cancelled')
+    await expect(ask(SPEC, { kind: 'internal' }).answer).resolves.toBe('cancelled')
     expect(asked).toHaveLength(0)
   })
 
   it('answers unavailable in a private session, and opens and asks nothing anywhere', async () => {
     const open = vi.fn(async () => 'anchor-tab')
-    const ask = vi.fn(async (): Promise<ConfirmAnswer> => 'confirm')
+    const ask = vi.fn((): Confirmation => ({ answer: Promise.resolve('confirm'), failed: async () => {}, finish: () => {} }))
     const made = setup({ isPrivate: () => true, open, ask })
-    await expect(made.ask(SPEC, { kind: 'internal' })).resolves.toBe('unavailable')
-    await expect(made.ask(SPEC, { kind: 'integration', principal: 'integration:abc' })).resolves.toBe('unavailable')
+    await expect(made.ask(SPEC, { kind: 'internal' }).answer).resolves.toBe('unavailable')
+    await expect(made.ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer).resolves.toBe('unavailable')
     expect(open).not.toHaveBeenCalled()
     expect(ask).not.toHaveBeenCalled()
   })
 
   it('never signs: only a confirm answer is a yes, whatever else the asker returns', async () => {
     for (const answer of ['reject', 'cancelled'] as const) {
-      const { ask } = setup({ ask: async () => answer })
-      await expect(ask(SPEC, { kind: 'internal' })).resolves.toBe(answer)
+      const { ask } = setup({ ask: () => ({ answer: Promise.resolve(answer), failed: async () => {}, finish: () => {} }) })
+      await expect(ask(SPEC, { kind: 'internal' }).answer).resolves.toBe(answer)
     }
   })
 
   it('lets one integration wait with one confirmation at a time, without opening a tab for the second', async () => {
     const open = vi.fn(async () => 'anchor-tab')
     const { ask, asked } = setup({ open })
-    const first = ask(SPEC, { kind: 'integration', principal: 'integration:abc' })
+    const first = ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer
     await flush()
-    await expect(ask(SPEC, { kind: 'integration', principal: 'integration:abc' })).resolves.toBe('cancelled')
+    await expect(ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer).resolves.toBe('cancelled')
     expect(open).toHaveBeenCalledTimes(1)
-    const other = ask(SPEC, { kind: 'integration', principal: 'integration:def' })
+    const other = ask(SPEC, { kind: 'integration', principal: 'integration:def' }).answer
     await flush()
     expect(open).toHaveBeenCalledTimes(2)
     asked[0]?.resolve('reject')
     await first
-    const again = ask(SPEC, { kind: 'integration', principal: 'integration:abc' })
+    const again = ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer
     await flush()
     expect(open).toHaveBeenCalledTimes(3)
     asked[1]?.resolve('reject')
@@ -92,7 +99,7 @@ describe('a confirmation with no tab', () => {
   it('does not limit the browser\'s own callers to one', async () => {
     const open = vi.fn(async () => 'anchor-tab')
     const { ask, asked } = setup({ open })
-    const answers = [ask(SPEC, { kind: 'internal' }), ask(SPEC, { kind: 'internal' })]
+    const answers = [ask(SPEC, { kind: 'internal' }).answer, ask(SPEC, { kind: 'internal' }).answer]
     await flush()
     expect(asked).toHaveLength(2)
     asked.forEach((entry) => { entry.resolve('reject') })
@@ -102,18 +109,53 @@ describe('a confirmation with no tab', () => {
   it('frees the integration\'s place when the sheet cannot be asked', async () => {
     let fail = true
     const { ask } = setup({ open: async () => { if (fail) throw new Error('no tab'); return undefined } })
-    await expect(ask(SPEC, { kind: 'integration', principal: 'integration:abc' })).rejects.toThrow('no tab')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer).resolves.toBe('cancelled')
     fail = false
-    await expect(ask(SPEC, { kind: 'integration', principal: 'integration:abc' })).resolves.toBe('cancelled')
+    const again = ask(SPEC, { kind: 'integration', principal: 'integration:abc' }).answer
+    await expect(again).resolves.toBe('cancelled')
+  })
+
+  it('keeps the integration\'s place after Confirm until the confirmation ends, and carries a failure to the sheet', async () => {
+    const open = vi.fn(async () => 'anchor-tab')
+    const { ask, asked } = setup({ open })
+    const caller = { kind: 'integration', principal: 'integration:abc' } as const
+    const first = ask(SPEC, caller)
+    await flush()
+    asked[0]?.resolve('confirm')
+    await expect(first.answer).resolves.toBe('confirm')
+    await expect(ask(SPEC, caller).answer).resolves.toBe('cancelled')
+    await first.failed('No device is connected')
+    expect(asked[0]?.failures).toEqual(['No device is connected'])
+    const next = ask(SPEC, caller)
+    await flush()
+    expect(asked).toHaveLength(2)
+    next.finish()
+    await flush()
+    expect(asked[1]?.finished).toBe(1)
+    const last = ask(SPEC, caller)
+    await flush()
+    expect(asked).toHaveLength(3)
+    last.finish()
+  })
+
+  it('finishes the sheet once it is asked when finish comes before the tab has opened', async () => {
+    let release: (tab: string) => void = () => {}
+    const { ask, asked } = setup({ open: async () => await new Promise<string>((resolve) => { release = resolve }) })
+    const handle = ask(SPEC, { kind: 'internal' })
+    handle.finish()
+    release('anchor-tab')
+    await flush()
+    expect(asked[0]?.finished).toBe(1)
   })
 })
 
 describe('the bound ask', () => {
   it('answers cancelled until the shell binds the real one, and uses it after', async () => {
     bindAskAnchored(undefined)
-    await expect(askConfirmationAnchored(SPEC, { kind: 'internal' })).resolves.toBe('cancelled')
-    bindAskAnchored(async () => 'confirm')
-    await expect(askConfirmationAnchored(SPEC, { kind: 'internal' })).resolves.toBe('confirm')
+    await expect(askConfirmationAnchored(SPEC, { kind: 'internal' }).answer).resolves.toBe('cancelled')
+    bindAskAnchored(() => ({ answer: Promise.resolve('confirm'), failed: async () => {}, finish: () => {} }))
+    await expect(askConfirmationAnchored(SPEC, { kind: 'internal' }).answer).resolves.toBe('confirm')
     bindAskAnchored(undefined)
   })
 

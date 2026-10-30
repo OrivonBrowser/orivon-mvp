@@ -170,8 +170,18 @@ function cleanBody (body: ConfirmBody): ConfirmBody {
   return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
 }
 
-/** The spec with every string cleaned and every enumeration kept inside its values: a risk that is not one of the four reads Severe. */
+/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline is empty once cleaned. */
 export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
+  const cleaned = cleanFields(spec)
+  const who = cleaned.asker.kind === 'site' ? cleaned.asker.origin : cleaned.asker.label
+  if (who === '') throw new Error('a confirmation needs an asker')
+  if (cleaned.verb === '') throw new Error('a confirmation needs a verb')
+  if (cleaned.code === '') throw new Error('a confirmation needs a code')
+  if (cleaned.facts.headline === '') throw new Error('a confirmation needs a headline')
+  return cleaned
+}
+
+function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   return {
