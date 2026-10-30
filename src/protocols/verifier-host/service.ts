@@ -12,13 +12,14 @@ import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
+import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthNetwork, EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
-import type { ClientLane, LightClientPace } from './light-client/light-client.js'
+import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
 import { clampRows, clampServedFrom, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
@@ -34,10 +35,14 @@ import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
+import { nameOwner } from './name-owner.js'
+import { fixtureOwnerOf } from './fixture-resolver.js'
+import { heliosOnly } from '../ens/eth-net-selection.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { testnetSources } from './testnets.js'
+import { createCheckpointAsker } from './checkpoint-asker.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
@@ -53,7 +58,7 @@ export interface HostDeps {
   readonly resolveHost: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
   /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
-  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace) => LightClient
+  readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
   /** The DNS-tamper fallback's own egress (dns-fallback.ts), reached only
@@ -103,8 +108,14 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
+  /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
+  ethProviders: (providers: readonly EthProviderEntry[]) => void
+  /** Main's answer to a call the host made to an Ethereum node. */
+  codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
+  /** Main's answer to a test network's light client asking for a checkpoint. */
+  checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
 }
 
 /**
@@ -129,7 +140,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
+  const ethNodes = createEthNodes(config.ethProviders, deps.post)
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls, ethNodes)
   const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
@@ -171,7 +183,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
     ({ host, resolver, ...(site.servedFrom?.source !== undefined && { source: sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
-  const testnetSourceOf = testnetSources(config, deps)
+  const checkpointAsker = createCheckpointAsker(deps.post)
+  const testnetSourceOf = testnetSources(config, deps, checkpointAsker)
   /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`). */
   const ethSourceOf = (tunnel: TunnelRoute | undefined, network: EthNetwork | undefined): EthSource => {
     if (network !== undefined && network !== 'mainnet') return ETH_TEST_NETWORKS.includes(network) ? testnetSourceOf(network, tunnel) : offEthSource(`${String(network)} is not a network this browser reads`)
@@ -187,6 +200,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
+      case 'name-owner': {
+        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
+        const held = fixtures === undefined ? undefined : fixtures[request.name.toLowerCase()]
+        return await nameOwner(request, {
+          ethNet: heliosOnly((request.route === undefined ? eth : tunnelSet(request.route).eth).provider),
+          registry: request.route === undefined ? registry : tunnelSet(request.route).registry,
+          ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
+        }, cancelled)
+      }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
@@ -215,9 +237,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
     gatherReply: (message) => { stores.gather.reply(message) },
+    checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)
-    }
+    },
+    ethProviders: (providers) => {
+      ethNodes.set(providers)
+      // A name resolved through a node the person has since moved is not served again: the mounts are made anew, under the order as it is.
+      for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
+    },
+    codeReply: (reply) => { ethNodes.asker.reply(reply) }
   }
 }

@@ -8,8 +8,8 @@ request header), `update-check.ts` (the update-check interval and conditional-re
 `undeclared-assets.ts` (warning about subresources the manifest doesn't declare), `read-order.ts` (the order the declared files are downloaded in) and
 `manifest-at-root.ts` (the manifest of the content a root CID names, and nothing else of the bundle; a 404 means "no manifest" only when it echoes that root in the root header, because a name pointing at no content answers 404 too).
 
-**What it depends on.** [`../../contracts/`](../../contracts/), [`../manifest/`](../manifest/)
-and [`../ddoc-declaration.ts`](../ddoc-declaration.ts). Value imports run one way into
+**What it depends on.** [`../../contracts/`](../../contracts/), [`../manifest/`](../manifest/),
+[`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../library-modules.ts`](../library-modules.ts). Value imports run one way into
 [`../cache/`](../cache/) (`bundle.ts` reads `LoaderStorage`'s type); `cache/install.ts` imports
 `undeclared-assets.ts` back, so the two folders depend on each other in both directions at this
 one seam.
@@ -76,3 +76,13 @@ only while the pin still holds it. **What this assumes of a publisher:** every r
 the manifest, at least its `version`; files changed under a byte-identical manifest are not
 picked up (A236). A cache that fails verification at start forgets its record, so the next visit
 checks, and heals, in full.
+
+**A declared library module the computer holds is staged from the held copy, when the site may be told it was not asked.**
+`asset.ts`'s `stageHeldModule` stages a link to the shared file instead of requesting the module, reads it back, and accepts it
+only when its bytes hash to the manifest's declared hash, in the same pass that hashes its leaf; anything else is fetched like any
+other file. `fetchBundle` is given the shared copies only for a site that is kept or has been answered
+(`../library-modules.ts`'s `librariesForKept`, and `Loader.fetchForInstall`'s `answered`): before that, a module that goes
+unrequested would tell the site what this computer holds ([`src/main/libraries/`](../../main/libraries/README.md)).
+A module staged this way is a declared file like any other for [`read-order.ts`](read-order.ts): it is taken in its turn (earlier when a page
+names it), it is WebAssembly and so never read for names, and the entry is still read alone before any module is staged. Nothing is
+downloaded for it, so it draws nothing from the download byte budget; its size still counts towards the bundle's limits.

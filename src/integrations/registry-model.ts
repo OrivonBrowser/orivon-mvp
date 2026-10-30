@@ -118,6 +118,8 @@ export interface IntegrationEntry {
   readonly uses?: readonly EntryUse[]
   /** The shared library a built-in `library` row states. */
   readonly library?: LibraryRef
+  /** A few words a built-in's list row shows after "Built in", such as the node it works through. */
+  readonly note?: string
   readonly installedAt: number
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBackgroundPinDelayMs, parseEthTestSeam, parseUpdateWatchMs } from '../test-seam.js'
+import { asksBeaconServers, parseBackgroundPinDelayMs, parseEthTestSeam, parseUpdateWatchMs } from '../test-seam.js'
 
 describe('parseUpdateWatchMs', () => {
   it('reads the interval a suite asked for', () => {
@@ -102,5 +102,19 @@ describe('parseEthTestSeam -- fixture records', () => {
     expect(parseEthTestSeam(base)?.recordUrlsOnLoopback).toBeUndefined()
     expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' })?.recordUrlsOnLoopback).toBe(true)
     expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '0' })?.recordUrlsOnLoopback).toBeUndefined()
+  })
+})
+
+describe('asksBeaconServers -- whether a test network\'s checkpoint is fetched', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+
+  it('is so in an ordinary build, which has no seam', () => {
+    expect(asksBeaconServers(undefined)).toBe(true)
+  })
+
+  it('is not so in a test build unless a suite opts in', () => {
+    expect(asksBeaconServers(parseEthTestSeam(fixtures))).toBe(false)
+    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '0' }))).toBe(false)
+    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1' }))).toBe(true)
   })
 })

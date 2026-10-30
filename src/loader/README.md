@@ -7,7 +7,7 @@ prompt / reject).
 
 | Folder | Holds |
 |---|---|
-| (top level) | `index.ts` (`createLoader`/`load()` orchestration), `update-route.ts` (the update decision once a bundle is in hand, and the integration facts an update carries), `name-update.ts` (a moved name: only the new manifest is fetched, `update-available`, and `applyUpdate` of exactly the offered root), `update-offer.ts` (the ticks a person left on offers), `load-result.ts`, `subsystem.ts`, `dev-serve.ts`, `leaf-hash.ts` and `ddoc-declaration.ts` (used across every folder below) |
+| (top level) | `index.ts` (`createLoader`/`load()` orchestration), `update-route.ts` (the update decision once a bundle is in hand, and the integration facts an update carries), `name-update.ts` (a moved name: only the new manifest is fetched, `update-available`, and `applyUpdate` of exactly the offered root), `update-offer.ts` (the ticks a person left on offers), `load-result.ts`, `subsystem.ts`, `dev-serve.ts`, `leaf-hash.ts`, `library-modules.ts` (the shared copies of library modules a manifest declares, and the interface the loader takes them through) and `ddoc-declaration.ts` (used across every folder below) |
 | [`manifest/`](manifest/) | Parsing and validating the manifest |
 | [`fetch/`](fetch/) | Turning a hint into a validated bundle |
 | [`cache/`](cache/) | Writing and pruning what's on disk |

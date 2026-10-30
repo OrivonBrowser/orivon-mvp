@@ -67,6 +67,8 @@ export interface VerifierRequests {
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork, webContentsId?: number) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['name-records']>
+  /** Who controls the name `name` and the IPNS key its contenthash names, read through the light client of the route `origin` travels at a block it has verified. */
+  verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -152,6 +154,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)) }, deadlineMs, signal)
   }
 
+  /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */
+  async function verifierNameOwner (origin: string, name: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['name-owner']> {
+    const supervisor = await readySupervisor()
+    return await supervisor.request({ kind: 'name-owner', name, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
+  }
+
   /** What a request for a principal's code names besides the request itself: its partition, which is its own (in the profile of the origin it runs for, when it runs for one) and no website's, and that origin's route. */
   async function forCode (principal: string, origin: string | undefined, webContentsId: number | undefined): Promise<{ readonly supervisor: HostSupervisor, readonly partition: string, readonly route: { readonly route?: TunnelRoute } }> {
     // Named before the wait, together: a call keeps the partition and the route it had when it started, even if Delete retires the partition or the tab shows another tunnel meanwhile, so a read never leaves by a route its partition is not the profile of.
@@ -219,5 +227,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
 }

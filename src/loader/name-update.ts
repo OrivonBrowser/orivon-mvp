@@ -19,6 +19,7 @@ import { pinnedToRoot } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, saveCheckRecord } from './fetch/update-check.js'
 import { leafOf } from './leaf-hash.js'
+import { librariesForKept } from './library-modules.js'
 import { integrationFactsAgainst, pinnedManifest } from './update-route.js'
 
 /** A name is looked up at most this often per origin, so that the tabs of one app opening together make one lookup; in memory, so a restart checks at once. */
@@ -135,7 +136,7 @@ export function createNameUpdates (
     if (read.kind === 'website') return { outcome: 'rejected', reason: `${origin}'s new content has no manifest` }
 
     if (await sameManifest(origin, pin, read.bytes)) {
-      const fetched = await fetchBundle(pinnedToRoot(options.fetch, content.cid), hintedUrl, options.resolve, options.storage)
+      const fetched = await fetchBundle(pinnedToRoot(options.fetch, content.cid), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
       if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
       if (fetched.tree.root === pin.bundleHash) {
         return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
@@ -153,7 +154,7 @@ export function createNameUpdates (
     if (content === undefined) return { outcome: 'rejected', reason: `${origin} no longer points at IPFS content` }
     if ('outcome' in content) return content
     if (content.cid !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, toCid), hintedUrl, options.resolve, options.storage)
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, toCid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }

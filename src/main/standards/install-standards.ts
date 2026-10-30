@@ -26,6 +26,8 @@ import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders } from './hosted-providers.js'
 import { createRegistryProviders } from './registry-providers.js'
+import { answersGroup } from './standard-router.js'
+import type { StandardsService } from './standards-service.js'
 
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
@@ -63,10 +65,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile } })
+  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: (origin) => { const profile = ctx.routes?.hub.profileFor(origin); return profile === 'direct' ? undefined : profile }, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)
-    standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
+    if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
+    else standards.connectionLevels.follow(node.provider.id, followedProvider(standards, node.rating.follows))
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
@@ -81,7 +84,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true, scoped: (code, caller, wide) => ctx.onTheFly?.providersFor(code, caller, wide) ?? [] })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     for (const node of made) table.bind(node.rowId, node.provider.id)
     standards.providers.govern(table)
@@ -104,6 +107,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
       return NO_SCORE
     }
   })
+}
+
+/** The provider that answers `group` of `code` for the browser's own calls now: the first of the person's order, as the router asks them. */
+function followedProvider (standards: StandardsService, { code, group }: { readonly code: string, readonly group: string }): () => string | undefined {
+  return () => standards.providers.providersFor(code, 'internal:browser').find((provider) => answersGroup(provider, code, group))?.id
 }
 
 /** An installed provider's level is what the score providers say of the content it was pinned from, which the person's record holds: the provider is named by its row's id or its principal, and its own declaration is never read for a level. */

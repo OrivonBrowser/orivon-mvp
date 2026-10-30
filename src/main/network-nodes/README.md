@@ -4,12 +4,15 @@
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
 that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
+[`price-node.ts`](price-node.ts) is `Chainlink prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`): the dollars of a Chainlink feed, read through the
+person's Ethereum node.
 [`node-fetch.ts`](node-fetch.ts) is how a node reaches the network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's
 sessions and the tunnel's route.
 
 **Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
 
-**What it depends on.** [`../standards/`](../standards/) (the provider type and the environment of a built-in provider),
+**What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider and the router's `callInternal`),
+[`../../wallet/eth/chainlink.ts`](../../wallet/eth/chainlink.ts) (the feeds, and what makes an answer a price),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/) and [`../../broker/`](../../broker/)
 (a SOCKS5 provider).
@@ -45,3 +48,11 @@ app it asks for.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
 answer (`node-conditions.ts`).
+
+**A price is a read through the person's Ethereum node.** `Chainlink prices` opens no connection: it asks `ETH_NET_0_1_READONLY` for one
+`latestRoundData()` of the coin's USD proxy, as a nested call of the browser's own principal made on behalf of whoever the call serves, so
+that node's route, limits and health apply to it. It answers `USD` and nothing else, as one source, from a feed no older than two hours; the
+tunnel rules above are checked here too, since the Ethereum node sees the browser as the caller. Its level is that of the provider that
+answers the read group of `ETH_NET_0_1` first (`ConnectionLevels.follow`), and "not rated" while none does. One row, listed with
+`ETH_PRICE_0_1`, answers both codes; a Bitcoin price node a person installs answers after it until the row is turned off. *Provisional*:
+a built-in row that can stand in the list of each code it answers would settle it. A test network has no price.

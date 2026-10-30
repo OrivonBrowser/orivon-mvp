@@ -27,6 +27,8 @@ import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
 import { fetchBundle } from './fetch/bundle.js'
+import { librariesForKept } from './library-modules.js'
+import type { LibrarySource } from './library-modules.js'
 import type { Fetch, StagedAsset } from './fetch/bundle.js'
 import { installAndNotify } from './cache/install.js'
 import { parseDdocDeclaration } from './ddoc-declaration.js'
@@ -106,6 +108,11 @@ export interface CreateLoaderOptions {
   readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentAddress | undefined>
   /** Whether `origin`'s update checks are paused (an installed app whose traffic is routed): `load()` then answers `'up-to-date'` without asking anyone. A first visit is unaffected. */
   readonly updatesPaused?: (origin: string) => boolean
+  /**
+   * The shared copies of library modules (`library-modules.ts`): a module a kept site declares is linked to the held copy when it
+   * is pinned and is not asked of the site again when its files are downloaded. Absent in a private session, which holds none.
+   */
+  readonly libraries?: LibrarySource
 }
 
 /**
@@ -285,7 +292,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
     }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators)
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators, await librariesForKept(options.libraries, options.storage, origin))
     if ('notModified' in fetched) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
@@ -304,7 +311,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
   async function checkInFull (hintedUrl: string, context: LoadContext): Promise<LoadResult> {
     const content = await contentOf(originFromUrl(hintedUrl))
     if (content !== undefined && 'outcome' in content) return content
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage)
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, originFromUrl(hintedUrl)))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(options, fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }

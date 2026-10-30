@@ -60,11 +60,11 @@ beforeEach(() => { askAbout.mockReset() })
 
 describe('the code grants a site is asked about again', () => {
   it('holds a site with a group at risk 8 or above given while its files were checked', () => {
-    expect(rig([grant(SIGN, 'sign', 'checked')]).source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig([grant(SIGN, 'sign', 'checked')]).source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   it('holds for a group with no record of the page it was given on, since nothing says the person saw an unchecked one', () => {
-    expect(rig([grant(SIGN, 'sign')]).source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig([grant(SIGN, 'sign')]).source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   it('does not hold for a group given while the page was already unchecked, or for one below risk 8', () => {
@@ -76,11 +76,13 @@ describe('the code grants a site is asked about again', () => {
     expect(rig([grant('GONE_0_1', 'x', 'checked')]).source.holds(ORIGIN)).toEqual([])
   })
 
-  it('stops holding once the group is confirmed over both transports', () => {
+  it('stops holding once the group is confirmed over every transport', () => {
     const { source, choices } = rig([grant(SIGN, 'sign', 'checked')])
     choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'https')
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
     choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'http')
+    expect(source.holds(ORIGIN)).toEqual(['node'])
+    choices.confirmGrants(ORIGIN, [keyOf(SIGN, 'sign')], 'node')
     expect(source.holds(ORIGIN)).toEqual([])
   })
 
@@ -119,7 +121,7 @@ describe('the question for a site that holds code grants', () => {
     await source.held(NOTICE)
     expect(revoked).toEqual([])
     expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([keyOf(SIGN, 'sign')])
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
   })
 
   it('on Not now changes nothing', async () => {
@@ -128,6 +130,6 @@ describe('the question for a site that holds code grants', () => {
     await source.held(NOTICE)
     expect(revoked).toEqual([])
     expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
-    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 })

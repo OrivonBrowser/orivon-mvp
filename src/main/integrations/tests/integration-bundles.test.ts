@@ -104,6 +104,20 @@ describe('the integration bundle of an offering site', () => {
     await expect(bundles.release(ORIGIN)).resolves.toBeUndefined()
   })
 
+  it('keeps its bundles in a root of its own, apart from the installed ones: pinning and releasing in one never touch the other', async () => {
+    const { userData, bundles, read } = await setup()
+    await bundles.pin(await fetched(bundles, read))
+    const root = join(userData, 'integrations', 'on-the-fly-bundles')
+    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(routes()), resolve: PUBLIC_RESOLVER, now: () => 6 })
+    expect(await apart.pinnedHash(ORIGIN)).toBeUndefined()
+    await apart.pin(await fetched(apart, read))
+    expect(existsSync(join(root, appRootDirectoryName(ORIGIN)))).toBe(true)
+    await apart.release(ORIGIN)
+    expect(existsSync(join(root, appRootDirectoryName(ORIGIN)))).toBe(false)
+    expect(await bundles.pinnedHash(ORIGIN)).toBeDefined()
+    expect(existsSync(join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN)))).toBe(true)
+  })
+
   it('holds one bundle for an origin: pinning a newer one replaces it', async () => {
     const { userData, bundles, read } = await setup()
     const first = await fetched(bundles, read)

@@ -36,3 +36,12 @@ export function nymSourceFor (ctx: Pick<SubsystemContext, 'routes'>): NetworksEn
     }
   }
 }
+
+/** The tunnel the routes send the default through and the tunnel integration that is active, as the popup reads them. */
+export function tunnelSourceFor (ctx: Pick<SubsystemContext, 'routes'>): NonNullable<NetworksEnv['tunnel']> {
+  return {
+    defaultKind: () => ctx.routes?.defaultKind(),
+    integrationName: () => ctx.routes?.activeTunnel()?.name,
+    onChange: (listener) => ctx.routes?.onActiveTunnelChange(listener) ?? (() => {})
+  }
+}
