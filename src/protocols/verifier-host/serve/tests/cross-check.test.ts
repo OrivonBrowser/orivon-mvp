@@ -6,7 +6,7 @@ import type { GatheredFile, MountedSite } from '../../../resolution/providers.js
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_MESSAGE } from '../../protocol.js'
 import { CrossCheck, MAX_CONCURRENT_COMPARES, SECOND_SOURCE_RETRY_MS, secondCandidateOf } from '../cross-check.js'
-import { MAX_BUFFERED_BYTES } from '../send-body.js'
+import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
 const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'fixture' } })
