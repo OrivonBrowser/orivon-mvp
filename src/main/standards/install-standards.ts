@@ -70,7 +70,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     const hosted = createHostedProviders(ctx, standards)
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
-    standards.observe({ answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id) => { lifetime()?.outcomes.missed(id) } })
+    standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
     const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     standards.providers.govern(table)

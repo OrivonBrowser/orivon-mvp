@@ -60,7 +60,11 @@ Which hosts run, and when:
   integration shows as needing setup, with that reason.
 - **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
-  leaves a failing integration out of the order for a minute after its last strike and then lets one call through. In an ordered
+  leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
+  every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
+  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
+  execution off ends the host that ran under it. In an ordered
   group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
   group in the Available networks popup say which integration and why; nothing is announced.
 - **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it

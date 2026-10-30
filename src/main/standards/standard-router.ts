@@ -100,6 +100,8 @@ export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
+/** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
+const CLOCK_SLACK_MS = 5
 
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
@@ -278,6 +280,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         const controller = new AbortController()
         const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
@@ -293,8 +296,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
           const kind = unreachable(error)
           // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
-          const late = kind === 'timeout' || (kind === 'unavailable' && now() >= context.deadlineAt)
-          if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id)
+          // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
+          const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
+          if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
