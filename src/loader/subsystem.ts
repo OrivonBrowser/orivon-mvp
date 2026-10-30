@@ -32,8 +32,7 @@ import { nodeLoaderStorage } from './cache/node-storage.js'
 import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
 import { recordOfPin } from '../broker/policy/pin.js'
-import { configurePinnedRecord } from '../main/verifier/pinned-record.js'
-import { verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
 
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
