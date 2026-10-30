@@ -82,6 +82,30 @@ describe('capabilityRisk', () => {
     }
   })
 
+  it('rates the name `localhost`, in every spelling a grant reads as it, as it rates the loopback literals it reaches', () => {
+    const spellings = ['localhost', 'LOCALHOST', 'LocalHost', 'localhost.', '[localhost]']
+    for (const kind of CONNECT_KINDS) {
+      for (const port of ['*', '8080', '5432', '1024-2048']) {
+        const literal = capabilityRisk(kind, [`127.0.0.1:${port}`])
+        expect(literal, `${kind} 127.0.0.1:${port}`).toBe(BROAD_RISK)
+        for (const spelling of spellings) {
+          expect(capabilityRisk(kind, [`${spelling}:${port}`]), `${kind} ${spelling}:${port}`).toBe(literal)
+        }
+      }
+      expect(capabilityRisk(kind, ['example.com:443', 'localhost:5432']), kind).toBe(BROAD_RISK)
+      expect(isBroadRisk(capabilityRisk(kind, ['localhost:*'])), kind).toBe(true)
+    }
+  })
+
+  it('does not rate a name that only contains `localhost`, or a sub-glob of it, as reaching this device', () => {
+    for (const kind of CONNECT_KINDS) {
+      expect(capabilityRisk(kind, ['mylocalhost:8080']), kind).toBeLessThan(BROAD_RISK)
+      expect(capabilityRisk(kind, ['localhost.example:8080']), kind).toBeLessThan(BROAD_RISK)
+      expect(capabilityRisk(kind, ['app.localhost:8080']), kind).toBeLessThan(BROAD_RISK)
+      expect(capabilityRisk(kind, ['*.localhost:8080']), kind).toBe(0)
+    }
+  })
+
   it('does not count a public address literal, or a name that is not an address, as reaching beyond the internet', () => {
     for (const kind of CONNECT_KINDS) {
       expect(capabilityRisk(kind, ['8.8.8.8:53']), kind).toBeLessThan(BROAD_RISK)

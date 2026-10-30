@@ -11,7 +11,7 @@ import type { LoadRow } from '../../resolution/load-order.js'
 import { Slots } from '../../resolution/slots.js'
 import { clipMessage, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS } from '../protocol.js'
 import type { CrossCheckReport } from '../protocol.js'
-import { MAX_BUFFERED_BYTES } from './send-body.js'
+import { MAX_BUFFERED_BYTES } from './buffer-budget.js'
 
 /** Files read from the second source at once. */
 export const MAX_CONCURRENT_COMPARES = 2

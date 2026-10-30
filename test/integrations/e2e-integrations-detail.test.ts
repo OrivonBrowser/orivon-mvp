@@ -239,7 +239,7 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     const page = await openEntry(app, chrome, HELIOS)
     expect(await page.locator('h2.type-title').textContent()).toBe('Ethereum light client')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
-    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ])
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L2 · Orivon')
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)
