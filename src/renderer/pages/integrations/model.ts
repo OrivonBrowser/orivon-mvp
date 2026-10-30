@@ -15,6 +15,11 @@ export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly I
   return snapshot.groups.filter((group) => group.type === type)
 }
 
+/** The record types no source gathers yet, in the order main listed them: the groups of the load order that hold no row. */
+export function noSourceTypes (snapshot: Snapshot): string[] {
+  return snapshot.groups.filter((group) => group.type === 'data-gathering' && group.empty).map((group) => group.key)
+}
+
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)

@@ -98,6 +98,10 @@ function main (): void {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
+    if (message.type === 'gather-reply') {
+      host?.then((running) => { running.gatherReply(message) }, () => {})
+      return
+    }
     if (message.type === 'cancel') {
       requests.cancel(message.id)
       return

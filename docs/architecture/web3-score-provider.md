@@ -93,9 +93,9 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 |---|---|---|---|
 | `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
 | `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
-| `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | no |
-| `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | no |
-| `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | no |
+| `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
+| `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
+| `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
@@ -250,6 +250,18 @@ What follows bounds this build of Orivon, not the standard.
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash
   in the tree that origin serves stands in, and the page says it is developer mode.
+- **A source's report is checked.** An installed source of content says what it loaded (for a site loaded through
+  one, `arw:`, `btmh:` or `btih:` identity, beside the CID and the bundle hash above), and the lookup is
+  made for that identity only when it passes `src/standards/record-identity.ts`: it has a form the record type
+  lists, and where the name's record names the content by its hash (a CID, an Arweave transaction id, an infohash) it is
+  exactly that identity. Under a pointer record (an IPNS key, a DNSLink, a Swarm feed) the source
+  chooses, and the identity is the source's word. A report that fails the check ends the load as a fault of the source and
+  looks nothing up (`ADR-TBD-data-sources-report-what-they-loaded`).
+- **No more than the source.** The level shown is the least of the site's level and the level of the source that loaded it. A
+  source installed from an integration is rated like any other connection by the providers the person has on, and a
+  source no provider has rated lends Level 2. The built-in rows (Orivon's IPFS and Swarm nodes, the gateways and web servers)
+  have no cap. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
+  tooltip says "capped by its source".
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a
   judged Level 3 or 4 with the provider's name; the page keeps what Orivon itself observed beside
   it. Levels 1 and 2 are observed, so a website evaluation at 1 or 2 only marks 3 and 4 as not

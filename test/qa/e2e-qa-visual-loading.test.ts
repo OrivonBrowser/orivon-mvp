@@ -16,11 +16,12 @@ import { CID } from 'multiformats/cid'
 import { create as createDigest } from 'multiformats/hashes/digest'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
+import { findSourceQuestion } from '../../src/main/integrations/find-source-sheet.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { answerAccepting, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
+import { answerAccepting, answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
@@ -64,7 +65,7 @@ for (const scheme of SCHEMES) {
         await showTable(settings)
         check('six rows are drawn', await settings.locator(ROWS).count() === 6)
         await state(check, app, `integrations-loading-${scheme}`, {
-          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six rows of the same height, each starting with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
+          expected: 'orivon://integrations/loading is open: the Integrations header, the types down the left with "Loading" lit, and on the right the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of six source rows and two more rows below them, all of the same height; the six sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "IPFS", "Public gateways", Ask chosen. 5 "HTTPS", "The site\'s server", On chosen. 6 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. Under them two quieter rows with no grip and no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. No red wash, no warning line and no "Restore the recommended order" link are shown.',
           action: 'Opened orivon://integrations/loading on a fresh profile.'
         })
 
@@ -90,7 +91,7 @@ for (const scheme of SCHEMES) {
         check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
         await showTable(settings)
         await state(check, app, `integrations-loading-http-on-${scheme}`, {
-          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows are as before, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
+          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows below them are as before, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
       })
@@ -98,6 +99,45 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+
+  it(`Integrations > Loading offers to find a source for a record type nobody gathers, and the sheet it opens (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the Find one sheet over the load order', async (check) => {
+        const page = await openIntegrations(app, chrome, '/loading')
+        await page.waitForSelector('.load-order .lo-empty')
+        await prepareWindow(app)
+        await showTable(page)
+        check('a row for each of the two record types nobody gathers', await page.locator('.load-order .lo-empty').count() === 2)
+        const candidate = (id: string, name: string, detail: string, score: 1 | 2 | 3 | 4 | null): { option: { id: string, message: string, detail: string, score: 1 | 2 | 3 | 4 | null }, choose: () => void } =>
+          ({ option: { id, message: `Add ${name} to the browser`, detail, score }, choose: () => {} })
+        await askDevQuestion(app, findSourceQuestion('arw', [
+          candidate('catalogue-0', 'Arweave gateway', 'from Orivon Featured \u00b7 Score L3', 3),
+          candidate('catalogue-1', 'Permaweb mirror', 'from Orivon Featured \u00b7 Not rated', null)
+        ], false))
+        const sheet = await waitQuestion(app)
+        await sheet.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(sheet)
+        check('the title names the records', said.title === 'Find a source for Arweave records', said.title)
+        check('the two sources come first and Not now is selected', said.options.join('|') === 'Add Arweave gateway to the browser|Add Permaweb mirror to the browser|Not now' && said.picked === 'Not now', JSON.stringify(said.options))
+        check('the buttons are Cancel and Continue', said.buttons.join('|') === 'Cancel|Continue', said.buttons.join('|'))
+        const fit = await panelFits(sheet)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `integrations-loading-find-one-${scheme}`, {
+          expected: 'orivon://integrations/loading is open as in its default state, six source rows and below them the "Arweave" and "Torrent" rows reading "No source yet" with a "Find one" button each. Over the page a question panel floats under the address pill with the heading "Find a source for Arweave records", the sentence "Orivon has no source that loads Arweave records. Choose one to add to your browser." and three radio rows: "Add Arweave gateway to the browser" with the dim line "from Orivon Featured \u00b7 Score L3" and a small shield marked L3 at its right edge, "Add Permaweb mirror to the browser" with "from Orivon Featured \u00b7 Not rated" and a Not rated shield, and "Not now", which is the selected one (filled dot, framed row). Under them the buttons Cancel and Continue. The panel is whole inside the window, nothing is cut or overlaps, and no row of the table is hovered.',
+          action: 'Opened orivon://integrations/loading on a fresh profile and asked the panel the question the Find one button opens when two catalogue entries list Arweave records, through the test hook.',
+          pointer: 'keep'
+        })
+        await answerQuestion(app, 'Cancel')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`Settings > Web3 shows the load order as one line that leads to Integrations (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
@@ -163,7 +203,7 @@ for (const scheme of SCHEMES) {
         expect((await waitForTab(chrome, { address: 'ipfs://pick.eth/', title: 'pick ipfs' }, 90_000)).ok).toBe(true)
         const popup = await openLoadedFrom(app, chrome)
         await state(check, app, `site-info-loaded-from-${scheme}`, {
-          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Certificate, Permissions, Cookies and site data, Site settings). The popup stops at its 460 px height and scrolls, so its scrollbar shows at the right edge and the Site settings row is cut by the lower edge of the popup. Nothing else is cut or overlapping, the popup is inside the window.',
+          expected: 'The site info popup under the key or shield button is open on its main page for pick.eth. Under the site name and the connection row (a shield, "Connection is secure" and a Web3 Score line) a framed block reads "Loaded from" in grey followed by "Orivon\'s IPFS node · verified" in green, with a "Load from" link and a small down chevron at the right end of the same line. Under it a small grey line "Site Owner Default record". No warning line and no "You chose this source" line. The rows below follow (Certificate, Permissions, Cookies and site data, Site settings). Nothing is cut or overlapping, the last row (Site settings) is fully visible with no scrollbar and no empty band under it, the popup is inside the window.',
           action: 'Opened pick.eth, clicked the shield and its back arrow.'
         })
 
@@ -171,7 +211,7 @@ for (const scheme of SCHEMES) {
         await popup.locator('#loading-page .radio-group').waitFor()
         await popup.mouse.move(1, 1)
         await state(check, app, `site-info-load-from-page-${scheme}`, {
-          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its content.ipfs record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. The popup stops at its 460 px height and scrolls (its scrollbar is at the right edge), so the line and the link "Change the order for every site" that follow the help text are below the visible part. Text wraps inside the popup, nothing is cut or overlapping.',
+          expected: 'The popup shows the Load from page: a back arrow and the title "Load from", the sentence "Where Orivon loads pick.eth from. Only this site changes; the order for every site is in Settings.", then five radio rows. The first, "Your order in Settings", is lit (a filled accent dot, a framed row). Then "IPFS · Orivon\'s IPFS node", "Swarm · Orivon\'s Swarm node", "IPFS · Public gateways" and "HTTPS · The site\'s server (off in your order)", each with a small grey second line such as "its content.ipfs record · verified" where "verified" is green, and "not checked" on the HTTPS row is orange. A line separates them from "Check with a second source" with an off switch at the right end, and a grey help text under it. A line and the link "Change the order for every site" follow the help text, all of it in view with no scrollbar. Text wraps inside the popup, nothing is cut or overlapping.',
           action: 'Pressed "Load from" on the Loaded from block.'
         })
         await closePopover(app, chrome)

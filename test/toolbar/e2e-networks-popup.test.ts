@@ -12,6 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
+import { savedLoadOrder } from '../support/load-order-support.js'
 import { evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => {
@@ -96,7 +97,7 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     expect(await cardOf(popup, 'ipfs')).toMatchObject({ status: 'Off', note: expect.stringContaining('public gateways') as string })
     // The switch moves the IPFS rows of the load order: the node Off, the gateways On, the rest as they were.
     expect(await waitFor(async () => {
-      const order = String((await settingsFile(app))['web3.loadOrder'] ?? '')
+      const order = await savedLoadOrder(app) ?? ''
       return order.includes('ipfs-node:off') && order.includes('ipfs-gateways:on')
     })).toBe(true)
 

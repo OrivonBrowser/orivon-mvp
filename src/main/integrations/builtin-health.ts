@@ -9,13 +9,14 @@ import { entryProvides, entryUses } from '../../integrations/dependency-graph.js
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, parseLoadOrder } from '../../protocols/resolution/load-order.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
-export type HealthSettingKey = 'web3.lightClient' | 'web3.loadOrder' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
+export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
 
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
@@ -114,9 +115,7 @@ function socks5Health (sources: HealthSources): Own {
 }
 
 function ipfsEnabled (sources: HealthSources): boolean {
-  const order = sources.settings.get('web3.loadOrder')
-  const rows = (typeof order === 'string' ? parseLoadOrder(order) : undefined) ?? DEFAULT_LOAD_ORDER
-  return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+  return loadOrderOf(sources.entries()).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
 }
 
 /** The row's own condition, before what it uses. */

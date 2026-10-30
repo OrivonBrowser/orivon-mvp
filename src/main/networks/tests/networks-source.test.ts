@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import type { LightClientView } from '../../verifier/status-view.js'
@@ -11,7 +12,11 @@ interface Rig {
   readonly env: NetworksEnv
   readonly values: Record<string, unknown>
   readonly sets: Array<[string, unknown]>
-  readonly emit: { setting: (key: string) => void, nodes: () => void }
+  readonly emit: { setting: (key: string) => void, nodes: () => void, loadOrder: () => void }
+  /** The load order the registry holds. */
+  order: readonly LoadRow[]
+  /** What the IPFS switch asked the registry for. */
+  readonly ipfsAsked: Array<'node' | 'gateways'>
   light: LightClientView
   ipfsState: LocalNodeState
   nymState: NymState
@@ -20,14 +25,20 @@ interface Rig {
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'web3.lightClient': true, 'web3.loadOrder': encodeLoadOrder(DEFAULT_LOAD_ORDER), 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
+  const values: Record<string, unknown> = { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
   const sets: Array<[string, unknown]> = []
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
-  const r = { light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
+  const orderListeners = new Set<() => void>()
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
+    loadOrder: {
+      rows: () => r.order,
+      useIpfsSource: (source) => { r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
+      onChange: (listener) => { orderListeners.add(listener); return () => { orderListeners.delete(listener) } }
+    },
     settings: {
       get: (key) => values[key] as never,
       set: (key, value) => { sets.push([key, value]); values[key] = value; return { ok: true } },
@@ -40,7 +51,7 @@ function rig (): Rig {
     nym: { state: () => r.nymState, tunnels: () => ({ connecting: 0, ready: 2 }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
     metrics: () => r.metrics
   }
-  return Object.assign(r, { env, values, sets, emit: { setting: (key: string) => { for (const listener of settingListeners) listener({ key }) }, nodes: () => { for (const listener of nodeListeners) listener() } } })
+  return Object.assign(r, { env, values, sets, emit: { loadOrder: () => { for (const listener of orderListeners) listener() }, setting: (key: string) => { for (const listener of settingListeners) listener({ key }) }, nodes: () => { for (const listener of nodeListeners) listener() } } })
 }
 
 describe('the view the popup is drawn from', () => {
@@ -94,58 +105,64 @@ describe('the dot on a push', () => {
     r.ipfsState = { state: 'ready', peers: 0 }
     const source = createNetworksSource(r.env)
     expect(source.dot()).toBe('green')
-    r.values['web3.loadOrder'] = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    r.emit.setting('web3.loadOrder')
+    r.order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
+    r.emit.loadOrder()
     expect(source.dot()).toBe('none')
   })
 })
 
 describe('moving a card\'s switch', () => {
   it('writes the setting Settings uses for the same thing, and the value that means the switch\'s position', () => {
-    const settings = { get: () => encodeLoadOrder(DEFAULT_LOAD_ORDER) as never }
-    expect(switchSetting('light-client', false, settings)).toEqual({ key: 'web3.lightClient', value: false })
-    expect(switchSetting('ipfs', true, settings)).toEqual({ key: 'web3.loadOrder', value: encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'node')) })
-    expect(switchSetting('ipfs', false, settings)).toEqual({ key: 'web3.loadOrder', value: encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')) })
-    expect(switchSetting('swarm', false, settings)).toEqual({ key: 'web3.swarmNode', value: false })
-    expect(switchSetting('nym', true, settings)).toEqual({ key: 'network.nym.enabled', value: true })
+    expect(switchSetting('light-client', false)).toEqual({ key: 'web3.lightClient', value: false })
+    expect(switchSetting('swarm', false)).toEqual({ key: 'web3.swarmNode', value: false })
+    expect(switchSetting('nym', true)).toEqual({ key: 'network.nym.enabled', value: true })
   })
 
-  it('moves only the two IPFS rows of the order, keeping the other rows\' order and modes', () => {
-    const mine = moveRow(setMode(DEFAULT_LOAD_ORDER, 'https', 'ask'), 'swarm-node', 0)
-    const settings = { get: () => encodeLoadOrder(mine) as never }
-    const off = switchSetting('ipfs', false, settings).value as string
-    expect(off).toBe(encodeLoadOrder(withIpfsSource(mine, 'gateways')))
-    expect(off.split(' ')[0]).toBe('swarm-node:on')
-    expect(off).toContain('https:ask')
-    expect(switchSetting('ipfs', true, { get: () => off as never }).value).toBe(encodeLoadOrder(withIpfsSource(mine, 'node')))
+  it('asks the registry for the node as the IPFS source, or for the gateways, and writes no setting for it', () => {
+    const r = rig()
+    const source = createNetworksSource(r.env)
+    expect(source.setSwitch('ipfs', true)).toBe(true)
+    expect(source.setSwitch('ipfs', false)).toBe(true)
+    expect(r.ipfsAsked).toEqual(['node', 'gateways'])
+    expect(r.sets).toEqual([])
   })
 
-  it('treats a stored order it cannot read as the default one', () => {
-    expect(switchSetting('ipfs', false, { get: () => 'garbage' as never }).value).toBe(encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
+  it('leaves it to the registry to move only the two IPFS rows, keeping the other rows\' order and modes', () => {
+    const r = rig()
+    r.order = moveRow(setMode(DEFAULT_LOAD_ORDER, 'https', 'ask'), 'swarm-node', 0)
+    expect(createNetworksSource(r.env).setSwitch('ipfs', false)).toBe(true)
+    expect(r.order[0]).toEqual({ id: 'swarm-node', mode: 'on' })
+    expect(r.order.find((row) => row.id === 'https')).toEqual({ id: 'https', mode: 'ask' })
+  })
+
+  it('refuses the IPFS switch when the registry refuses the change', () => {
+    const r = rig()
+    const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, useIpfsSource: () => false } })
+    expect(source.setSwitch('ipfs', false)).toBe(false)
   })
 
   it('reports whether the gateways row is On beside the node being the source', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     expect(source.view().cards[1]).toMatchObject({ on: true })
-    r.values['web3.loadOrder'] = encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask'))
+    r.order = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
     expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
-    r.values['web3.loadOrder'] = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    r.order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
     expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
   })
 
   it('counts the node as in use while its row is Ask, so the card is on', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
-    r.values['web3.loadOrder'] = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))
+    r.order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')
     expect(source.view().cards[1]).toMatchObject({ on: true })
   })
 
-  it('writes it, and the next view shows the card off', () => {
+  it('moves the rows, and the next view shows the card off', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     expect(source.setSwitch('ipfs', false)).toBe(true)
-    expect(r.sets).toEqual([['web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))]])
+    expect(r.order).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     expect(source.view().cards[1]).toMatchObject({ on: false, status: 'Off' })
   })
 
@@ -228,10 +245,14 @@ describe('what wakes a listener', () => {
     r.emit.setting('network.nym.enabled')
     r.emit.setting('toolbar.home')
     expect(heard).toHaveBeenCalledTimes(2)
+    heard.mockClear()
+    r.emit.loadOrder()
+    expect(heard).toHaveBeenCalledTimes(1)
     stop()
     heard.mockClear()
     r.emit.nodes()
     r.emit.setting('web3.lightClient')
+    r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
   })
 })

@@ -9,6 +9,9 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
 
+/** The code the verifier loads a site through when a source that runs as a page serves it. */
+const LOAD_CODE = 'DATA_GATHERING_0_1'
+
 export interface RegistryProviders extends ProviderTable {
   /** Makes the provider `providerId` the one that answers for the row `entryId`. Returns the removal. */
   bind (entryId: string, providerId: string): () => void
@@ -57,11 +60,12 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
 
   /**
    * The rows that are on, that stand for a provider and provide the module code, in the person's order. Ask rows answer no call:
-   * asking belongs to loading. A row Orivon turned off answers none, whatever state it is read in.
+   * asking belongs to loading. A row Orivon turned off answers none, whatever state it is read in. The one call an Ask row does answer is the
+   * browser's own load through it, once the person said yes for that load (`LOAD_CODE`, made as the verifier).
    */
-  function rowsFor (code: string): IntegrationEntry[] {
+  function rowsFor (code: string, states: readonly IntegrationEntry['state'][] = ['on']): IntegrationEntry[] {
     return integrations.entries()
-      .filter((entry) => entry.state === 'on' && (bound.has(entry.id) || hostedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
+      .filter((entry) => states.includes(entry.state) && (bound.has(entry.id) || hostedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code))
       .sort((a, b) => a.order - b.order)
   }
 
@@ -88,7 +92,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
     providersFor (code, caller) {
       const available = held(code)
       const taken = new Set<string>()
-      const answering = rowsFor(code).flatMap((listed) => {
+      const answering = rowsFor(code, code === LOAD_CODE && caller === 'internal:verifier' ? ['on', 'ask'] : ['on']).flatMap((listed) => {
         let entry: IntegrationEntry | undefined = listed
         if (isSkipped(listed)) entry = GROUP_BY_TYPE[listed.type] === 'exclusive' ? builtInBeside(listed, code) : undefined
         if (entry === undefined) return []
