@@ -103,6 +103,21 @@ describe('the IPFS gatherer', () => {
   })
 })
 
+describe('the IPFS gatherer told that another row follows', () => {
+  const CID_RECORD = onChain({ kind: 'ipfs', cid: dag.root.toString() })
+
+  it('fails the mount of a CID nobody serves, so the walk can move on, where it otherwise mounts and fails on the first read', async () => {
+    const empty = gatherer(fakeGateways(new Map()))
+    await expect(empty.mount('a.eth', [CID_RECORD], undefined, undefined, { fallback: true })).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('root block') })
+    await expect(empty.mount('a.eth', [CID_RECORD])).resolves.toBeDefined()
+  })
+
+  it('mounts a CID that is served, and reads it without asking for the root again', async () => {
+    const site = await gatherer().mount('a.eth', [CID_RECORD], undefined, undefined, { fallback: true })
+    expect(await read(site, '/')).toBe('<h1>site</h1>')
+  })
+})
+
 describe('the IPFS gatherer over a node on this computer', () => {
   const NODE = 'http://127.0.0.1:20123'
 

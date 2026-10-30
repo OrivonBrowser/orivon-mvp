@@ -1,7 +1,7 @@
 // Puts the registry together at start-up from three sources: the installed rows the person's files hold, the built-ins this
 // build ships, and what the person chose for each built-in. The files are untrusted, so the result is repaired until the
 // groups hold again, as if it had been reached by valid edits.
-import { DEFAULTED_TYPES, GROUP_BY_TYPE, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, findEntry } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, GROUP_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
@@ -67,6 +67,12 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
         const { isDefault: _, ...rest } = row
         fixed.set(row, rest)
       }
+    }
+  }
+  // A one-list type is numbered along its whole list, whatever numbers a file held: ties and gaps close, in the order the numbers and then the file give.
+  for (const type of ONE_LIST_TYPES) {
+    for (const [index, row] of entriesOfType(entries, type).entries()) {
+      if (row.order !== index) fixed.set(row, { ...(fixed.get(row) ?? row), order: index })
     }
   }
   return entries.map((entry) => fixed.get(entry) ?? entry)

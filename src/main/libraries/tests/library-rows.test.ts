@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { WebContents } from 'electron'
+import { integrationsDomain } from '../../integrations/integrations-domain.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { profile } from '../../integrations/tests/support.js'
+import { librariesFacts, libraryRows } from '../library-rows.js'
+import type { LibraryRecord, LibraryStore } from '../library-store.js'
+
+const HASH = 'ab'.repeat(32)
+const record: LibraryRecord = { id: 'lib.sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, firstFetchMs: 5, usedBy: ['https://a.example', 'https://b.example'] }
+const caller = { page: 'integrations' as const, contents: {} as WebContents }
+
+function domainWith (store: Partial<LibraryStore> | undefined, privateSession = false): (command: unknown) => Promise<unknown> {
+  const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })
+  const facts = store === undefined ? {} : librariesFacts({ libraries: store as LibraryStore })
+  const domain = integrationsDomain({ service, modules: [], ...facts })
+  return async (command) => await domain.handle(command, caller)
+}
+
+describe('the rows of the Libraries list', () => {
+  it('name a copy without its prefix and count the sites that use it', () => {
+    expect(libraryRows([record])).toEqual([{ name: 'sqlite3', version: '3.46.0', sha256: HASH, bytes: 1_200_000, sites: 2 }])
+  })
+})
+
+describe('what the Integrations page asks of the shared copies', () => {
+  it('lists them, and lists none when this process has no store', async () => {
+    expect(await domainWith({ list: () => [record] })({ type: 'libraries' })).toEqual({ ok: true, libraries: libraryRows([record]) })
+    expect(await domainWith(undefined)({ type: 'libraries' })).toEqual({ ok: true, libraries: [] })
+  })
+
+  it('removes the copy with the hash it is given, and says when none is held', async () => {
+    const remove = vi.fn(async (sha256: string) => sha256 === HASH)
+    const ask = domainWith({ list: () => [record], remove })
+    expect(await ask({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: true })
+    expect(remove).toHaveBeenCalledWith(HASH)
+    expect(await ask({ type: 'removeLibrary', sha256: 'cd'.repeat(32) })).toEqual({ ok: false, reason: 'unknown-entry' })
+  })
+
+  it.each([[undefined], ['short'], [HASH.toUpperCase()], [`${HASH}0`], [7], [null]])('refuses a removal named by %j', async (sha256) => {
+    const remove = vi.fn(async () => true)
+    expect(await domainWith({ list: () => [], remove })({ type: 'removeLibrary', sha256 })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('removes nothing in a private window, and nothing without a store', async () => {
+    const remove = vi.fn(async () => true)
+    expect(await domainWith({ list: () => [], remove }, true)({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'private-session' })
+    expect(remove).not.toHaveBeenCalled()
+    expect(await domainWith(undefined)({ type: 'removeLibrary', sha256: HASH })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+})

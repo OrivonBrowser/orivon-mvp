@@ -3,6 +3,7 @@
 // and the Account type; this file holds the other fifteen, each returning only its own members.
 
 import type { IntegrationType } from '../../contracts/index.js'
+import { LIBRARY_ID_PATTERN } from '../../libraries/library-ref.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
@@ -11,7 +12,6 @@ import { describeValue, reject } from './manifest.js'
 
 const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
-const LIBRARY_ID = /^lib\.[a-z][a-z0-9-]{0,39}@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
 
@@ -28,7 +28,7 @@ function codes (raw: Fields, path: string): Fields {
 
 function libraryId (raw: Fields, path: string): string {
   const value = present(raw, 'library')
-  if (typeof value !== 'string' || !LIBRARY_ID.test(value)) reject(`${path}.library must be lib.<name>@<semver>, got ${describeValue(value)}`)
+  if (typeof value !== 'string' || !LIBRARY_ID_PATTERN.test(value)) reject(`${path}.library must be lib.<name>@<semver>, got ${describeValue(value)}`)
   return value
 }
 
@@ -37,6 +37,8 @@ function searchUrl (raw: Fields, path: string): string {
   if (url.split('%s').length !== 2) reject(`${path}.url must carry the query exactly once, as %s: ${describeValue(url)}`)
   return url
 }
+
+const ORIGIN_ONLY = /^https:\/\/[^/?#]+\/?$/
 
 /** Readers for every type but `account`, keyed by `type`. */
 export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, (raw: Fields, path: string) => Fields>> = {
@@ -52,10 +54,13 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   'name-resolution': (raw, path) => ({
     namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", got ${describeValue(item)}`) }, true)
   }),
-  'data-gathering': (raw, path) => compact({
-    records: stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true),
-    endpoint: httpsUrl(raw, path, 'endpoint')
-  }),
+  'data-gathering': (raw, path) => {
+    const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)
+    const endpoint = httpsUrl(raw, path, 'endpoint')
+    // An IPFS or Swarm source is asked for blocks at paths of its own, so the declaration names the server, never a page of it.
+    if (endpoint !== undefined && records?.some((record) => record === 'ipfs' || record === 'bzz') && !ORIGIN_ONLY.test(endpoint)) reject(`${path}.endpoint must be the address of a server alone, such as https://host or https://host:port, got ${describeValue(endpoint)}`)
+    return compact({ records, endpoint })
+  },
   'web3-score': (raw, path) => compact({
     address: address(raw, path, 'address'),
     outputs: stringList(raw, path, 'outputs', (item, at) => { if (!OUTPUT_KIND.test(item)) reject(`${at} must be a lower-case word, got ${describeValue(item)}`) }, false, MAX_OUTPUTS)

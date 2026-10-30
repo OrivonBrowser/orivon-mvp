@@ -58,6 +58,12 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
   'link-scheme': 'scheme'
 }
 
+/**
+ * The types whose rows are one list across their keys: the person orders the sources of every record type in one
+ * table, so `order` counts over all the type's rows, and the rows of one key keep the relative order they have in it.
+ */
+export const ONE_LIST_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['data-gathering'])
+
 /** The types whose key keeps one default row: the list a site gets unless the person picks another. */
 export const DEFAULTED_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['address-list', 'search'])
 
@@ -92,7 +98,7 @@ export interface IntegrationEntry {
   readonly name: string
   readonly scope: EntryScope
   readonly state: EntryState
-  /** The row's place among the rows of its type and key, from 0. */
+  /** The row's place among the rows of its type and key, from 0; among all the rows of its type for a one-list type (`ONE_LIST_TYPES`). */
   readonly order: number
   /** Set on exactly one row of a key whose type keeps a default (`DEFAULTED_TYPES`). */
   readonly isDefault?: boolean
@@ -120,6 +126,11 @@ export function findEntry (entries: readonly IntegrationEntry[], ref: EntryRef):
 /** The rows of one type and key, in the person's order. */
 export function entriesOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
   return entries.filter((entry) => entry.type === type && entry.key === key).sort((a, b) => a.order - b.order)
+}
+
+/** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
+export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {
+  return entries.filter((entry) => entry.type === type).sort((a, b) => a.order - b.order)
 }
 
 /**

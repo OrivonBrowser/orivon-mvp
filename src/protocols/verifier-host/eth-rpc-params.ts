@@ -1,6 +1,6 @@
-// The Ethereum reads the host answers for a page, and the shape each one's parameters must have. The host refuses
-// anything else before it asks a light client: a method that writes, one that names a block the client cannot prove,
-// or a parameter large enough to be a request in its own right.
+// The Ethereum reads the host answers for a page, the one write it sends for it, and the shape each one's parameters
+// must have. The host refuses anything else before it asks a light client: another method that writes, one that names
+// a block the client cannot prove, or a parameter large enough to be a request in its own right.
 
 import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from './protocol.js'
 
@@ -39,6 +39,8 @@ const isQuantity: Check = (value) => typeof value === 'string' && HEX_QUANTITY.t
 export const isBlockTag: Check = (value) => NAMED_BLOCKS.has(value) || isQuantity(value)
 const isCallData: Check = (value) => typeof value === 'string' && value.length <= 2 + 2 * MAX_CALL_DATA_BYTES && HEX_DATA.test(value)
 const isFlag: Check = (value) => typeof value === 'boolean'
+/** A signed transaction: at least a byte, at most as many as call data may carry. */
+const isRawTransaction: Check = (value) => isCallData(value) && (value as string).length > 2
 
 const TX_FIELDS: Readonly<Record<string, Check>> = {
   from: isAddress, to: isAddress, gas: isQuantity, gasPrice: isQuantity, maxFeePerGas: isQuantity, maxPriorityFeePerGas: isQuantity, value: isQuantity, nonce: isQuantity, data: isCallData, input: isCallData
@@ -76,7 +78,7 @@ interface ParamSpec {
 const NONE: ParamSpec = { required: [] }
 const ADDRESS_AT_BLOCK: ParamSpec = { required: [['address', isAddress]], optional: [['block', isBlockTag]] }
 
-const SPECS: Readonly<Record<string, ParamSpec>> = {
+const READ_SPECS: Readonly<Record<string, ParamSpec>> = {
   eth_chainId: NONE,
   eth_blockNumber: NONE,
   eth_gasPrice: NONE,
@@ -96,8 +98,16 @@ const SPECS: Readonly<Record<string, ParamSpec>> = {
   eth_getProof: { required: [['address', isAddress], ['storage keys', isProofKeys]], optional: [['block', isBlockTag]] }
 }
 
+/** The methods a page may send through: a signed transaction, put on the network by `light-client/single-send.ts` and by nothing else. */
+const WRITE_SPECS: Readonly<Record<string, ParamSpec>> = {
+  eth_sendRawTransaction: { required: [['raw transaction', isRawTransaction]] }
+}
+
 /** The methods a page may read through. Nothing here changes any state, and a broadcast is not among them. */
-export const ETH_READ_METHODS: readonly string[] = Object.keys(SPECS)
+export const ETH_READ_METHODS: readonly string[] = Object.keys(READ_SPECS)
+
+/** The methods a page may write through, apart from the reads. */
+export const ETH_WRITE_METHODS: readonly string[] = Object.keys(WRITE_SPECS)
 
 /**
  * The methods whose answer the light client checks against the consensus it follows. Any other is reported unproven, whether or
@@ -117,7 +127,7 @@ export function isProvenMethod (method: string): boolean {
 export function ethRpcRefusal (method: string, params: readonly unknown[]): string | undefined {
   if (method.length > MAX_ETH_METHOD) return `a method name is at most ${String(MAX_ETH_METHOD)} characters`
   if (params.length > MAX_ETH_PARAMS) return `${method} takes at most ${String(MAX_ETH_PARAMS)} parameters, not ${String(params.length)}`
-  const spec = Object.hasOwn(SPECS, method) ? SPECS[method] : undefined
+  const spec = Object.hasOwn(READ_SPECS, method) ? READ_SPECS[method] : Object.hasOwn(WRITE_SPECS, method) ? WRITE_SPECS[method] : undefined
   if (spec === undefined) return `${method} is not an Ethereum read this browser answers`
   const optional = spec.optional ?? []
   if (params.length < spec.required.length || params.length > spec.required.length + optional.length) return `${method} takes ${String(spec.required.length)} to ${String(spec.required.length + optional.length)} parameters, not ${String(params.length)}`
