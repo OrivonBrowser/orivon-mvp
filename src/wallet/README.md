@@ -16,7 +16,8 @@ Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. The
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
 rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
 except [`keys/`](keys/README.md), the key layer, and [`nostr/`](nostr/README.md), which also depend on the pinned noble and
-scure packages, `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md).
+scure packages, `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` on the
+types of [`src/standards/`](../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
 `src/broker/` but the code grammar named above. A principal is checked by a function main passes in

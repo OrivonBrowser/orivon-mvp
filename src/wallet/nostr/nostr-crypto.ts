@@ -49,7 +49,7 @@ export function nostrKeyAnswer (publicKey: Uint8Array): { readonly hex: string, 
 
 /** The event of a `signEvent` call, whose field is `createdAt` because the module language has no underscore in a name; null for anything but exactly the four fields. */
 function eventOfCall (value: unknown): NostrEventFields | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  if (typeof value !== 'object' || value === null || Array.isArray(value) || Object.hasOwn(value, 'created_at')) return null
   const { createdAt, ...rest } = value as Record<string, unknown>
   return Object.hasOwn(value, 'createdAt') ? parseNostrEvent({ created_at: createdAt, ...rest }) : null
 }
@@ -133,7 +133,7 @@ export function finishNostrCipher (operation: CryptoOperation, result: Exclude<C
   const bytes = result.direction === 'encrypt' ? result.ciphertext : result.plaintext
   if (!(bytes instanceof Uint8Array)) return refused('failed')
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
     if (direction === 'encrypt') {
       return text.length >= MIN_PAYLOAD_CHARS && text.length <= MAX_PAYLOAD_CHARS && BASE64.test(text) ? { ok: true, result: text } : refused('failed')
     }

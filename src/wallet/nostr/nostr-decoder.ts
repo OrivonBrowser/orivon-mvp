@@ -1,6 +1,7 @@
 // What a person reads before a Nostr signature or a private message is allowed: one line of facts decoded from the
 // payload bytes alone, and the tone the confirmation is drawn in.
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
+import { screenEvent } from '../../nostr/kind-screening.js'
 import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
 import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from './nip44.js'
 import { npubOf } from './npub.js'
@@ -32,13 +33,16 @@ const KINDS: ReadonlyMap<number, KindInfo> = new Map([
 const DELEGATION = 'It lets another key sign for this key.'
 const PREVIEW_CHARS = 80
 const TAG_NAMES_SHOWN = 6
-const TAG_NAME_CHARS = 16
+const TAG_NAME_CHARS = 8
+const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
 const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 
 /** How loudly the confirmation speaks: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
 export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): NostrTone {
   if (event.tags.some((tag) => tag[0] === 'delegation')) return 'high'
-  return KINDS.get(event.kind)?.tone ?? 'medium'
+  if (screenEvent(event) === 'silent') return 'low'
+  const tone = KINDS.get(event.kind)?.tone
+  return tone === undefined || tone === 'low' ? 'medium' : tone
 }
 
 /** The tone of a signing payload, or null when the payload is not an event. */
@@ -69,7 +73,7 @@ function eventFacts (event: NostrEventFields): string {
   const parts = [`Sign ${info?.name ?? 'an event'} (kind ${event.kind}).`]
   if (info?.effect !== undefined) parts.push(info.effect)
   if (event.tags.some((tag) => tag[0] === 'delegation')) parts.push(DELEGATION)
-  if (info?.sealed === true) parts.push('Its text is encrypted.')
+  if (info?.sealed === true && NIP04_PAYLOAD.test(event.content)) parts.push('Its text is encrypted.')
   else if (event.content.length > 0) parts.push(`Text: ${preview(event.content)}.`)
   if (event.tags.length > 0) parts.push(`Tags: ${tagSummary(event.tags)}.`)
   return parts.join(' ')

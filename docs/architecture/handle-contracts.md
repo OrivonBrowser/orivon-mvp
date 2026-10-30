@@ -501,9 +501,9 @@ interface FileHandle extends Handle {
 > P-256 key math in `src/broker/policy/derive.ts` and `derive-p256.ts` (exercised by
 > `derive.test.ts`'s frozen golden vectors). secp256k1, Nostr's curve, has no point derivation or
 > signing code at all: `derivePublicKey` throws `'internal'` for any curve but `'P-256'`. `src/nostr/kind-
-> screening.ts`'s silent/prompt table is a real, tested policy module built one layer up, in
-> anticipation of this handle, but its own header calls it explicitly "NOT THE ENFORCEMENT
-> BOUNDARY" (a UI hint only) and `src/nostr/nip07.ts`'s own header records it was built and
+> screening.ts`'s table is a real, tested policy module built one layer up, in
+> anticipation of this handle; it sets how loud the question is and never skips it, and its own
+> header calls it explicitly "NOT THE ENFORCEMENT BOUNDARY" (a UI hint only) and `src/nostr/nip07.ts`'s own header records it was built and
 > tested against a stubbed signer, not a running broker. All three wait on this section's build
 > step.
 
@@ -511,7 +511,7 @@ interface FileHandle extends Handle {
 interface IdentityHandle extends Handle {
   readonly kind: string                          // e.g. 'nostr'
   publicKey(): Promise<Uint8Array>                // the SAME key on every origin the user connected to
-  signEvent(event: object): Promise<object>       // structured; broker serialises and screens `kind`
+  signEvent(event: object): Promise<object>       // structured; broker serialises it, the kind sets the tone of the question
 }
 ```
 
@@ -523,8 +523,8 @@ interface IdentityHandle extends Handle {
   detail: `signEvent` takes and returns a structured event *object*, and the broker itself
   performs serialisation. An interface that accepted pre-serialised bytes to sign would let a
   compromised client sign literally anything under the user's identity.
-- Event-kind screening is unchanged from `capability-api.md`: kinds 1/6/7 sign silently after
-  the initial connect; kinds 0, 3, 5, 22242, and any delegation event prompt every time.
+- Every signature asks the person. The kind only sets the tone of the question: kinds 0, 3, 5,
+  10002, 22242 and any delegation event are high, 1/6/7 low.
 - `close()` releases *this app's* reference to the handle. It does **not** disconnect the
   named identity from the origin, since disconnecting an identity is a user-initiated action in
   browser chrome, not something an app can trigger by closing its own handle. Without this

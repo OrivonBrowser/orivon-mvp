@@ -8,6 +8,8 @@ per-origin app key cannot give ([`capability-api.md`](../../docs/architecture/ca
 
 **What it must never import.** [`src/broker/`](../broker/) internals.
 
+**Owner stream.** `broker`, as for [`src/wallet/`](../wallet/README.md).
+
 **Scope of this folder.** In this build the page-side `window.nostr` shim is not built here; the Crypto, Account and
 confirmation side it calls is, in [`src/wallet/nostr/`](../wallet/nostr/README.md).
 

@@ -36,7 +36,7 @@ describe('the tone of a signature', () => {
   })
 
   it('calls low exactly the kinds the older screening table lets through, so the two cannot drift', () => {
-    for (let kind = 0; kind < 40; kind += 1) {
+    for (let kind = 0; kind <= 65_535; kind += 1) {
       expect(nostrTone({ kind, tags: [] }) === 'low', String(kind)).toBe(screenEvent({ kind, tags: [] }) === 'silent')
     }
     expect(nostrTone({ kind: 1, tags: [['delegation']] }) === 'low').toBe(screenEvent({ kind: 1, tags: [['delegation']] }) === 'silent')
@@ -67,8 +67,12 @@ describe('the facts of an event', () => {
   })
 
   it('do not show the text of an encrypted message', () => {
-    const text = facts(event(4, 'AAECAwQF?iv=BBBB'))
+    const text = facts(event(4, `AAECAwQF?iv=${'B'.repeat(22)}==`))
     expect(text).toBe('Sign an old-style private message (kind 4). Its text is encrypted.')
+  })
+
+  it('show the text of a kind 4 event that is not NIP-04 ciphertext', () => {
+    expect(facts(event(4, 'plain words'))).toBe('Sign an old-style private message (kind 4). Text: "plain words".')
   })
 
   it('show the start of a long text on one line, with nothing that hides or reorders', () => {
@@ -79,11 +83,17 @@ describe('the facts of an event', () => {
   })
 
   it('show at most six tag names, cut short, and stay within the line the decoder allows', () => {
-    const tags = Array.from({ length: 20 }, (_, i) => [`tag-name-${i}-${'n'.repeat(30)}`, 'v'])
-    expect(facts(event(1, 'x', tags))).toContain('Tags: tag-name-0-nnnnn x1, tag-name-1-nnnnn x1, tag-name-2-nnnnn x1, tag-name-3-nnnnn x1, tag-name-4-nnnnn x1, tag-name-5-nnnnn x1, ....')
+    const tags = Array.from({ length: 20 }, (_, i) => [`tag-${i}-${'n'.repeat(30)}`, 'v'])
+    expect(facts(event(1, 'x', tags))).toContain('Tags: tag-0-nn x1, tag-1-nn x1, tag-2-nn x1, tag-3-nn x1, tag-4-nn x1, tag-5-nn x1, ....')
     const worst = event(10_002, '"'.repeat(500), [['delegation', 'a', 'b', 'c'], ...Array.from({ length: 2000 }, (_, i) => [`${i}${'q'.repeat(30)}`])])
     const line = facts(worst)
     expect(line.length).toBeLessThanOrEqual(500)
+    const names = Array.from({ length: 6 }, (_, n) => `${String.fromCodePoint(0x1f600 + n).repeat(16)}`)
+    const emoji = names.flatMap((name) => Array.from({ length: 100 }, () => [name, 'v']))
+    const login = facts(event(22_242, '"'.repeat(500), [...emoji, ['delegation', 'a', 'b', 'c']]))
+    expect(login.length).toBeLessThanOrEqual(500)
+    expect(login).toContain('It proves to a relay that this key is yours.')
+    expect(login).toContain('It lets another key sign for this key.')
   })
 
   it('are unreadable for bytes that are not exactly an event', () => {

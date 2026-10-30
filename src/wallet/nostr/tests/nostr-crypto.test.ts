@@ -101,6 +101,7 @@ describe('signing an event', () => {
       [sign(1_700_000_000, { kind: 70_000 }), 'bad-arguments'],
       [sign(1_700_000_000, { content: 'bell \u0007' }), 'bad-arguments'],
       [{ name: 'signEvent', args: [{ created_at: 1, kind: 1, tags: [], content: '' }] as CryptoOperation['args'] }, 'bad-arguments'],
+      [{ name: 'signEvent', args: [{ createdAt: 1, created_at: 5, kind: 1, tags: [], content: '' }] as CryptoOperation['args'] }, 'bad-arguments'],
       [{ name: 'signEvent', args: ['{}'] }, 'bad-arguments']
     ]
     for (const [operation, reason] of refusals) expect(await crypto.prepare(operation, from()), JSON.stringify(operation)).toEqual({ ok: false, reason })
@@ -191,6 +192,7 @@ describe('a private message', () => {
     const failed = { ok: false, reason: 'failed' } as const
     expect(finishNostrCipher(encrypt, { ok: true, direction: 'encrypt', ciphertext: new TextEncoder().encode('not base64 at all') })).toEqual(failed)
     expect(finishNostrCipher(encrypt, { ok: true, direction: 'encrypt', ciphertext: new TextEncoder().encode('A'.repeat(87_473)) })).toEqual(failed)
+    expect(finishNostrCipher(decrypt, { ok: true, direction: 'decrypt', plaintext: new TextEncoder().encode('\ufeffkept') })).toEqual({ ok: true, result: '\ufeffkept' })
     expect(finishNostrCipher(decrypt, { ok: true, direction: 'decrypt', plaintext: Uint8Array.of(0xc3, 0x28) })).toEqual(failed)
     expect(finishNostrCipher(decrypt, { ok: true, direction: 'decrypt', plaintext: new Uint8Array(65_536).fill(97) })).toEqual(failed)
     expect(finishNostrCipher(decrypt, { ok: true, direction: 'decrypt', plaintext: new Uint8Array() })).toEqual(failed)

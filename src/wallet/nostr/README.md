@@ -13,7 +13,8 @@ Crypto through an Account that holds a published test key. The event payload an 
 [`builtin-decoders.ts`](../../main/standards/builtin-decoders.ts).
 
 **What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the key layer in
-[`../keys/`](../keys/README.md)), [`../../nostr/`](../../nostr/README.md) for the NIP-01 id, and the pinned noble and
+[`../keys/`](../keys/README.md)), [`../../nostr/`](../../nostr/README.md) for the NIP-01 id, the types of
+[`../../standards/`](../../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`), and the pinned noble and
 scure packages. `nostr-decoder.ts` and the files it imports are read by `src/main/standards/builtin-decoders.ts`.
 
 **What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, any other
