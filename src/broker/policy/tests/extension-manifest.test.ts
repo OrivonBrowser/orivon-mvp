@@ -118,7 +118,13 @@ describe('readExtensionManifest', () => {
       label: 'an orivon.codes entry that is not a standard code',
       raw: { ...VALID_MV3, orivon: { codes: ['not a code'] } },
       wantOk: false,
-      reason: 'orivon.codes names "not a code", which is not a standard code'
+      reason: 'orivon.codes names "not a code", which is not an official standard code'
+    },
+    {
+      label: 'an orivon.codes entry defined by a third party',
+      raw: { ...VALID_MV3, orivon: { codes: ['TRADE_0_1@bisq.eth'] } },
+      wantOk: false,
+      reason: 'orivon.codes names "TRADE_0_1@bisq.eth", which is not an official standard code'
     },
     {
       label: 'seventeen orivon.codes entries',

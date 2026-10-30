@@ -346,7 +346,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (asideDir !== undefined) rmSync(asideDir, { recursive: true, force: true })
 
   // What the question named is what the extension now holds; a version that asks for fewer codes holds fewer.
-  ctx.codeGrants?.record(id, facts.requestedCodes)
+  ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
   return { installed: true, entry }
 }
 

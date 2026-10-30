@@ -12,8 +12,8 @@ const WORDING_PRINCIPAL = `chrome-extension://${'a'.repeat(32)}`
 export interface ExtensionCodeGrants {
   /** One plain-words line per group of each code a page may use, for the install question; a code this browser does not define has a line saying so. */
   wordsFor (codes: readonly string[]): readonly string[]
-  /** Replaces what the extension `id` holds with the groups of `codes` the install question showed. Never throws: a refused write is logged and the extension simply holds less. */
-  record (id: string, codes: readonly string[]): void
+  /** Replaces what the extension `id` holds with the groups of `codes` the install question showed. When no question was drawn (`asked: false`, a silent update), only the codes that already held a group are kept, so a code defined since the last question grants nothing unseen. Never throws: a refused write is logged and the extension simply holds less. */
+  record (id: string, codes: readonly string[], options?: { readonly asked: boolean }): void
   /** Everything the extension `id` holds, stored and in memory. Never throws. */
   forget (id: string): void
 }
@@ -27,14 +27,17 @@ export function createExtensionCodeGrants (broker: () => Broker | undefined, log
         row.groups.length > 0 ? row.groups.map((group) => group.words) : [`${row.code}: this browser has nothing for it`])
     },
 
-    record (id, codes) {
+    record (id, codes, options) {
       const principal = extensionPrincipal(id)
       const held = broker()
       if (principal === null || held === undefined) return
       try {
+        const kept = options?.asked === false
+          ? held.use.plan(principal, codes).codes.filter((row) => row.groups.some((group) => group.alreadyGranted)).map((row) => row.code)
+          : codes
         held.use.forgetPrincipal(principal)
-        if (codes.length === 0) return
-        const plan = held.use.plan(principal, codes)
+        if (kept.length === 0) return
+        const plan = held.use.plan(principal, kept)
         held.use.grant(principal, plan, { decision: 'remembered', groups: plan.codes.map((row) => ({ code: row.code, groups: row.groups.map((group) => group.id) })) }, { askedAtInstall: true })
       } catch (error) {
         log(`[extensions] the standards ${id} asked for could not be recorded: ${String(error)}`)

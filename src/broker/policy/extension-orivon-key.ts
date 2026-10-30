@@ -3,7 +3,7 @@
 // to what is understood, because an extension that thinks it holds a permission Orivon ignored would fail in ways nobody can see.
 
 import { isArray, isString, ownProperty } from './own-property.js'
-import { parseStandardCode } from './standard-code.js'
+import { isOfficialCode } from './standard-code.js'
 
 /** The most codes one extension may ask for. */
 export const MAX_REQUESTED_CODES = 16
@@ -25,7 +25,7 @@ export function readOrivonKey (value: unknown): OrivonKeyResult {
   }
   const named = codes.filter(isString)
   if (named.length !== codes.length) return { ok: false, reason: 'orivon.codes must be a list of strings' }
-  const refused = named.find((code) => parseStandardCode(code) === null)
-  if (refused !== undefined) return { ok: false, reason: `orivon.codes names ${JSON.stringify(refused)}, which is not a standard code` }
+  const refused = named.find((code) => !isOfficialCode(code))
+  if (refused !== undefined) return { ok: false, reason: `orivon.codes names ${JSON.stringify(refused)}, which is not an official standard code` }
   return { ok: true, codes: [...new Set(named)].sort() }
 }

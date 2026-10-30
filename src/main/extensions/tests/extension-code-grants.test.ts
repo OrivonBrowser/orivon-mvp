@@ -23,7 +23,7 @@ function build () {
   })
   const logged: string[] = []
   const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, (line) => { logged.push(line) })
-  return { ledger, grants, logged }
+  return { ledger, grants, logged, use }
 }
 
 describe('what an extension asks for at install', () => {
@@ -48,6 +48,20 @@ describe('what an extension asks for at install', () => {
     grants.record(ID, [NET])
     expect(ledger.granted(PRINCIPAL).length).toBeGreaterThan(0)
     grants.record(ID, [])
+    expect(ledger.granted(PRINCIPAL)).toEqual([])
+  })
+
+  it('a silent update grants nothing for a code that was unknown when the question was drawn', () => {
+    const { ledger, use } = build()
+    const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker)
+    grants.record(ID, ['XMR_0_1'])
+    expect(ledger.granted(PRINCIPAL)).toEqual([])
+    grants.record(ID, [NET, 'XMR_0_1'], { asked: true })
+    const held = ledger.granted(PRINCIPAL).length
+    expect(held).toBeGreaterThan(0)
+    grants.record(ID, [NET, 'XMR_0_1'], { asked: false })
+    expect(ledger.granted(PRINCIPAL).length).toBe(held)
+    grants.record(ID, ['XMR_0_1', 'ETH_NET_0_1_READONLY'], { asked: false })
     expect(ledger.granted(PRINCIPAL)).toEqual([])
   })
 

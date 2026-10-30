@@ -3,7 +3,7 @@
 - **Status:** proposed; amends [ADR-0045](ADR-0045-window-orivon-refuses-extension-code-a-filter-not-a-sandbox.md), which refused an extension every `window.orivon` call, by giving an extension's own pages `orivon.use` and nothing else
 - **Date:** 2026-10-29
 - **Type:** security
-- **Decided by:** AI recommendation, provisional until the owner confirms that [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md) is the private-window model an extension follows (the last point of Reasoning)
+- **Decided by:** AI recommendation; the owner's private-window answer (2026-10-22) keeps [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md)'s extension model applying to extensions
 
 ## Decision
 
@@ -65,10 +65,8 @@ extension follows, and an extension is no exception to it: an extension that is 
 copy, and its code grants are among the copied choices. The copy is read from the profile when the private session starts, a
 later change is held in memory, and nothing is written back. An extension not allowed there is not loaded and holds nothing
 in a private window. Installing an extension stays refused in a private window. The same switch is the model for an
-integration the person installed from a website, so the rule for extensions and for integrations is one rule. This is the
-point the owner has not yet confirmed, and the decision stays *provisional* until the owner does: if an extension should
-instead run in a private window without the switch, or with a different default, this decision is revisited at that point
-and the copy of the grants follows whatever the copy of the extension does.
+integration the person installed from a website, so the rule for extensions and for integrations is one rule. The copy of the grants
+follows whatever the copy of the extension does.
 
 ## Consequences
 
