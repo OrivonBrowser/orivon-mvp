@@ -52,8 +52,11 @@ export function withBuiltIns (entries: readonly IntegrationEntry[], builtIns: re
   return repaired(rows)
 }
 
-/** The groups of a file read from disk, made to hold: one active row of an exclusive group, one default of a key that keeps one. */
-export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntry[] {
+/**
+ * The groups of a file read from disk, made to hold: one active row of an exclusive group, one default of a key that keeps one.
+ * `closeLists: false` leaves the numbering of a one-list type to a later call, for rows that are not yet the whole list.
+ */
+export function repaired (entries: readonly IntegrationEntry[], options: { readonly closeLists?: boolean } = {}): IntegrationEntry[] {
   const groups = new Set(entries.map((entry) => `${entry.type}\n${entry.key}`))
   const fixed = new Map<IntegrationEntry, IntegrationEntry>()
   for (const group of groups) {
@@ -70,7 +73,7 @@ export function repaired (entries: readonly IntegrationEntry[]): IntegrationEntr
     }
   }
   // A one-list type is numbered along its whole list, whatever numbers a file held: ties and gaps close, in the order the numbers and then the file give.
-  for (const type of ONE_LIST_TYPES) {
+  for (const type of options.closeLists === false ? [] : ONE_LIST_TYPES) {
     for (const [index, row] of entriesOfType(entries, type).entries()) {
       if (row.order !== index) fixed.set(row, { ...(fixed.get(row) ?? row), order: index })
     }

@@ -88,11 +88,21 @@ describe('a record type no source gathers keeps its place in the load order', ()
 
 describe('the first source installed for a record type takes the place of its row', () => {
   it('lands where the row was and the row steps aside', () => {
-    const made = open(profile())
+    const dir = profile()
+    const made = open(dir)
     place(made, ARW, 'arw', 4)
     expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
     expect(shownOf(made)).toEqual([...SOURCES.slice(0, 4), MINE_ID, ...SOURCES.slice(4), TORRENT])
+    expect(shownOf(open(dir))).toEqual(shownOf(made))
     expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 4).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(4).map((row) => row.id)])
+  })
+
+  it('keeps the place of a source of a type a built-in gathers across a restart', () => {
+    const dir = profile()
+    const made = open(dir)
+    const mirror: Integration = { type: 'data-gathering', id: 'mirror', name: 'Mirror', records: ['ipfs'] }
+    expect(made.install(installed(mirror, 'ipfs', 'https://mirror.example')).ok).toBe(true)
+    expect(shownOf(open(dir))).toEqual(shownOf(made))
   })
 
   it('brings the row back where it stood when the last source of the type goes', () => {
