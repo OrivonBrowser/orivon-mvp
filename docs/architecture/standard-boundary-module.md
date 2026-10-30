@@ -302,6 +302,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
 your Ethereum node...".
@@ -318,7 +319,7 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
 provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
 IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` itself, with a core
-provider no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
+provider no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 
