@@ -35,10 +35,10 @@ describe('createCodeGrantAsker', () => {
 
   it('records which kind of source the page was loaded from beside what the person allowed, read before the question is shown', async () => {
     const order: string[] = []
-    const loadedUnder = vi.fn(async () => { order.push('read'); return 'unchecked' as const })
+    const loadedUnder = vi.fn(async () => { order.push('read'); return 'unchecked-https' as const })
     const show = vi.fn<CodeGrantShow>(async () => { order.push('show'); return allow })
     const answer = await createCodeGrantAsker({ plan: (origin) => planOf(origin, [entry('ETH_NET_0_1', ['read'])]), show, loadedUnder })(ORIGIN, asked, caller, new AbortController().signal)
-    expect(answer).toEqual({ ...allow, givenUnder: 'unchecked' })
+    expect(answer).toEqual({ ...allow, givenUnder: 'unchecked-https' })
     expect(order).toEqual(['read', 'show'])
     expect(loadedUnder).toHaveBeenCalledWith(ORIGIN)
   })
