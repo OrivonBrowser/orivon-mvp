@@ -45,6 +45,8 @@ export const MAX_ETH_RESULT_NODES = 100_000
 export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+/** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
+export const MAX_CONTENT_TYPE = 128
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
@@ -134,6 +136,20 @@ export const MAX_GATHER_PARTITION = 64
 export const MAX_GATHER_MS = 60_000
 export const MAX_GATHER_HOPS = 4
 export const MAX_GATHER_REFUSALS = 16
+
+/** The party the calls a page's fetch makes to a source are on behalf of: "fetch for example.com", the page's site as a host. */
+export const FETCH_PARTY = /^fetch for [a-z0-9.-]{1,253}$/
+
+/** The party for a fetch the page of `origin` asked for, cut down to what a metering key and a progress line may carry; a caller with no origin is a page all the same. */
+export function fetchPartyOf (origin: string | undefined): string {
+  let host = ''
+  try {
+    host = origin === undefined ? '' : new URL(origin).hostname
+  } catch {
+    host = ''
+  }
+  return `fetch for ${host.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'a-page'}`
+}
 
 /**
  * A source an installed integration brought that runs as a page: the browser calls it to mount a record, to read the site's files in chunks
@@ -394,6 +410,12 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /**
+   * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
+   * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
+   * Only a record that names its content by its hash is read; a mutable one is refused.
+   */
+  | { readonly kind: 'record-fetch', readonly recordType: GatherRecordType, readonly value: string, readonly path?: string, readonly partition: string, readonly party: string, readonly route?: TunnelRoute, readonly maxBytes: number }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
@@ -406,6 +428,7 @@ export interface HostReplies {
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
   'name-records': CodeReply<NameRecordsAnswer>
+  'record-fetch': CodeReply<{ readonly bytes: Uint8Array, readonly contentType?: string, readonly identity: string }>
 }
 
 export type ToHost =
