@@ -150,7 +150,7 @@ describe('installing the standards', () => {
     vi.mocked(verifier.verifierEthRpc).mockResolvedValueOnce({ ok: true, result: hash, answeredBy: { provider: 'helios', proven: false } })
     expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(hash)
     expect(verifier.verifierEthRpc).toHaveBeenCalledOnce()
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal))
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal), undefined)
   })
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
