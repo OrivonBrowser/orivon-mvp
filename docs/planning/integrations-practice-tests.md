@@ -1135,8 +1135,8 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
 ````
 PT-S1-15-1  Five rows with long provider names fit the 380 px popover in both themes
   Added:     2026-10-27, S1-15, branch wip/int-S1-15
-  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the 460 px cap and keeps the Tunnel row and its Change reachable, in light and in dark
-  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the cap and the scroll, and the dim text on both backgrounds
+  Check:     The Uses page of the site info popover, with five rows whose provider names are about 60 characters long, one of them Only this time, keeps every row inside the 380 px popover, wraps the provider line instead of widening the page, scrolls inside the popover once it has grown to the window's lower edge and keeps the Tunnel row and its Change reachable, in light and in dark
+  Why here:  The visual state draws three rows with the shortest provider names the browser ships; only a real window with long names from a provider the person added shows the wrap, the height limit and the scroll, and the dim text on both backgrounds
   Setup:     A real build, a website on a name mapped to this computer, and a profile with a provider added for ETH_NET_0_1 and for IPFS_0_1 whose names are 60 characters long; the site holds five groups (ETH_NET_0_1 read and broadcast, IPFS_0_1 read and store, WEB3_SCORE_0_1 read), IPFS store as Only this time
   Steps:     1. Open the site info popover with the key button and press the Uses row. 2. Look at the five rows and scroll the page with the wheel and with the keyboard. 3. Tab to the last switch and to Change. 4. Repeat in the other theme
   Expected:  No horizontal scroll; each row shows its words, then its code and provider in dim type that wraps to a second line; the Only this time tag sits beside the words of the IPFS store row; the page scrolls inside the popover and the Tunnel row at the bottom is reachable by the keyboard; the dim lines read against the surface in both themes
@@ -2856,3 +2856,18 @@ PT-FX-39-1  A component that holds no keys returns the text a page of its own si
   Evidence:  The answers of steps 1 and 2, and a screenshot of the question and of the Uses page
   Status:    open
 ````
+### FX-34 The site info popover shows its whole main page and stops at the window's lower edge
+
+````
+PT-FX-34-1  The main page of a Web3site's site info popover is whole in a tall window and scrolls inside a short one, on Windows and macOS
+  Added:     2026-10-29, FX-34, branch wip/int-FX-34
+  Check:     The site info popover opened on a Web3site served by a verifier shows every row of its main page, Site settings last, with no scrollbar and no empty band under it when the window is tall enough, and when the window is too short the popover ends 8 px above the window's lower edge and scrolls its rows
+  Why here:  The unit tests size the popover from numbers; the page's real height depends on the system's font and on the scrollbars, and only a real window of each system shows whether the last row is whole or cut and whether the popover stays inside the window
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A name mapped to a site served by the fixture IPFS node of the visual QA (test/qa/e2e-qa-visual-loading.test.ts), opened in a window about 1280 by 800
+  Steps:     1. Open the name and press the key button in the address pill. 2. Look at the last row. 3. Make the window 420 px tall and press the key button again. 4. Scroll the popover with the wheel
+  Expected:  Step 2 shows Certificate, Permissions, Cookies and site data and Site settings whole, the popover's lower edge just under Site settings and no scrollbar. Step 3 shows the popover ending above the window's lower edge with its scrollbar, and step 4 reaches Site settings
+  Failure:   A last row cut by the popover's lower edge while the window is empty under it, a popover that runs past the window's lower edge, or a scroll that cannot reach the last row
+  Evidence:  A screenshot of each window size on each system
+  Status:    open
+````
+

@@ -23,7 +23,6 @@ import type { ThemeColorPair } from '../shell/theme-colors.js'
 import { recordPopoverShown, recordViewBackground } from '../shell/view-background-test-hook.js'
 
 const WIDTH = 380
-const MAX_HEIGHT = 460
 /** Until the page reports its real content height, and a floor under it --
  * a popup that opens as a 24px sliver while the list loads reads as broken. */
 const INITIAL_HEIGHT = 180
@@ -74,11 +73,8 @@ export interface PopoverSpec {
    * throws if registered twice).
    */
   readonly registerIpc: (webContents: WebContents, url: string, onContentHeight: (height: number) => void) => () => void
-  /** The largest this popup may grow to before its own content scrolls,
-   * independent of `room` below (which still applies on top of this): a
-   * fixed cap for a popup whose list can run long (permissions, site-info),
-   * or `Number.POSITIVE_INFINITY` for one that should simply show all of its
-   * content, so only the window's own height ever makes it scroll. Defaults to `MAX_HEIGHT`, the fixed cap a popup that does not set this field gets. */
+  /** The largest this popup may grow to before its own content scrolls, independent of `room` below (which still
+   * applies on top of this). Defaults to no cap: only the room below the anchor makes the popup scroll. */
   readonly maxHeight?: number
   /** This popup's own `--wbg` token, literally, both themes -- what the view
    * is painted BEFORE its own page has loaded that CSS, so nothing white
@@ -148,7 +144,7 @@ export function popoverBounds (win: BaseWindow, anchor: PopoverAnchor, align: Po
 }
 
 export function createPopoverView (win: BaseWindow, contentView: View, spec: PopoverSpec): PopoverView {
-  const maxHeight = spec.maxHeight ?? MAX_HEIGHT
+  const maxHeight = spec.maxHeight ?? Number.POSITIVE_INFINITY
 
   /** The view currently attached to `contentView`, or null while hidden/closed. */
   let shown: WebContentsView | null = null
