@@ -64,8 +64,9 @@ main. Answering it on arrival would sign a person in with no gesture, so the pic
   backup eligibility; whether a site treats that differently is for the same practice test.
 - **Frames.** The shim comes from a tab's preload, which does not reach subframes, so a site that runs the ceremony in an iframe
   meets the engine's silence. Not measured.
-- **The engine's account chooser.** `select-webauthn-account` fires only for the macOS Touch ID authenticator once
-  `app.configureWebAuthn` is called, per Electron's typings; not measured here. An Orivon authenticator replaces the engine's
+- **The engine's account chooser.** Electron's typings say `select-webauthn-account` fires for the macOS Touch ID authenticator once
+  `app.configureWebAuthn` is called, and may also fire on other platforms when a roaming FIDO2 authenticator returns several
+  discoverable credentials; neither case is reachable here, so the event is only checked not to fire with no authenticator. An Orivon authenticator replaces the engine's
   for the page, so the chooser is Orivon's own either way.
 - **Algorithms and attestation.** ES256 and attestation `none` only. A site that lists only RS256 or EdDSA, or demands direct
   attestation, cannot be served by this authenticator.
@@ -85,7 +86,7 @@ main. Answering it on arrival would sign a person in with no gesture, so the pic
 4. **Answer every page that asks.** With no Account that can sign ES256, or no yes from the person, the shim answers
    `NotAllowedError` instead of leaving the engine's call pending, which blocks the tab's later requests.
 5. **Take the origin from the sender frame in main.** The probe does (`originFromSenderFrame`, top frame of a web page only) and
-   ignores the origin the page's request carries. The shim in the page replaces `CredentialsContainer.prototype.create` and `get`
+   ignores the origin the page's request carries. The relying party id must be the registrable domain or a subdomain of it, never a public suffix. The shim in the page replaces `CredentialsContainer.prototype.create` and `get`
    and two statics of `PublicKeyCredential`, so a page can tell it is not native from `toString()`, like Orivon's other shims.
 6. **Refuse an extension's script as `window.orivon` does.** A main-world script an extension runs can call
    `navigator.credentials` as the page can; the question in step 1 is what stops a call the person did not start, and the page-caller

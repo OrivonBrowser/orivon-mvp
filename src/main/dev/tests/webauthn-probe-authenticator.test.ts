@@ -40,6 +40,7 @@ describe('resolveRpId', () => {
   it.each([
     ['https://rp.example', 'other.example'],
     ['https://rp.example', 'example.org'],
+    ['https://a.co.uk', 'co.uk'],
     ['http://rp.example', undefined],
     ['https://127.0.0.1', undefined],
     ['http://127.0.0.1:3000', undefined],
@@ -155,6 +156,24 @@ describe('a conditional request', () => {
     expect(await authenticator.handle(ORIGIN, { kind: 'cancel', requestId: 'c1', payload: '' })).toEqual({ ok: true, value: {} })
     expect(await waiting).toMatchObject({ ok: false, name: 'AbortError' })
     expect(authenticator.pendingCount()).toBe(0)
+  })
+
+  it('belongs to the tab that made it: another tab cannot cancel it, a repeated id is refused, and leaving ends it', async () => {
+    const authenticator = new WebauthnProbeAuthenticator()
+    value(await authenticator.handle(ORIGIN, create()))
+    const first = authenticator.handle(ORIGIN, get({}, 'conditional', 'c1'), '1')
+    const second = authenticator.handle(ORIGIN, get({}, 'conditional', 'c1'), '2')
+
+    expect(authenticator.pendingCount()).toBe(2)
+    expect(await authenticator.handle(ORIGIN, get({}, 'conditional', 'c1'), '1')).toMatchObject({ ok: false, name: 'InvalidStateError' })
+    await authenticator.handle(ORIGIN, { kind: 'cancel', requestId: 'c1', payload: '' }, '3')
+    expect(authenticator.pendingCount()).toBe(2)
+
+    authenticator.dropScope('1')
+    expect(await first).toMatchObject({ ok: false, name: 'AbortError' })
+    expect(authenticator.pendingCount()).toBe(1)
+    expect(authenticator.choose()).toBe(true)
+    expect(value(await second)['id']).toBe(authenticator.list()[0]?.id)
   })
 
   it('can be answered by naming a passkey, and only one that exists', async () => {

@@ -28,6 +28,7 @@ const REFUSED: ProbeAnswer = { ok: false, name: 'NotAllowedError', message: 'The
 export function installWebauthnProbe (env: NodeJS.ProcessEnv = process.env): void {
   if (!SEAM_ENABLED || env['ORIVON_DEV_WEBAUTHN_PROBE'] !== '1') return
   const authenticator = new WebauthnProbeAuthenticator()
+  const watched = new Set<number>()
   globalThis.__orivonDevWebauthnProbe = {
     choose: (credentialId) => authenticator.choose(credentialId),
     credentials: () => authenticator.list(),
@@ -38,6 +39,13 @@ export function installWebauthnProbe (env: NodeJS.ProcessEnv = process.env): voi
     const origin = originFromSenderFrame(frame)
     const request = readProbeRequest(message)
     if (origin === null || frame === null || frame.parent !== null || request === null) return JSON.stringify(REFUSED)
-    return JSON.stringify(await authenticator.handle(origin, request))
+    const scope = String(event.sender.id)
+    if (!watched.has(event.sender.id)) {
+      watched.add(event.sender.id)
+      const drop = (): void => { authenticator.dropScope(scope) }
+      event.sender.on('destroyed', () => { watched.delete(event.sender.id); drop() })
+      event.sender.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) drop() })
+    }
+    return JSON.stringify(await authenticator.handle(origin, request, scope))
   })
 }

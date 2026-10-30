@@ -5,6 +5,7 @@
 
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
+import { getDomain } from 'tldts'
 import { isLocalhostName } from '../../broker/policy/origin.js'
 
 export type ProbeKind = 'create' | 'get' | 'cancel'
@@ -39,6 +40,7 @@ interface StoredCredential {
 }
 
 interface PendingConditional {
+  readonly scope: string
   readonly rpId: string
   readonly origin: string
   readonly publicKey: GetOptions
@@ -68,7 +70,7 @@ export function readProbeRequest (message: unknown): ProbeRequest | null {
   return { kind, requestId, payload }
 }
 
-/** The relying party id a request names, or the origin's host, after the checks Chromium makes: a secure context, a domain and not an address, and a suffix of the host. */
+/** The relying party id a request names, or the origin's host, after the checks Chromium makes: a secure context, a domain and not an address, and a suffix of the host that is the registrable domain or below it, never a public suffix. */
 export function resolveRpId (origin: string, requested: unknown): string {
   let url: URL
   try { url = new URL(origin) } catch { throw new ProbeError('SecurityError', 'The origin is opaque.') }
@@ -81,6 +83,12 @@ export function resolveRpId (origin: string, requested: unknown): string {
   const rpId = requested.toLowerCase()
   if (rpId === '' || (host !== rpId && !host.endsWith(`.${rpId}`))) {
     throw new ProbeError('SecurityError', 'The relying party id is not a registrable suffix of the origin.')
+  }
+  if (rpId !== host) {
+    const site = getDomain(host, { allowPrivateDomains: true })
+    if (site === null || (rpId !== site && !rpId.endsWith(`.${site}`))) {
+      throw new ProbeError('SecurityError', 'The relying party id is a public suffix.')
+    }
   }
   return rpId
 }
@@ -140,14 +148,14 @@ export class WebauthnProbeAuthenticator {
   private readonly credentials: StoredCredential[] = []
   private readonly pending = new Map<string, PendingConditional>()
 
-  /** Never rejects: a refusal is an answer the page turns into a DOMException of that name. */
-  async handle (origin: string, request: ProbeRequest): Promise<ProbeAnswer> {
+  /** Never rejects: a refusal is an answer the page turns into a DOMException of that name. `scope` names the tab the request came from, so a conditional request belongs to it alone. */
+  async handle (origin: string, request: ProbeRequest, scope = ''): Promise<ProbeAnswer> {
     try {
-      if (request.kind === 'cancel') return this.cancel(request.requestId)
+      if (request.kind === 'cancel') return this.cancel(`${scope}:${request.requestId}`)
       const { mediation, publicKey } = parse(request.payload)
       if (request.kind === 'create') return { ok: true, value: this.create(origin, publicKey as unknown as CreateOptions) }
       const options = publicKey as unknown as GetOptions
-      if (mediation === 'conditional') return await this.conditional(origin, request.requestId, options)
+      if (mediation === 'conditional') return await this.conditional(origin, scope, request.requestId, options)
       return { ok: true, value: this.assert(origin, options, this.candidates(resolveRpId(origin, options.rpId), options)) }
     } catch (error) {
       if (error instanceof ProbeError) return { ok: false, name: error.domName, message: error.message }
@@ -174,15 +182,26 @@ export class WebauthnProbeAuthenticator {
 
   pendingCount (): number { return this.pending.size }
 
-  private cancel (requestId: string): ProbeAnswer {
-    this.pending.get(requestId)?.settle({ ok: false, name: 'AbortError', message: 'The operation was aborted.' })
-    this.pending.delete(requestId)
+  /** Ends every conditional request a tab holds, as when it navigates or closes. */
+  dropScope (scope: string): void {
+    for (const [key, wait] of [...this.pending]) {
+      if (wait.scope !== scope) continue
+      this.pending.delete(key)
+      wait.settle({ ok: false, name: 'AbortError', message: 'The operation was aborted.' })
+    }
+  }
+
+  private cancel (key: string): ProbeAnswer {
+    this.pending.get(key)?.settle({ ok: false, name: 'AbortError', message: 'The operation was aborted.' })
+    this.pending.delete(key)
     return { ok: true, value: {} }
   }
 
-  private conditional (origin: string, requestId: string, publicKey: GetOptions): Promise<ProbeAnswer> {
+  private conditional (origin: string, scope: string, requestId: string, publicKey: GetOptions): Promise<ProbeAnswer> {
     const rpId = resolveRpId(origin, publicKey.rpId)
-    return new Promise((settle) => { this.pending.set(requestId, { rpId, origin, publicKey, settle }) })
+    const key = `${scope}:${requestId}`
+    if (this.pending.has(key)) throw new ProbeError('InvalidStateError', 'A request with this id is already pending.')
+    return new Promise((settle) => { this.pending.set(key, { scope, rpId, origin, publicKey, settle }) })
   }
 
   private candidates (rpId: string, options: GetOptions): StoredCredential[] {

@@ -103,10 +103,10 @@ export function installWebauthnProbeShim (bridge: WebauthnProbeBridge, target: W
   }
 
   Object.defineProperty(container, 'create', {
-    value: function create (this: CredentialsContainer, options?: CredentialCreationOptions): Promise<Credential | null> {
+    value: async function create (this: CredentialsContainer, options?: CredentialCreationOptions): Promise<Credential | null> {
       const publicKey = options?.publicKey
-      if (publicKey === undefined) return Reflect.apply(originalCreate, this, [options]) as Promise<Credential | null>
-      return ask('create', {
+      if (publicKey === undefined) return await (Reflect.apply(originalCreate, this, [options]) as Promise<Credential | null>)
+      return await ask('create', {
         challenge: encode(publicKey.challenge), rp: publicKey.rp, user: { id: encode(publicKey.user.id), name: publicKey.user.name, displayName: publicKey.user.displayName },
         pubKeyCredParams: publicKey.pubKeyCredParams, excludeCredentials: descriptors(publicKey.excludeCredentials),
         authenticatorSelection: publicKey.authenticatorSelection, attestation: publicKey.attestation
@@ -115,10 +115,10 @@ export function installWebauthnProbeShim (bridge: WebauthnProbeBridge, target: W
     writable: true, configurable: true, enumerable: true
   })
   Object.defineProperty(container, 'get', {
-    value: function get (this: CredentialsContainer, options?: CredentialRequestOptions): Promise<Credential | null> {
+    value: async function get (this: CredentialsContainer, options?: CredentialRequestOptions): Promise<Credential | null> {
       const publicKey = options?.publicKey
-      if (publicKey === undefined) return Reflect.apply(originalGet, this, [options]) as Promise<Credential | null>
-      return ask('get', {
+      if (publicKey === undefined) return await (Reflect.apply(originalGet, this, [options]) as Promise<Credential | null>)
+      return await ask('get', {
         challenge: encode(publicKey.challenge), rpId: publicKey.rpId, allowCredentials: descriptors(publicKey.allowCredentials), userVerification: publicKey.userVerification
       }, options?.mediation, options?.signal)
     },

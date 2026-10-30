@@ -65,6 +65,8 @@ describe('the engine with no help', () => {
     })
     const capabilities = await call<Record<string, unknown>>(page, 'window.rp.capabilities()')
     const registration = await call<Outcome>(page, 'window.rp.register("alice", 4000)')
+    // The engine still holds the create above; a reload ends it so the get reaches the engine's own authenticator code.
+    await page.reload()
     const login = await call<Outcome>(page, 'window.rp.login(4000)')
     const fired = await app.evaluate(() => (globalThis as unknown as Record<string, { fired: number }>)['__selectWebauthnAccountSeen']?.fired)
     // Recorded in docs/planning/spike-results/webauthn-account-passkeys.md.

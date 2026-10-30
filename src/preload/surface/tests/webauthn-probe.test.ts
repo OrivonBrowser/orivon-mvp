@@ -74,6 +74,13 @@ describe('installWebauthnProbeShim', () => {
     expect(Reflect.get(target, Symbol.for('__orivonDevWebauthnShim'))).toBe(true)
   })
 
+  it('rejects, not throws, on a request that is malformed', async () => {
+    const { container } = install()
+
+    await expect(container.create({ publicKey: {} } as never)).rejects.toThrow()
+    await expect(container.get({ publicKey: {} } as never)).rejects.toThrow()
+  })
+
   it('rejects with the signal\'s reason when the page has already aborted', async () => {
     const { container } = install()
     const controller = new AbortController()
