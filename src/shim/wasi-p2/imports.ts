@@ -6,6 +6,7 @@ import type { WasiFs } from '../wasi/context.js'
 import type { SocketNet } from './addresses.js'
 import { type CliOptions, cliInterfaces, insecure, insecureSeed, monotonicClock, random, wallClock } from './basics.js'
 import { filesystemInterfaces } from './filesystem.js'
+import { LIBRARY_WASI_PACKAGES } from './glue-check.js'
 import { InputStream, IoError, OutputStream, Pollable, poll } from './io.js'
 import { socketInterfaces } from './sockets.js'
 
@@ -34,6 +35,20 @@ export function componentImports (options: ComponentHostOptions): Record<string,
     ...filesystemInterfaces(options.fs, options.preopens),
     ...(options.sockets === false ? {} : socketInterfaces(options.sockets))
   }
+}
+
+/**
+ * What a library linked into a component is given of its caller's imports: the interfaces `LIBRARY_WASI_PACKAGES` names, the very
+ * objects the caller holds, and nothing else. A library has no grants of its own, so the caller's files, command line and sockets
+ * are not passed on, whatever the caller was given.
+ */
+export function libraryImports (caller: Readonly<Record<string, Record<string, unknown>>>): Record<string, Record<string, unknown>> {
+  const given: Record<string, Record<string, unknown>> = {}
+  for (const [name, members] of Object.entries(caller)) {
+    const wasiPackage = /^wasi:([a-z][a-z0-9-]*)\//.exec(name)?.[1]
+    if (wasiPackage !== undefined && LIBRARY_WASI_PACKAGES.has(wasiPackage)) given[name] = members
+  }
+  return given
 }
 
 export { ASYNC_EXPORTS, ASYNC_IMPORTS } from './jco-output.js'

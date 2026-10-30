@@ -2779,6 +2779,30 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 
 ### S9-02 Library linking in the socketless component runner
 
+````
+PT-S9-02-1  A call that hands a large buffer to a linked library costs time in proportion to its size, on Windows and macOS, and the Worker's memory stays level over many calls
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     A component that links a library answers a call that passes up to a megabyte through the library in a time that grows with the size and no faster, and a thousand such calls leave the memory of the integration host where they found it
+  Why here:  The unit tests and the end-to-end spec call a library that hashes 256 KiB at most, in a fast headless run; a call copies its bytes into the library's memory and the answer out, and what that costs, and whether the library's memory is given back, only shows with the sizes a real library gets (a prover, a codec) on a real computer with the browser's other work running
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the test/apps/integrations/libraries site (component-site.mjs) served as library-component.eth by ORIVON_TEST_ETH_FIXTURES, and its standard, library and integration installed through the test build's hosting seam (install ['libhash-standard'], then ['hash', 'digest']). The seam's callProvided from the browser's developer console of the main process, and the task manager or Activity Monitor
+  Steps:     1. Start the host with the seam and call hex with 4 KiB, 64 KiB, 512 KiB and 1 MiB of bytes, twenty times each, noting the time of each series. 2. Note the memory of the integration host's process (the renderer named after library-component.eth) after the first call. 3. Make a thousand calls of hex with 64 KiB and note the memory again. 4. End the host with the seam and start it again, and repeat step 2
+  Expected:  The median time of a series grows about as fast as the size (a 1 MiB call under a second), every answer is the SHA-256 the platform gives for the same bytes, the memory after a thousand calls is within a few megabytes of the memory after the first, and a restarted host starts from the memory of the first call
+  Failure:   A time that grows faster than the size: the copy across the library's boundary does something worse than a copy. Memory that grows with the number of calls: a buffer is kept for each call, in the Worker or in the library's allocator. A restarted host with more memory than the first: the Worker was not ended
+  Evidence:  The four series of times with their medians, the three memory readings
+  Status:    open
+
+PT-S9-02-2  Removing the shared copy of a linked library from Libraries leaves the component that links it working
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     After the person presses Remove twice on the library a component links, in orivon://integrations, Libraries, the component still answers its calls, because it runs from the files its site was accepted with and not from the shared copy
+  Why here:  The unit tests give the host handler a pin and never a Libraries page, and the end-to-end spec never opens that page; only the two together show that what the person sees as a removal of a library does not reach the files a running component is held to
+  Setup:     As PT-S9-02-1, with the library installed (a row in Libraries that reads hash 0.1.0 and is used by 1 Web3site) and the host started once so that a call has been answered
+  Steps:     1. Open orivon://integrations, Libraries, and press Remove on the row that reads hash 0.1.0, then press it again to confirm. 2. Call hex through the seam with the bytes of "abc". 3. End the host with the seam and call hex again, so that it starts afresh. 4. Open Libraries again
+  Expected:  Both calls answer ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad. After step 3 the row is still absent, since nothing of a component's run puts a copy back, and no call failed
+  Failure:   A call fails unavailable after the removal: the host read the shared copy, or the removal reached the site's pinned files. A row that comes back: a run of the component kept a copy, which only a page of a site that declares the library does
+  Evidence:  A screenshot of the Libraries page before and after, and the two answers
+  Status:    open
+````
+
 ### S9-03 sqlite3.wasm as the first shared library
 
 ````
@@ -3566,6 +3590,33 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Evidence:  A screenshot of the table after steps 1, 3 and 5
   Status:    open
 ````
+
+### FX-59 The question put before a site loads from its server is held to the page, and only a load the tab started marks a page load
+
+````
+PT-FX-59-1  The question asked before a site loads from its server stays with the site's tab, on Windows and macOS
+  Added:     2026-10-30, FX-59, branch wip/int-FX-59
+  Check:     With the question "<name> now loads from its server" open, the tab does not leave the site on its own and a page it showed cannot start another, the question goes when the person takes the tab to another site, and a press of Load from the server after that changes no permission
+  Why here:  The unit tests feed the tab's navigation events by hand and the end-to-end specs run on Linux; whether the same events fire for a typed address, a back or forward step and a link on the holding page in the real window of each system, and whether the hold drops the page's own, is the system's
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, run through the headless launcher; a name whose site is served over HTTPS from a server nothing can check, the site given a broad network permission while its files were checked, and the Orivon load order set so its HTTPS server is tried
+  Steps:     1. Open the name; the holding page and the question appear. 2. Press Try again on the holding page and wait five seconds. 3. Type another site's address and press Enter. 4. Read the tab and the question. 5. Go back to the name and open the question again, then press Load from the server twice
+  Expected:  Step 2: the question is still open and the page did not reload. Step 3: the tab shows the other site and the question is gone, with no permission of the first site changed (read in Settings > Web3sites). Step 5: the site loads and the permissions left on are kept
+  Failure:   The question still drawn over the other site in step 4: it is not withdrawn. A reload in step 2: the hold does not reach this system's navigation. A permission of the first site changed after step 3
+  Evidence:  A screenshot after steps 2, 4 and 5 and the site's permissions before and after step 3
+  Status:    open
+
+PT-FX-59-2  A page load is marked from what the tab started, and a page cannot mark one, on Windows and macOS
+  Added:     2026-10-30, FX-59, branch wip/int-FX-59
+  Check:     Pressing Not now on the question for a site that loads from its server ends the asking until the person opens the site again, and neither a request the running page makes with a page's headers nor a frame of the site inside the page asks again; a reload, and an address typed for the site, ask again, also for a site whose entry is in a subdirectory
+  Why here:  The mark is claimed from the tab's start-of-navigation and redirect events; the unit tests feed those events by hand and the end-to-end specs run on Linux, so only a real window shows that each system fires them before the request and for the redirect to a subdirectory entry
+  Setup:     The same build, profile and site as the first test, plus a copy of the site whose manifest entry is in a subdirectory; the dev console of the running page for the forged requests
+  Steps:     1. Open the name and press Not now. 2. In the page's console run `fetch('/', { headers: { 'Upgrade-Insecure-Requests': '1', Accept: 'text/html' } })` and add a frame of the site to the page with `document.body.append(Object.assign(document.createElement('iframe'), { src: '/' }))`, then `location.href = '/'; window.stop(); fetch('/')` and `location.reload()` with a hold-style `beforeunload` that prevents it, each followed by a `fetch('/')`. 3. Read the tab. 4. Reload the tab. 5. Repeat steps 1 and 4 with the subdirectory copy
+  Expected:  Step 3: no question is drawn. Step 4: the question is drawn. Step 5: the question is drawn on the reload, and on the first open
+  Failure:   A question after step 2: a page can still mark its own request. No question after step 4 or 5: the tab's events did not reach the request (the redirect to the subdirectory entry is the likeliest)
+  Evidence:  A screenshot after steps 3, 4 and 5 and the line the holding page logs in the main log for each load
+  Status:    open
+````
+
 
 ### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
 

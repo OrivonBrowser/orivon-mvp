@@ -64,7 +64,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, underTest }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library'), underTest }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()

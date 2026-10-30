@@ -27,6 +27,27 @@ describe('watchCaller', () => {
     expect(gone.signal.aborted).toBe(true)
   })
 
+  it('with the origin the question is about, ends for a new page of another origin and not for a new page of the same', () => {
+    const contents = new Contents()
+    let now = 'https://pick.eth'
+    const caller = { window: () => undefined, stillOn: (origin: string) => origin === now, contents: () => contents }
+    const watch = watchCaller(caller, 'https://pick.eth')
+    contents.emit('did-navigate')
+    expect(watch.signal.aborted).toBe(false)
+    now = 'https://other.eth'
+    contents.emit('did-navigate')
+    expect(watch.signal.aborted).toBe(true)
+    watch.dispose()
+    expect(contents.listenerCount('did-navigate')).toBe(0)
+  })
+
+  it('with the origin, still ends when the contents go', () => {
+    const contents = new Contents()
+    const watch = watchCaller({ window: () => undefined, stillOn: () => true, contents: () => contents }, 'https://pick.eth')
+    contents.emit('destroyed')
+    expect(watch.signal.aborted).toBe(true)
+  })
+
   it('is already aborted for contents that were destroyed before the question was asked', () => {
     const contents = new Contents()
     contents.destroyed = true

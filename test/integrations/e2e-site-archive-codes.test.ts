@@ -97,7 +97,7 @@ it('carries a remembered code grant in the export, asks about it again on import
     const rows = await readRows(first)
     expect(rows.map((entry) => entry.id)).toEqual(['fs', 'r0', 'r1', 'r2'])
     expect(rows.map((entry) => entry.tag)).toEqual(['', 'ETH_NET_0_1', 'ETH_NET_0_1', SCORE])
-    expect(rows.slice(1).map((entry) => entry.risk)).toEqual(['Low', 'Medium', 'Low'])
+    expect(rows.slice(1).map((entry) => entry.risk)).toEqual(['Medium', 'Low', 'Low'])
     expect(rows.every((entry) => entry.on)).toBe(true)
     expect(rows[3]?.words).toBe('See what your Web3 Score provider says about other sites')
     expect(rows.some((entry) => entry.tag === 'WIDGET_0_1')).toBe(false)

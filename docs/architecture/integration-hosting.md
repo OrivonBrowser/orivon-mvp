@@ -275,6 +275,17 @@ afterwards never runs, and one changed before it is refused. The document's prel
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
+**Libraries.** A component may link libraries its site declares (`type: library`, whose `module` is a component and whose jco output sits
+beside it, as a component's does). Its world imports `orivon:lib/<name>@<version>`, a WIT interface, and the browser links it to the
+library declared as `lib.<name>@<version>`: the library is instantiated from its own output, in the component's Worker, and what it exports
+is handed to the component as that import. The library has its own memory and no grants of its own: it is given the clocks, the random
+numbers and the stream types of the component's host and nothing else, never its files, command line or sockets, and it cannot call a
+code. Its output is held and checked at the host's start as the component's is (each file against its leaf in the pin, the module against its
+declared hash), and an install refuses a library whose glue names a socket, a file, the command line, http or a code. A library is
+transpiled with nothing asynchronous (`jco transpile lib.wasm --name lib -o lib.p2 --instantiation async --async-mode sync --no-nodejs-compat`),
+because it answers where it is called; a function it exports that would answer later is refused when the component starts. A site that
+declares no library for an import leaves the component unstarted, with the id it lacks in the log.
+
 **Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
 
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer

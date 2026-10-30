@@ -18,6 +18,8 @@ export interface PlanGroup {
   readonly risk: number
   readonly section: Section
   readonly alreadyGranted: boolean
+  /** The person switched this group off in a question this visit, so it is not asked again until the visit ends. Absent when not. */
+  readonly declined?: boolean
 }
 
 export interface PlanCode {
@@ -83,6 +85,8 @@ export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, caller: CodeG
 export interface GrantContext {
   readonly askedAtInstall?: boolean
   readonly givenUnder?: GivenUnder
+  /** The answer is the person's to an `orivon.use` question: a group it offered that the answer leaves off is declined for the visit. */
+  readonly declineLeftOff?: boolean
 }
 
 /** One call to a code's function, with everything the browser (never the page) decided about it. */

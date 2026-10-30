@@ -108,7 +108,7 @@ describe('the integration bundle of an offering site', () => {
     const { userData, bundles, read } = await setup()
     await bundles.pin(await fetched(bundles, read))
     const root = join(userData, 'integrations', 'on-the-fly-bundles')
-    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(routes()), resolve: PUBLIC_RESOLVER, now: () => 6 })
+    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(routes()), resolve: PUBLIC_RESOLVER, now: () => 6, named: () => new Set() })
     expect(await apart.pinnedHash(ORIGIN)).toBeUndefined()
     await apart.pin(await fetched(apart, read))
     expect(existsSync(join(root, appRootDirectoryName(ORIGIN)))).toBe(true)

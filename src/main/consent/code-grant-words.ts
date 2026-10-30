@@ -71,14 +71,15 @@ const TAG_FITS = 40
 const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
-/** The rows of one code still to be asked: its groups not yet granted, or the one generic row when no module describes it. */
-function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean }> {
-  const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted)
+/** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
+function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
+  const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted && candidate.declined !== true)
   if (!entry.known || facts === undefined) {
     return [{
       row: { code: entry.code, group: undefined },
       choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code },
-      softened: false
+      softened: false,
+      base: UNKNOWN_RISK
     }]
   }
   return groups.map((group) => {
@@ -87,7 +88,8 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     return {
       row: { code: entry.code, group: group.id },
       choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code },
-      softened: risk !== base
+      softened: risk !== base,
+      base
     }
   })
 }
@@ -96,6 +98,8 @@ interface BuiltRow {
   readonly row: CodeGrantRow
   readonly choice: Omit<QuestionChoice, 'id'>
   readonly softened: boolean
+  /** The level the risk table gives the row, before any softening. */
+  readonly base: RiskLevel
   readonly entry: PlanCode
   readonly facts: CodeFacts | undefined
 }
@@ -106,12 +110,15 @@ function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningF
   return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening).map((item) => ({ ...item, entry, facts })))
 }
 
+/** Rows are listed broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands. */
+const RISK_ORDER: Readonly<Record<RiskLevel, number>> = { low: 0, medium: 1, high: 2, severe: 3 }
+
 /**
  * The question for a plan: only what is still to be asked (a code declined, a group already granted and a code with nothing
- * left have no row), each row on to start with. `softening` is the asker's facts, as `./grant-level.ts` reads them.
+ * left have no row), each row on to start with, the riskiest first by the table's own level. `softening` is the asker's facts, as `./grant-level.ts` reads them.
  */
 export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts): CodeGrantContent {
-  const built = builtRows(plan, factsOf, softening)
+  const built = builtRows(plan, factsOf, softening).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
   const asked = new Set(built.map((item) => item.entry.code))
   const titles = new Set(built.flatMap((item) => item.facts === undefined ? [] : [item.facts.title]))
   const one = asked.size === 1

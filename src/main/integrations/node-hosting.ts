@@ -2,7 +2,7 @@
 // component, or a data source that runs as a page): a way to start the host over the pinned bundle and reach the integration's
 // functions through its channel, and a way to end it that clears everything it kept.
 // Plain types: the pool of hosts and the channel behind them are wired where the install is (`../install/`).
-import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../contracts/index.js'
+import type { DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../contracts/index.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 
@@ -21,6 +21,8 @@ export interface NodeStart {
   readonly bundleHash: string
   /** Where the node's codes are read from. Absent, the browser's own standards; an install gives it those with the ones the site defines in the same step. */
   readonly registry?: NodeRegistry | undefined
+  /** The libraries the same install adds, which the node may link. */
+  readonly libraries?: readonly Integration[] | undefined
   /** The integration is installed already (an update): its test host has an identity of its own, so ending it clears nothing the installed one stored. */
   readonly underTest?: boolean | undefined
 }

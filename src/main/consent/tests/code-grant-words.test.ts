@@ -26,13 +26,47 @@ const level4 = { enabled: true, firstPriorityLevel4: true, anyWarning: false }
 const describe_ = (p: CodeGrantPlan, facts = plain) => describeCodeGrant('bisq.eth', p, factsOf, facts)
 
 describe('describeCodeGrant rows', () => {
-  it('makes one row per code and group, in the order asked, each on, with its words, code and the level of its risk', () => {
+  it('makes one row per code and group, each on, with its words, code and the level of its risk, the riskier first', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
     expect(content.choices).toMatchObject([
-      { id: 'r0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true },
-      { id: 'r1', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'medium', on: true }
+      { id: 'r0', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'medium', on: true },
+      { id: 'r1', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true }
     ])
-    expect(content.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }])
+    expect(content.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'broadcast' }, { code: 'ETH_NET_0_1', group: 'read' }])
+  })
+
+  describe('the order of the rows', () => {
+    const lows = Array.from({ length: 8 }, (_, index) => code(`WEB3_SCORE_0_${String(index + 1)}`, [group('read', 2), group('stats', 2)]))
+    const everyCode: FactsOf = () => NET
+    const drawn = (p: CodeGrantPlan, facts = plain) => describeCodeGrant('bisq.eth', p, everyCode, facts)
+    const asked = (...codes: PlanCode[]): string[] => drawn(plan(...codes)).choices.map((choice) => choice.message)
+
+    it('puts the broadest row first however late the page asked for it, so it is never below the fold of the list', () => {
+      const content = drawn(plan(...lows, code('ETH_NET_0_1', [group('sign', 8)])))
+      expect(content.choices[0]).toMatchObject({ message: 'words of sign', risk: 'high' })
+      expect(content.rows[0]).toEqual({ code: 'ETH_NET_0_1', group: 'sign' })
+      expect(content.choices).toHaveLength(17)
+    })
+
+    it('goes severe, high, medium, low, and keeps the order asked among rows of one level', () => {
+      expect(asked(code('A_0_1', [group('l1', 1), group('m1', 4)]), code('B_0_1', [group('h1', 8), group('l2', 1)]), code('C_0_1', [group('s1', 10), group('m2', 5), group('h2', 8)])))
+        .toEqual(['words of s1', 'words of h1', 'words of h2', 'words of m1', 'words of m2', 'words of l1', 'words of l2'])
+    })
+
+    it('counts a code no module describes among the medium rows, where it stands in the order asked', () => {
+      expect(asked(code('A_0_1', [group('l1', 1)]), code('XMR_0_1', []), code('B_0_1', [group('m1', 4)]))).toEqual(['Use XMR_0_1, a standard this browser does not describe', 'words of m1', 'words of l1'])
+    })
+
+    it('orders by the table\'s risk and not by the level the row is shown at, so a softened high row stays above the medium ones', () => {
+      const content = drawn(plan(code('A_0_1', [group('m1', 4), group('h1', 8)])), level4)
+      expect(content.choices.map((choice) => [choice.message, choice.risk])).toEqual([['words of h1', 'medium'], ['words of m1', 'medium']])
+    })
+
+    it('keeps each choice and its row in the same place', () => {
+      const content = drawn(plan(code('ETH_NET_0_1', [group('read', 2), group('sign', 8), group('broadcast', 4)]), code('XMR_0_1', [])))
+      expect(content.rows.map((row) => row.group ?? row.code)).toEqual(['sign', 'broadcast', 'XMR_0_1', 'read'])
+      expect(content.choices.map((choice) => choice.id)).toEqual(['r0', 'r1', 'r2', 'r3'])
+    })
   })
 
   it('names a row by position and never by the code, which may be 96 characters long', () => {
@@ -44,8 +78,8 @@ describe('describeCodeGrant rows', () => {
 
   it('says who answers, how well connected it is and who rated it, in the person\'s words', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
-    expect(content.choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
-    expect(content.choices[1]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
+    expect(content.choices[1]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+    expect(content.choices[0]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
   })
 
   it('says a provider can be chosen after allowing, when no provider is added yet', () => {
@@ -74,6 +108,15 @@ describe('describeCodeGrant rows', () => {
     expect(content.choices[0]?.message).toContain('a standard this browser does not describe')
   })
 
+  it('leaves out a group the person switched off this visit, and a code whose groups are all granted or switched off', () => {
+    const content = describe_(plan(
+      code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4, { declined: true })]),
+      code('WEB3_SCORE_0_1', [group('read', 2, { declined: true })]),
+      code('IPFS_0_1', [group('read', 2), group('stats', 2, { declined: true })])
+    ))
+    expect(content.rows).toEqual([{ code: 'IPFS_0_1', group: 'read' }])
+  })
+
   it('leaves out a declined code, a group already granted, and a code with nothing left to ask', () => {
     const content = describe_(plan(
       code('ETH_NET_0_1', [group('read', 2, { alreadyGranted: true }), group('broadcast', 4)]),
@@ -91,13 +134,13 @@ describe('describeCodeGrant levels', () => {
 
   it('draws a risk from the table at its level: 0-3 low, 4-6 medium, 7-9 high, 10 severe', () => {
     const content = describeCodeGrant('bisq.eth', hot, hotFactsOf, plain)
-    expect(content.choices.map((choice) => choice.risk)).toEqual(['low', 'high', 'severe'])
+    expect(content.choices.map((choice) => choice.risk)).toEqual(['severe', 'high', 'low'])
     expect(content.softened).toBe(false)
   })
 
   it('shows a high row as medium for a Level 4 site and says so; a severe row never softens', () => {
     const content = describeCodeGrant('bisq.eth', hot, hotFactsOf, level4)
-    expect(content.choices.map((choice) => choice.risk)).toEqual(['low', 'medium', 'severe'])
+    expect(content.choices.map((choice) => choice.risk)).toEqual(['severe', 'medium', 'low'])
     expect(content.softened).toBe(true)
   })
 
@@ -126,9 +169,9 @@ describe('describeCodeGrant words', () => {
   it('writes what each group learns in its own row, never among the lines under the message, and nothing for a code no module describes', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('XMR_0_1', [])))
     expect(content.choices.map((choice) => choice.detail)).toEqual([
-      expect.stringContaining('\nWhat it learns: the addresses and contracts this site asks about'),
       expect.stringContaining('\nWhat it learns: the transactions you send'),
-      'Nothing answers it yet.'
+      'Nothing answers it yet.',
+      expect.stringContaining('\nWhat it learns: the addresses and contracts this site asks about')
     ])
   })
 
@@ -151,7 +194,7 @@ describe('describeCodeGrant words', () => {
     const spec = normaliseSpec(codeGrantQuestion('bisq.eth', content, { level: undefined, badge: { level: 4, by: 'Attila' }, warnings }, []))
     expect(spec.facts).toEqual(['Warning from Kann: phishing (+1 more)'])
     expect(content.softened).toBe(false)
-    expect(spec.choices?.[1]?.risk).toBe('high')
+    expect(spec.choices?.[0]?.risk).toBe('high')
   })
 
   it('puts the warning before the line that says a row was softened', () => {
