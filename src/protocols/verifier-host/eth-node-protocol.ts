@@ -6,6 +6,12 @@
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
 export const MAX_ON_BEHALF_OF = 300
 
+/** The longest method name and the most parameters an Ethereum read may carry. */
+export const MAX_ETH_METHOD = 64
+export const MAX_ETH_PARAMS = 8
+/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
+export const MAX_ETH_RESULT_NODES = 100_000
+export const MAX_ETH_RESULT_DEPTH = 16
 /** The most Ethereum nodes the host is told of, the longest handle that names one, and the most arguments and the longest time one call to a node may carry. */
 export const MAX_ETH_PROVIDERS = 16
 export const MAX_ETH_HANDLE = 32

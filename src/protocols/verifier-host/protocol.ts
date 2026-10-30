@@ -8,15 +8,15 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-
+import type { NameOwnerAnswer } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 
+export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './eth-node-protocol.js'
-
-/** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
-export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
+export * from './name-owner-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -39,12 +39,6 @@ export const MAX_LOAD_ROWS = 64
 export const MAX_CROSS_CHECKS = 200
 export const MAX_CROSS_CHECK_DIFFERED = 16
 export const MAX_CROSS_CHECK_PATH = 512
-/** The longest method name and the most parameters an Ethereum read may carry. */
-export const MAX_ETH_METHOD = 64
-export const MAX_ETH_PARAMS = 8
-/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
-export const MAX_ETH_RESULT_NODES = 100_000
-export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
@@ -407,6 +401,8 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /** Who controls a `.eth` name and the IPNS key its contenthash names, read at the newest block the light client of the route has verified: what the shell records when an integration is added and compares at each check. */
+  | { readonly kind: 'name-owner', readonly name: string, readonly route?: TunnelRoute }
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -427,6 +423,7 @@ export interface HostReplies {
   /** `removed`: the chunk rows deleted. */
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
+  'name-owner': CodeReply<NameOwnerAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string
@@ -451,6 +448,7 @@ export type ToHost =
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
+  | CheckpointGiven
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -473,8 +471,7 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
-  /** A newer finalized checkpoint the light client verified, for the shell to store. */
-  | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
+  | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted
@@ -497,3 +494,4 @@ export type FromHost =
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
+  | CheckpointWanted

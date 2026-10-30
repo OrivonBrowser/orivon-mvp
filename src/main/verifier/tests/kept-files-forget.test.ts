@@ -42,7 +42,6 @@ function setup () {
     startHost: () => {},
     listeningGate: gate,
     supervisor: () => ({ request }) as unknown as HostSupervisor,
-    routeOf: () => ({}),
     choiceOf: () => ({}),
     profileOf: () => undefined,
     throughTunnel: () => false,

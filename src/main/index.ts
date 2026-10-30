@@ -61,6 +61,7 @@ import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
+import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
@@ -244,7 +245,7 @@ export function boot (runtime: Runtime): void {
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
-    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } })
+    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
     // The verifier host reads names through the Ethereum nodes in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)

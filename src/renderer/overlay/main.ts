@@ -21,7 +21,7 @@ if (bridge === undefined) {
 } else {
   const params = new URLSearchParams(location.search)
   const surface = params.get('surface')
-  document.body.dataset['surface'] = surface === 'menu' || surface === 'page' ? surface : 'panel'
+  document.body.dataset['surface'] = surface === 'menu' || surface === 'page' || surface === 'clear' ? surface : 'panel'
   document.body.dataset['overlay'] = bridge.name
 
   const overlay = createOverlay(bridge)

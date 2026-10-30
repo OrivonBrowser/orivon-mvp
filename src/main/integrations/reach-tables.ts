@@ -37,6 +37,11 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  'BTC_0_1.getAddresses': 'free',
+  'BTC_0_1.getAddressLists': 'free',
+  'BTC_0_1.buildTransaction': 'free',
+  'BTC_0_1.signTransaction': 'free',
+  'BTC_0_1.signMessage': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',
@@ -48,6 +53,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'CRYPTO_ACCESS_0_1.supported': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
+  'ETH_0_1.getAddresses': 'free',
+  'ETH_0_1.chainId': 'free',
+  'ETH_0_1.signMessage': 'free',
+  'ETH_0_1.signTypedData': 'free',
+  'ETH_0_1.signTransaction': 'free',
   'ETH_NET_0_1.chainId': 'free',
   'ETH_NET_0_1.blockNumber': 'free',
   'ETH_NET_0_1.getBalance': 'free',

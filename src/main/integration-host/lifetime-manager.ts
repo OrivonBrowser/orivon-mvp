@@ -39,7 +39,7 @@ export interface LifetimeManager extends IntegrationLifetime {
   start: (principal: Principal) => Promise<AcquireResult>
   /** Starts the host of every integration with Background execution, one after the other. Never rejects. A host that does not start is tried again each minute. */
   launch: () => Promise<void>
-  /** The integration's Background execution changed while its host ran: the host leaves, and starts again at once when it now has the grant. Never rejects. */
+  /** The integration's Background execution changed: a host that is up leaves, and one that now has the grant is started at once, unless the integration is failing. Never rejects. */
   applyBackground: (principal: Principal) => Promise<void>
   /** The pool's word on a host's life. */
   onEvent: (principal: Principal, event: HostEvent) => void
@@ -103,8 +103,11 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const unstarted = new Set<Principal>()
   let forgetting = false
   const applying = new Set<Principal>()
+  /** Whether the standards' providers exist, so a host can be started: the browser's launch or a first call says so. */
+  let launched = false
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {
     for (const listener of [...listeners]) {
@@ -190,7 +193,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       // A clean answer or a lapse with a host up is a host that works; a lapse with none up is a host that waits to be asked, or for the browser to start it.
       const up = deps.live?.(principal) ?? true
       step(principal, up ? 'recover' : 'lapse')
-      if (!up && deps.specOf(principal)?.background === true) void startBackground(principal)
+      if (!up && deps.specOf(principal)?.background === true) startBackground(principal).catch(logFailure)
     }
     announce(principal)
   })
@@ -232,11 +235,12 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         if (unstarted.delete(principal)) announce(principal)
         return
       }
-      void startBackground(principal)
+      startBackground(principal).catch(logFailure)
     }, RETRY_AFTER_MS)
   }
 
   async function start (principal: Principal): Promise<AcquireResult> {
+    launched = true
     const life = lifeOf(principal)
     life.lastUsed = now()
     step(principal, 'ask')
@@ -267,25 +271,28 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   return {
     start,
     async launch () {
+      launched = true
       const specs = deps.installed().flatMap((principal) => deps.specOf(principal) ?? [])
       for (const principal of wakesAtLaunch(specs)) await startBackground(principal)
     },
     async applyBackground (principal) {
-      const life = lives.get(principal)
-      if (life === undefined || applying.has(principal)) return
+      if (applying.has(principal)) return
       applying.add(principal)
       try {
-        stopTimer(life)
-        step(principal, 'sleep')
-        try {
-          await deps.pool.sleep(principal)
-        } catch (error) {
-          log(`[integration-host] ${principal} did not stop for its new background setting: ${String(error)}`)
+        if (deps.live?.(principal) ?? lives.has(principal)) {
+          const life = lifeOf(principal)
+          stopTimer(life)
+          step(principal, 'sleep')
+          try {
+            await deps.pool.sleep(principal)
+          } catch (error) {
+            log(`[integration-host] ${principal} did not stop for its new background setting: ${String(error)}`)
+          }
         }
       } finally {
         applying.delete(principal)
       }
-      if (deps.specOf(principal)?.background === true) await startBackground(principal)
+      if (launched && deps.specOf(principal)?.background === true && strikes.failing(principal) === undefined) await startBackground(principal)
     },
     onEvent (principal, event) {
       switch (event.kind) {

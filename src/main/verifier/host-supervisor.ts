@@ -32,6 +32,8 @@ export interface SupervisorEvents extends ProcessEvents {
   codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
   codeCancel?: (id: number) => void
+  /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -131,6 +133,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'code-cancel': events.codeCancel?.(message.id); break
       case 'gather-call': events.gatherCall?.(message); break
       case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return

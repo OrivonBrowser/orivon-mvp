@@ -1,0 +1,78 @@
+// Who publishes a site's integrations, as far as this browser can tell, and what a change of publisher does. A baseline is read
+// when an integration is added and is the only thing a later read is compared with: the site's own pin moves with every update the
+// person accepts, so it cannot say who the publisher was.
+
+/**
+ * What stands for the publisher of a name. `ens`: the account that controls the name (the owner the registry names, or, when the
+ * name is wrapped, the owner the wrapper names) and, when the name's contenthash is an IPNS key, that key. `fixed`: an address that
+ * is its own content, so nobody can publish under it later. `unobservable`: an https or http address, whose publisher this build
+ * cannot read, so nothing is compared.
+ */
+export type Publisher =
+  | { readonly kind: 'ens', readonly owner: string, readonly key?: string }
+  | { readonly kind: 'fixed' }
+  | { readonly kind: 'unobservable' }
+
+/** What a read of the publisher came to. `block` is the block it was proven at, when the read was of a chain. */
+export type PublisherRead =
+  | { readonly ok: true, readonly publisher: Publisher, readonly block?: number }
+  | { readonly ok: false, readonly reason: string }
+
+/** `same`: nothing changed. `changed`: another account or key. `unrecorded`: the integration was added with no baseline. `unread`: no proven read could be taken, which says nothing either way. */
+export type PublisherVerdict = 'same' | 'changed' | 'unrecorded' | 'unread'
+
+/** Why an integration was stopped. */
+export type StopReason = 'new-publisher' | 'not-recorded'
+
+/** An integration that waits for the person: when it was stopped, and what the read that stopped it saw. */
+export interface PublisherStop {
+  readonly reason: StopReason
+  /** Milliseconds since the epoch. */
+  readonly at: number
+  readonly seen?: Publisher
+}
+
+/** What the health card says of a stopped integration, after "Needs your OK: ". */
+export const STOP_WORDS: Readonly<Record<StopReason, string>> = {
+  'new-publisher': 'new publisher',
+  'not-recorded': 'publisher not recorded'
+}
+
+const ADDRESS = /^0x[0-9a-f]{40}$/
+const IPNS_KEY = /^[A-Za-z0-9._-]{1,128}$/
+
+/** Whether `value` is a publisher as this module writes one: a lower-case account address, a key of bounded text, or a kind with nothing more. */
+export function isPublisher (value: unknown): value is Publisher {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (record['kind'] === 'fixed' || record['kind'] === 'unobservable') return keys.length === 1
+  if (record['kind'] !== 'ens') return false
+  const { owner, key } = record
+  if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key')) return false
+  return typeof owner === 'string' && ADDRESS.test(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
+}
+
+const SAME_KEY = (baseline: Publisher, read: Publisher): boolean => baseline.kind === 'ens' && read.kind === 'ens' && baseline.key === read.key
+
+/**
+ * Whether the publisher read now is the one recorded. A baseline of another kind than the read is a change; a read that could not be
+ * proven is neither. Only an account or a key that differs is a change: the content behind a name moves with every update.
+ */
+export function judgePublisher (baseline: Publisher | undefined, read: PublisherRead): PublisherVerdict {
+  if (baseline === undefined) return 'unrecorded'
+  if (!read.ok) return 'unread'
+  const now = read.publisher
+  if (baseline.kind !== now.kind) return 'changed'
+  if (baseline.kind === 'ens' && now.kind === 'ens') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
+  return 'same'
+}
+
+const shortOf = (text: string): string => text.length <= 14 ? text : `${text.slice(0, 8)}…${text.slice(-4)}`
+
+/** A publisher the way the person is told it, in a sentence that begins with a noun. */
+export function publisherWords (publisher: Publisher): string {
+  if (publisher.kind === 'fixed') return 'an address that is its own content'
+  if (publisher.kind === 'unobservable') return 'a site whose publisher this browser cannot read'
+  return `the account ${shortOf(publisher.owner)}${publisher.key === undefined ? '' : ` with the key ${shortOf(publisher.key)}`}`
+}

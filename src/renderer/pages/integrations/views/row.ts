@@ -12,7 +12,7 @@ import type { IntegrationGroup, IntegrationRow, PageContext } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
 
-const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', failing: 'danger', off: 'idle' } as const
+const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
 function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })
@@ -25,6 +25,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   link.dataset['focus'] = `${rowKey(row)}:name`
   return h('div', { className: 'row-main' }, link,
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }),
+    row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     blockListCell(row, ctx))
 }
 

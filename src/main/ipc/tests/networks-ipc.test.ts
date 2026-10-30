@@ -97,6 +97,28 @@ describe('registerNetworksIpc', () => {
     expect(open).toHaveBeenCalledTimes(1)
   })
 
+  it('hands Review and Remove on a card to main by the row id, after the reply, and only from the popup itself', async () => {
+    const act = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, () => {}, act)
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'review' })
+    expect(act).not.toHaveBeenCalled()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act.mock.calls).toEqual([['https://site.example#node', 'review']])
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'remove' }, OTHER_FRAME)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not hand over an action it does not know, an id that is not text, or one that is too long', async () => {
+    const act = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, () => {}, act)
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'delete-everything' })
+    await dispatch({ type: 'integrationAction', id: 42, action: 'review' })
+    await dispatch({ type: 'integrationAction', id: 'x'.repeat(5000), action: 'review' })
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act).not.toHaveBeenCalled()
+  })
+
   it('resizes only to a finite height', async () => {
     const heights = vi.fn()
     registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), heights, () => {}, noTimers)

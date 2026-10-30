@@ -227,7 +227,7 @@ export class InputStream {
     if (this.#buffered.length > 0) return this.#take(len)
     if (this.#error !== undefined) throw this.#error
     if (this.#ended) throw CLOSED
-    void this.#fill()
+    void this.#fill() // orivon:floating-ok -- a failure of the source is kept in #error for the next read, not thrown
     return new Uint8Array(0)
   }
 

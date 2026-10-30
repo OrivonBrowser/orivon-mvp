@@ -21,7 +21,7 @@ import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTu
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { ethTestnetsConfig } from './testnet-config.js'
-import { ethTestSeam } from './test-seam.js'
+import { asksBeaconServers, ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
 
@@ -79,7 +79,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
   const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
-  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(seam === undefined && { get: async (url: string) => await beaconJson(url) }) }) : undefined
+  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
   // Read last, with nothing awaited after it: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.

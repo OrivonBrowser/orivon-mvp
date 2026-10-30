@@ -1,0 +1,34 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const WALLET = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..')
+const BTC = join(WALLET, 'btc')
+
+const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true })
+  .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+  .map((entry) => join(dir, entry.name))
+
+function importsOf (file: string): string[] {
+  const text = readFileSync(file, 'utf8')
+  return [...text.matchAll(/(?:^|\n)\s*(?:import|export)\b[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g), ...text.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]/g)].map((match) => match[1] ?? '')
+}
+
+describe('what the Bitcoin folder imports', () => {
+  it('reads its own files', () => {
+    expect(sources(BTC).length).toBeGreaterThanOrEqual(10)
+  })
+
+  it('is its own files, the pinned noble and scure packages, and the wallet types it implements', () => {
+    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list)\.js|\.\.\/sign-payloads\/btc\.js)$/
+    for (const file of sources(BTC)) {
+      for (const specifier of importsOf(file)) expect(specifier, `${relative(WALLET, file)} imports ${specifier}`).toMatch(allowed)
+    }
+  })
+
+  it('is what the signing handler may use of the folder, and the key layer for the one place a key is derived', () => {
+    const allowed = /^(?:@scure\/(?:base|btc-signer)|\.\.\/keys\/secp256k1\.js|\.\.\/btc\/[\w-]+\.js|\.\.\/account\.js)$/
+    for (const specifier of importsOf(join(WALLET, 'sign-payloads', 'btc.ts'))) expect(specifier).toMatch(allowed)
+  })
+})

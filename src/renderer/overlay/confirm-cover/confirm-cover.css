@@ -1,0 +1,3 @@
+/* The wash: black at 45% over the whole tab area, on a view with no backing colour of its own. */
+body[data-overlay='confirm-cover'] { background: rgba(0, 0, 0, 0.45); cursor: default; }
+body[data-overlay='confirm-cover'] #scroll, body[data-overlay='confirm-cover'] #content { background: transparent; }

@@ -18,6 +18,7 @@ import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
 import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
+import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -77,7 +78,8 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   usedBySection,
   updatesSection,
   privateWindowsSection,
-  actionsSection
+  actionsSection,
+  runnerSection
 ]
 
 const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)
