@@ -2,6 +2,7 @@
 // is refused; nothing here writes a file or reads the clock. A row is addressed by its id and its key.
 
 import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
@@ -37,6 +38,8 @@ export interface NewBuiltIn {
   readonly name: string
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The shared library a `library` row states, by id, version and hash. */
+  readonly library?: LibraryRef
   /** Where the row starts when the person has no remembered choice for it; `position` is a place in the one list of a one-list type (`ONE_LIST_TYPES`). */
   readonly state?: EntryState
   readonly position?: number
@@ -158,7 +161,7 @@ function commit (entries: readonly IntegrationEntry[], type: IntegrationType, ke
 }
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library'>
 
 /** Who the new row is, or why it cannot be a row of this type and key. */
 function identityOf (input: NewEntry, type: IntegrationType): Identity | RegistryRefusal {
@@ -169,7 +172,8 @@ function identityOf (input: NewEntry, type: IntegrationType): Identity | Registr
       name: input.name,
       builtIn: true,
       ...(input.provides === undefined ? {} : { provides: input.provides }),
-      ...(input.uses === undefined ? {} : { uses: input.uses })
+      ...(input.uses === undefined ? {} : { uses: input.uses }),
+      ...(input.library === undefined ? {} : { library: input.library })
     }
   }
   const { declaration, origin } = input
