@@ -4,6 +4,8 @@
 import { app, session, type BaseWindow } from 'electron'
 import { deleteLocalFileData } from '../local-files/delete-local-file-data.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, pinCoverageFor } from '../../loader/electron/serve.js'
+import { installedSources } from '../verifier/installed-sources.js'
+import { sourceLevelOf } from '../verifier/source-level.js'
 import { loadChoices, loadOrderInUse, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
@@ -58,12 +60,14 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, workersDropped: siteWorkersDropped } },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx) },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },
     // The proxy's address is set from the tunnel menu as Settings sets it: through the same store, so it is checked, saved and followed the same way.
-    proxySetup(ctx, services.settings))
+    proxySetup(ctx, services.settings),
+    // The tunnel popover opened for a tab reads and sets the tab's own choice: the same call a test seam makes, so nothing else decides it.
+    { choiceOf: (id) => { const record = tabs.record(id); return record === undefined ? undefined : { choice: record.tunnelChoice } }, set: (id, choice) => { tabs.setTunnelChoice(id, choice) } })
 
   // The networks list is a panel inside this window rather than a second one -- ../networks/networks-panel.ts.
   // The card of an integration that does not work has a button into the Integrations page, at its Health view.
@@ -116,6 +120,11 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     (url) => {
       siteInfo.close()
       openFromActiveTab(tabs, url)
+    },
+    // The "Change the order for every site" link: a page of the shell, which the popover gives way to.
+    (page, path) => {
+      siteInfo.close()
+      tabs.openInternal(page, path)
     },
     dirname
   )

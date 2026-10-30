@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -12,7 +12,8 @@ function group (key: string, extra: Partial<IntegrationGroup> = {}): Integration
 
 const SNAPSHOT: Snapshot = {
   rows: [row('b', 'IPFS_0_1', 1), row('a', 'IPFS_0_1', 0), row('a', 'SWARM_0_1', 0), row('c', 'x', 0, { type: 'tunnel' })],
-  groups: [group('IPFS_0_1'), group('SWARM_0_1'), group('x', { type: 'tunnel' })]
+  groups: [group('IPFS_0_1'), group('SWARM_0_1'), group('x', { type: 'tunnel' })],
+  gaps: []
 }
 
 describe('the sidebar counts and the groups of a type', () => {
@@ -32,14 +33,92 @@ describe('the sidebar counts and the groups of a type', () => {
   })
 })
 
+describe('the places of the load order the page holds', () => {
+  const gathering = (id: string, key: string, order: number): IntegrationRow => row(id, key, order, { type: 'data-gathering' })
+
+  it('are the rows, and each gap main keeps as an Off placeholder named for its record type', () => {
+    const snapshot: Snapshot = {
+      rows: [gathering('builtin:load-owner', 'contenthash', 0), gathering('builtin:load-https', 'https', 2)],
+      groups: [],
+      gaps: [{ id: 'builtin:no-source-arw', key: 'arw', order: 1 }, { id: 'builtin:no-source-magnet', key: 'magnet', order: 3 }]
+    }
+    const sources = loadSources(snapshot)
+    expect(sources.map((each) => `${each.id}:${each.order}`)).toEqual(['builtin:load-owner:0', 'builtin:load-https:2', 'builtin:no-source-arw:1', 'builtin:no-source-magnet:3'])
+    expect(sources.slice(2)).toMatchObject([{ name: 'Arweave', type: 'data-gathering', state: 'off', placeholder: true }, { name: 'Torrent', state: 'off', placeholder: true }])
+    expect(sources[0]?.placeholder).toBeUndefined()
+  })
+
+  it('are only the rows before the page has any gap', () => {
+    expect(loadSources({ rows: [], groups: [], gaps: [] })).toEqual([])
+  })
+})
+
 describe('needsAttention', () => {
   it('is true for a row that needs setup or fails, and false for one that is off, starting or working', () => {
-    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [] })
+    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ health: { status: 'needs-setup', reason: 'no node' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'failing', reason: 'x' } }))).toBe(true)
     expect(needsAttention(with_({ health: { status: 'starting' } }))).toBe(false)
     expect(needsAttention(with_({}))).toBe(false)
     expect(needsAttention(with_({ state: 'off', health: { status: 'needs-setup' } }))).toBe(false)
+  })
+
+  it('is true for a row Orivon turned off, off or not, since the Health view has a card for it', () => {
+    const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
+    expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
+    expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
+  })
+})
+
+describe('the cards of the Health view', () => {
+  const snapshot = (rows: IntegrationRow[], groups: IntegrationGroup[] = []): Snapshot => ({ rows, groups, gaps: [] })
+
+  it('has one card for each integration that is not working, whatever number of keys it answers', () => {
+    const rows = [
+      row('a', 'IPFS_0_1', 0, { health: { status: 'needs-setup', reason: 'no IPFS node' } }),
+      row('a', 'SWARM_0_1', 0, { health: { status: 'needs-setup', reason: 'no IPFS node' } }),
+      row('b', 'IPFS_0_1', 1)
+    ]
+    expect(problemRows(snapshot(rows)).map((each) => each.id)).toEqual(['a'])
+    expect(problemRows(snapshot([row('b', 'k', 0), row('c', 'k', 1, { state: 'off', health: { status: 'off' } })]))).toEqual([])
+  })
+
+  it('lists what Orivon turned off first, then what fails, then what needs setup', () => {
+    const rows = [
+      row('setup', 'k', 0, { health: { status: 'needs-setup', reason: 'x' } }),
+      row('failing', 'k', 1, { health: { status: 'failing', reason: 'y', since: 1 } }),
+      row('revoked', 'k', 2, { turnedOff: 'It sent addresses away.' })
+    ]
+    expect(problemRows(snapshot(rows)).map((each) => each.id)).toEqual(['revoked', 'failing', 'setup'])
+  })
+
+  it('names a card by the type in the words a person says', () => {
+    expect(typeNoun('network-node')).toBe('Network node')
+    expect(typeNoun('web3-score')).toBe('Web3 Score provider')
+  })
+
+  it('offers the built-in instead for an installed row that can go back, and Find one for a code nobody answers', () => {
+    const installed = row('https://s.example#n', 'ETH_NET_0_1', 0, { builtIn: false, site: 's.example', health: { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' } })
+    const data = snapshot([installed, row('builtin:helios', 'ETH_NET_0_1', 1)], [group('ETH_NET_0_1', { canGoBack: true }), group('BTC_NET_0_1', { canGoBack: true })])
+    const card = healthCard(installed, data, false, true)
+    expect(card).toMatchObject({ typeWords: 'Network node', words: 'Needs setup: no Ethereum node', findCode: 'ETH_NET_0_1_READONLY', remove: false })
+    expect(card.goBack.map((each) => each.key)).toEqual(['ETH_NET_0_1'])
+    expect(card.since).toBeUndefined()
+    expect(healthCard(installed, data, false, false).findCode).toBeNull()
+  })
+
+  it('offers no way back for a built-in, and says since when a row fails', () => {
+    const builtIn = row('builtin:ipfs-node', 'IPFS_0_1', 0, { health: { status: 'failing', reason: 'It stopped', since: 1_700_000_000_000 } })
+    const card = healthCard(builtIn, snapshot([builtIn], [group('IPFS_0_1', { canGoBack: true })]), false, true)
+    expect(card).toMatchObject({ words: 'Failing: It stopped', since: 1_700_000_000_000, goBack: [], findCode: null, remove: false })
+  })
+
+  it('reads Turned off by Orivon with Remove and nothing else, for an installed row in a normal window', () => {
+    const revoked = row('https://s.example#n', 'k', 0, { builtIn: false, turnedOff: 'It sent addresses away.', health: { status: 'needs-setup', reason: 'no node', code: 'X' } })
+    const data = snapshot([revoked], [group('k', { canGoBack: true })])
+    expect(healthCard(revoked, data, false, true)).toMatchObject({ words: 'Turned off by Orivon: It sent addresses away.', goBack: [], findCode: null, remove: true })
+    expect(healthCard(revoked, data, true, true).remove).toBe(false)
+    expect(healthCard({ ...revoked, builtIn: true }, data, false, true).remove).toBe(false)
   })
 })
 

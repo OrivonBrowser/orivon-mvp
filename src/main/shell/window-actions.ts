@@ -2,6 +2,7 @@
 // collection: opening one popover closes the others, and a tab can be sent to
 // another window. Assembled per window from the pieces window.ts made.
 import { isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
+import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import type { ShellActions } from '../ipc/ipc.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../os/share-commands.js'
 import { realShareDeps } from '../os/share-runner.js'
@@ -13,6 +14,7 @@ import { runChromeAction } from './chrome-actions.js'
 import { createPressStamps } from './press-stamps.js'
 import type { ShellServices } from './shell-services.js'
 import { tabDragActions } from './tab-drag-actions.js'
+import { addressOfFrontTab, openingAddressOf, tabForTunnelPopover } from './tunnel-popover-tab.js'
 import { moveToNewWindow, moveToWindow } from './tab-move.js'
 import { closeOthers, closeToRight, duplicateTab, newTabToRight, tabMenuFlags, toggleMute, togglePin } from './tab-commands.js'
 import { sleepBackgroundTab } from '../memory-saver/sleep-command.js'
@@ -51,6 +53,17 @@ export function shellActions (parts: WindowParts): ShellActions {
   const { entry, services, panels, closeOverlays, openWindow, topHeight, area } = parts
   const { tabs, window } = entry
   const presses = createPressStamps()
+  /** A press of the tunnel button that waits for its tab's keyboard (`TabManager.keyboard`). No list is drawn while it waits, so a second press of the button in that time is the same press again, not a close. */
+  let waitingList: { readonly tabId: string, readonly cancel: (() => void) | undefined } | undefined
+  const openingAddress = openingAddressOf(tabs)
+  /** A popup opened on a tab whose first page has not committed keeps the keyboard when that page takes it as it commits. */
+  const holdForArrival = (): void => {
+    const state = tabs.getState()
+    const front = state.tabs.find((tab) => tab.id === state.activeTabId)
+    const contents = front?.url === '' ? tabs.liveWebContents(front.id) : undefined
+    if (contents !== undefined) panels.siteInfo.holdAgainstArrival(contents)
+  }
+  const aboutTab = (): string | undefined => tabForTunnelPopover(tabs.getState(), (id) => tabs.partitionOf(id), isOriginServedFromCacheSync, openingAddress)
 
   const showTabMenuFor = (id: string): void => {
     const { tabs: all } = tabs.getState()
@@ -102,11 +115,32 @@ export function shellActions (parts: WindowParts): ShellActions {
     },
     openSiteInfo: (anchor, page, url) => {
       const pressedAt = presses.take(page)
-      const origin = url === undefined ? undefined : isolationKeyFromUrl(url) ?? undefined
+      // The tunnel button of a new tab, and of a tab that carries a tunnel choice, is about the tab: no website has an origin to be about.
+      const tabId = page === 'tunnels' ? aboutTab() : undefined
+      if (tabId !== undefined) {
+        if (waitingList?.tabId === tabId) return
+        waitingList?.cancel?.()
+        waitingList = undefined
+        // A new tab's page takes the keyboard in its first moments and would close a list that is open by then, so the list opens once the tab's keyboard is placed.
+        const cancel = tabs.keyboard.whenPlaced(tabId, () => {
+          waitingList = undefined
+          if (aboutTab() !== tabId) return
+          panels.networks.close()
+          closeOverlays()
+          panels.siteInfo.toggleTab(anchor, tabId, pressedAt)
+          holdForArrival()
+        })
+        if (cancel !== undefined) waitingList = { tabId, cancel }
+        return
+      }
+      // A tab whose first page has not committed has no address to send: the button is about the one it is opening, as it is once the page has come.
+      const address = url !== undefined && url !== '' ? url : page === 'tunnels' ? addressOfFrontTab(tabs.getState(), openingAddress) : undefined
+      const origin = address === undefined ? undefined : isolationKeyFromUrl(address) ?? undefined
       if (origin === undefined) return // no canonical origin -- nothing this popup can show
       panels.networks.close()
       closeOverlays()
       panels.siteInfo.toggle(anchor, origin, page, pressedAt)
+      if (page === 'tunnels') holdForArrival()
     },
     runCommand: (id) => { services.commands.run(id, entry) },
     act: (name, payload) => runChromeAction(name, payload, { window: entry, services, takePress: (button) => presses.take(button) }),

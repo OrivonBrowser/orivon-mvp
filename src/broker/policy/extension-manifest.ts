@@ -3,10 +3,11 @@
 // decide what Orivon actually loads, and describe the install prompt in
 // words.
 //
-// The `orivon` manifest key is refused, not parsed: Orivon does not grant
-// extensions its own permissions yet.
+// The `orivon` manifest key is read for the standard codes an extension asks
+// for (./extension-orivon-key.ts) and refused when it asks for anything else.
 
 import { isArray, isString, ownProperty } from './own-property.js'
+import { readOrivonKey } from './extension-orivon-key.js'
 import { PERMISSION_WORDS, friendlyHost, hostWords, isAllSitesPattern } from './extension-permission-words.js'
 
 export interface ExtensionManifestFacts {
@@ -42,17 +43,15 @@ export interface ExtensionManifestFacts {
   readonly usesScripting: boolean
   readonly hasKey: boolean
   readonly updateUrl?: string
-  /** Whether a top-level `orivon` key is present. Always false on a value
-   * this file actually returns as facts -- see readExtensionManifest's own
-   * doc for why the field still exists. */
+  /** Whether a top-level `orivon` key is present: it is then valid, a list of standard codes. */
   readonly orivonKey: boolean
+  /** Sorted, unique: the standard codes `orivon.codes` asks for, none when the key is absent. The person is asked about them when the extension is installed. */
+  readonly requestedCodes: readonly string[]
 }
 
 export type ExtensionManifestResult =
   | { readonly ok: true, readonly facts: ExtensionManifestFacts }
   | { readonly ok: false, readonly reason: string }
-
-const ORIVON_KEY_REFUSAL = 'Orivon permissions are not supported yet'
 
 /** `sandbox.pages` beyond this many entries is refused outright, never
  * silently truncated: `isSandboxPageUrl` (vendor/electron-chrome-
@@ -173,8 +172,8 @@ export function readExtensionManifest (raw: unknown): ExtensionManifestResult {
   const webAccessible = Object.hasOwn(raw, 'web_accessible_resources')
   const hasKey = ownProperty(raw, 'key', isString) !== undefined
   const orivonKey = Object.hasOwn(raw, 'orivon')
-
-  if (orivonKey) return { ok: false, reason: ORIVON_KEY_REFUSAL }
+  const requested = orivonKey ? readOrivonKey((raw as Record<string, unknown>).orivon) : { ok: true as const, codes: [] }
+  if (!requested.ok) return { ok: false, reason: requested.reason }
 
   const sandboxSection = ownProperty(raw, 'sandbox', (v): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v))
   const sandboxPages = sandboxSection === undefined ? [] : stringArray(ownProperty(sandboxSection, 'pages', isArray))
@@ -197,7 +196,8 @@ export function readExtensionManifest (raw: unknown): ExtensionManifestResult {
     usesScripting: apiPermissions.includes('scripting') || optionalApiPermissions.includes('scripting'),
     hasKey,
     ...(updateUrl === undefined ? {} : { updateUrl }),
-    orivonKey: false
+    orivonKey,
+    requestedCodes: requested.codes
   }
   return { ok: true, facts }
 }
@@ -370,16 +370,20 @@ const TITLE_BY_SOURCE: Record<ExtensionInstallSource, (name: string) => string> 
   store: (name) => `Add "${name}" to Orivon?`
 }
 
+/** The most lines of the standards an extension asks for that the question lists before saying how many more there are. */
+const MAX_LISTED_CODE_LINES = 8
+
 /**
- * The install prompt's words for `facts`, from `source`. Host access is
- * described in Chrome's own wording; the Web3 line always follows it,
+ * The install prompt's words for `facts`, from `source`. `codeLines` is what the codes in `facts.requestedCodes` mean in plain
+ * words (main words them from the standards it holds, so this file stays free of the registry): they follow the API permissions.
+ * Host access is described in Chrome's own wording; the Web3 line always follows it,
  * because an extension with any host access also runs on sites opened from a Web3 name or network, which
  * share the default session with it, and on Web3sites the person has given
  * permissions to while they are delivered from the network -- but not on a
  * Web3site kept offline, which runs in its own session partition, where no
  * extension loads.
  */
-export function describeExtensionInstall (facts: ExtensionManifestFacts, source: ExtensionInstallSource): ExtensionInstallDescription {
+export function describeExtensionInstall (facts: ExtensionManifestFacts, source: ExtensionInstallSource, codeLines: readonly string[] = []): ExtensionInstallDescription {
   const lines: string[] = []
   const hasHostAccess = facts.hostPatterns.length > 0
   const allSites = facts.hostPatterns.some(isAllSitesPattern)
@@ -395,6 +399,12 @@ export function describeExtensionInstall (facts: ExtensionManifestFacts, source:
   }
   for (const [name, line] of Object.entries(PERMISSION_WORDS)) {
     if (!NAMED_ABOVE.has(name) && facts.apiPermissions.includes(name)) lines.push(line)
+  }
+
+  if (codeLines.length > 0) {
+    const shown = codeLines.slice(0, MAX_LISTED_CODE_LINES)
+    const rest = codeLines.length - shown.length
+    lines.push(...(lines.length > 0 ? [''] : []), 'It uses these from Orivon:', ...shown.map((line) => `- ${line}`), ...(rest > 0 ? [`- and ${String(rest)} more`] : []))
   }
 
   const optional = describeOptionalAccess(facts)
@@ -434,13 +444,14 @@ const WARNING_API_PERMISSIONS = new Set([...NAMED_ABOVE, ...Object.keys(PERMISSI
 /**
  * True when an update from `previous` to `next` must re-prompt before the
  * new version runs: `next.hostPatterns` reaches somewhere `previous` did
- * not, or `next` adds a required API permission that carries an install
- * warning line above. Optional permissions are excluded on purpose -- an
+ * not, `next` asks for a standard code `previous` did not, or `next` adds a
+ * required API permission that carries an install warning line above. Optional permissions are excluded on purpose -- an
  * extension does not hold one until it actually requests it at runtime,
  * which is its own prompt, not an update-time one.
  */
 export function updateRequiresConsent (previous: ExtensionManifestFacts, next: ExtensionManifestFacts): boolean {
   if (!isSubsetOf(next.hostPatterns, previous.hostPatterns)) return true
+  if (!isSubsetOf(next.requestedCodes, previous.requestedCodes)) return true
   const addedWarningPermission = next.apiPermissions.some(
     (name) => WARNING_API_PERMISSIONS.has(name) && !previous.apiPermissions.includes(name)
   )

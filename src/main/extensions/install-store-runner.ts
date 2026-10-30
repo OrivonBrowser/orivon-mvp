@@ -21,9 +21,9 @@ import { storeCrxDownloadUrl, storeTestPublisherKeyHash } from './store-download
  * describe a permission, so a held-back update's registered reason and a
  * store install's prompt never disagree about what a given permission
  * means. */
-function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts): string {
-  const before = new Set(describeExtensionInstall(previous, 'store').detail.split('\n'))
-  const added = describeExtensionInstall(next, 'store').detail.split('\n').filter((line) => line !== '' && !before.has(line))
+function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts, ctx: InstallContext): string {
+  const before = new Set(describeExtensionInstall(previous, 'store', ctx.codeGrants?.wordsFor(previous.requestedCodes)).detail.split('\n'))
+  const added = describeExtensionInstall(next, 'store', ctx.codeGrants?.wordsFor(next.requestedCodes)).detail.split('\n').filter((line) => line !== '' && !before.has(line))
   return added.length > 0 ? added.join('; ') : 'more access'
 }
 
@@ -91,7 +91,7 @@ export async function installFromStoreCrx (
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
     if (updateRequiresConsent(approved.facts, next.facts)) {
-      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts)}`
+      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts, ctx)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {
         lastCheckedAt: Date.now(),
         lastResult: reason,

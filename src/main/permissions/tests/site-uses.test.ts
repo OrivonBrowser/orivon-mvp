@@ -25,6 +25,14 @@ describe('codeUseRows', () => {
     ])
   })
 
+  it('adds the source that served the site\'s last call to the provider, when one was noted', () => {
+    const service = services()
+    service.served.note(SITE, 'ETH_NET_0_1', 'read', 'Arweave example')
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(service), (code, group) => service.served.of(SITE, code, group))
+    expect(rows.map((row) => row.provider)).toEqual(['Helios (this computer), last answered by Arweave example', "Orivon's IPFS node (this computer)"])
+    expect(service.served.of('https://other.example', 'ETH_NET_0_1', 'read')).toBeUndefined()
+  })
+
   it('says so when nothing answers a group yet, and names the provider the person ordered first', () => {
     const service = services()
     service.providers.add(provider('mine', ['ETH_NET_0_1'], 'My node', 'a hosted service'))

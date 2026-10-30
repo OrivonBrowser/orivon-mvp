@@ -6,6 +6,7 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
+import type { ConnectionRating } from '../standards/connection-levels.js'
 import { SHARE_GRANT_ID } from '../../standards/risk-table.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { softenedLine } from '../consent/grant-level.js'
@@ -34,6 +35,8 @@ export interface PromptItem {
   readonly titles: Readonly<Record<string, string>>
   /** The tests that were run on it before this question, or undefined when none was. */
   readonly conformance: ConformanceReport | undefined
+  /** How well connected the answers of a network node are, by the Web3 Score providers' word on the content it runs from; absent when it was not asked (any other type). */
+  readonly connection?: ConnectionRating | 'not rated'
 }
 
 export interface PromptModel {
@@ -170,6 +173,16 @@ const checkedFact = (list: readonly PromptItem[]): string | undefined => {
   return list.some((item) => item.conformance !== undefined) ? `Checked: ${String(passed)} ${passed === 1 ? 'test' : 'tests'} passed` : undefined
 }
 
+const connectionWords = (connection: ConnectionRating | 'not rated'): string => connection === 'not rated' ? 'Not rated' : `L${String(connection.level)} by ${connection.by}`
+
+const connectionFact = (list: readonly PromptItem[]): string | undefined => {
+  const rated = list.flatMap((item) => item.connection === undefined ? [] : [{ name: item.name, connection: item.connection }])
+  if (rated.length === 0) return undefined
+  const only = list.length === 1 ? rated[0] : undefined
+  if (only !== undefined) return `Connection: ${connectionWords(only.connection)}`
+  return `Connection: ${rated.map(({ name, connection }) => `${name} ${connectionWords(connection)}`).join(', ')}`
+}
+
 /** The question for `list`, which has to fit (`fits`). With several integrations, each row begins its detail with the name of the one it belongs to. */
 export function describeInstall (model: PromptModel, list: readonly PromptItem[] = model.items): PromptContent {
   const display = formatOriginForDisplay(model.origin)
@@ -180,12 +193,15 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   ])
   const single = list.length === 1 ? list[0] : undefined
   const checked = checkedFact(list)
+  const connection = connectionFact(list)
+  // The panel keeps the first MAX_FACTS: what a person decides on comes before the line that says nothing is used.
   const facts = [
     ...warningFacts(model.score.warnings ?? []),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
-    ...(list.some((item) => item.uses.length > 0) ? [] : ['Uses from your browser: none']),
-    ...(built.some((entry) => entry.shown !== entry.base) ? [softenedLine(display, model.score.badge)] : [])
+    ...(connection === undefined ? [] : [connection]),
+    ...(built.some((entry) => entry.shown !== entry.base) ? [softenedLine(display, model.score.badge)] : []),
+    ...(list.some((item) => item.uses.length > 0) ? [] : ['Uses from your browser: none'])
   ]
   const choices = built.map((entry, index): QuestionChoice => {
     const owner = list[entry.row.item]?.name

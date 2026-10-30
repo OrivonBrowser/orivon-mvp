@@ -256,8 +256,8 @@ rated" otherwise).
   signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
-  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
-  bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
+  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
   metered.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
@@ -318,6 +318,8 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
+| `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
 your Ethereum node...".
@@ -333,8 +335,8 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
 provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
-IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` itself, with a core
-provider no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
+IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
+providers no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 
@@ -342,8 +344,10 @@ that tunnel.
   `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
   answer however it is asked.
 - **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
-  amounts as hexadecimal strings and counts as integers. It has no `sendRawTransaction`: a broadcast is
-  `unavailable` from it, left to a provider with a node to send it to. `call` follows an offchain lookup unless told
+  amounts as hexadecimal strings and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
+  signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
+  same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
+  never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
   not to. `feeHistory` is `unavailable` because the light client has no case for it.
 - **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
   the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
@@ -357,6 +361,22 @@ that tunnel.
 - **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
   and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
   never asked, whatever order the person chose.
+- **`DATA_GATHERING_0_1.fetch`** reads one file of the content a record names. The page gives the record's type (`ipfs`,
+  `bzz`, `arw` or `magnet`: the module's enum, so `https`, `http` and `ddoc` are `invalid` before anything is asked), its value
+  and optionally a path and a limit of at most 4 MiB. The verifier host parses the value into a pointer that fixes its content
+  (a content id, a 64-character Swarm reference or Swarm content id, a 43-character Arweave transaction id, an info-hash bare or in a
+  magnet link, of which only the hash is kept) and refuses a mutable address (an IPNS name, a DNSLink domain, a Swarm feed) before any
+  row is asked, so a page cannot make the browser look up a name it chose. It then walks the person's rows for the type as a load of a
+  name does, in a profile space of the page's own and never in the space of a site that loaded the same record, with these differences: only a row whose content the
+  core could check against the record answers; a row set to Ask is not offered, since a page cannot raise a load question; and
+  a yes the person gave a site's own load is not used up. The calls the walk makes to a source that runs as a page are on behalf of
+  `fetch for <host>`, the page's site, so they are metered for that page alone, and the host reads at most two files at once for a page's space, so a page
+  that holds many slow reads leaves room for a load of a site through the same source. Main refuses a call on that party to a source the person set to Ask,
+  whatever the host says. The answer is the bytes, a content type when the
+  source typed a path with no extension, and the identity the page supplied; it names no source, because a page that could tell
+  a built-in source from an installed one would learn which sources the person installed. The name of the source that answered goes to the site's
+  Uses page alone, which the person reads. A failed check, a source that said it loaded
+  other content and a row that could not be reached are all `unavailable`.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
@@ -406,6 +426,12 @@ names content by hash (a CID, a transaction id, an infohash); under a pointer re
 Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
 It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
 
+The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a
+form its record type lists, and where a form is `fixedByRecord` and the record names the content by hash, it must be that
+identity. The registry applies it as soon as a source has mounted, so a refused report ends the load as a fault of the source
+and the walk moves on, and the shell applies it again to the provenance the host returns. A DDOC bundle is accepted only from
+a web server row, whose files the name's DDOC record checks.
+
 | Record type | Identifier forms |
 |---|---|
 | `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
@@ -419,9 +445,9 @@ resolver (`RECORD_KEYS` in `src/protocols/ens/record-keys.ts`); a test pins that
 
 ## Decoder ids
 
-A builtin decoder is a function registered under its id by the code that owns it
-(`registerBuiltinDecoder` in `src/main/standards/builtin-decoders.ts`); `src/standards` never imports that
-code, and a test checks that every builtin id an official module names is registered. A decoder takes the
+A builtin decoder is a function registered under its id in `src/main/standards/builtin-decoders.ts`, which
+imports the pure decoder file of each coin in `src/wallet/`; `src/standards` never imports either, and a test
+checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
 character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
 answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
@@ -430,6 +456,13 @@ answers up to 8 lines of at most 200 characters, which the host cleans and the f
 an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
 pin or an unpin the content id as ASCII. It says "Keep 1.2 MB on this computer (IPFS)", and for a pin "Keep the
 files of bafybeig...5fbzdi on this computer (IPFS)".
+
+`nostr-0-1` reads two payloads. A signing payload is the unsigned event as JSON, `created_at`, `kind`, `tags` and
+`content` in that order with no whitespace, and nothing else is read: a payload that is not exactly what the wallet
+writes for the event it holds is unreadable. It says "Sign a note (kind 1). Text: "hello". Tags: e x1, p x2.", adds what
+a profile, follow list, deletion, relay list or relay login does, and warns of a delegation tag. A private-message call
+is read from the byte 1 (encrypt) or 2 (decrypt), the other party's 32-byte key, then the text or the payload: "Encrypt a
+private message to npub1... Text: "see you at 6"." and "Read a private message from npub1...".
 
 ## The live registry
 

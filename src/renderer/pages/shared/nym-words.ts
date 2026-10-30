@@ -38,12 +38,12 @@ export function nymTestingWords (): string {
   return 'Testing: bringing a tunnel up through the mixnet can take up to a minute.'
 }
 
-/** The popover's line about a site routed through Nym. */
-export function nymRouteLine (route: 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary', state: NymState): string {
+/** The popover's line about a site, or a tab (every website opened in it), routed through Nym. */
+export function nymRouteLine (route: 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary', state: NymState, noun: 'site' | 'tab' = 'site'): string {
   if (route === 'temporary') return 'This page goes through Nym, and nothing it stores is kept once its last tab is closed.'
-  if (state.state === 'failed' || state.state === 'unavailable') return `${nymStatusWords(state)}, so this site's traffic is stopped.`
-  if (route === 'down') return `Nym is not answering, so this site's traffic is stopped.`
-  const base = 'This site\'s traffic goes through Nym.'
+  if (state.state === 'failed' || state.state === 'unavailable') return `${nymStatusWords(state)}, so this ${noun}'s traffic is stopped.`
+  if (route === 'down') return `Nym is not answering, so this ${noun}'s traffic is stopped.`
+  const base = `This ${noun}'s traffic goes through Nym.`
   if (state.state === 'ready') return `${base} ${nymStatusWords(state)}${state.reason === undefined ? '' : `. ${state.reason}`}`
   return state.state === 'connecting' ? `${base} ${nymStatusWords(state)}` : base
 }

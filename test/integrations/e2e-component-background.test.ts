@@ -7,14 +7,17 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { BACKGROUND_GRANT_ID } from '../../src/standards/risk-table.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
+import { COMPONENT_BACKGROUND_SITE, componentBackgroundSiteFiles } from '../apps/integrations/component-background/site.mjs'
 import { seam } from './channel-support.js'
-import { lifetimeOf, liveHosts, reaches } from './lifetime-support.js'
+import { integrationCardsOf, lifetimeOf, liveHosts, openNetworks, reaches } from './lifetime-support.js'
 
 const SITE = 'component-logic.eth'
 const ORIGIN = `https://${SITE}`
@@ -66,6 +69,58 @@ it('a component asking for Background execution is started with the browser and 
       const after = await lifetimeOf(running, PRINCIPAL)
       check(`a component with nothing to run in the background is not restarted and is not failing (${JSON.stringify(after)})`,
         after.state === 'running' && after.failing === undefined && await workersOf(running) === 2)
+
+      const page = await openIntegrations(running, findChrome(running))
+      const setBackground = async (on: boolean): Promise<unknown> => await page.evaluate(async ([id, grant, value]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'setGrant', id, grant, on: value }), [`${ORIGIN}#calc`, BACKGROUND_GRANT_ID, on] as const)
+      const off = await setBackground(false)
+      check(`switching Background execution off in the Integrations page ends the host and both Workers without a restart (${JSON.stringify(off)})`,
+        await waitFor(async () => !(await liveHosts(running)).includes(PRINCIPAL) && await workersOf(running) === 0, 15_000))
+      const on = await setBackground(true)
+      check(`and switching it on starts the host again, with its background Worker, before any call (${JSON.stringify(on)})`,
+        await waitFor(async () => (await liveHosts(running)).includes(PRINCIPAL) && await workersOf(running) === 1, 15_000))
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const TICK_ORIGIN = `https://${COMPONENT_BACKGROUND_SITE}`
+const TICK = integrationPrincipal(TICK_ORIGIN, 'tick') ?? ''
+const tickWorkers = async (app: ElectronApplication): Promise<number> => await seam<number>(app, 'componentWorkers', TICK)
+
+it('a real component whose background run ends is started again after one second and then two, and the third ending makes the integration failing and stops it', async () => {
+  await runPhase('component-background-ends', async (record) => {
+    const check = (name: string, pass: boolean, detail?: string): void => {
+      console.log(`[component-background-ends] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
+      record(name, pass, detail)
+    }
+    const rig = await startRig({ v1: await withDeclaredTree(componentBackgroundSiteFiles()) }, {})
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' } })
+      const kept = profileOf(app)
+      const installed = await seam<{ outcome: string }>(app, 'install', `${TICK_ORIGIN}/`)
+      if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
+
+      await closeElectron(app, { keepProfile: true })
+      const startedAt = Date.now()
+      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' }, reuse: kept })
+      const running = app
+
+      const failed = await reaches(running, TICK, ['failed'], 60_000)
+      const failedAfter = Date.now() - startedAt
+      check(`the run ended three times, each counted, and the integration is failing (${JSON.stringify(failed)}, ${String(failedAfter)} ms from the launch)`, failed?.failing?.strikes === 3 && failed.failing.kind === 'crash')
+      const log = mainOutput(running)
+      check('the main process says the run ended', (log.match(/its background run ended/g) ?? []).length >= 3, String((log.match(/its background run ended/g) ?? []).length))
+      check('and the host was put to sleep with both of its instances', await waitFor(async () => !(await liveHosts(running)).includes(TICK) && await tickWorkers(running) === 0, 15_000))
+      await delay(4_000)
+      check('and nothing starts it again meanwhile', !(await liveHosts(running)).includes(TICK))
+
+      const popup = await openNetworks(running)
+      await waitFor(async () => (await integrationCardsOf(popup)).length > 0)
+      const cards = await integrationCardsOf(popup)
+      check(`the Available networks popup has a card for it (${JSON.stringify(cards)})`, cards.some((card) => card.name === 'Tick' && card.state === 'Failing: stopped 3 times'))
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig.close()

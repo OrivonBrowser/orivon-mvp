@@ -6,18 +6,20 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { noIntegrations, notRunnable, onlyDatagrams, privateWindow, revoked, unknownIntegration, unreadable, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -32,6 +34,10 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  * hosting not listed is refused until the build can run it, however sound it is.
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  library: ['component'],
+  'data-gathering': ['page'],
+  'name-resolution': ['page', 'component'],
+  'network-node': ['page'],
   'web3-score': ['data'],
   catalogue: ['data'],
   search: ['data'],
@@ -62,6 +68,22 @@ function runnableRefusal (declaration: Integration): Refusal | null {
   return null
 }
 
+/** Each namespace a resolver claims that the internet or Orivon keeps, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
+function namespaceRefusals (declaration: Integration): readonly Refusal[] {
+  if (declaration.type !== 'name-resolution') return []
+  return declaration.namespaces.flatMap((namespace): Refusal[] => {
+    if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
+    return installedNamesDescriptor([namespace], []) === undefined ? [unroutableNamespace(namespace)] : []
+  })
+}
+
+/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
+function pageRefusal (declaration: Integration): Refusal | null {
+  if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
+  const runs = declaration.type === 'network-node' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  return runs ? noPage(declaration.name) : null
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
@@ -69,9 +91,12 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
+  const page = pageRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
+    ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
   ]
@@ -109,6 +134,8 @@ export interface PlanItem {
   readonly files: readonly string[]
   /** Why the item cannot be installed; empty when it can. */
   readonly refusals: readonly Refusal[]
+  /** The declaration holds no grant and uses no code, so an install adds it without a question: a library. */
+  readonly asksNothing: boolean
 }
 
 export interface InstallPlan {
@@ -130,7 +157,7 @@ export type InstallPlanResult =
   | { readonly ok: false, readonly refusal: Refusal }
 
 export interface InstallPlanDeps {
-  readonly loader: Pick<Loader, 'readManifest'>
+  readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
   readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor'>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
@@ -177,6 +204,8 @@ function sharingRisk (declaration: Integration, standards: StandardsRead): numbe
 }
 
 function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
+  // A library has no grants of its own: it runs with its caller's.
+  if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
   const sharing = sharingRisk(declaration, standards)
   return [
@@ -186,22 +215,35 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   ]
 }
 
-function itemOf (declaration: Integration, others: readonly Integration[], read: FirstManifestApp, deps: InstallPlanDeps): PlanItem {
+/** A library is added without a question, so only from a site whose files the person keeps or whose integrations they have added (or are adding in the same step). */
+function libraryRefusals (declaration: Integration, others: readonly Integration[], origin: string, kept: boolean, entries: readonly IntegrationEntry[]): readonly Refusal[] {
+  if (declaration.type !== 'library' || kept) return []
+  const trusted = others.some((other) => other.type !== 'library') || entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.type !== 'library')
+  return trusted ? [] : [libraryNeedsKeptSite(origin)]
+}
+
+function itemOf (declaration: Integration, others: readonly Integration[], read: FirstManifestApp, deps: InstallPlanDeps, kept: boolean): PlanItem {
   const origin = read.canonicalOrigin
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
-  const refusals = checksOf(declaration, { origin, entries: deps.integrations.entries(), standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses)
+  const entries = deps.integrations.entries()
+  const refusals = [
+    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
+    ...libraryRefusals(declaration, others, origin, kept, entries)
+  ]
+  const grants = grantsOf(declaration, deps.standards)
   return {
     id: registryIdOf(origin, declaration),
     principal,
     declaration,
     declarationHash,
     entries: keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
-    grants: grantsOf(declaration, deps.standards),
+    grants,
     uses,
     files: filesOf(declaration),
-    refusals
+    refusals,
+    asksNothing: grants.length === 0 && uses.length === 0
   }
 }
 
@@ -225,7 +267,8 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
   const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true)
-  const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps))
+  const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
+  const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept))
   return {
     ok: true,
     plan: {

@@ -19,7 +19,8 @@ execution) and when it is let go (ten idle minutes).
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
 | `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
 | `component-egress.ts` | `answerEgressAsks`: a component host's question whether its integration holds its network now, answered from the browser's record at each start of the component's Worker and only to the host's main frame (No Electron) |
-| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`). No Electron |
+| `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`); `checkedHostSpec`, the same for a node or a data source an install is testing, which has no row or record yet and runs with no network. No Electron |
+| `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page node or a page data source over the bundle it just pinned, its channel expected before the host forks, and the end that stops the host and clears its storage. No Electron |
 | `panel-rect.ts`, `panel-view.ts` | Where an integration's page may be drawn in the window and the one view that draws it. `validPanelRect` (whole pixels, inside the window's content, at least 64 on a side; no Electron); `createPanelView`, an attached view in the session of the integration's host loading a page of its pinned bundle, with `restackPanelViews` for the overlay host |
 | `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `runner-sheet.ts` | The node runner of a network node. `runnerPageOf`: whether an installed node has a runner and the address of its page (none for a component with a background instance, which has the sheet's status line alone), read fresh from the registry and the record of what the person accepted; `runnerStatusWords` and `startRefusalWords`: what the sheet says of the host; `holdPanelOpen` and `panelOpen`: the pool and the lifetime manager treat a host as busy while a sheet shows it; `runnerSheetOverlay` and `openRunnerSheet`: the sheet the browser draws, with the runner page in a `createPanelView` over its body. The first three are plain TypeScript; the sheet is tied to Electron |
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
@@ -28,7 +29,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -139,7 +140,9 @@ frame.
 the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated
 world, and reports ready from there. Main also checks the address the view settled at, so a host whose document was replaced
 is closed. The channel's protocol is in `channel.ts`; the preload keeps its isolated half and installs `provide` and `use` in the
-main world, where the page's functions run and where the code they throw is read.
+main world, where the page's functions run and where the code they throw is read. A second launch argument names each code the
+declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
+other code or function, a function the page lacks, and a group the browser answers itself, before it records anything.
 
 **The subsystem keeps each host's view referenced until its contents are destroyed.** The adapter holds the web contents and a way to close
 them, and nothing holds the `WebContentsView` that owns them; a view that is collected takes its contents with it, and a host would vanish

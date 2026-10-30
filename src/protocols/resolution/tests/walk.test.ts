@@ -168,6 +168,45 @@ describe('planWalk', () => {
   })
 })
 
+describe('planWalk, with a source an installed integration brought', () => {
+  const FAST = 'https://fast.example#gateway'
+  const BEE = 'https://bee.example#swarm'
+  const installed = { [FAST]: { type: 'ipfs', name: 'Fast gateway' }, [BEE]: { type: 'bzz', name: 'Bee' } } as const
+  const order = (mode: 'on' | 'ask' | 'off', gateways: 'on' | 'ask' | 'off' = 'ask'): readonly LoadRow[] => [
+    { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: gateways }, { id: FAST, mode }, { id: BEE, mode }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+  ]
+  const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, FAST, BEE]), installed }
+
+  it('tries a row below the last IPFS row after the rows above it, and only for the records of its type', () => {
+    expect(words([contenthash(), record('bzz', swarm)], order('on', 'on'), options)).toEqual(['try ipfs-node', 'try ipfs-gateways', `try ${FAST}`, 'try swarm-node', `try ${BEE}`])
+    expect(words([contenthash()], order('on', 'on'), options)).toEqual(['try ipfs-node', 'try ipfs-gateways', `try ${FAST}`])
+  })
+
+  it('stops at an Ask row above it for a record of the name\'s own, so the row is reached when the person moves it up or turns the Ask row Off', () => {
+    expect(words([record('ipfs', ipfs())], order('on'), options)).toEqual(['try ipfs-node', 'ask ipfs-gateways'])
+    expect(words([record('ipfs', ipfs())], order('on', 'off'), options)).toEqual(['try ipfs-node', `try ${FAST}`])
+  })
+
+  it('asks at the row itself when it is set to Ask, and skips it when it is Off', () => {
+    expect(words([contenthash()], order('ask', 'off'), options)).toEqual(['try ipfs-node', `ask ${FAST}`])
+    expect(words([contenthash()], order('off', 'off'), options)).toEqual(['try ipfs-node'])
+  })
+
+  it('skips a row in the order that no source loads for, or that nothing says the type of', () => {
+    expect(words([contenthash()], order('on', 'on'), { gathered: ALL_ROWS.gathered, installed })).toEqual(['try ipfs-node', 'try ipfs-gateways'])
+    expect(words([contenthash()], order('on', 'on'), { gathered: options.gathered })).toEqual(['try ipfs-node', 'try ipfs-gateways'])
+  })
+
+  it('lists a row the site would be tried through as a candidate, and tries the same value on it as on the rows above', () => {
+    const plan = planWalk([contenthash(), record('ipfs', ipfs())], order('on', 'on'), options)
+    expect(plan.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'ipfs-gateways', FAST])
+  })
+
+  it('loads the owner\'s record through it when the owner row is On, and never when it is Off', () => {
+    expect(words([contenthash(ipfs(OTHER_CID))], setMode(order('on', 'on'), 'owner', 'off'), options)).toEqual([])
+  })
+})
+
 describe('planWalk, for the values of a DNS name\'s DNSLink', () => {
   const dnslink = (type: RecordType, target: string): NameRecord => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target }, provenance: { via: 'address' } })
   const A = dnslink('contenthash', `/ipfs/${CID}`)

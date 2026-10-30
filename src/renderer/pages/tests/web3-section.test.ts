@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { ipfsNodeNote, loadOrderOf } from '../settings/load-order-view.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-view.js'
+import { DEFAULT_LOAD_ORDER, rowNameOf, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
+import type { SummaryRow } from '../shared/load-order-view.js'
 import type { Row } from '../settings/model.js'
 
 const SUMMARY = 'Switched off. No .eth name can be verified, so none loads.'
@@ -99,19 +101,39 @@ describe('the softening row', () => {
 })
 
 describe('the IPFS rows', () => {
-  function withSource (source: string, view: unknown = undefined): SettingsState {
+  const named = (order: readonly LoadRow[]): SummaryRow[] => order.map((each) => ({ ...each, name: rowNameOf(each.id) }))
+  function withOrder (order: readonly LoadRow[]): SettingsState {
     const state = stateWith({ forcedOff: false })
-    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, source === 'gateways' ? 'gateways' : 'node')) : undefined))
+    state.web3.loadOrder = named(order)
+    return state
+  }
+  const withSource = (source: string, view: unknown = undefined): SettingsState => {
+    const state = withOrder(withIpfsSource(DEFAULT_LOAD_ORDER, source === 'gateways' ? 'gateways' : 'node'))
     if (view !== undefined) (state.web3.status as unknown as { view: unknown }).view = view
     return state
   }
 
-  it('offers the load order as one wide custom row, found by search under the words a person would use', () => {
+  it('shows the order as a line and sends the person to Integrations, under Loading, to change it', async () => {
     const candidate = row('web3-load-order')
     expect(candidate.label).toBe('Load sites from')
-    expect(candidate.control.type === 'custom' && candidate.control.wide).toBe(true)
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
-    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority']) expect(candidate.keywords).toContain(word)
+    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
+    expect(candidate.help).toContain('set in Integrations, under Loading')
+    const control = candidate.control
+    expect(control.type).toBe('action')
+    if (control.type !== 'action') return
+    expect(control.label).toBe('Change in Integrations')
+    expect(control.wrap).toBe(true)
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    const state = withSource('node')
+    const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
+    await control.run(state)
+    expect(openPage).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+  })
+
+  it('leaves out of the line a source that is Off, and says which ones ask first', () => {
+    const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask'))
+    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
   })
 
   it('sits just before the lookup switch', () => {
@@ -119,24 +141,19 @@ describe('the IPFS rows', () => {
     expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-lookup') - 1)
   })
 
-  it('reads the order the setting spells, and the default while it has not been read or does not parse', () => {
-    expect(loadOrderOf(stateWith({ forcedOff: false }))).toEqual(DEFAULT_LOAD_ORDER)
-    expect(loadOrderOf(withSource('gateways')).find((each) => each.id === 'ipfs-node')?.mode).toBe('off')
-    const broken = stateWith({ forcedOff: false })
-    vi.spyOn(broken, 'value').mockImplementation(() => 'owner:on')
-    expect(loadOrderOf(broken)).toEqual(DEFAULT_LOAD_ORDER)
+  it('reads the order main last said, and counts the node as in use while it has not been said', () => {
+    expect(withSource('gateways').web3.loadOrder.find((each) => each.id === 'ipfs-node')?.mode).toBe('off')
+    expect(ipfsNodeInUse(stateWith({ forcedOff: false }).web3.loadOrder)).toBe(true)
+    expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
   })
 
   it('hides the lookup switch while the node row is Off', () => {
-    const state = stateWith({ forcedOff: false })
-    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')) : undefined))
+    const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask'))
     expect(row('web3-ipfs-lookup').visible?.(state)).toBe(false)
   })
 
   it('keeps the lookup switch while the node row is Ask, since the node runs', () => {
-    const state = stateWith({ forcedOff: false })
-    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.loadOrder' ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')) : undefined))
-    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(true)
+    expect(row('web3-ipfs-lookup').visible?.(withOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')))).toBe(true)
   })
 
   it('shows the lookup service switch only while the source is the node', () => {

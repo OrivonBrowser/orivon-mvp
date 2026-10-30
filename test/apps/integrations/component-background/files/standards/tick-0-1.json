@@ -1,0 +1,30 @@
+{
+  "format": "orivon-standard/1",
+  "code": "TICK_0_1@component-background.eth",
+  "kind": "crypto",
+  "title": "Tick",
+  "waitWords": "Counting",
+  "description": "Answers a number and touches nothing.",
+  "groups": {
+    "compute": {
+      "words": "Ask for a number on this computer",
+      "risk": 1,
+      "section": "read",
+      "learns": "nothing",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "ping": {
+      "group": "compute",
+      "args": [],
+      "result": { "kind": "integer", "min": 0, "max": 1000 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "ping answers 1.",
+    "vectors": []
+  }
+}

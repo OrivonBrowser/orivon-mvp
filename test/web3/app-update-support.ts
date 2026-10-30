@@ -80,28 +80,32 @@ export async function startRig (sites: Record<string, Record<string, string | Ui
 }
 
 export interface PhaseOptions {
-  /** Name -> where it points: a site of the rig, or `dnslink://<domain>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
+  /** Name -> where it points: a site of the rig, `dnslink://<domain>` or `ar://<transaction id>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
   readonly names: Record<string, string | Record<string, string>>
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
-  /** The colour scheme the shell runs in; absent leaves the machine's. */
+  /** Writes more into the new profile before the shell starts: an installed integration, a kept file. */
+  readonly seed?: (dir: string) => void | Promise<void>
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, reuse, env = {}, scheme }: PhaseOptions): Promise<ElectronApplication> {
-  const pointerTo = (target: string): string => target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+export async function launchPhase (rig: Rig, { names, reuse, env = {}, seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
+  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)]))]))
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
+      await seed?.(dir)
     },
     env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ORIVON_TEST_IPFS_GATEWAYS: rig.gateway.url, ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
   })
