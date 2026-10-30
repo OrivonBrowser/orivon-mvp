@@ -1,6 +1,6 @@
 // A page's read of Ethereum, answered by a light client: the one this host proves `.eth` names with, or the one of a tunnel's
 // websites. A call that reverts with an EIP-3668 OffchainLookup is followed here, through the same fence as a name's lookup
-// (`egress.ts`), and the page never reaches a gateway itself.
+// (`egress.ts`), and the page never reaches a gateway itself. A signed transaction is the one write, sent once by the source.
 
 import { createPublicClient, custom } from 'viem'
 import type { CallParameters, Hex } from 'viem'
@@ -11,6 +11,7 @@ import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
+import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
 type EthRpcRequest = Extract<HostRequest, { kind: 'eth-rpc' }>
@@ -60,10 +61,12 @@ function isLoopback (url: string): boolean {
 /** The JSON-RPC endpoint a test build names: answers in place of the light client, proves nothing, and follows an offchain lookup to a loopback gateway the way no ordinary build may. */
 export function fixtureEthSource (endpoint: string, fetch: WebFetch): EthSource {
   const send = allowlisted([endpoint], fetch, 'the Ethereum test node')
+  const sender = createSingleSend(() => [endpoint], send)
   let id = 0
   return {
     provider: {
       request: async ({ method, params }) => {
+        if (method === SEND_METHOD) return await sender.send((params as readonly [Hex])[0])
         const response = await send(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params: params ?? [] }) })
         const body = await response.json() as { result?: unknown, error?: { code?: number, message?: string, data?: unknown } }
         if (body.error !== undefined) throw Object.assign(new Error(body.error.message ?? 'the test node refused'), { code: body.error.code, data: body.error.data })
@@ -112,6 +115,8 @@ function revertData (error: unknown): Hex | undefined {
 }
 
 function failed (error: unknown): EthRpcReply {
+  const send = causes(error).find((e): e is SendFailure => e instanceof SendFailure)
+  if (send !== undefined) return { ok: false, failure: send.outcome, reason: clipMessage(send.message) }
   const own = causes(error).find((e): e is ResolutionError => e instanceof ResolutionError)
   if (own !== undefined) return { ok: false, failure: own.failure === 'unverifiable' ? 'unverifiable' : 'unavailable', reason: clipMessage(own.message) }
   const data = revertData(error)

@@ -23,6 +23,10 @@ export interface ModuleFacts {
 export interface PageHealth {
   readonly status: IntegrationHealth['status']
   readonly reason?: string
+  /** The code a row that needs setup is missing a provider of, so the Health view can offer to find one. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
 }
 
 export interface PageRow {
@@ -68,6 +72,16 @@ export interface PageList {
 /** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
 export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
   return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
+}
+
+/** What the page is told of a row's health: the status and its reason, the code a row lacks a provider of, and since when a row fails. */
+function pageHealth (health: IntegrationHealth): PageHealth {
+  return {
+    status: health.status,
+    ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
+    ...(health.status === 'needs-setup' && health.code !== undefined ? { code: health.code } : {}),
+    ...(health.status === 'failing' ? { since: health.since } : {})
+  }
 }
 
 export function siteOf (origin: string): string {
@@ -160,7 +174,7 @@ export function pageList (
       state: entry.state,
       order: entry.order,
       isDefault: entry.isDefault === true,
-      health: 'reason' in health && health.reason !== undefined ? { status: health.status, reason: health.reason } : { status: health.status },
+      health: pageHealth(health),
       privateWindows: allowedInPrivateWindows(entry),
       ...(turnedOff === undefined ? {} : { turnedOff })
     }
