@@ -525,7 +525,7 @@ if (net) {
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
   every code not already granted, whatever its spelling, with no question. A group the question offered and
   the person switched off is declined the same way, for that group alone, until the page's last document closes:
-  asking for it again resolves the handle without it and draws no question. One frame has one question open at
+  asking for it again resolves without it, `null` when nothing else of the code is granted, and draws no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
 - A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
   standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),

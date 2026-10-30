@@ -3262,12 +3262,12 @@ PT-FX-59-1  The question asked before a site loads from its server stays with th
   Evidence:  A screenshot after steps 2, 4 and 5 and the site's permissions before and after step 3
   Status:    open
 
-PT-FX-59-2  A page load is marked from what the tab started, and a page cannot mark one itself, on Windows and macOS
+PT-FX-59-2  A page load is marked from what the tab started, and a page cannot mark one, on Windows and macOS
   Added:     2026-10-30, FX-59, branch wip/int-FX-59
   Check:     Pressing Not now on the question for a site that loads from its server ends the asking until the person opens the site again, and neither a request the running page makes with a page's headers nor a frame of the site inside the page asks again; a reload, and an address typed for the site, ask again, also for a site whose entry is in a subdirectory
   Why here:  The mark is claimed from the tab's start-of-navigation and redirect events; the unit tests feed those events by hand and the end-to-end specs run on Linux, so only a real window shows that each system fires them before the request and for the redirect to a subdirectory entry
   Setup:     The same build, profile and site as the first test, plus a copy of the site whose manifest entry is in a subdirectory; the dev console of the running page for the forged requests
-  Steps:     1. Open the name and press Not now. 2. In the page's console run `fetch('/', { headers: { 'Upgrade-Insecure-Requests': '1', Accept: 'text/html' } })` and add a frame of the site to the page with `document.body.append(Object.assign(document.createElement('iframe'), { src: '/' }))`. 3. Read the tab. 4. Reload the tab. 5. Repeat steps 1 and 4 with the subdirectory copy
+  Steps:     1. Open the name and press Not now. 2. In the page's console run `fetch('/', { headers: { 'Upgrade-Insecure-Requests': '1', Accept: 'text/html' } })` and add a frame of the site to the page with `document.body.append(Object.assign(document.createElement('iframe'), { src: '/' }))`, then `location.href = '/'; window.stop(); fetch('/')` and `location.reload()` with a hold-style `beforeunload` that prevents it, each followed by a `fetch('/')`. 3. Read the tab. 4. Reload the tab. 5. Repeat steps 1 and 4 with the subdirectory copy
   Expected:  Step 3: no question is drawn. Step 4: the question is drawn. Step 5: the question is drawn on the reload, and on the first open
   Failure:   A question after step 2: a page can still mark its own request. No question after step 4 or 5: the tab's events did not reach the request (the redirect to the subdirectory entry is the likeliest)
   Evidence:  A screenshot after steps 3, 4 and 5 and the line the holding page logs in the main log for each load

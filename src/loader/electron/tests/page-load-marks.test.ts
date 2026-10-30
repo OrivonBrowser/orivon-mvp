@@ -38,4 +38,19 @@ describe('notePageLoadsOf', () => {
     contents.emit('did-start-navigation', details({ isSameDocument: true }))
     expect(loads.take('https://site.eth/')).toBe(false)
   })
+
+  it('notes no load the page started from its own origin: Electron reports the start of one that is then stopped', () => {
+    const { contents, loads } = tab()
+    contents.emit('did-start-navigation', details({ initiator: { url: 'https://site.eth/app/' } }))
+    contents.emit('did-redirect-navigation', details({ initiator: { url: 'https://site.eth/app/' } }))
+    expect(loads.take('https://site.eth/')).toBe(false)
+  })
+
+  it('notes a load another origin started, and one with no initiator (a typed address, a reload, Back)', () => {
+    const { contents, loads } = tab()
+    contents.emit('did-start-navigation', details({ initiator: { url: 'https://other.example/' } }))
+    expect(loads.take('https://site.eth/')).toBe(true)
+    contents.emit('did-start-navigation', details({ initiator: null }))
+    expect(loads.take('https://site.eth/')).toBe(true)
+  })
 })
