@@ -47,6 +47,8 @@ export interface IntegrationCard {
   readonly state: string
   /** `bad` for a failing integration, `busy` for one that waits for the person. */
   readonly tone: 'bad' | 'busy'
+  /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
+  readonly needsOk?: true
 }
 
 export interface NetworksView {
@@ -262,14 +264,16 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
   return facts.flatMap((fact): IntegrationCard[] => {
     if (seen.has(fact.id)) return []
     const { health } = fact
-    if (health.status !== 'failing' && health.status !== 'needs-setup') return []
+    if (health.status !== 'failing' && health.status !== 'needs-setup' && health.status !== 'needs-ok') return []
     seen.add(fact.id)
+    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : `Needs setup: ${health.reason}`
     return [{
       id: fact.id,
       name: fact.name,
       typeWords: fact.typeWords,
-      state: health.status === 'failing' ? `Failing: ${health.reason}` : `Needs setup: ${health.reason}`,
-      tone: health.status === 'failing' ? 'bad' : 'busy'
+      state,
+      tone: health.status === 'failing' ? 'bad' : 'busy',
+      ...(health.status === 'needs-ok' ? { needsOk: true as const } : {})
     }]
   })
 }

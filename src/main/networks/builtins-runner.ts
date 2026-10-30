@@ -64,6 +64,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
     hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    stopOf: (principal) => integrations.grants.get(principal)?.stopped,
     nodeCondition: nodeConditions.failingOf,
     onChange: (listener) => {
       const stops = [

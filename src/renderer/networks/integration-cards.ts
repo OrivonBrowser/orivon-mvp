@@ -1,6 +1,7 @@
 // Draws the installed integrations that do not work, under the node cards: a name, what it is, why it does not work, and a button
-// into the Integrations page. Cards are updated in place on every push and dropped when the integration works again; the whole
-// group is hidden while none shows. Every text goes in through textContent, never markup.
+// into the Integrations page; an integration that waits for the person to accept its publisher has Review and Remove instead.
+// Cards are updated in place on every push and dropped when the integration works again; the whole group is hidden while none
+// shows. Every text goes in through textContent, never markup.
 
 import type { IntegrationCard } from '../../main/networks/networks-view.js'
 
@@ -9,6 +10,8 @@ interface Drawn {
   readonly name: HTMLElement
   readonly type: HTMLElement
   readonly state: HTMLElement
+  readonly open: HTMLElement
+  readonly stopActions: HTMLElement
 }
 
 function element<K extends keyof HTMLElementTagNameMap> (tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -22,8 +25,8 @@ export interface IntegrationCards {
   update: (cards: readonly IntegrationCard[]) => void
 }
 
-/** `group` is the whole section, shown only while a card is; `list` holds the cards. */
-export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void): IntegrationCards {
+/** `group` is the whole section, shown only while a card is; `list` holds the cards. `onAction` hears of Review and Remove with the card's id. */
+export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void, onAction: (id: string, action: 'review' | 'remove') => void): IntegrationCards {
   const drawn = new Map<string, Drawn>()
 
   function build (card: IntegrationCard): Drawn {
@@ -38,8 +41,17 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const open = element('button', 'open-integrations', 'Open in Integrations')
     open.type = 'button'
     open.addEventListener('click', onOpen)
-    root.append(head, state, open)
-    return { root, name, type, state }
+    const review = element('button', 'review-integration', 'Review')
+    review.type = 'button'
+    review.addEventListener('click', () => { onAction(card.id, 'review') })
+    const remove = element('button', 'remove-integration', 'Remove')
+    remove.type = 'button'
+    remove.addEventListener('click', () => { onAction(card.id, 'remove') })
+    const stopActions = element('div', 'stop-actions')
+    stopActions.append(review, remove)
+    stopActions.hidden = true
+    root.append(head, state, open, stopActions)
+    return { root, name, type, state, open, stopActions }
   }
 
   return {
@@ -60,6 +72,8 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
         entry.type.textContent = card.typeWords
         entry.state.textContent = card.state
         entry.state.dataset['tone'] = card.tone
+        entry.open.hidden = card.needsOk === true
+        entry.stopActions.hidden = card.needsOk !== true
       }
       // Appending a node that is already a child moves it, so this puts the cards in the order main sent without drawing any again.
       list.append(...cards.flatMap((card) => drawn.get(card.id)?.root ?? []))

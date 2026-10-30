@@ -60,7 +60,8 @@ export interface DeclarationContext {
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
 
-function runnableRefusal (declaration: Integration): Refusal | null {
+/** Why this build cannot run the declaration's type in its hosting, or null. */
+export function runnableRefusal (declaration: Integration): Refusal | null {
   const hosting = effectiveHosting(declaration) ?? 'none'
   if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
   // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
@@ -180,7 +181,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration needs at run time. */
+export function filesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,

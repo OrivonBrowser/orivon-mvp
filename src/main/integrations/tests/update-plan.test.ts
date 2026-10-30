@@ -1,0 +1,164 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { buildInstallPlan } from '../install-plan.js'
+import { installedOf, planUpdate } from '../update-plan.js'
+import type { UpdatePlan } from '../update-plan.js'
+import { describeUpdate, promptItemsOf, updateFits } from '../update-prompt.js'
+
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+/** The declarations installed, then the update the site's next version would be. */
+async function planned (installedAs: Parameters<typeof createRig>[0], next: Parameters<Rig['serve']>[0]): Promise<{ made: Rig, update: UpdatePlan }> {
+  const made = createRig(installedAs)
+  rigs.push(made)
+  const installed = await made.runner.install({ hintedUrl: ORIGIN })
+  expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
+  made.serve(next)
+  const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+  if (!read.ok) throw new Error(read.refusal.words)
+  return { made, update: planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan) }
+}
+
+const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries(update.items.map((item) => [item.id.split('#')[1], item.kind]))
+
+describe('what the next version of a site would do to what is installed', () => {
+  it('names each installed integration by how its declaration moved, against what was accepted', async () => {
+    const { update } = await planned(
+      { site: { integrations: [scoreDeclaration(), searchDeclaration(), { ...searchDeclaration(), id: 'gone', name: 'Gone' }, { ...searchDeclaration(), id: 'kind', name: 'Kind' }] } },
+      { integrations: [scoreDeclaration(), searchDeclaration({ background: true }), { ...scoreDeclaration(), id: 'kind', name: 'Kind' }] }
+    )
+    expect(kinds(update)).toEqual({ score: 'same', search: 'widened', gone: 'removed', kind: 'type-changed' })
+    expect(update.asks).toBe(true)
+  })
+
+  it('does not ask for a rename or a narrower declaration', async () => {
+    const { update } = await planned({ site: { integrations: [searchDeclaration({ background: true })] } }, { integrations: [searchDeclaration({ name: 'Renamed' })] })
+    expect(kinds(update)).toEqual({ search: 'moved' })
+    expect(update.asks).toBe(false)
+  })
+
+  it('compares with the declaration accepted, whatever an earlier version of the site declared', async () => {
+    const made = createRig({ site: { integrations: [searchDeclaration()] } })
+    rigs.push(made)
+    await made.runner.install({ hintedUrl: ORIGIN })
+    made.serve({ integrations: [searchDeclaration({ background: true })], version: '2.0.0' })
+    made.serve({ integrations: [searchDeclaration({ background: true, name: 'Renamed' })], version: '3.0.0' })
+    const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+    if (!read.ok) throw new Error('unreadable')
+    const update = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
+    expect(update.items[0]).toMatchObject({ kind: 'widened', widening: { background: true } })
+  })
+
+  it('lists as new only the grant and the codes that were not accepted', async () => {
+    const { update } = await planned(
+      { site: { integrations: [searchDeclaration({ uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }] })] } },
+      { integrations: [searchDeclaration({ background: true, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }, { code: 'IPFS_0_1', why: 'To keep.' }] })] }
+    )
+    const [item] = update.items
+    expect(item?.grants.map((grant) => grant.id)).toEqual(['background'])
+    expect(item?.uses.map((use) => use.code)).toEqual(['IPFS_0_1'])
+  })
+
+  it('lists a code that was optional and is now required', async () => {
+    const { update } = await planned(
+      { site: { integrations: [searchDeclaration({ uses: [{ code: 'IPFS_0_1', optional: true, why: 'To keep.' }] })] } },
+      { integrations: [searchDeclaration({ uses: [{ code: 'IPFS_0_1', why: 'To keep.' }] })] }
+    )
+    expect(update.items[0]?.uses.map((use) => use.code)).toEqual(['IPFS_0_1'])
+  })
+
+  it('lists everything of an integration that is another type now', async () => {
+    const { update } = await planned(
+      { site: { integrations: [scoreDeclaration()] } },
+      { integrations: [{ ...searchDeclaration({ background: true, uses: [{ code: 'IPFS_0_1', why: 'To keep.' }] }), id: 'score' }] }
+    )
+    const [item] = update.items
+    expect(item?.kind).toBe('type-changed')
+    expect(item?.grants.map((grant) => grant.id)).toEqual(['search', 'background'])
+    expect(item?.uses.map((use) => use.code)).toEqual(['IPFS_0_1'])
+    expect(item?.facts).toEqual(['Its type changes from Web3 Score to search'])
+  })
+
+  it('says in words what else a version brings, which the rows do not show', async () => {
+    const { update } = await planned(
+      { site: { integrations: [scoreDeclaration()] } },
+      { integrations: [scoreDeclaration({ address: 'https://other-score.example' })] }
+    )
+    expect(update.items[0]?.facts).toEqual(['It now reaches an address it did not'])
+    expect(update.asks).toBe(true)
+  })
+
+  it('says a standard defined another way, and that the sites that hold it will be asked again', async () => {
+    const first = tradeFile()
+    const second = JSON.stringify({ ...JSON.parse(first) as object, title: 'Changed' })
+    const { update } = await planned(
+      { site: { integrations: [standardDeclaration(first)], files: { 'trade.json': first } } },
+      { integrations: [standardDeclaration(second)], files: { 'trade.json': second } }
+    )
+    expect(update.items[0]).toMatchObject({ kind: 'widened', widening: { definition: true } })
+    expect(update.items[0]?.facts[0]).toBe(`It now defines ${TRADE} another way, so sites that hold it will be asked again`)
+  })
+
+  it('refuses a version whose declaration fails an install check', async () => {
+    const trade = tradeFile()
+    const official = JSON.stringify({ ...JSON.parse(trade) as object, code: 'IPFS_0_1' })
+    const { update } = await planned(
+      { site: { integrations: [standardDeclaration(trade)], files: { 'trade.json': trade } } },
+      { integrations: [standardDeclaration(official, { code: 'IPFS_0_1' })], files: { 'trade.json': official } }
+    )
+    expect(update.items[0]).toMatchObject({ kind: 'widened' })
+    expect(update.refusals.length).toBeGreaterThan(0)
+  })
+
+  it('does not run the gate on what this build can run again for a declaration that moved no further', async () => {
+    const { update } = await planned({ site: { integrations: [searchDeclaration()] } }, { integrations: [searchDeclaration({ background: true })] })
+    expect(update.refusals).toEqual([])
+  })
+
+  it('stands for a version by its content root, or, with none, by what it declares', async () => {
+    const { update } = await planned({ site: { integrations: [searchDeclaration()] } }, { integrations: [searchDeclaration({ background: true })] })
+    expect(update.offeredKey).toMatch(/^[0-9a-f]{64}$/)
+    const again = await planned({ site: { integrations: [searchDeclaration()] } }, { integrations: [searchDeclaration({ background: true })] })
+    expect(again.update.offeredKey).toBe(update.offeredKey)
+    const other = await planned({ site: { integrations: [searchDeclaration()] } }, { integrations: [searchDeclaration({ background: true, name: 'Other' })] })
+    expect(other.update.offeredKey).not.toBe(update.offeredKey)
+  })
+})
+
+describe('the question for an update', () => {
+  it('lists only what is new, under the integration it belongs to', async () => {
+    const { made, update } = await planned(
+      { site: { integrations: [scoreDeclaration(), searchDeclaration()] } },
+      { integrations: [scoreDeclaration({ address: 'https://other-score.example' }), searchDeclaration({ background: true })] }
+    )
+    const items = promptItemsOf(made.deps.standards, update)
+    expect(updateFits(items)).toBe(true)
+    const content = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: true })
+    expect(content.question.title).toBe(`Update 2 integrations from ${ORIGIN}?`)
+    expect(content.question.message).toBe(`${ORIGIN} has a new version of these integrations that asks for more.`)
+    expect(content.question.choices?.map((choice) => choice.message)).toEqual(['Runs while the browser runs'])
+    expect(content.question.choices?.[0]?.detail).toBe('Site search')
+    expect(content.question.detail).toBe('Site score: It now reaches an address it did not')
+    expect(content.question.buttons).toEqual(['Keep the old version', 'Update'])
+    expect(content.question.cancelId).toBe(0)
+    expect(content.question.guarded).toEqual([1])
+  })
+
+  it('leaves out an integration that asks for nothing when something else does', async () => {
+    const { made, update } = await planned(
+      { site: { integrations: [scoreDeclaration(), searchDeclaration()] } },
+      { integrations: [scoreDeclaration(), searchDeclaration({ background: true })] }
+    )
+    expect(promptItemsOf(made.deps.standards, update).map((item) => item.name)).toEqual(['Site search'])
+  })
+
+  it('lists every integration when it is asked only because a new one needs the new files', async () => {
+    const { made, update } = await planned({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } }, { version: '2.0.0' })
+    expect(update.asks).toBe(false)
+    const items = promptItemsOf(made.deps.standards, update)
+    expect(items.map((item) => item.name)).toEqual(['Site score', 'Site search'])
+    expect(describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items, asks: false }).question.message).toBe(`${ORIGIN} has a new version of these integrations.`)
+  })
+})
