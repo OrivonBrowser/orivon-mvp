@@ -3234,3 +3234,31 @@ PT-FX-54-1  A site that asks to connect to localhost gets the question of a site
   Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
   Status:    open
 ````
+### FX-53 An integration switched off or revoked stops at once: its host ends, its code calls are refused, its data stays
+
+````
+PT-FX-53-1  A Background tunnel that carries a connection stops when it is switched off or revoked, on Windows and macOS, and starts again when it is switched on
+  Added:     2026-10-30, FX-53, branch wip/int-FX-53
+  Check:     Switching off, or having Orivon turn off, a Background tunnel integration that carries a connection ends its host process and the connection, leaves what its host stored, and a switch back on brings the host and the tunnel server up again.
+  Why here:  The end-to-end spec proves the host leaves on the machine it runs on, with a probe that carries no traffic. Whether the host's renderer process really disappears from the operating system's list on Windows and macOS, with a real stream open through it, needs a person and a real tunnel.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration with Background execution installed through the real flow and used as the browser's tunnel, and a revocation list served on that computer that can be made to name its site.
+  Steps:     1. Open a page through the tunnel and leave a download or a stream running. 2. Note the host's process in the system's process list. 3. In orivon://integrations switch the tunnel off. 4. Switch it on. 5. Serve a list that names the site's origin, wait for the browser to take it, and look at the process list again.
+  Expected:  Step 3: within a few seconds the host's process is gone, the stream ends, and the tunnel's local server no longer answers. Step 4: a new host process appears without restarting the browser, and the tunnel carries traffic again. Step 5: the host's process is gone, the row reads "Turned off by Orivon" with the list's reason, and nothing starts the host again.
+  Failure:   The process still listed after step 3 or 5: the host was not put to sleep, and the integration keeps running while the page says it is off. No new process after step 4: the Background host was not started again. A tunnel connection that still carries data after step 3: the server was not stopped with the host.
+  Evidence:  The process list after steps 2, 3, 4 and 5, and the row's health text after step 5
+  Status:    open
+````
+### FX-36 Web3 reads made for a page follow its tab's tunnel choice: the verifier's code partition profile and route take the tab's choice
+
+````
+PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunnel, with direct connections to the gateway blocked, on Windows and macOS
+  Added:     2026-10-29, FX-36, branch wip/int-FX-36
+  Check:     A page that reads a file of IPFS through orivon.use in a tab given the proxy reads it through the proxy and keeps nothing outside the tunnel profile, though its website has no tunnel entry of its own
+  Why here:  The end-to-end spec uses a Nym stand-in and a SOCKS5 fixture that answer on loopback; whether a real SOCKS5 server carries the verifier host's gateway reads for a page, and nothing leaves this computer's own address, is only seen on each system with a real proxy and a rule that drops the direct path
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A SOCKS5 server on 127.0.0.1 that logs the destination of every connection (an ssh -D tunnel to a machine you control, with the server's connection log, will do). Settings, Tunnels: the proxy set to that server; Settings, Web3, IPFS: the gateways as the source and the local node off. A firewall rule that drops connections from the Orivon process to the gateway host named in Settings (Windows Defender Firewall outbound rule, macOS pf anchor). A page on an https website of your own with no tunnel entry, whose script calls orivon.use('IPFS_0_1') and get on the content id of a small file the gateway serves; the website registered with the read group of IPFS_0_1 allowed (the e2e build's globalThis.__orivonDevGrant and __orivonDevGrantCode, through Playwright's electronApplication.evaluate)
+  Steps:     1. Launch through the system's headless launcher. 2. Give the active tab the proxy with globalThis.__orivonDevTabTunnel.set(tabId, 'socks5') before it navigates. 3. Open the page in that tab and read the answer its script logs. 4. Open the same page in a second tab that has no choice and read its answer. 5. Read the proxy's connection log. 6. Open Settings, Web3sites, and read what the site keeps
+  Expected:  Step 3 shows the file's bytes. The proxy log of step 5 lists the gateway host once for the first tab's read; the second tab has no choice, so its read leaves direct: the firewall rule drops it, its script logs unavailable, and the log lists the gateway host once in all. Step 6 lists the website once, as storage kept in the proxy's profile
+  Failure:   Step 3 logs unavailable while the proxy log shows no connection to the gateway: the read was sent direct and the firewall dropped it, so the tab's choice did not reach the verifier request. Step 3 shows the bytes with no proxy log entry for the gateway: a direct path is open on that system, so the rule was not in force; fix the rule and rerun
+  Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
+  Status:    open
+````

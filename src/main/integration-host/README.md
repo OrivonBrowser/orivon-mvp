@@ -16,7 +16,7 @@ execution) and when it is let go (ten idle minutes).
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host. No Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
-| `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. No Electron |
+| `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. Its doors refuse a request of an integration none of whose rows is on, so a host that is leaving can no longer use a code. No Electron |
 | `component-handler.ts`, `component-launch.ts` | A component's host: `createComponentHandler` holds the module and the files of its jco output once, checks each against the pin and the module against the declared hash, and answers only those bytes, with the document of its own at `COMPONENT_DOCUMENT_PATH` (No Electron); `ComponentLaunch`, what main tells that document through a launch argument |
 | `component-egress.ts` | `answerEgressAsks`: a component host's question whether its integration holds its network now, answered from the browser's record at each start of the component's Worker and only to the host's main frame (No Electron) |
 | `installed-host-spec.ts` | `installedHostSpec`: what starts the host of an installed integration, read from the registry and the record of what the person accepted, and whether it is started with the network (`egress`); `checkedHostSpec`, the same for a node or a data source an install is testing, which has no row or record yet and runs with no network. No Electron |
@@ -24,16 +24,17 @@ execution) and when it is let go (ten idle minutes).
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
 | `lifetime-manager.ts` | `createLifetimeManager`: when each host starts, sleeps and is given up on. Starts the hosts with Background execution at launch, sleeps an on-demand host after ten idle minutes, turns the pool's events and the router's outcomes into strikes, and tells the rest of the browser whether an integration is failing, starting or waiting. No Electron |
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. No Electron |
+| `integration-off.ts` | `integrationNotOff` (an integration is not off unless it has rows and all of them are off) and `createOffSwitch`: when the rows or the grants change, puts the host of every integration that is off to sleep with its session kept, and tells the subsystem when one that was off, with or without a host up, is on again so its Background host starts. No Electron |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
 **What it depends on.** `electron`, [`../../loader/serve/`](../../loader/serve/) (`createAppRequestHandler`,
 `resolveVerifiedBundle`), [`../../broker/policy/`](../../broker/policy/) (origins, principals), [`../verifier/process-supervisor.ts`](../verifier/process-supervisor.ts) (`ProcessSupervisor`, which keeps a host running),
-[`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` and the subsystem only: `holdsEgress`), [`../../integrations/lifetime.ts`](../../integrations/lifetime.ts) and [`strikes.ts`](../../integrations/strikes.ts) (`lifetime-manager.ts` only),
+[`../integrations/`](../integrations/) (the registry and the record of what the person accepted, `installed-host-spec.ts` and the subsystem only: `holdsEgress`), [`../../integrations/lifetime.ts`](../../integrations/lifetime.ts) and [`strikes.ts`](../../integrations/strikes.ts) (`lifetime-manager.ts` only), and the row type of [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts) (`integration-off.ts` only),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/own-proxy.ts`](../route/own-proxy.ts) and the
 bypass rule in [`../route/route-controller.ts`](../route/route-controller.ts), and [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts).
 `channel.ts` and `channel-hub.ts` also use [`../../integrations/host-protocol.ts`](../../integrations/host-protocol.ts) (the messages and their validators),
@@ -159,6 +160,14 @@ second, and also when the provider's own timer ended the call at the deadline be
 standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
 `afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
 when the cap refused it.
+
+**An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
+session, which is what removing an integration means; switching one off, or Orivon's list turning it off, keeps everything the host
+stored, so `createOffSwitch` uses the pool's `sleep`. Sleeping needs no restart rule of its own: the supervisor's idle state is not a crash
+and the pool resolves the spec again at every start, which is null for a row that is off. The exit takes a moment, and a page can send
+`use` and `call-code` requests in it, so `createChannelHub` also reads the rows at each request (`mayRun`): the ledger still holds the
+grants, because off is not removal, and would otherwise answer. A host that was put to sleep for being off is started again, when it
+has Background execution, by `launch()` as the rows turn on; any other starts with its next call.
 
 **A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
 when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts

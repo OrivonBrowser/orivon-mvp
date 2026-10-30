@@ -22,6 +22,8 @@ export interface ChannelHubDeps {
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
   readonly registry: Pick<StandardRegistryView, 'functionsFor'>
+  /** Whether the integration may use the browser now: one of its rows is on. A host that was told to leave still sends requests until it has exited, and they are refused. */
+  readonly mayRun: (principal: Principal) => boolean
   readonly strike: (principal: Principal, reason: string) => void
   /** The background instance of the component hosted for `principal` ended by itself. */
   readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
@@ -51,13 +53,17 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
     }
+    // An install testing the node has no row yet; it is expected, and may use the browser until it withdraws.
+    const mustBeOn = (): void => {
+      if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
+    }
     const channel = createChannel({
       principal,
       send: (message) => { adapter.postMessage(message) },
       router,
       doors: {
-        handleFor: (code, options) => broker.handleForPrincipal(principal, code, options),
-        authorize: (code, fn, args, chainRoot) => broker.authorizePrincipal(principal, code, fn, args, chainRoot),
+        handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
+        authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
         checkResult: (code, fn, value) => broker.checkResult(code, fn, value)
       },
       declared,
