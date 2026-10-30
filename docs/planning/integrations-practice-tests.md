@@ -3257,6 +3257,8 @@ PT-FX-55-2  A capability the person switched off stays off through an update tha
   Expected:  Step 2 lists the host row and no row for the secret store. Step 4 shows the secret store switched off and the host widened. Step 5 shows it on, and the page reads its secrets after the reload
   Failure:   A row for the secret store in step 2, or the switch on in step 4: the update gave back what was refused. The switch refusing to turn on in step 5: the refusal record is not retired by the switch
   Evidence:  A screenshot of the question in step 2 and of the card after steps 4 and 5
+  Status:    open
+````
 ### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
 
 ````
