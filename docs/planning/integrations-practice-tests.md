@@ -2146,6 +2146,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S4-15 Node-runner panel and the resource-sharing group convention
 
+````
+PT-S4-15-1  The runner panel of a real node integration shows sync progress, peers and disk use, readable in both themes
+  Added:     2026-10-29, S4-15, branch wip/int-S4-15
+  Check:     The runner page of a network node that really syncs and really holds peers and files, opened from its page in the Integrations tab, shows its sync progress, its peer count and the disk it uses as they change, whole inside the sheet and readable in light and in dark
+  Why here:  The e2e spec and the visual state draw a fixture node whose numbers never move, in a window the test sizes; only a node that really syncs shows the numbers changing under the panel, the status line following the node when it is stopped or restarted from outside, and a real page's own layout fitting the sheet
+  Setup:     A test build of this branch with the developer grant, on a fresh profile. A real network node packaged as a Web3site integration whose declaration names a `runner` page (a node that serves a chain or a storage network and reports its sync, peers and disk through the BroadcastChannel its runner page listens on). Installed from its site. A second profile run in the dark theme
+  Steps:     1. Open orivon://integrations, then the node's page, and press Open node runner. 2. Watch the sheet for two minutes while the node syncs; read the sync figure, the peer count and the disk figure every 30 seconds. 3. Press Pause (or the page's own stop control) and read the page and the sheet's status line. 4. Resize the window to 700 by 500 and to 1280 by 800. 5. Press Close. 6. Open it again. 7. Repeat steps 1 to 4 with the browser in the dark theme
+  Expected:  The sheet reads "<name> · Node runner" with a status line that follows the node. The sync figure, peers and disk change between readings and never go backwards by more than the node itself reports. Pausing changes the page within a second. At 700 by 500 the sheet stays whole and its page stays inside its frame without a horizontal scroll bar. Close ends the panel and leaves the node running. Opening it again shows the current numbers at once. In the dark theme every figure and label is readable against its plate
+  Failure:   Numbers that never change mean the page and the host are not in one session or the node posts to another channel. A page cut off at an edge or drawn over the sheet's head means the placement did not follow the resize. A status line that still says Running after the node stopped means the lifetime state was not read again. Text that is hard to read in one theme is the runner page's own colours, not the browser's
+  Evidence:  A screenshot of the sheet at each of the two sizes in each theme, and the readings of step 2
+  Status:    open
+````
+
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
 
 ````
@@ -2310,7 +2323,7 @@ PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
   Why here:  The unit tests and the specs fail the first server with a loopback fixture; only a real block (a firewall rule, a hosts-file entry) shows how long a connection that never completes holds a read, and whether the fallback still answers inside the function's deadline
   Setup:     The ordinary build on a machine where mempool.space can be blocked (a hosts-file entry pointing it at 127.0.0.1 and a local port with nothing listening, then one with a listener that never answers), a site allowed BTC_NET_0_1
   Steps:     1. Block mempool.space with a refused connection and call getBlockHeight. 2. Block it with a listener that accepts and never answers and call getBlockHeight; time it. 3. With the same block, call broadcastTransaction with a signed transaction for coins you own on testnet through a copy that points at blockstream.info, and read blockstream.info's mempool afterwards. 4. Unblock and repeat step 1
-  Expected:  Step 1 answers from blockstream.info at once. Step 2 answers after about half of the call's time (the first server gets half of the 10 s of getBlockHeight) and still inside the deadline. Step 3 is unavailable and the transaction is not in blockstream.info's mempool. Step 4 answers from mempool.space
+  Expected:  Step 1 answers from blockstream.info at once. Step 2 answers after about half of the call's time (the first server gets half of the 10 s of getBlockHeight) and still inside the deadline. Step 3 answers timeout, because a broadcast that may have left is never reported as unsent, and the transaction is not in blockstream.info's mempool. Step 4 answers from mempool.space
   Failure:   A silent first server that uses the whole deadline so the fallback is never asked: the first attempt must be shorter than the call's deadline. A transaction found on blockstream.info after step 3: a broadcast was failed over
   Evidence:  The timings, the hosts-file entries and the mempool check of step 3
   Status:    open
@@ -3245,5 +3258,33 @@ PT-FX-54-1  A site that asks to connect to localhost gets the question of a site
   Expected:  Steps 1 and 2 show a warned row reading "Connect to localhost" and "Connect to 127.0.0.1", each with the explanation that the host "is your own device" and "is not part of the public internet", at the same risk colour. Step 3 shows a plain row "Connect to localhost.example.com" with no warning. Step 4 lists the grant as a warned row reading "Connect to localhost"
   Failure:   A plain, unwarned "Connect to localhost" in step 1: the name is rated as a public host again. A warning on step 3: the match on the name `localhost` is too loose and catches a name that only contains it
   Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
+  Status:    open
+````
+### FX-53 An integration switched off or revoked stops at once: its host ends, its code calls are refused, its data stays
+
+````
+PT-FX-53-1  A Background tunnel that carries a connection stops when it is switched off or revoked, on Windows and macOS, and starts again when it is switched on
+  Added:     2026-10-30, FX-53, branch wip/int-FX-53
+  Check:     Switching off, or having Orivon turn off, a Background tunnel integration that carries a connection ends its host process and the connection, leaves what its host stored, and a switch back on brings the host and the tunnel server up again.
+  Why here:  The end-to-end spec proves the host leaves on the machine it runs on, with a probe that carries no traffic. Whether the host's renderer process really disappears from the operating system's list on Windows and macOS, with a real stream open through it, needs a person and a real tunnel.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a tunnel integration with Background execution installed through the real flow and used as the browser's tunnel, and a revocation list served on that computer that can be made to name its site.
+  Steps:     1. Open a page through the tunnel and leave a download or a stream running. 2. Note the host's process in the system's process list. 3. In orivon://integrations switch the tunnel off. 4. Switch it on. 5. Serve a list that names the site's origin, wait for the browser to take it, and look at the process list again.
+  Expected:  Step 3: within a few seconds the host's process is gone, the stream ends, and the tunnel's local server no longer answers. Step 4: a new host process appears without restarting the browser, and the tunnel carries traffic again. Step 5: the host's process is gone, the row reads "Turned off by Orivon" with the list's reason, and nothing starts the host again.
+  Failure:   The process still listed after step 3 or 5: the host was not put to sleep, and the integration keeps running while the page says it is off. No new process after step 4: the Background host was not started again. A tunnel connection that still carries data after step 3: the server was not stopped with the host.
+  Evidence:  The process list after steps 2, 3, 4 and 5, and the row's health text after step 5
+  Status:    open
+````
+### FX-36 Web3 reads made for a page follow its tab's tunnel choice: the verifier's code partition profile and route take the tab's choice
+
+````
+PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunnel, with direct connections to the gateway blocked, on Windows and macOS
+  Added:     2026-10-29, FX-36, branch wip/int-FX-36
+  Check:     A page that reads a file of IPFS through orivon.use in a tab given the proxy reads it through the proxy and keeps nothing outside the tunnel profile, though its website has no tunnel entry of its own
+  Why here:  The end-to-end spec uses a Nym stand-in and a SOCKS5 fixture that answer on loopback; whether a real SOCKS5 server carries the verifier host's gateway reads for a page, and nothing leaves this computer's own address, is only seen on each system with a real proxy and a rule that drops the direct path
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A SOCKS5 server on 127.0.0.1 that logs the destination of every connection (an ssh -D tunnel to a machine you control, with the server's connection log, will do). Settings, Tunnels: the proxy set to that server; Settings, Web3, IPFS: the gateways as the source and the local node off. A firewall rule that drops connections from the Orivon process to the gateway host named in Settings (Windows Defender Firewall outbound rule, macOS pf anchor). A page on an https website of your own with no tunnel entry, whose script calls orivon.use('IPFS_0_1') and get on the content id of a small file the gateway serves; the website registered with the read group of IPFS_0_1 allowed (the e2e build's globalThis.__orivonDevGrant and __orivonDevGrantCode, through Playwright's electronApplication.evaluate)
+  Steps:     1. Launch through the system's headless launcher. 2. Give the active tab the proxy with globalThis.__orivonDevTabTunnel.set(tabId, 'socks5') before it navigates. 3. Open the page in that tab and read the answer its script logs. 4. Open the same page in a second tab that has no choice and read its answer. 5. Read the proxy's connection log. 6. Open Settings, Web3sites, and read what the site keeps
+  Expected:  Step 3 shows the file's bytes. The proxy log of step 5 lists the gateway host once for the first tab's read; the second tab has no choice, so its read leaves direct: the firewall rule drops it, its script logs unavailable, and the log lists the gateway host once in all. Step 6 lists the website once, as storage kept in the proxy's profile
+  Failure:   Step 3 logs unavailable while the proxy log shows no connection to the gateway: the read was sent direct and the firewall dropped it, so the tab's choice did not reach the verifier request. Step 3 shows the bytes with no proxy log entry for the gateway: a direct path is open on that system, so the rule was not in force; fix the rule and rerun
+  Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
   Status:    open
 ````

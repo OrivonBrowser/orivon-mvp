@@ -142,4 +142,28 @@ describe('watchPages', () => {
 
     expect(tracker.countAt(APP_ORIGIN)).toBe(0)
   })
+
+  it('counts nothing for a page the caller says is no page of a site, even when it is marked after it was made', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const panels = new WeakSet<object>()
+    watchPages(asApp(app), tracker, (contents) => panels.has(contents))
+
+    const tab = fakeWindowContents()
+    const panel = fakeWindowContents()
+    app.emit('web-contents-created', {}, tab)
+    app.emit('web-contents-created', {}, panel)
+    panels.add(panel)
+
+    tab.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+    panel.emit('did-navigate', {}, `${APP_ORIGIN}/runner.html`)
+    expect(tracker.countAt(APP_ORIGIN)).toBe(1)
+
+    const onEmpty = vi.fn()
+    tracker.onceEmpty(APP_ORIGIN, onEmpty)
+    panel.emit('destroyed')
+    expect(onEmpty).not.toHaveBeenCalled()
+    tab.emit('destroyed')
+    expect(onEmpty).toHaveBeenCalledOnce()
+  })
 })
