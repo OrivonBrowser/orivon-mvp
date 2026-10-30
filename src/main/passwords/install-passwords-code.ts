@@ -3,10 +3,10 @@
 // `../standards/builtin-providers/builtin-connection.ts`, so the person's switch on the row is the switch on the code.
 import type { SubsystemContext } from '../registry.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
-import { VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
+import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
 import { createPasswordsProvider } from './passwords-provider.js'
 import type { VaultAccountRef } from './passwords-provider.js'
-import { createVaultAccount, VAULT_ACCOUNT_ID, VAULT_ACCOUNT_NAME, VAULT_SCHEME } from './vault-account.js'
+import { createVaultAccount, VAULT_ACCOUNT_ID, VAULT_SCHEME } from './vault-account.js'
 import type { PasswordVault } from './vault.js'
 
 /** Adds the provider. Throws when the standards have not started. */
