@@ -10,7 +10,7 @@ page-side server and Worker-side client that carry the Worker's `orivon.*` calls
 `parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker. A logic component has its own pair: `integration-component.ts`
 runs inside the Worker (its dependencies are `integration-component-runtime.ts`, and its files
 `integration-opfs.ts`, over the origin's private file system), `integration-component-host.ts`
-runs in the host document that owns the Worker, `integration-component-protocol.ts` is what they say
+runs in the host document that owns the Worker (and `integration-component-net.ts` answers its sockets, which `socket-binding.ts` asks for), `integration-component-protocol.ts` is what they say
 to each other, and `integration-value.ts` turns the component's node tables into values and back.
 [`../child-process/`](../child-process/) is the one user today: `child.ts`'s `ChildProcess` and
 `spawn.ts`'s launch routing back `fork` and `thread.ts`'s `Worker` alike. A Worker reaches exactly
@@ -202,6 +202,19 @@ to its files are gone, and the first call after it pays the start again.
 `background.run` is started there once the person's Background execution switch is on. It shares
 the files of the host's session and nothing else: it serves no call, and the calls it makes
 through `uses` are made on the integration's own behalf, never for a call another instance serves.
+
+**A component's sockets are requests to the host document, and the document decides.** `socket-binding.ts` is `orivon.net` for
+`wasi:sockets` inside the Worker, and each call becomes a `component-net` message that `integration-component-net.ts` answers in
+the host document over the browser's sockets for the integration. The Worker is given a binding only when it was started
+`egress`, a flag the document sets from what the browser says at that start (`integration-component-host.ts`'s `egress`), so a
+Worker started after a take-back is socketless and its glue naming sockets is refused. A read is one request for at most 64 KiB
+and a write one request of at most 64 KiB: bytes travel as messages between the Worker and its document, never on the host's
+channel of calls, and the document tells the browser a byte was consumed only when a read hands it over, so the broker's credit
+window still bounds what is buffered. The Worker is untrusted, so the document checks every request, names a socket by a number
+of its own, and caps a session at `MAX_SOCKETS`. A listener and a datagram socket are refused at every scope, because a refused
+network bind is retried on loopback (`../bind-scope.ts`) and a binding that served the retry would leave a port any local process
+can reach. A revoked grant is read as `WasiTerminated`, and the Worker reports itself failed so the document stops it and closes
+its sockets.
 
 **A component's answer is untrusted until its table is checked whole.** `integration-value.ts`
 checks the table rule (every node but the root listed exactly once, by a container at a lower

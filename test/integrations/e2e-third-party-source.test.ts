@@ -1,7 +1,9 @@
 // A website whose record an installed third-party source loads. A site offers two data sources for Arweave records, each a page
 // (test/apps/integrations/arw-like-source/): one says every site it loads is another's, the other answers truthfully, both from a
-// store on loopback. The person installs both, and a name whose only record is an `ar://` transaction loads from the source they
-// order, in two launches on one profile.
+// store on loopback. The person installs both with Add to browser, after the browser has started each page with no network and put
+// the module's tests to it, and a name whose only record is an `ar://` transaction loads from the source they order, in two launches
+// on one profile.
+//   - the install asks once for both, says how many tests passed, and writes nothing until the person answers;
 //   - the source that lies about what it loaded is refused and named under "Tried first"; the other loads the site;
 //   - a site of 150 files and one file of 80 MiB, read in 1 MiB chunks, loads whole and intact;
 //   - every read of a site is filed under one key of its profile space, a key another site does not share and from which
@@ -12,9 +14,11 @@ import { createHash } from 'node:crypto'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { InstallRunResult } from '../../src/main/integrations/install-runner.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
 import type { StoredSite } from '../support/arw-store-fixture.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
@@ -22,6 +26,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { arwSourceSiteFiles } from '../apps/integrations/arw-like-source/site.mjs'
 import { seam } from './channel-support.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 
 const SOURCE_SITE = 'arwsource.eth'
 const SOURCE_ORIGIN = `https://${SOURCE_SITE}`
@@ -79,6 +84,23 @@ function storedSite (label: string, count: number, big: Uint8Array | undefined):
   }
 }
 
+/** Adds what the site at `url` offers the way a person does: the install runs, asks, and is answered Add to browser in the panel. */
+async function addFromSite (app: ElectronApplication, url: string): Promise<{ readonly asked: Awaited<ReturnType<typeof readQuestion>>, readonly hostsBeforeAnswer: number, readonly rowsBeforeAnswer: number, readonly result: InstallRunResult | undefined }> {
+  await app.evaluate((_, address) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(address as string)
+  }, url)
+  const page = await waitQuestion(app, 90_000)
+  await page.waitForSelector('.q:not(.arming)')
+  const asked = await readQuestion(page)
+  const hostsBeforeAnswer = (await seam<unknown[]>(app, 'hosts')).length
+  const rowsBeforeAnswer = readInstalledEntries(profileOf(app)).filter((entry) => entry.id.startsWith(`${SOURCE_ORIGIN}#arw-`)).length
+  await answerQuestion(app, 'Add to browser')
+  const outcome = async (): Promise<InstallRunResult | undefined> =>
+    await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: unknown[] } }).__orivonDevIntegrationInstall.outcomes[0] as InstallRunResult | undefined)
+  await waitFor(async () => (await outcome()) !== undefined, 60_000)
+  return { asked, hostsBeforeAnswer, rowsBeforeAnswer, result: await outcome() }
+}
+
 /** The site info popover's text, where it says which source loaded the page and which were tried first. */
 async function siteInfoText (app: ElectronApplication, chrome: Page): Promise<string> {
   const popupOf = (): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
@@ -101,10 +123,16 @@ it('[app:eth-name-loads-from-installed-page-source] a name whose record is an Ar
     const rig = await startRig({ v1: await withDeclaredTree(arwSourceSiteFiles({ store: storeAddress })) }, {})
     try {
       let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' } })
+      await stubNativeDialogs(app)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
-      const installed = await seam<{ outcome: string }>(app, 'install', `${SOURCE_ORIGIN}/`, ['arw-liar', 'arw-source'])
-      if (installed.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(installed)}`)
-      check(`both sources are installed in one prompt (${JSON.stringify(installed)})`, true)
+      const { asked, hostsBeforeAnswer, rowsBeforeAnswer, result } = await addFromSite(app, `${SOURCE_ORIGIN}/`)
+      check(`the test hosts were ended and nothing was written before the answer (${String(hostsBeforeAnswer)} hosts, ${String(rowsBeforeAnswer)} rows)`, hostsBeforeAnswer === 0 && rowsBeforeAnswer === 0)
+      check(`the one question is for both sources (${asked.title})`, asked.title.startsWith('Add 2 integrations'))
+      check(`it says that each passed its three tests before anyone was asked (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 6 tests passed'))
+      if (result?.outcome !== 'installed') throw new Error(`the two sources were not installed: ${JSON.stringify(result)}`)
+      check(`both sources are installed with Add to browser (${JSON.stringify(result.ids)})`, result.ids.length === 2)
+      check('no host is left from the tests', (await seam<unknown[]>(app, 'hosts')).length === 0)
+      check('and no native message box was opened', (await noNativeDialogs(app)).length === 0)
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 

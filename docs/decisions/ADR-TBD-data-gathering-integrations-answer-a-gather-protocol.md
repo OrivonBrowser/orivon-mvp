@@ -35,12 +35,12 @@ name's record through the source by calling it over main, and trusts nothing the
 - **A tunnel never lends its name to a page outside it.** A website in a tunnel's profile is not read through such a source
   unless the whole browser is on that tunnel, because the page's own connection is not that tunnel otherwise. The load fails
   with a message that says so.
-- **The install gate.** Such an entry provides the code, so its install must run the module's behaviour vectors against the
-  running page, the conformance every integration that provides a code passes. Running them needs the page host at install,
-  which this build does not start there, so the install plan still refuses a data-gathering entry with the words every
-  unrunnable hosting has; a test build's developer install seam stands in for the page's answers. The gate is lifted for a page
-  host when the install starts it and calls mount, read and report through it, and for a component host when a component can be
-  run for the type.
+- **The install gate.** The install plan accepts a data-gathering entry hosted as a page. Such an entry provides the code, so
+  its install runs the module's behaviour vectors against it, the conformance every integration that provides a code passes.
+  The page is started in the host an install starts for a page network node, over the files just pinned and with no network and
+  no grant; mount, read and report go to it through its channel, and the host is ended before the question whatever the answer
+  was. A page that answers any of them otherwise than the module says is refused, with nothing written. An entry that names no
+  page is refused, and a component-hosted entry is refused in this build, until a component can be run for the type.
 
 The same module declares a **fetch group** the browser answers itself: a page asks for the bytes of one record and gets them
 with the identity checked, and never learns which source answered. Nothing in this decision depends on it.
@@ -80,11 +80,11 @@ built into the browser, and a source that does nothing wrong costs the person no
 - A third party can bring a content network the browser has no code for, and the person's load order, Ask rows and kill
   switch apply to it as to a built-in row.
 - A source sees the identifier of every record loaded through it and every path asked, and files them under the key; what it
-  passes on is its own doing. The outbound-requests inventory lists it (row 25) and the notice says so.
+  passes on is its own doing. The outbound-requests inventory lists it (row 26) and the notice says so.
 - A page-hosted source's own connection is outside a tunnel unless the whole browser is on it, so a website in a tunnel's
   profile cannot use one in the ordinary case. This is a limit of this build.
-- The module's behaviour vectors are error vectors (a good answer depends on a network): once the install runs them against
-  the page, it proves the page answers a bad call with the code the module names, not that it fetches a real transaction.
+- The module's behaviour vectors are error vectors (a good answer depends on a network): an install proves the page answers a
+  bad call with the code the module names, not that it fetches a real transaction.
 
 ## Reversibility
 

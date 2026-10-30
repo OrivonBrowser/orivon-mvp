@@ -71,6 +71,21 @@ describe('driveLoadResult: needs-reconsent', () => {
     consoleError.mockRestore()
   })
 
+  it('a declined, throwing or unprompted reconsent ends the fetched bundle\'s staging area, and an accepted one does not', async () => {
+    const pending = reconsentResult()
+    const declined = fakeLoader({ outcome: 'rejected', reason: 'unused' })
+    await driveLoadResult({ broker: fakeBroker(), loader: declined, reconsentPrompt: async () => false }, pending, NO_GRANTS)
+    expect(declined.discardFetched).toHaveBeenCalledWith(APP, pending.entries)
+
+    const unprompted = fakeLoader({ outcome: 'rejected', reason: 'unused' })
+    await driveLoadResult({ broker: fakeBroker(), loader: unprompted }, pending, NO_GRANTS)
+    expect(unprompted.discardFetched).toHaveBeenCalledTimes(1)
+
+    const accepted = fakeLoader({ outcome: 'rejected', reason: 'unused' }, { installFetched: vi.fn(async () => ({ outcome: 'rejected' as const, reason: 'x' })) })
+    await driveLoadResult({ broker: fakeBroker(), loader: accepted, reconsentPrompt: async () => true }, pending, NO_GRANTS)
+    expect(accepted.discardFetched).not.toHaveBeenCalled()
+  })
+
   // The exit criterion this lane names verbatim: "declining leaves the
   // previously pinned bundle in place and running." Nothing on the LOADER
   // side is ever touched on decline -- there is no separate "undo" path

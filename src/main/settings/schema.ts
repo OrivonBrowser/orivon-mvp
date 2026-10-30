@@ -3,7 +3,7 @@
 // this, so the page cannot offer a value the store would refuse and a file
 // edited by hand cannot make one up.
 import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address-checks.js'
-import { isHostList, MAX_LISTED_HOSTS } from './list-checks.js'
+import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTED_IDS } from './list-checks.js'
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
@@ -19,6 +19,7 @@ export type SettingSpec =
 
 /** Room for the most entries at their longest, plus the separators between them. */
 const HOST_LIST_LENGTH = MAX_LISTED_HOSTS * 254
+const ID_LIST_LENGTH = MAX_LISTED_IDS * (MAX_LISTED_ID_LENGTH + 1)
 
 const SPECS = {
   'appearance.theme': { kind: 'enum', options: ['system', 'light', 'dark'], default: 'system' },
@@ -61,7 +62,8 @@ const SPECS = {
   // Quad9 with this computer's own DNS as the fallback is the default: names are looked up over HTTPS, and a network that blocks Quad9 (a captive portal, say) still works. Cloudflare and Quad9 alone have no fallback.
   'privacy.secureDns': { kind: 'enum', options: ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'], default: 'quad9Fallback' },
   // Where a routed app's traffic leaves: Nym, built in, or the SOCKS5 address below. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
-  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address' } },
+  // 'integration' is the active tunnel integration. It is in the table so that a saved choice is kept whatever the registry says when the file is read; it is offered, and accepted when set, only while one is active (`useChoiceCheck`), and is read as Nym when none is (`../route/route-service.ts`).
+  'network.route.kind': { kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } },
   // How much decoy traffic Nym's tunnels send. Balanced is the default: it costs a fraction of the processor time per open tunnel that strongest does (the host's README.md has the figures), and shows an observer of the connection roughly when the person is active (docs/architecture/security-model.md T85). Applied to tunnels started after a change.
   'network.nym.privacy': { kind: 'enum', options: ['balanced', 'strongest'], default: 'balanced', labels: { balanced: 'Balanced', strongest: 'Strongest' } },
   // Whether the Nym tunnel built into Orivon may run. Off stops it and refuses every app, website and browser-wide route that uses it (they are stopped, never sent direct); it matters only while the tunnel kind above is Nym. Applied at once.
@@ -107,6 +109,8 @@ const SPECS = {
   'web3.swarmNode': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
   'web3.scoreMix': { kind: 'bool', default: true },
+  // The Web3 Score providers whose block list is not used, by the id of their row in Integrations, one per line. A provider that publishes a list has it used unless it is named here (docs/architecture/web3-score-provider.md section Block lists). Applied at once.
+  'web3.scoreFilterOff': { kind: 'text', default: '', maxLength: ID_LIST_LENGTH, check: isIdList },
   // Whether a tab asked to open `<name>.eth.limo` (or `.eth.link`) opens `<name>.eth` instead. Applied at once.
   'web3.ethGatewayRedirect': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, has its high-risk requests shown in amber instead of red. Severe requests never change, and neither does what the site may do. Applied at once.
@@ -114,6 +118,8 @@ const SPECS = {
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },
+  // Whether the Sepolia and Hoodi test networks can be read: each starts a light client of its own at its first use, which costs memory. Applied at once.
+  'developer.ethTestnets': { kind: 'bool', default: false },
   // What a launch opens: the new-tab page, the last session, or a list of pages (one address per line, at most eight).
   'startup.mode': { kind: 'enum', options: ['newTab', 'continue', 'pages'], default: 'newTab' },
   // Room for the most addresses at their longest (2048 each), one per line.
@@ -180,6 +186,25 @@ export function validateSetting (spec: SettingSpec, value: unknown): SettingValu
   }
 }
 
+const choiceChecks = new Map<SettingKey, (value: string) => boolean>()
+
+/**
+ * Registers the check of a choice that holds only while something is there: the active tunnel integration for `network.route.kind`.
+ * It is asked when the person changes the setting and when the page is told the options, never when a saved file is read, because
+ * before the registry is up nothing is active and a saved choice would be dropped, and the next save would lose it. A choice that
+ * fails it at read time is read as the default by whoever uses it. Returns the removal.
+ */
+export function useChoiceCheck (key: SettingKey, check: (value: string) => boolean): () => void {
+  choiceChecks.set(key, check)
+  return () => { if (choiceChecks.get(key) === check) choiceChecks.delete(key) }
+}
+
+/** Whether `value` may be chosen for `key` now. Options with no registered check may always be; `network.route.kind`'s third-party tunnel may not until one is registered and answers yes. */
+export function isChoosable (key: SettingKey, value: unknown): boolean {
+  if (key === 'network.route.kind' && value === 'integration') return choiceChecks.get(key)?.(value) === true
+  return typeof value !== 'string' || choiceChecks.get(key)?.(value) !== false
+}
+
 /** What the Settings page is told about one setting: no functions, so it can cross IPC. */
 export type SettingDescription =
   | { readonly key: SettingKey, readonly kind: 'enum', readonly options: readonly string[], readonly default: string, readonly labels: Readonly<Record<string, string>> }
@@ -191,7 +216,7 @@ export function describeSettings (): SettingDescription[] {
   return (Object.keys(SPECS) as SettingKey[]).map((key): SettingDescription => {
     const spec = SETTINGS[key]
     switch (spec.kind) {
-      case 'enum': return { key, kind: 'enum', options: spec.options, default: spec.default, labels: spec.labels ?? {} }
+      case 'enum': return { key, kind: 'enum', options: spec.options.filter((option) => isChoosable(key, option)), default: spec.default, labels: spec.labels ?? {} }
       case 'bool': return { key, kind: 'bool', default: spec.default }
       case 'int': return { key, kind: 'int', default: spec.default, min: spec.min, max: spec.max }
       case 'text': return { key, kind: 'text', default: spec.default, maxLength: spec.maxLength }

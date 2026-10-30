@@ -9,7 +9,11 @@ import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
+import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { librariesFacts } from '../libraries/library-rows.js'
+import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
+import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -30,7 +34,7 @@ import { routeDomain } from '../route/route-domain.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetIpfsNodeData, forgetNameSchemes, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -74,6 +78,7 @@ import { createDeviceRows } from '../devices/hid-rows.js'
 import { forgetDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
+import { shownAsBuiltIn } from '../route/route-state.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
@@ -132,7 +137,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
-    kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
+    kindOf: (origin) => { const kind = routes.hub.kindOf(origin); return kind === undefined ? null : shownAsBuiltIn(kind) },
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
@@ -189,7 +194,36 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
-    integrations: integrationsDomain({ service: integrations, modules: OFFICIAL_MODULES, revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry), findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] finding a provider failed:', error) }) }, ...(health === undefined ? {} : { healthOf: health.healthOf }), ...detailDeps(ctx) }),
+    integrations: integrationsDomain({
+      service: integrations,
+      modules: OFFICIAL_MODULES,
+      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      scoreFilters: {
+        isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
+        set: (id, on) => {
+          const next = withFilterSwitch(services.settings.get(FILTER_OFF_SETTING), id, on)
+          return next !== undefined && services.settings.set(FILTER_OFF_SETTING, next).ok
+        },
+        noteOf: (id) => listNote(services.scoreFilters.status(id))
+      },
+      // Read at call time: the install and the catalogue are published in afterReady, after this runs.
+      remove: async (id) => {
+        const install = ctx.integrationInstall
+        return install === undefined ? { ok: false, reason: 'unavailable' } : await install.remove(id)
+      },
+      installFrom: async (address, caller) => {
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
+      // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
+      findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
+      ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...librariesFacts(ctx),
+      ...detailDeps(ctx)
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
     extensions: extensionsDomain({
@@ -223,7 +257,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
-      forgetNodeData: forgetIpfsNodeData,
+      forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
     }),
@@ -236,7 +270,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
+    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
@@ -268,6 +302,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',

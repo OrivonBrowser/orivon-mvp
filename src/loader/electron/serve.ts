@@ -38,6 +38,7 @@ import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrSto
 export { beforeAppSessionServes, forEachAppSession, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
 import type { AppRequestHandler, AuthoriseReach } from '../serve/serve.js'
+import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
@@ -351,7 +352,7 @@ export async function forgetServingFor (origin: string): Promise<void> {
  * about what gets served -- only how many times the tree is hashed to
  * decide.
  */
-export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker): Promise<void> {
+export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource): Promise<void> {
   const resolved = await resolveVerifiedBundle(storage, origin)
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
@@ -382,7 +383,8 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
     reachSlots?.release,
     pin === null ? undefined : retainedAssets(origin, pin),
     resolved,
-    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin)
+    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
+    libraries
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
@@ -410,7 +412,7 @@ async function pruneToPin (storage: LoaderStorage, origin: string): Promise<void
   try {
     const pin = parsePinRecord(await storage.readPin(origin))
     if (pin !== null) await storage.pruneAssets(origin, pin.assets.map((asset) => asset.path))
-    await storage.clearStaging(origin)
+    await storage.sweepStaging(origin)
   } catch (error) {
     console.error('[loader] could not prune superseded files at start', origin, error)
   }
@@ -445,13 +447,13 @@ export interface RestoredOrigin {
  * not (no pin, or one that failed re-verification), and either way what is
  * served and what is actually granted now agree from the first request.
  */
-export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker): Promise<readonly RestoredOrigin[]> {
+export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker, libraries?: LibrarySource): Promise<readonly RestoredOrigin[]> {
   const origins = await storage.listPinnedOrigins()
   const results: RestoredOrigin[] = []
 
   for (const origin of origins) {
     try {
-      await registerServingFor(storage, origin, broker)
+      await registerServingFor(storage, origin, broker, libraries)
       await pruneToPin(storage, origin)
       results.push({ origin, ok: true })
     } catch (error) {

@@ -1,13 +1,17 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
-// them (move, switch, make default, go back to the built-in, remove, add from a site). Every request is data from a
+// them (move, switch, make default, go back to the built-in, remove, add from a site), whether the Web3 Score providers
+// are mixed and whether each one's block list is used. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
+import { SHA256_PATTERN } from '../../libraries/library-ref.js'
+import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
+import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
@@ -17,9 +21,10 @@ import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
-import { defaultHealth, pageList } from './page-rows.js'
-import type { ModuleFacts } from './page-rows.js'
+import { defaultHealth, pageList, withBlockLists } from './page-rows.js'
+import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -30,7 +35,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -44,12 +49,22 @@ export interface IntegrationsDomainDeps {
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
+  /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
+  readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
+  /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
+  readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
+  /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
+  readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
+  /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
+  readonly libraries?: LibrariesFacts
+  /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
+  readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
 
 interface Request {
@@ -125,10 +140,26 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return {
             isPrivate: service.privateSession,
             canAddFromSite: !service.privateSession && deps.installFrom !== undefined,
-            canFindOne: deps.findOne !== undefined
+            canFindOne: deps.findOne !== undefined,
+            canFindSource: deps.findSource !== undefined
           }
-        case 'list':
-          return pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+        case 'list': {
+          const listed = pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+        }
+        case 'setScoreMix': {
+          if (typeof request.on !== 'boolean') return INVALID
+          if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
+        case 'setScoreFilter': {
+          if (!isText(request.id, MAX_ID_LENGTH) || typeof request.on !== 'boolean') return INVALID
+          if (deps.scoreFilters === undefined) return { ok: false, reason: 'unavailable' }
+          const { id, on } = request
+          // Only a Web3 Score provider's row has a block list.
+          if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
+          return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
         case 'move': {
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
@@ -177,8 +208,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
-          const result = service.uninstall(request.id)
-          return result.ok ? { ok: true } : reply(result.reason)
+          if (service.privateSession) return reply('private-session')
+          if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
+          const result = await deps.remove(request.id)
+          if (result.ok) return { ok: true }
+          if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
@@ -202,10 +237,25 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
+        case 'libraries':
+          return { ok: true, libraries: deps.libraries?.list() ?? [] }
+        case 'removeLibrary': {
+          if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
+          if (service.privateSession) return reply('private-session')
+          if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
+          return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+        }
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
           deps.findOne(request.code, caller)
+          return { ok: true }
+        }
+        case 'findSource': {
+          // The type must be one a site can be loaded from, since the page's word is all main has for it.
+          if (!isText(request.recordType, MAX_KEY_LENGTH) || recordTypeDefinition(request.recordType) === undefined) return INVALID
+          if (deps.findSource === undefined) return { ok: false, reason: 'unavailable' }
+          deps.findSource(request.recordType, caller)
           return { ok: true }
         }
         default:

@@ -163,14 +163,14 @@ export class Sites {
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
-   * that `remount` names. `choice` is the person's own for this site: its row is tried first, and the mount is kept apart from the
-   * same site mounted under another choice.
+   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
+   * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
    */
   async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
     if (partition === undefined) return await this.mount(host, undefined, choice, fixed)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (fresh && current?.good !== undefined && (current.moved !== undefined || this.remount(current.good.site, partition))) {
+    if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }

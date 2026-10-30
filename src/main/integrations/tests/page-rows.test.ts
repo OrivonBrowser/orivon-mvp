@@ -46,6 +46,10 @@ describe('expectedKeys', () => {
   it('lists nothing for a type whose key is not a code', () => {
     expect(expectedKeys('name-resolution', MODULES)).toEqual([])
   })
+
+  it('lists the record types a site can be loaded from for the sources of the load order', () => {
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+  })
 })
 
 describe('pageList', () => {
@@ -63,9 +67,22 @@ describe('pageList', () => {
     ])
   })
 
+  it('lists a record type no source gathers as an empty group of the load order, and one a source gathers as held', () => {
+    const gathering = seeded(
+      builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
+      builtIn('load-swarm-node', 'data-gathering', 'bzz'),
+      builtIn('load-https', 'data-gathering', 'https'),
+      builtIn('load-http', 'data-gathering', 'http')
+    )
+    const { groups } = pageList(gathering, MODULES)
+    const order = groups.filter((group) => group.type === 'data-gathering')
+    expect(order.filter((group) => group.empty).map((group) => group.key)).toEqual(['arw', 'magnet'])
+    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'https', 'http'])
+  })
+
   it('lists a code the browser knows and no row answers as an empty group', () => {
     const { groups } = pageList(entries, MODULES)
-    const empty = groups.filter((group) => group.empty).map((group) => group.key)
+    const empty = groups.filter((group) => group.empty && group.type === 'network-node').map((group) => group.key)
     expect(empty).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1_READONLY'])
     expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
   })

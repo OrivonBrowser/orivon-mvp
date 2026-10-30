@@ -37,6 +37,7 @@ import { paceOn, routeFor } from './pace.js'
 import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
+import { keptIn } from './swarm-chunk-memory.js'
 
 /** What the person is told when a Swarm site is opened with the tunnel on for it, and "Use tunnel to run network nodes" is on. */
 export const SWARM_NOT_TUNNELLED = 'Swarm content loads only from the Swarm node Orivon runs on this computer. "Use tunnel to run network nodes" is on in Settings under Tunnels, and the node cannot send its traffic through the tunnel for one site, so this site is not opened while the tunnel is on for it. Turn the tunnel off for it, or turn that setting off, to open it.'
@@ -124,7 +125,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
   return ipfsProtocolOf({ node: nodeRow, gateways: createIpfsGatherer(viaGateways) }, common.resolveTxt, installed)
 }
 
-function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean): Protocol {
+function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], node: NodeLink | undefined, stores: SharedStores, route: RoutePace, readsNodes: boolean, tunnel: TunnelRoute): Protocol {
   const log = (line: string): void => { console.error(`[verifier] ${line}`) }
   const installed = swarmEndpointRows(config.endpointSources, { transport: tunnelCcipDeps(fetch), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log })
   if (config.swarmNode !== true || node === undefined || !readsNodes) return refusedSwarm(installed)
@@ -135,7 +136,10 @@ function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
     route: nodeRouteOf(config, route),
     feedIndexes: stores.swarmFeedIndexes,
     log,
-    beforeMount: node.ensure
+    ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, tunnel, deps.chunkChecks)),
+    ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
+    beforeMount: node.ensure,
+    ...(config.swarmSwitchedOff === true && { holdMounts: true })
   }, installed)
 }
 
@@ -152,5 +156,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const named = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED))
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes)], route, eth: own.eth }
+  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, eth: own.eth }
 }

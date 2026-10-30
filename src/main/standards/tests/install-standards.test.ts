@@ -155,13 +155,21 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
-  it('tells a page that keeping files is unavailable where the node lacks it, and refuses a broadcast the same way', async () => {
+  it('tells a page that keeping files is unavailable where the node lacks it', async () => {
     const { standards } = setup()
     const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
     expect(await code(standards.useRouter.call(call('IPFS_0_1', 'add', [new Uint8Array([1])]), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('IPFS_0_1', 'pins'), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)]), never))).toBe('unavailable')
-    expect(await code(standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])]), never))).toBe('unavailable')
+  })
+
+  it('sends a transaction a page signed to the verifier host once, as the site that asked, and answers the hash', async () => {
+    const { standards, verifier } = setup()
+    const hash = `0x${'ab'.repeat(32)}`
+    vi.mocked(verifier.verifierEthRpc).mockResolvedValueOnce({ ok: true, result: hash, answeredBy: { provider: 'helios', proven: false } })
+    expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(hash)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledOnce()
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal))
   })
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {

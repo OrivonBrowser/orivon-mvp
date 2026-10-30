@@ -37,7 +37,7 @@ them synchronously, naming each.
 component whose world is `orivon:integration`, which names no `wasi:sockets` and no `wasi:http`. Its
 host is `componentImports` with `sockets: false`, which has no `wasi:sockets/*` member at all and
 never serves `wasi:http`; a component of a type that holds its egress grant is given a
-`SocketBinding` instead. `glue-check.ts` reads the glue's text and refuses one that names either
+`SocketBinding` instead (`../worker/socket-binding.ts`, which carries each call to the host document). `glue-check.ts` reads the glue's text and refuses one that names either
 interface (a socket only for such a type), at install and again at each start. It reads the text
 rather than trusting jco's trampoline lines alone, because a hand-edited glue can name an interface
 without one; the host's imports are the belt behind it, since glue that evades the text check still
@@ -112,15 +112,36 @@ wildcard host only as `*:*`: a program with its own DNS resolver names it, as `1
 broker drops a refused datagram without an error (A87), so the program sees only a query that
 never gets an answer (A304).
 
-**`poll` leaves one reaction on a pending wait, however often it is called.** A program's event
-loop polls every socket it holds each time anything wakes it. Waiting on each pollable's own
-promise per call (`Promise.race`) left one reaction on the promise of every socket that stayed
-quiet, and a busy program holding a hundred sockets grew its heap by
-about 35 MB a second. `Pollable.subscribe` (`io.ts`) arms the underlying wait once and fans a wake
-out to the polls currently waiting; a poll withdraws from the pollables that did not wake it.
+**`poll` waits in constant time per pollable and answers a whole pass of the event loop at once.** A
+program's event loop polls every socket it holds each time anything wakes it: a busy program holding
+two hundred sockets polls about two thousand times a second, each call naming all of them. Three
+properties of `io.ts` keep that cheap:
 
-**A dropped TCP socket releases its read side, but only after what the program wrote has landed.** A program
-that writes and lets the socket go never reads it to its end, so its slot in the broker stayed taken. Dropping
-closes the writer, then cancels the reader once the peer has ended its side or `dropGraceMs` (five seconds) has
-passed. Cancelling at once would end the whole connection, since cancelling a socket's readable destroys it, and
-drop what the writer had not yet landed (`tests/tcp-dispose-race.test.ts`).
+- *One reaction per pending wait.* A `Pollable` arms its underlying promise once, when a poll first
+  watches it, and stays armed until that promise settles. Waiting on each pollable's own promise per
+  call (`Promise.race`) left one reaction on the promise of every socket that stayed quiet, and a
+  busy program grew its heap by about 35 MB a second.
+- *A wait is a field write per pollable.* A poll that starts waiting adds one to each pollable's
+  watcher count and joins one realm-wide set of waiting polls; it takes the counts back when it is
+  resumed. It adds no closure and no `Set` entry per pollable, and the scan that comes first
+  collects indices in one loop without an array per element.
+- *One answer per pass.* When a pollable that a poll watches settles, the waiting polls are resumed
+  once, at the end of the event loop's current pass (`setImmediate`, or a `MessageChannel` task
+  where there is none; a timer would clamp to 4 ms in a page's Worker). Every socket that became
+  readable in that pass is then in the one answer, so the program serves them all in one turn
+  instead of paying the scan for each. A pollable that is ready when `poll` is called answers at once.
+
+The glue calls `[Symbol.dispose]` when a program drops a pollable: it then wakes no poll, and a clock
+pollable clears its timer, where the program drops one per `poll` call and every one would otherwise
+stay scheduled to its deadline.
+
+**A dropped socket gives back what it held in the broker, whatever it had got to.** A program that drops a socket
+is closing a descriptor, and the origin's census must show it gone. One still connecting is abandoned with the
+`signal` the host passes to `orivon.net.connect`, so the dial stops and its slot among the origin's in-flight calls is free
+at once. One that connected has its handle closed; one that never wrote is closed at once. One that wrote is closed
+through its writable stream first and its handle only after the peer has ended its side or `dropGraceMs` (five
+seconds) has passed: a handle close travels the control channel, which can outrun a write still crossing the stream's
+port and drop it (`tests/tcp-dispose-race.test.ts`), and the Worker cannot see a write land, since a transferred
+stream settles when a chunk is posted. The grace is also what frees a socket whose peer never ends its side, which
+would otherwise hold the slot for ever (`tests/socket-release.test.ts`, against the real broker). A call that answers
+after the Worker is gone is closed by the page's server, not kept (`../worker/orivon-server.ts`).

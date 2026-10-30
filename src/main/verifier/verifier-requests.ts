@@ -4,13 +4,16 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import { fetchPartyOf } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
+import { codePartition } from './code-partitions.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
+
+export { codePartition }
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
@@ -34,19 +37,8 @@ export interface VerifierRequestInputs {
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-}
-
-/**
- * The partition a principal's code reads and keeps in. A website in a profile has the profile's own, `code:<profile>:<principal>`,
- * so what the same principal stored outside the profile is not what it finds inside it (the storage it is promised there is apart
- * from the rest of browsing); one that follows the default session has `code:<principal>`. Generation 0 is that name; each retirement
- * (a Delete of the site) appends `#<generation>`, which no principal holds, so a name is never another principal's, and what the node
- * cached under the old name can no longer be asked for. The generation belongs to the principal and the profile, so a Delete retires the shared partition and
- * each profile's, and the removal of a profile's storage retires that profile's alone.
- */
-export function codePartition (principal: string, generation: number, profile?: Profile): string {
-  const named = profile === undefined ? `code:${principal}` : `code:${profile}:${principal}`
-  return generation === 0 ? named : `${named}#${String(generation)}`
+  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partition. Throws when it cannot be recorded. */
+  readonly noteRead?: (principal: string) => void
 }
 
 export interface VerifierRequests {
@@ -62,10 +54,12 @@ export interface VerifierRequests {
   verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
+  /** Has the host delete the Swarm chunk rows kept under these partition keys. It starts nothing: a host that is not listening rejects. */
+  verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page). */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['record-fetch']>
-  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-records']>
 }
 
@@ -117,11 +111,22 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
    * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
-   * a refusal or a failure of the read itself is the reply.
+   * a refusal or a failure of the read itself is the reply. `network` is mainnet unless a test network is named, which the host answers
+   * only while the person has test networks on.
    */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal): Promise<EthRpcReply> {
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+    const reply = await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
+    if (network !== undefined && network !== 'mainnet' && !reply.ok) noteTestnetFailure(network, reply.reason)
+    return reply
+  }
+
+  /** The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each reason, not for each read. */
+  const loggedTestnetFailures = new Set<string>()
+  function noteTestnetFailure (network: EthNetwork, reason: string): void {
+    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(`${network}/${reason}`)) return
+    loggedTestnetFailures.add(`${network}/${reason}`)
+    console.error(`[verifier] ${network}: ${reason}`)
   }
 
   /**
@@ -150,6 +155,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['swarm-get']> {
+    inputs.noteRead?.(principal)
     const { supervisor, partition, route } = await forCode(principal, origin)
     return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
@@ -193,5 +199,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierRecordFetch }
+  async function verifierSwarmForget (sites: readonly string[], deadlineMs: number): Promise<HostReplies['swarm-forget']> {
+    const supervisor = inputs.supervisor()
+    if (supervisor === undefined) throw new Error('the verifier has not started')
+    return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
+  }
+
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
 }

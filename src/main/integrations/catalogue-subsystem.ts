@@ -6,10 +6,11 @@
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
+import { askCaller, watchCaller } from '../consent/ask-caller.js'
 import { missingProviderSheetFor } from '../consent/missing-provider-wiring.js'
 import { publishCatalogue } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
-import { catalogueSheetSourceFor } from './catalogue-sheet-source.js'
+import { catalogueEntries, catalogueSheetDepsFor, catalogueSheetSourceFor } from './catalogue-sheet-source.js'
 import { FEATURED_CATALOGUE_ID, featuredFeed } from './builtins/catalogue.js'
 import { servedFeedUrl } from './catalogue-feed-url.js'
 import { createCatalogueFeeds } from './catalogue-feeds.js'
@@ -17,6 +18,7 @@ import type { CatalogueRow } from './catalogue-feeds.js'
 import { createCatalogueService } from './catalogue-service.js'
 import type { ScoreLevel } from './catalogue-service.js'
 import { installCatalogueTestHook } from './catalogue-test-hook.js'
+import { createFindSourceSheet } from './find-source-sheet.js'
 
 /** The first read waits for the first window to settle; later ones are only a retry for a feed that could not be reached. */
 const FIRST_READ_MS = 10_000
@@ -58,10 +60,20 @@ export const catalogueSubsystem: Subsystem = {
     })
     // Another instance of the sheet, over the same facts, for a card's 'Find one'.
     const findSheet = missingProviderSheetFor(ctx, [catalogueSheetSourceFor(ctx)])
+    // And the sheet of a 'no source yet' row, which looks a record type up instead of a code.
+    const sheetDeps = catalogueSheetDepsFor(ctx)
+    const findSourceSheet = createFindSourceSheet({
+      entries: async (recordType) => await catalogueEntries(sheetDeps, { recordType }, ctx.privateSession),
+      ask: askCaller,
+      watch: watchCaller,
+      isPrivate: ctx.privateSession,
+      report: (message, error) => { console.error(`[integrations] ${message}:`, error) }
+    })
     const service = createCatalogueService({
       feeds,
       levelOf: async (address) => await levelOfAddress(ctx, address),
-      findOne: async (code) => { await findSheet?.open({ code }) }
+      findOne: async (code) => { await findSheet?.open({ code }) },
+      findSource: async (recordType, caller) => { await findSourceSheet.open(recordType, caller) }
     })
     publishCatalogue(ctx, service)
     installCatalogueTestHook(ctx, service)

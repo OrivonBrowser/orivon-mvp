@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -30,7 +31,11 @@ function open (userData = profile(), privateSession = false): IntegrationsServic
 }
 
 function domainOver (service: IntegrationsService, extra: Partial<IntegrationsDomainDeps> = {}) {
-  const domain = integrationsDomain({ service, modules: MODULES, ...extra })
+  const remove: IntegrationsDomainDeps['remove'] = async (id) => {
+    const result = service.uninstall(id)
+    return result.ok ? { ok: true, bundleReleased: false } : { ok: false, reason: result.reason === 'unknown-entry' ? 'unknown' : result.reason as 'built-in' }
+  }
+  const domain = integrationsDomain({ service, modules: MODULES, remove, ...extra })
   return async (command: unknown): Promise<unknown> => await domain.handle(command, caller)
 }
 
@@ -45,9 +50,9 @@ const withMine = (): IntegrationsService => {
 describe('the integrations domain: what it lists', () => {
   it('says whether this is a private window and which controls the build has', async () => {
     const ask = domainOver(open())
-    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false })
-    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {} })
-    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true })
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true })
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
@@ -160,6 +165,15 @@ describe('the integrations domain: a row Orivon turned off', () => {
     expect(namesIn(await listOf(ask), 'IPFS_0_1')).toEqual(['IPFS-NODE', 'SWARM-NODE'])
   })
 
+  it('removes through the install\'s removal, so grants, host and standards go too, and says why it refused', async () => {
+    const remove = vi.fn(async () => ({ ok: false as const, reason: 'host-running' as const }))
+    const ask = domainOver(withMine(), { remove })
+    expect(await ask({ type: 'remove', id: MINE_ID })).toEqual({ ok: false, reason: 'host-running' })
+    expect(remove).toHaveBeenCalledWith(MINE_ID)
+    const bare = integrationsDomain({ service: withMine(), modules: MODULES })
+    expect(await bare.handle({ type: 'remove', id: MINE_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
   it('never removes a built-in it turned off', async () => {
     const ask = domainOver(open(), { revocationOf: (entry) => entry.id === 'builtin:ipfs-node' ? REASON : undefined })
     expect(await ask({ type: 'remove', id: 'builtin:ipfs-node' })).toEqual({ ok: false, reason: 'built-in' })
@@ -269,6 +283,127 @@ describe('the integrations domain: adding from a site', () => {
     expect(await domainOver(open(), { findOne })({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: true })
     expect(findOne).toHaveBeenCalledWith('XMR_0_1', caller)
     expect(await domainOver(open())({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('asks the build to find a source for a record type a site can be loaded from, when it can', async () => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: true })
+    expect(findSource).toHaveBeenCalledWith('arw', caller)
+    expect(await domainOver(open())({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([
+    ['a record type that is not one a site loads from', { recordType: 'ddoc' }],
+    ['a made-up record type', { recordType: 'nothing' }],
+    ['a name off the prototype', { recordType: 'constructor' }],
+    ['no record type', {}],
+    ['a record type that is not text', { recordType: 7 }],
+    ['an empty record type', { recordType: '' }]
+  ])('refuses to find a source for %s, and asks the build nothing', async (_, body) => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(findSource).not.toHaveBeenCalled()
+  })
+})
+
+describe('the integrations domain: mixing several Web3 Score providers', () => {
+  const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['scoreMix']> & { now: () => boolean } => {
+    const state = { on }
+    return { now: () => state.on, get: () => state.on, set: (next) => { if (accepts) state.on = next; return accepts } }
+  }
+
+  it('lists whether mixing is on when the build has the switch, and says nothing of it when it has not', async () => {
+    expect(await listOf(domainOver(open(), { scoreMix: switchOf(true) }))).toMatchObject({ scoreMix: true })
+    expect(await listOf(domainOver(open(), { scoreMix: switchOf(false) }))).toMatchObject({ scoreMix: false })
+    expect('scoreMix' in await listOf(domainOver(open()))).toBe(false)
+  })
+
+  it('turns mixing on and off, and lists it as it was set', async () => {
+    const mixing = switchOf(true)
+    const ask = domainOver(open(), { scoreMix: mixing })
+    expect(await ask({ type: 'setScoreMix', on: false })).toEqual({ ok: true })
+    expect(mixing.now()).toBe(false)
+    expect(await listOf(ask)).toMatchObject({ scoreMix: false })
+    expect(await ask({ type: 'setScoreMix', on: true })).toEqual({ ok: true })
+    expect(mixing.now()).toBe(true)
+  })
+
+  it('refuses a value that is not true or false, and changes nothing', async () => {
+    const mixing = switchOf(true)
+    const ask = domainOver(open(), { scoreMix: mixing })
+    for (const on of [undefined, 'false', 0, null, {}]) expect(await ask({ type: 'setScoreMix', on })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(mixing.now()).toBe(true)
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    expect(await domainOver(open())({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await domainOver(open(), { scoreMix: switchOf(true, false) })({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
+describe('the integrations domain: the block list of each Web3 Score provider', () => {
+  const ATTILA = builtIn('attila', 'web3-score', 'web3-score')
+  const KANN: Integration = { type: 'web3-score', id: 'kann', name: 'Kann', address: 'https://kann.example/score' }
+  const KANN_ID = 'https://site.example#kann'
+
+  /** A registry with two providers, and the switch state a settings key would hold. */
+  function providers () {
+    const service = open()
+    service.seedBuiltIns([ATTILA])
+    expect(service.install(installed(KANN, 'web3-score')).ok).toBe(true)
+    const off = new Set<string>()
+    const notes = new Map<string, string>([['builtin:attila', '1,203 rules']])
+    const scoreFilters = {
+      isOn: (id: string) => !off.has(id),
+      noteOf: (id: string) => notes.get(id),
+      set: vi.fn((id: string, on: boolean) => { if (on) off.delete(id); else off.add(id); return true })
+    }
+    return { service, scoreFilters, off }
+  }
+  const rowOf = (list: PageList, id: string) => list.rows.find((row) => row.id === id)
+
+  it('lists whether each provider\'s block list is used, with what the browser holds of it, and nothing on any other row', async () => {
+    const { service, scoreFilters, off } = providers()
+    off.add(KANN_ID)
+    const list = await listOf(domainOver(service, { scoreFilters }))
+    expect(rowOf(list, 'builtin:attila')).toMatchObject({ blockList: { on: true, note: '1,203 rules' } })
+    expect(rowOf(list, KANN_ID)?.blockList).toEqual({ on: false })
+    expect(list.rows.filter((row) => row.type !== 'web3-score').some((row) => 'blockList' in row)).toBe(false)
+  })
+
+  it('lists no switch in a build without it', async () => {
+    const { service } = providers()
+    const row = rowOf(await listOf(domainOver(service)), 'builtin:attila')
+    expect(row).toBeDefined()
+    expect('blockList' in row!).toBe(false)
+  })
+
+  it('turns a provider\'s block list off and on, and lists it as it was set', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: true })
+    expect(scoreFilters.set).toHaveBeenCalledWith(KANN_ID, false)
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(false)
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: true })).toEqual({ ok: true })
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(true)
+  })
+
+  it('refuses a request that names no provider\'s row, or a value that is not true or false, and changes nothing', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    for (const body of [{ id: KANN_ID }, { id: KANN_ID, on: 'false' }, { id: '', on: false }, { id: 7, on: false }, { on: false }]) {
+      expect(await ask({ type: 'setScoreFilter', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    }
+    expect(await ask({ type: 'setScoreFilter', id: 'builtin:ipfs-node', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'setScoreFilter', id: 'https://nobody.example#gone', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(scoreFilters.set).not.toHaveBeenCalled()
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    const { service, scoreFilters } = providers()
+    expect(await domainOver(service)({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'unavailable' })
+    scoreFilters.set.mockReturnValue(false)
+    expect(await domainOver(service, { scoreFilters })({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'failed' })
   })
 })
 

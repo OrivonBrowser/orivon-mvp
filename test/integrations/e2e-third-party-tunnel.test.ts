@@ -1,0 +1,225 @@
+// A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/named-relay-tunnel/)
+// that the person installed and made the active one; the routes file names one website and one `.eth` name as `integration`. Each
+// arrives only through the tunnel's own sockets (the tunnel records the name it was asked for), a decoy on the name's own address is
+// never reached, a website with no pick keeps its own way, a tab set to direct keeps the tunnel such a website picked while it sends the
+// others direct, and when the tunnel is removed the sites that picked it go through the built-in tunnel at once, with their pick and
+// their profile where they were.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { namedRelayTunnelSiteFiles } from '../apps/integrations/named-relay-tunnel/site.mjs'
+import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
+import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { activeTabInfo, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
+import { startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { seam } from './channel-support.js'
+
+const TUNNEL_SITE = 'namedrelay.eth'
+const TUNNEL_ORIGIN = `https://${TUNNEL_SITE}`
+const RELAY = integrationPrincipal(TUNNEL_ORIGIN, 'relay') ?? ''
+const WEB = 'integration-site.test'
+const PLAIN = 'plain-site.test'
+const ETH_SITE = 'integsite.eth'
+const GATEWAY = 'gw.third.test'
+const ETH_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
+
+interface Hosted { readonly port: number, readonly hits: () => number, readonly close: () => Promise<void> }
+interface Asked { readonly host: string, readonly port: number, readonly isolation: string, readonly dialed: { readonly host: string, readonly port: number } }
+
+async function host (title: string): Promise<Hosted> {
+  let hits = 0
+  const server: Server = createServer((_request, response) => { hits += 1; response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>${title}</title><body>${title}</body>`) })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return { port: (server.address() as AddressInfo).port, hits: () => hits, close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) } }
+}
+
+let dir: string
+let rig: Rig
+let real: Awaited<ReturnType<typeof startFixtureGateway>>
+let decoyWeb: Hosted
+let realWeb: Hosted
+let nymWeb: Hosted
+let plain: Hosted
+let app: ElectronApplication
+let chrome: Page
+let nymLog: string
+const cleanups: Array<() => Promise<void> | void> = []
+
+const urlOf = (name: string, port: number): string => `http://${name}:${String(port)}/`
+const nymLines = (): string[] => readFileSync(nymLog, 'utf8').split('\n').filter((line) => line !== '')
+
+const tunnel = async <K extends keyof ThirdPartyTunnelSeam>(method: K, ...args: Parameters<ThirdPartyTunnelSeam[K]>): Promise<ReturnType<ThirdPartyTunnelSeam[K]>> =>
+  await app.evaluate(async (_electron, [name, params]) => {
+    const found = (globalThis as unknown as { __orivonDevThirdPartyTunnel?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevThirdPartyTunnel
+    if (found === undefined) throw new Error('the third-party tunnel seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    return await found[name as string]!(...(params as unknown[]))
+  }, [method, args] as const) as ReturnType<ThirdPartyTunnelSeam[K]>
+
+const asked = async (): Promise<Asked[]> => await seam<Asked[]>(app, 'call', RELAY, 'probeTargets')
+
+const sessionName = async (address: string): Promise<string | null> => await app.evaluate(({ webContents, session }, url) => {
+  const contents = webContents.getAllWebContents().find((wc) => wc.getURL() === url)
+  if (contents === undefined) return null
+  for (const name of ['tunnel-profile-memory', 'proxy-profile-memory', 'third-party-tunnel-profile-memory', 'direct-profile-memory']) if (contents.session === session.fromPartition(name)) return name
+  return contents.session === session.defaultSession ? 'default' : 'other'
+}, address)
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orivon-third-party-tunnel-e2e-'))
+  const moduleDir = join(dir, 'module')
+  mkdirSync(moduleDir)
+  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
+  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
+  decoyWeb = await host('direct-leak')
+  realWeb = await host('through-integration')
+  nymWeb = await host('through-nym')
+  plain = await host('plain-direct')
+  real = await startFixtureGateway({ tunnelled: ETH_PAGE })
+  // The gateway name the browser reads is the rig's, which holds the tunnel's own site and not the `.eth` page: a read of that page that did not go through the tunnel finds nothing.
+  rig = await startRig({ v1: await withDeclaredTree(namedRelayTunnelSiteFiles({ names: {
+    [WEB]: { host: '127.0.0.1', port: realWeb.port },
+    [GATEWAY]: { host: '127.0.0.1', port: Number(new URL(real.url).port) }
+  } })) }, {})
+  nymLog = join(dir, 'fake.log')
+  writeFileSync(nymLog, '')
+  const nymConfig = join(dir, 'fake.json')
+  writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: { [`${WEB}:${String(decoyWeb.port)}`]: { host: '127.0.0.1', port: nymWeb.port } } }))
+  const gatewayPort = new URL(rig.gateway.url).port
+  cleanups.push(async () => { await decoyWeb.close(); await realWeb.close(); await nymWeb.close(); await plain.close(); await real.close(); await rig.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
+
+  const launched = await launchShell({
+    env: {
+      ORIVON_TEST_NYM_MODULE: moduleDir,
+      ORIVON_TEST_NYM_FAKE: nymConfig,
+      ORIVON_TEST_INTEGRATION_LOOPBACK: '1',
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}` }),
+      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
+      ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`
+    },
+    args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP ${PLAIN} 127.0.0.1, MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    seedProfile: async (userDataDir: string) => {
+      // The browser is on no tunnel as a whole; the two sites that picked the third-party tunnel say so in the routes file, as a person's picks are saved.
+      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'web3.scoreProvider': rig.providerAddress } }))
+      const picked = [urlOf(WEB, decoyWeb.port).replace(/\/$/, ''), `https://${ETH_SITE}`]
+      writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: picked, via: Object.fromEntries(picked.map((origin) => [origin, 'integration'])), off: [], apart: [], apartProxy: [], apartDirect: [], apartIntegration: [] }))
+    }
+  })
+  app = launched.app
+  chrome = launched.chrome
+  const listening = await waitFor(async () => await app.evaluate(() => { const fixtures = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; fixtures?.start?.(); return fixtures?.listening === true }), 30_000)
+  if (!listening) throw new Error('the verifier host never reported listening')
+}, 360_000)
+
+afterAll(async () => {
+  await app.close().catch(() => {})
+  for (const cleanup of cleanups) await cleanup()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+const open = async (url: string, title: string): Promise<void> => {
+  await clickAddressBarRetrying(chrome, url)
+  const shown = await waitForTab(chrome, { address: url, title }, 60_000)
+  expect(shown.ok, `${url} showed ${title} (${JSON.stringify(shown.info)})`).toBe(true)
+}
+
+const WEB_ORIGIN = (): string => urlOf(WEB, decoyWeb.port).replace(/\/$/, '')
+
+it('[third-party-tunnel] a website that picked the tunnel before one is active goes through the built-in tunnel, never direct', async () => {
+  const facts = await tunnel('facts', WEB_ORIGIN())
+  expect(facts, 'the pick reads as the built-in tunnel while no integration is active, and the site keeps its profile').toMatchObject({ kind: 'nym', profile: 'integration' })
+
+  await open(urlOf(WEB, decoyWeb.port), 'through-nym')
+  expect(nymLines().some((line) => line.startsWith('tcp ') && line.endsWith(`${WEB}:${String(decoyWeb.port)}`)), nymLines().join('|')).toBe(true)
+  expect(decoyWeb.hits(), 'it never went direct').toBe(0)
+}, 4 * QA_TEST_TIMEOUT_MS)
+
+it('[third-party-tunnel] once the installed tunnel is the active one, the website and the .eth name arrive through its sockets and nowhere else, and a site with no pick keeps its own way', async () => {
+  await devGrant(app, grantRequest(TUNNEL_ORIGIN, manifestOf('app.orivon.integrations.tunnel', 'Named relay tunnel site')))
+  const installed = await seam<{ outcome: string }>(app, 'install', `${TUNNEL_ORIGIN}/`, ['relay'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  const started = await seam<{ ok: boolean }>(app, 'start', RELAY)
+  expect(started.ok, JSON.stringify(started)).toBe(true)
+  expect(await tunnel('activate', RELAY)).toEqual({ ok: true })
+  expect(await waitFor(async () => (await tunnel('facts', WEB_ORIGIN())).kind === 'integration', 30_000), 'the site now leaves through the tunnel integration').toBe(true)
+  const nymBefore = nymLines().length
+
+  const webUrl = `${urlOf(WEB, decoyWeb.port)}after-activation`
+  await open(webUrl, 'through-integration')
+  const web = (await asked()).find((entry) => entry.host === WEB)
+  expect(web, 'the tunnel was asked for the site\'s name').toBeDefined()
+  expect(web?.port).toBe(decoyWeb.port)
+  expect(web?.dialed, 'and dialled the address it maps the name to').toEqual({ host: '127.0.0.1', port: realWeb.port })
+  expect(web?.isolation, 'with a token that names neither an origin nor a sign-in').toMatch(/^[0-9a-f]{32}$/)
+  expect(await sessionName(webUrl), 'the site lives in the profile of the third-party tunnel').toBe('third-party-tunnel-profile-memory')
+  expect(decoyWeb.hits(), 'nothing went direct').toBe(0)
+  expect(nymLines().length, 'and nothing went through the built-in tunnel').toBe(nymBefore)
+
+  const plainUrl = urlOf(PLAIN, plain.port)
+  await open(plainUrl, 'plain-direct')
+  expect((await asked()).some((entry) => entry.host === PLAIN), 'a site with no pick never reaches the tunnel').toBe(false)
+  expect(await sessionName(plainUrl), 'and stays in the shared session').toBe('default')
+
+  await navigateToFixture(app, `https://${ETH_SITE}/`, 'eth fixture')
+  expect((await asked()).some((entry) => entry.host === GATEWAY), 'the verifier host read the .eth name\'s gateway through the tunnel').toBe(true)
+  expect(real.requests.filter((request) => request.endsWith('?format=raw')).length, 'and the gateway behind the tunnel was asked').toBeGreaterThan(0)
+  expect(rig.gateway.requests.some((request) => request.includes(real.roots['tunnelled']!)), 'while the gateway on the name\'s own address was never asked for it').toBe(false)
+}, 6 * QA_TEST_TIMEOUT_MS)
+
+/** Gives the active tab the choice through the test seam, or takes it away with null, and checks the seam found the tab. */
+const giveChoice = async (choice: string | null): Promise<void> => {
+  const tabId = (await activeTabInfo(chrome)).activeId as string
+  const done = await app.evaluate((_electron, [id, value]) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string | null) => boolean } }).__orivonDevTabTunnel?.set(id as string, value as string | null), [tabId, choice])
+  expect(done, 'the test seam found the tab').toBe(true)
+}
+
+it('[third-party-tunnel] a tab set to direct keeps the installed tunnel a website picked, and sends a website with no pick direct', async () => {
+  await giveChoice('direct')
+  try {
+    const nymBefore = nymLines().length
+    const webUrl = `${urlOf(WEB, decoyWeb.port)}in-a-direct-tab`
+    await open(webUrl, 'through-integration')
+    expect(await sessionName(webUrl), 'the picked website stays in the profile of the installed tunnel').toBe('third-party-tunnel-profile-memory')
+    expect(decoyWeb.hits(), 'it never went direct').toBe(0)
+    expect(nymLines().length, 'nor through the built-in tunnel').toBe(nymBefore)
+
+    const plainUrl = `${urlOf(PLAIN, plain.port)}in-a-direct-tab`
+    await open(plainUrl, 'plain-direct')
+    expect(await sessionName(plainUrl), 'a website with no pick goes direct in that tab').toBe('direct-profile-memory')
+  } finally {
+    await giveChoice(null)
+  }
+}, 4 * QA_TEST_TIMEOUT_MS)
+
+it('[third-party-tunnel] removing the tunnel sends what picked it through the built-in tunnel at once, with its pick and its profile where they were', async () => {
+  const nymBefore = nymLines().filter((line) => line.includes(WEB)).length
+  expect(await tunnel('remove', RELAY)).toEqual({ ok: true })
+  expect(await waitFor(async () => (await tunnel('facts', WEB_ORIGIN())).kind === 'nym', 30_000), 'the site leaves through the built-in tunnel').toBe(true)
+
+  const facts = await tunnel('facts', WEB_ORIGIN())
+  expect(facts.profile, 'its profile is where it was').toBe('integration')
+  expect(facts.fallback, 'the person is told which tunnel went and where the sites go now').toEqual({ name: 'Relay tunnel', builtIn: 'nym' })
+  const profile = profileDirOf(app)
+  if (profile === undefined) throw new Error('the launch has no profile directory')
+  const saved = JSON.parse(readFileSync(join(profile, 'routes.json'), 'utf8')) as { via: Record<string, string> }
+  expect(saved.via[WEB_ORIGIN()], 'and its pick is still saved').toBe('integration')
+
+  await open(`${urlOf(WEB, decoyWeb.port)}after-removal`, 'through-nym')
+  expect(nymLines().filter((line) => line.includes(WEB)).length, 'the next load went through Nym').toBeGreaterThan(nymBefore)
+  await delay(500)
+  expect(decoyWeb.hits(), 'and never direct').toBe(0)
+}, 4 * QA_TEST_TIMEOUT_MS)

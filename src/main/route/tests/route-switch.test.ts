@@ -6,6 +6,7 @@ import { createRouteSwitch } from '../route-switch.js'
 import type { RouteSwitchWorld } from '../route-switch.js'
 import { RouteStore } from '../route-store.js'
 import { createRouteHub } from '../route-hub.js'
+import type { TunnelKind } from '../route-state.js'
 import { profilePartitionFor } from '../site-partition.js'
 
 const APP = 'https://app.example'
@@ -14,7 +15,7 @@ const SITE = 'https://news.example'
 function setup (options: { proxy?: boolean, everywhere?: boolean, kind?: 'nym' | 'socks5', world?: Partial<RouteSwitchWorld> } = {}) {
   const store = new RouteStore(null)
   // Nym always has a target; the proxy has one only while an address is saved.
-  const targetOf = (kind: 'nym' | 'socks5'): { host: string, port: number } | undefined => kind === 'socks5' && options.proxy === false ? undefined : { host: '127.0.0.1', port: 9050 }
+  const targetOf = (kind: TunnelKind): { host: string, port: number } | undefined => kind === 'socks5' && options.proxy === false ? undefined : { host: '127.0.0.1', port: 9050 }
   const hub = createRouteHub({ store, defaultKind: () => options.kind ?? 'nym', everywhere: () => options.everywhere === true, isApp: (origin) => origin === APP, targetOf, providerFor: () => ({ connect: async () => { throw new Error('unused') } }) })
   const settled = vi.fn(async () => {})
   const routes = { targetOf, defaultKind: () => options.kind ?? 'nym', store, hub, controller: { settled } as never }

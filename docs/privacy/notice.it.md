@@ -184,14 +184,15 @@ esecuzione; il sistema operativo e la sua versione, il tipo e il numero di proce
 installata e libera, la lingua, e la sessione del desktop (X11 o Wayland, e il nome del desktop); i
 numeri del produttore e del modello della scheda grafica, la versione del suo driver, e quali
 funzioni grafiche sono attive; le dimensioni e la scala di ogni schermo; quanta memoria usa ogni
-tipo di processo di Orivon; quante finestre e schede sono aperte, e se la finestra è privata; le
-estensioni installate (nome, identificativo, versione, attiva o no); i valori di alcune
+tipo di processo di Orivon; quante finestre e schede sono aperte, quante di esse usano un tunnel e quale (un conteggio, mai un indirizzo), e se la finestra è privata; le
+estensioni installate (nome, identificativo, versione, attiva o no); per ciascuna delle otto app con più
+connessioni di rete, quante ne tiene aperte e quante ne può tenere (solo numeri, mai il nome o l'indirizzo dell'app); i valori di alcune
 impostazioni che cambiano il comportamento di Orivon (tema, cookie, Global Privacy Control, Do Not
 Track, solo HTTPS, la modalità del DNS sicuro, risparmio di memoria ed energia, modalità di avvio,
 controllo ortografico, strumenti per sviluppatori, modalità sviluppatore delle estensioni, controllo
 degli aggiornamenti, il light client di Ethereum e se interroga i server di Orivon o i tuoi, da dove arrivano i contenuti
 `ipfs://` (il tuo nodo IPFS o i gateway pubblici), se il servizio di ricerca IPFS e il nodo Swarm
-sono attivi, e l'apertura degli indirizzi `.eth.limo` come nomi `.eth`), mai un indirizzo o una
+sono attivi, l'apertura degli indirizzi `.eth.limo` come nomi `.eth`, quale tunnel è scelto, se il tunnel Nym integrato è attivo, e se tutto passa dal tunnel), mai un indirizzo o una
 cartella; e gli ultimi dieci problemi registrati da
 Orivon (tipo, ora, processo, motivo, codice di uscita), senza i loro messaggi o indirizzi. In ogni
 parte di una segnalazione, il percorso della tua cartella home è sostituito da `~`.
@@ -239,6 +240,7 @@ ad altri server, che non gestiamo e da cui non riceviamo nulla. Ciascuna è in
 | Scaricare il contenuto di un indirizzo `ipfs://` o di un sito `.eth`, e cercare chiavi `ipns://` e nomi DNSLink | `ipfs.orbitor.dev`, `ipfs.filebase.io`, `trustless-gateway.link`, `name.web3.storage`, `cloudflare-dns.com`, `dns.google`, e per alcuni nomi un server scelto dal record del nome stesso | Per aprire l'indirizzo che hai chiesto. Esecuzione di ciò che hai chiesto, art. 6(1)(b). Il server vede quale contenuto apri. Ogni blocco è verificato contro il suo hash | Non aprire tali indirizzi |
 | Controllare se un'app installata ha una nuova versione mentre la sua scheda è aperta | Gli stessi server, ogni 30 minuti | Per dirti quando un'app che hai installato ha una nuova versione. Nostro legittimo interesse, art. 6(1)(f), a tenere le app aggiornate e sicure; ripete le richieste della riga precedente | Chiudere la scheda dell'app |
 | Interrogare il fornitore del Web3 Score sulla pagina in cui sei | Il fornitore impostato in Impostazioni > Web3 (di default uno scelto da Orivon, a un indirizzo IPNS) | Per mostrare un livello di fiducia nello scudo del sito. Legittimo interesse, art. 6(1)(f); attivo di default. Il fornitore apprende un gruppo (bucket), 1 su 16 o 256, in cui cade l'identificativo di contenuto della pagina, mai l'identificativo né l'indirizzo. Un fornitore che conosce pochi siti può indovinare a quale gruppo si riferisce | Svuotare l'indirizzo del fornitore in Impostazioni > Web3 |
+| Scaricare le liste di blocco dei fornitori del Web3 Score | Ogni fornitore che hai attivo in Integrations, sotto Scores (di default uno scelto da Orivon, a un nome ENS) | Per annullare i tracker, le pubblicità e gli script dannosi che un fornitore elenca quando una pagina li chiede. Legittimo interesse, art. 6(1)(f); attivo di default per un fornitore che pubblica una lista. Il file è lo stesso per tutti e viene confrontato sul tuo computer, quindi la richiesta non nomina nessuna pagina né sito; il fornitore vede il tuo indirizzo e che il tuo browser tiene la sua lista. Richiesto dopo l'avvio del browser e poi circa una volta al giorno | Disattivare «Use its block list» sulla riga del fornitore in Integrations, sotto Scores, o disattivare il fornitore |
 | Scaricare l'icona di una pagina | L'host del sito stesso, o un host che il sito indica | Per disegnare l'icona della scheda. Esecuzione di ciò che hai chiesto, art. 6(1)(b); lo stesso host che ha servito la pagina | Non è possibile |
 | Controllare gli aggiornamenti delle estensioni del Web Store | `update.googleapis.com` | Per tenere aggiornate e sicure le estensioni che hai installato. Legittimo interesse, art. 6(1)(f), e solo se ne hai installata una. Invia i loro identificativi, la versione di Chromium, il tuo sistema operativo e due identificativi casuali. Mai in una finestra privata | Rimuovere l'estensione |
 | I download propri di un'estensione, come le liste di filtri | Gli host che l'estensione indica | Deciso dall'estensione che hai installato | Le impostazioni dell'estensione, o rimuoverla |

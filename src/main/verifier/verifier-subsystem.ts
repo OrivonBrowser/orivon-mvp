@@ -6,30 +6,29 @@
 // every such load fails closed and nothing else changes.
 
 import { join } from 'node:path'
-import { app, session, utilityProcess } from 'electron'
+import { app, session } from 'electron'
 import type { Subsystem } from '../registry.js'
-import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
+import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_LOAD_ORDER, isRowId } from '../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { RecordType } from '../../protocols/resolution/records.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { createCodeFilesForgetter, createOriginProfileForgetter } from './code-partitions.js'
-import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
+import { createKeptInTheNode } from './kept-in-the-node.js'
+import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
 import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
+import { hostForker } from '../diagnostics/host-fork.js'
 import { TrafficLedger } from './traffic-ledger.js'
 import type { ProcessInfo } from './process-supervisor.js'
-import { loopbackPort } from './loopback-port.js'
-import { composeResolverRules } from './resolver-rules.js'
+import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
@@ -40,7 +39,8 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
-import { installedSources, isLoadableRow } from './installed-sources.js'
+import { installedSources } from './installed-sources.js'
+import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
@@ -60,6 +60,9 @@ import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { configureNodeRoute } from './node-route.js'
+import { forgetNodeData as forgetNodes } from './forget-node-data.js'
+
+export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
@@ -113,7 +116,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
@@ -124,19 +127,9 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
+  if (options.ethTestnets !== undefined) hostConfigInputs.ethTestnets = options.ethTestnets
   enabledByPerson = options.lightClientEnabled
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
-}
-
-/** The record an installed app was installed from, read from the loader's pins; none until the loader exists. */
-let pinnedRecordChoice: (origin: string) => Promise<RecordType | undefined> = async () => undefined
-
-/**
- * Tells the verifier which record each installed app came from. A mount of the name of an app that has a pin (an update check, the
- * apply of an offer) then follows that record and no other. Set once, by the loader's subsystem, which owns the pins.
- */
-export function configurePinnedRecord (pinnedRecordOf: (origin: string) => Promise<RecordType | undefined>): void {
-  pinnedRecordChoice = pinnedRecordOf
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -182,11 +175,17 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService'): void 
   changed()
 }
 
+/** Starts the host again, as a person's Restart on the light client's page asks. */
+export async function restartLightClient (): Promise<void> {
+  idleHost()
+  startHost()
+}
+
 /**
- * The person switched the light client on or off: applied at once. The host builds its config when it starts, so it sleeps
- * and its next request rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it
- * does after ten idle minutes: each starts again at the next ask. A `.eth` page open now says why it cannot load until the
- * light client is on again.
+ * The person switched the light client or the Ethereum test networks on or off: applied at once. The host builds its config
+ * when it starts, so it sleeps (the test networks' light clients live in it and give their memory back) and its next request
+ * rebuilds it with the new choice. A host that sleeps stops the IPFS and Swarm nodes with it, as it does after ten idle minutes:
+ * each starts again at the next ask. A `.eth` page open now says why it cannot load until the light client is on again.
  */
 export function lightClientSettingChanged (): void {
   idleHost()
@@ -213,13 +212,11 @@ export function swarmSettingChanged (): void {
 
 /**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition
- * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for.
+ * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for. The Swarm
+ * chunks the host keeps are keyed by the same salt: the host exits, and its files go (`forget-node-data.ts`).
  */
-export async function forgetIpfsNodeData (): Promise<void> {
-  await ipfsNode.forget()
-  verifierStore().rotatePartitionSalt()
-  // The host holds the old salt from its start; its next request rebuilds its config with the new one.
-  idleHost()
+export async function forgetNodeData (): Promise<void> {
+  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, directory: () => verifierStore().directory, currentSalt: () => verifierStore().partitionSalt() })
 }
 
 /** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */
@@ -282,6 +279,7 @@ const hostConfigInputs: HostConfigInputs = {
   installedSources,
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
+  namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
   renewal,
   ethServers,
   store: verifierStore,
@@ -293,27 +291,24 @@ const hostConfigInputs: HostConfigInputs = {
 const { routeOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
   routeOf: (origin) => routeOf(origin),
   choiceOf: choiceFieldsOf,
   profileOf: (origin) => routesOf()?.hub.profileFor(origin),
-  pinnedRecordOf: async (origin) => await pinnedRecordChoice(origin),
+  pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
-  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) }
+  noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
+  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
 
-/** The principals of the site at `origin` whose files in the IPFS node Delete forgets: the site's own, and each integration of it that asked the node to keep something. */
-export const principalsKeepingFor = (origin: string): string[] => verifierStore().codePartitions.principalsOf(origin)
-
-/** What Delete and the removal of a profile's storage let go of in the IPFS node: every partition of a principal, and one profile of a site; each throws when something may remain. */
-const keptInTheNode = { partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn }
-export const forgetCodeFiles = createCodeFilesForgetter(keptInTheNode)
-export const forgetKeptFilesInProfile = createOriginProfileForgetter(keptInTheNode)
+/** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
+export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
@@ -345,17 +340,12 @@ export async function forgetNameSchemes (): Promise<void> {
 export const verifierSubsystem: Subsystem = {
   name: 'verifier',
   beforeReady: () => {
-    const dev = devEthNames()
-    const existing = app.commandLine.getSwitchValue('host-resolver-rules')
-    app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: loopbackPort(), suffixes: BUILTIN_ADDRESSES.routedSuffixes(), existing }))
-    if (dev.secureOrigins !== '') app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', dev.secureOrigins)
+    setLaunchRules(app)
     app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // A site's chosen source must be a row of the registry's load order, and not one Orivon turned off; until the registry is there, any row the table can spell.
-    const rowKnown = (row: string): boolean => ctx.integrations === undefined ? isRowId(row) : isLoadableRow(ctx.integrations.entries(), ctx.integrations.revocationOf, row)
-    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnown)
+    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions)
     choiceWorkers = workers
@@ -366,7 +356,7 @@ export const verifierSubsystem: Subsystem = {
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
-      fork: () => utilityProcess.fork(join(__dirname, 'verifier-host.js'), [], { serviceName: 'Orivon verifier' }),
+      fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),
       events: {
         starting: () => {
@@ -398,6 +388,8 @@ export const verifierSubsystem: Subsystem = {
           hostAsleep = false
           noteVerifierListening(true)
           listeningGate.listening()
+          // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
+          void kept.deliverChunks()
           changed()
         },
         down: (reason) => {
@@ -485,7 +477,7 @@ export const verifierSubsystem: Subsystem = {
       ready: async () => { await listeningGate.whenSettled() },
       servesName: (name) => isDevEthName(name) || ethTestSeam()?.fixtures[name] !== undefined || renewal.canStart()
     })
-    exposeVerifierStart(() => { startHost() }, () => { host.idle() })
+    exposeVerifierStart(() => { startHost() }, () => { host.idle() }, async (network, method, params) => await verifierEthRpc('https://test-network.invalid', method, params, 60_000, undefined, undefined, network))
     lifecycle.refreshAtLaunch()
     app.on('will-quit', () => {
       lifecycle.dispose()

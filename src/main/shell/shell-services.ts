@@ -20,6 +20,9 @@ import type { UpdateOffer } from '../install/app-updates.js'
 import { createBrowserUpdate } from '../self-update/update-check-runner.js'
 import type { UpdateNotice } from '../self-update/update-notice.js'
 import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import { createScoreFilterLists } from '../browsing/score-filter-lists.js'
+import type { ScoreFilterLists } from '../browsing/score-filter-lists.js'
+import { FILTER_OFF_SETTING, filterOffIds } from '../browsing/score-filter-switch.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { createScoreSources } from '../integrations/builtins/scores.js'
@@ -63,7 +66,8 @@ import { imageToDataUrl, previewSizeFor, TearDragController } from './tear-drag.
 import { captureTabPage } from './tab-view.js'
 import { WindowRegistry } from './window-registry.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
-import { tunnelLookFor } from '../route/tunnel-mark.js'
+import { newTabTunnelLook, pageTunnelLook } from './tunnel-look.js'
+import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SubsystemContext } from '../registry.js'
@@ -112,6 +116,8 @@ export interface ShellServices {
   /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
   readonly scoreProvider: MixedScoreClient
   readonly scoreSources: ScoreSources
+  /** The block lists of the Web3 Score providers that are on, kept for every window and every session. */
+  readonly scoreFilters: ScoreFilterLists
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -119,7 +125,12 @@ export interface ShellServices {
   }
   /** What the address bar's tunnel button says about a page; null while the routes are not running or the page is not on the tunnel. */
   readonly tunnel: {
-    readonly lookOf: (url: string, partition: string | undefined) => TunnelLook
+    /** `choice` is the tunnel choice of the tab showing the page. */
+    readonly lookOf: (url: string, partition: string | undefined, choice?: TabTunnelChoice) => TunnelLook
+    /** The look of a new tab, which shows no website: the tunnel its first address will leave by. */
+    readonly newTabLookOf: (choice: TabTunnelChoice | undefined) => TunnelLook
+    /** Whether `origin` is an installed app, whose pages keep the app's own tunnel whatever their tab was told. */
+    readonly isApp: (origin: string) => boolean
     readonly onChange: (listener: () => void) => () => void
   }
   /** The calls to a standard code that are waiting now, and when that changes; empty until the standards exist. */
@@ -208,20 +219,23 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
     scoreSources,
+    scoreFilters: createScoreFilterLists({ sources: scoreSources.list, off: () => filterOffIds(settings.get(FILTER_OFF_SETTING)), isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
     scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),
       onChange: (listener) => ctx.appUpdates?.onChange(listener) ?? (() => {})
     },
     tunnel: {
-      lookOf: (url, partition) => {
+      lookOf: (url, partition, choice) => {
         const origin = originFromUrl(url)
         const routes = ctx.routes
         if (origin === null || routes === undefined) return { mark: null, via: null }
         // The session a page runs in decides how it leaves, not only its own origin: a popup adopted into an app's session goes where the app does.
         const holder = partition === undefined ? session.defaultSession : session.fromPartition(partition)
-        return tunnelLookFor({ state: routes.hub.state(origin), temporary: isTemporaryRoutePartition(partition), own: routes.hub.kindOf(origin), session: routes.controller.tunnelOf(holder) })
+        return pageTunnelLook(routes, { origin, holder, temporary: isTemporaryRoutePartition(partition), choice })
       },
+      newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : newTabTunnelLook(ctx.routes, choice),
+      isApp: isOriginServedFromCacheSync,
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
     },
     callWaits: {

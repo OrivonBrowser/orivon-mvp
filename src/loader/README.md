@@ -15,7 +15,7 @@ prompt / reject).
 | [`reach/`](reach/) | The third-party reach path |
 | [`electron/`](electron/) | The Electron-specific machinery: `protocol.handle`, `net`, DNS |
 
-**What it depends on.** [`src/contracts/`](../contracts/) and [`src/broker/`](../broker/)
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/`](../libraries/) and [`src/broker/`](../broker/)
 (for storage and the grant ledger).
 
 **What it must never import.** [`src/shim/`](../shim/).
@@ -55,6 +55,7 @@ Topics cited elsewhere as this page's Design notes live with the folder that own
 | Topic | Home |
 |---|---|
 | A bundle streams to staging and is hashed from there, never whole in memory | [`ADR-0009`](../../docs/decisions/ADR-0009-the-bundle-hash-is-an-app-s-content-identity.md)'s streaming amendment, `fetch/asset.ts`, `leaf-hash.ts` |
+| Why each fetch stages into an area of its own, and which paths run at once | The paragraph below, `cache/node-staging.ts` |
 | Serving streams from disk; the whole-tree re-verification cost; what the served CSP admits | [`serve/`](serve/README.md) |
 | The asset list read off the manifest, and `fetchBundle`'s checks unreachable on purpose | [`fetch/`](fetch/README.md) |
 | The third-party reach path, A199's cancellation, A200's allowance | [`reach/`](reach/README.md) |
@@ -68,6 +69,22 @@ manifest is byte-identical to the pinned one (the same files republished, which 
 the bundle hash is equal and is an offer otherwise), and `applyUpdate`, which fetches the offered root, is
 refused when the name has moved again, and asserts the content it got is that root. A check is repeated at
 most every 5 minutes per origin on a visit, whatever the hourly record says.
+
+**Every fetch of an origin stages into an area of its own (`staging/<area>/<file>`), and so does every atomic write.**
+`LoaderStorage.beginStaging` issues the area; it lasts until its owner ends it with `clearStaging` (`clearStagingOf` for a
+fetched bundle's entries): `fetchBundle` for a fetch that fails, `install` once the files are committed, and a discard for
+a bundle nobody installs. Clearing deletes that area and nothing else, so a fetch finishing, failing or being discarded
+never reaches the files of another fetch of the same origin, or a pin, consent or update-check file being written.
+Several paths touch one origin's staging at the same time, and the origin queue
+(`src/main/install/origin-queue.ts`) holds back only some of them: the first visit's caching starts when the manifest is
+read and is not a task of the queue, so it runs beside the question being answered, whose consent record
+(`writePending`) is an atomic write through the same folder, as are the pin, ddoc and update-check writes; the caching
+fetches again when it follows the app to a new version, after discarding the first result; a keeper's cancel discards
+while a download is landing; an update check, `applyUpdate` and the name check's same-manifest fetch run when no visit
+holds the queue; and two integration installs of one origin share the integration store's own folder, which no queue
+covers. A result its owner declines is ended with `discardFetched`. A crashed run's leftovers are swept: `restorePinnedServing`
+sweeps every area no fetch holds at the next start, and `beginStaging` sweeps before it issues an area too, so they never
+outlive the next fetch of their origin.
 
 **A staged file is hashed by reading it back, not as its bytes arrive**, because the leaf
 preimage puts the content's length before the content, and a declared `Content-Length` is

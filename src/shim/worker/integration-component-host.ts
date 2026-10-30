@@ -1,8 +1,9 @@
-// The host document's half of a logic component: owns the Worker the component runs in, queues calls so one is in flight at a time,
-// stops a Worker whose call outlives its deadline, and answers the component's own calls of the browser. See README.md's Design notes
-// for why a second entry is never allowed and what a stopped Worker costs.
+// The host document's half of a component: owns the Worker the component runs in, queues calls so one is in flight at a time,
+// stops a Worker whose call outlives its deadline, answers the component's own calls of the browser, and, for a component that
+// holds the network, its sockets. See README.md's Design notes for why a second entry is never allowed and what a stopped Worker costs.
 
 import type { OrivonUse } from '../../contracts/standards.js'
+import type { NetSession } from './integration-component-net.js'
 import { isComponentFailure } from './integration-component-protocol.js'
 import type { ComponentCallContext, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, ToComponent } from './integration-component-protocol.js'
 import { ValueError, fromTable, toTable } from './integration-value.js'
@@ -27,7 +28,14 @@ export interface ProvidedCallContext {
 export interface ComponentHostDeps {
   /** Starts a Worker that runs the runtime of integration-component.ts. */
   readonly createWorker: () => ComponentWorker
-  readonly start: Omit<ComponentStart, 'type' | 'role'>
+  readonly start: Omit<ComponentStart, 'type' | 'role' | 'egress'>
+  /**
+   * Whether the component's type holds its network now, asked of the browser at each Worker start and never remembered, so a Worker
+   * started after the grant was taken back has no sockets. Absent, no Worker has any.
+   */
+  readonly egress?: () => Promise<boolean>
+  /** Makes the session that answers one Worker's sockets, given only to a Worker started with the network; closed when that Worker ends. */
+  readonly net?: () => NetSession
   /** `orivon.use` on the integration's own behalf. */
   readonly use: OrivonUse
   readonly now?: () => number
@@ -68,6 +76,8 @@ interface Instance {
   started: boolean
   /** Whether the component exports something to run between calls; known once it is ready. */
   hasBackground: boolean
+  /** The sockets of a Worker started with the network. */
+  net: NetSession | undefined
 }
 
 /** An OrivonError code mapped to the nearest failure the component can be told; anything else is `unavailable`. */
@@ -108,18 +118,24 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     }
   }
 
+  /** Ends an instance for good: its Worker is stopped and every socket it held is closed. */
+  const stop = (instance: Instance): void => {
+    instance.alive = false
+    instance.net?.close()
+    try { instance.worker.terminate() } catch { /* already stopped */ }
+  }
+
   const open = (role: ComponentStart['role'], serving: () => Pending | undefined, onGone: (instance: Instance, failure: ComponentFailure | undefined) => void): Instance => {
     const worker = deps.createWorker()
     let settle!: { resolve: () => void, reject: (error: Error) => void }
     const ready = new Promise<void>((resolve, reject) => { settle = { resolve, reject } })
     ready.catch(() => {})
-    const made: Instance = { worker, ready, alive: true, started: false, hasBackground: false }
+    const made: Instance = { worker, ready, alive: true, started: false, hasBackground: false, net: undefined }
     const startTimer = setTimer(() => { gone('the component did not start in time', undefined) }, START_MS)
     const gone = (reason: string, failure: ComponentFailure | undefined): void => {
       if (!made.alive) return
-      made.alive = false
+      stop(made)
       clearTimer(startTimer)
-      try { worker.terminate() } catch { /* already stopped */ }
       settle.reject(failed('unavailable', reason))
       onGone(made, failure)
     }
@@ -131,7 +147,13 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
       else if (message.type === 'component-failed') gone(String(message.reason), undefined)
       else if (message.type === 'component-result') finish(made, message)
       else if (message.type === 'component-background-ended') gone('the background run ended', message.failure)
-      else if (message.type === 'component-uses') {
+      else if (message.type === 'component-net') {
+        const asked = message.id
+        const answered = made.net === undefined ? Promise.resolve({ ok: false as const, code: 'denied' }) : made.net.handle(message.request)
+        void answered.then((outcome) => {
+          if (made.alive) worker.postMessage({ type: 'component-net-reply', id: asked, outcome })
+        })
+      } else if (message.type === 'component-uses') {
         void answerUse(message, role === 'provider' ? serving() : undefined).then((outcome) => {
           if (made.alive) worker.postMessage({ type: 'component-uses-reply', id: message.id, outcome })
         })
@@ -139,7 +161,13 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     }
     worker.onerror = () => { gone('the component\'s Worker failed', undefined) }
     worker.onmessageerror = () => { gone('the component sent a message that could not be read', undefined) }
-    worker.postMessage({ type: 'integration-component', role, ...deps.start })
+    const begin = async (): Promise<void> => {
+      const holds = deps.net !== undefined && deps.egress !== undefined && await deps.egress().catch(() => false)
+      if (!made.alive) return
+      if (holds) made.net = deps.net?.()
+      worker.postMessage({ type: 'integration-component', role, ...deps.start, egress: holds })
+    }
+    begin().catch((error: unknown) => { gone(String((error as Error)?.message ?? error), undefined) })
     return made
   }
 
@@ -168,7 +196,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
   const lose = (code: ComponentFailure, message: string): void => {
     const lost = instance
     instance = undefined
-    if (lost?.alive === true) { lost.alive = false; try { lost.worker.terminate() } catch { /* already stopped */ } }
+    if (lost?.alive === true) stop(lost)
     settleCurrent((pending) => { pending.reject(failed(code, message)) })
   }
 
@@ -214,7 +242,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
       closed = true
       lose('unavailable', 'the host is closed')
       for (const pending of queue.splice(0)) { clearTimer(pending.timer); pending.reject(failed('unavailable', 'the host is closed')) }
-      background?.worker.terminate()
+      if (background !== undefined) stop(background)
       background = undefined
     },
     background: {
@@ -227,13 +255,13 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
         })
         background = made
         const ready = await made.ready.then(() => made.hasBackground, () => false)
-        if (!ready && background === made) { made.alive = false; made.worker.terminate(); background = undefined }
+        if (!ready && background === made) { stop(made); background = undefined }
         return ready
       },
       stop: () => {
         const stopped = background
         background = undefined
-        if (stopped?.alive === true) { stopped.alive = false; stopped.worker.terminate() }
+        if (stopped?.alive === true) stop(stopped)
       },
       onEnded: (listener) => { backgroundEnded = [...backgroundEnded, listener] }
     }

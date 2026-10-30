@@ -1,6 +1,8 @@
-// Visual QA of the page of one installed integration in orivon://integrations: who offered it, its install tests, its grants,
-// what it uses and the private windows switch, in light and in dark, audited, compared with a machine-local pixel baseline and
-// written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// Visual QA of the page of one installed integration at orivon://integrations/entry/<id>: who offered it, its install tests
+// and badge, its health, the grants it asks for, what it uses and who answers each, the sites that use it, its update and
+// the private windows switch, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The page is described through the e2e build's
+// own hook for built-ins, and the installed integration is seeded with its record and its grants.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -19,7 +21,9 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
   throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
 }
 
-afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)

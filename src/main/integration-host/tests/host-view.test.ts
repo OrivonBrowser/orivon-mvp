@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
 import { createBusy } from '../../web3site-data/site-busy.js'
 import { isIntegrationHost, markIntegrationHost, openedHostOf, openHostView } from '../host-view.js'
 
@@ -79,7 +79,7 @@ describe('the view of a sealed host', () => {
     const opening = openHostView({ ...spec, preload: '/out/preload/integration-host.js' })
     await vi.waitFor(() => { expect(lastContents().ipcHandlers.has(INTEGRATION_HOST_READY_CHANNEL)).toBe(true) })
     const contents = lastContents()
-    expect(contents.options.webPreferences).toMatchObject({ preload: '/out/preload/integration-host.js', additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`] })
+    expect(contents.options.webPreferences).toMatchObject({ preload: '/out/preload/integration-host.js', additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`, `${INTEGRATION_HOST_PROVIDES_ARGUMENT}{}`] })
     let settled = false
     void opening.then(() => { settled = true })
     await new Promise<void>((resolve) => { setImmediate(resolve) })

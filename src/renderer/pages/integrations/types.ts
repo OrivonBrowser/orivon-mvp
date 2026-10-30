@@ -34,6 +34,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
+  readonly blockList?: { readonly on: boolean, readonly note?: string }
 }
 
 export interface IntegrationGroup {
@@ -50,6 +52,8 @@ export interface IntegrationGroup {
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
+  /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
+  readonly scoreMix?: boolean
 }
 
 /** Why main did not do what was asked, as it answers. */
@@ -65,6 +69,8 @@ export interface PageContext {
   readonly isPrivate: boolean
   readonly canAddFromSite: boolean
   readonly canFindOne: boolean
+  /** Whether this build can look for a source of a record type nobody gathers. */
+  readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
   /** A path of this page, such as `/type/network-node`. */

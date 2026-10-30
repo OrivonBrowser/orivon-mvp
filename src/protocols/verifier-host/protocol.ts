@@ -8,6 +8,9 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
+
+export * from './gather-protocol.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
@@ -50,18 +53,32 @@ export const MAX_CONTENT_TYPE = 128
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
+/** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
+export const MAX_FORGET_SITES = 256
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
 export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
 
-/** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
-export type TunnelRoute = 'nym' | 'socks5'
+/**
+ * The Ethereum networks a page's read may name. Mainnet is the default; a test network answers only while the person has them on
+ * (`HostConfig.ethTestnets`), and each has a light client of its own that starts at the first read of that network.
+ */
+export const ETH_NETWORKS = ['mainnet', 'sepolia', 'hoodi'] as const
+export type EthNetwork = typeof ETH_NETWORKS[number]
+export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
+export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
+
+/** What a read of a test network is answered while the person has them off. */
+export const TESTNETS_OFF_REASON = 'test networks are off'
+
+/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
+export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym` and `socks5`: a website in that tunnel's profile, which only that profile's front carries
+ * it. `nym`, `socks5` and `integration`: a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
@@ -72,6 +89,8 @@ export interface LightClientConfig {
   readonly consensusRpc: string
   /** A finalized beacon block root, chosen by the shell. */
   readonly checkpoint: string
+  /** The network the servers and the checkpoint are of. Absent: mainnet. */
+  readonly network?: EthNetwork
   /**
    * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
    * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
@@ -122,64 +141,14 @@ export interface EndpointSource {
   readonly name: string
 }
 
-/** The code the host's calls to a source that runs as a page are made under, and the record types such a source may gather. */
-export const GATHER_CODE = 'DATA_GATHERING_0_1'
-export const GATHER_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet'] as const
-export type GatherRecordType = typeof GATHER_RECORD_TYPES[number]
-/** The most bytes one read of a source hands back, and the longest text of a mount's id, a record's value, a path and the key of the profile space. */
-export const MAX_GATHER_READ_BYTES = 1024 * 1024
-export const MAX_MOUNT_ID = 64
-export const MAX_GATHER_VALUE = 2048
-export const MAX_GATHER_PATH = 1024
-export const MAX_GATHER_PARTITION = 64
-/** The longest time main waits for one call to a source, and the most hops a mount may report. */
-export const MAX_GATHER_MS = 60_000
-export const MAX_GATHER_HOPS = 4
-export const MAX_GATHER_REFUSALS = 16
-
-/** The party the calls a page's fetch makes to a source are on behalf of: "fetch for example.com", the page's site as a host. */
-export const FETCH_PARTY = /^fetch for [a-z0-9.-]{1,253}$/
-
-/** The party for a fetch the page of `origin` asked for, cut down to what a metering key and a progress line may carry; a caller with no origin is a page all the same. */
-export function fetchPartyOf (origin: string | undefined): string {
-  let host = ''
-  try {
-    host = origin === undefined ? '' : new URL(origin).hostname
-  } catch {
-    host = ''
-  }
-  return `fetch for ${host.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'a-page'}`
-}
-
-/**
- * A source an installed integration brought that runs as a page: the browser calls it to mount a record, to read the site's files in chunks
- * and to report how it checked them (`integration-source.ts`). `row` is the registry's id for it, as `EndpointSource.row` is.
- */
-export interface GatherSource {
-  readonly row: string
-  readonly record: GatherRecordType
-  /** The name the person reads for the row, from the declaration. */
-  readonly name: string
-}
-
-/** What the host needs to call sources that run as pages: the rows, and the per-profile salt the key of a profile space is made with (`partition-key.ts`). Never sent anywhere else. */
-export interface GatherConfig {
-  readonly sources: readonly GatherSource[]
-  readonly partitionSalt: string
-}
-
-/** One call to a source, in the shapes of `DATA_GATHERING_0_1`'s gather group. */
-export type GatherCall =
-  | { readonly fn: 'mount', readonly recordType: GatherRecordType, readonly value: string, readonly partition: string }
-  | { readonly fn: 'read', readonly mountId: string, readonly path: string, readonly offset: number, readonly length: number }
-  | { readonly fn: 'report', readonly mountId: string }
-
-/** Why a call to a source got no answer: the codes a call through the standards ends in. */
-export type GatherFailure = 'unavailable' | 'timeout' | 'denied' | 'limit' | 'invalid' | 'closed'
-export const GATHER_FAILURES: readonly GatherFailure[] = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed']
-
 export interface HostConfig {
   readonly port: number
+  /**
+   * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
+   * host reads each again and drops what it would not route (a reserved or malformed name), so a snapshot that is not what main
+   * checked cannot widen what the host serves. Absent: none.
+   */
+  readonly namespaces?: readonly string[]
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
@@ -237,8 +206,16 @@ export interface HostConfig {
   readonly swarmEndpoints: readonly string[]
   /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
   readonly swarmFeedIndexes: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: before each Swarm mount the host asks main for it (`node-wanted`) and waits for its state. */
+  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
   readonly swarmNode?: boolean
+  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
+  readonly swarmSwitchedOff?: boolean
+  /**
+   * Where verified Swarm chunks are kept between runs (`swarm-chunk-database.ts`): the verifier's directory in the profile, and the
+   * per-profile salt in hex that keys the rows and names the file. Present in every run that reads Swarm, whether or not the IPFS node
+   * is chosen; absent, chunks are kept in memory alone.
+   */
+  readonly swarmChunks?: { readonly dir: string, readonly salt: string }
   /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
   readonly ipfsNode?: {
     readonly endpoint: string
@@ -271,6 +248,17 @@ export interface HostConfig {
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
+  /**
+   * Present while the person has Ethereum test networks on (`developer.ethTestnets`); absent otherwise, and a read that names a test network
+   * is then answered `unavailable` and starts nothing. `clients`: the light client of each network that may start, which does so at the first
+   * read of that network and sleeps with the host. `off`: why a network has none, in words for the page. `fixtureRpcs`: test builds only, the
+   * loopback endpoints that answer a network's reads in place of its light client, proving nothing.
+   */
+  readonly ethTestnets?: {
+    readonly clients: Readonly<Partial<Record<EthTestNetwork, LightClientConfig>>>
+    readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
+    readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
+  }
 }
 
 export type LightClientState =
@@ -326,14 +314,20 @@ export interface SiteProvenance {
   readonly crossCheck?: CrossCheckReport
 }
 
-/** Why an Ethereum read got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable, `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed'
+/**
+ * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
+ * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
+ * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
+ */
+export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
 
 /** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
 export interface EthAnsweredBy {
   readonly provider: 'helios' | 'fixture'
   readonly proven: boolean
   readonly block?: number
+  /** The test network the answer is of; left out for mainnet. */
+  readonly network?: EthTestNetwork
 }
 
 export type EthRpcReply =
@@ -406,8 +400,10 @@ export type HostRequest =
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  /** A read of Ethereum a page asked for, answered by the light client of the route (never a broadcast). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. */
-  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean }
+  /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
+  | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
+  /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on. */
+  | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
   /**
@@ -427,6 +423,8 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  /** `removed`: the chunk rows deleted. */
+  'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array

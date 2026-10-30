@@ -16,6 +16,8 @@ import { providesSection } from './views/sections/provides.js'
 import { updatesSection } from './views/sections/updates.js'
 import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
+import { librariesView } from './views/libraries.js'
+import { scoresView } from './views/scores-header.js'
 import { typeListView } from './views/type-list.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -31,7 +33,8 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
   { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
-  { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' }
+  { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' },
+  { type: 'library', label: 'Libraries', blurb: 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. A site that finds none brings its own copy, so removing one costs a download and nothing else.' }
 ]
 
 const typeLine = (type: IntegrationType): SidebarItem => {
@@ -52,12 +55,17 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
   typeLine('link-scheme'),
   typeLine('standard'),
   typeLine('extension'),
+  // Its rows are the copies the store holds, not the registry's, so the line carries no count.
+  { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' } },
   'separator',
   { id: 'health', label: 'Health', place: { view: 'health' }, attention: needsAttention }
 ]
 
 /** A type that needs more than the generic list gets its own view here, one line each. */
-export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {}
+export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
+  'web3-score': scoresView,
+  library: librariesView()
+}
 
 /** One per line; shown sorted by `order`. */
 export const ENTRY_SECTIONS: readonly EntrySection[] = [

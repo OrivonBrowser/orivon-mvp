@@ -11,8 +11,11 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
+import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -26,6 +29,13 @@ async function launch (options: Launch = {}): Promise<{ app: ElectronApplication
 }
 
 const withMine = { seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } }
+const MINE_PRINCIPAL = integrationPrincipal(SITE, 'mine') ?? ''
+const withMineGranted = {
+  seedProfile: (dir: string) => {
+    seedInstalled(dir, [installedRow(MINE, CODE)])
+    codeGrantStorageFor(dir, false).write(MINE_PRINCIPAL, [{ code: 'BTC_NET_0_1', group: 'read', grantedAt: 1, askedAtInstall: true }])
+  }
+}
 
 const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.side-item .side-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
@@ -64,7 +74,7 @@ it('lists the types with their counts and the built-ins under their key, in thei
 
     // A code the browser knows a module for and nothing answers is listed, and says so.
     const empty = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Bitcoin network · BTC_NET_0_1_READONLY' }) })
-    expect(await empty.locator('.empty-key').textContent()).toContain('Nobody provides this yet')
+    expect(await empty.locator('.empty-key span').textContent()).toBe('Nobody provides this yet')
     expect(await empty.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.
@@ -74,7 +84,8 @@ it('lists the types with their counts and the built-ins under their key, in thei
     await page.keyboard.press('Escape')
     expect(await page.locator('.row-menu').count()).toBe(0)
 
-    expect(await page.locator('.add-from-site').isVisible()).toBe(false)
+    expect(await page.locator('.add-from-site').isVisible()).toBe(true)
+    expect(await page.getByRole('button', { name: 'Add from a site…' }).isVisible()).toBe(true)
     expect(await page.locator('.banner.info').isVisible()).toBe(false)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -199,10 +210,13 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
 }, QA_TEST_TIMEOUT_MS)
 
 it('removes an installed integration on a second press and its record with it, and never removes a built-in', async () => {
-  const { app, chrome } = await launch(withMine)
+  const { app, chrome } = await launch(withMineGranted)
   try {
     const page = await openIntegrations(app, chrome)
     const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+    const principal = MINE_PRINCIPAL
+    // The integration holds a code grant of its own; removing it takes the grant with it.
+    expect((codeGrantStorageFor(userData, false).read(principal) ?? []).length).toBe(1)
     expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top', 'Remove'])
     await page.getByRole('menuitem', { name: 'Remove' }).click()
     const confirm = page.getByRole('button', { name: 'Confirm removing My feed' })
@@ -215,6 +229,7 @@ it('removes an installed integration on a second press and its record with it, a
     await confirm.click()
     expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).entries).toEqual([])
+    expect(codeGrantStorageFor(userData, false).read(principal) ?? []).toEqual([])
     expect((await namesUnder(page, FEEDS)).slice(0, 3)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
 
     // A built-in has no Remove to press, and the command refuses it all the same.
@@ -264,6 +279,25 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads a row the real revocation list turned off as turned off by Orivon, with Remove and no switch', async () => {
+  const reason = 'It sent addresses away.'
+  const body = JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date(Math.floor(Date.now() / 1000) * 1000).toISOString(), entries: [{ kind: 'origin', value: SITE, reason }] })
+  const server = await startServer((req, res) => {
+    if (req.url !== '/revocations.json') { res.writeHead(404).end(); return }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  })
+  const { app, chrome } = await launch({ ...withMine, env: { ORIVON_TEST_REVOCATIONS_URL: `${server.origin}/revocations.json` } })
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await waitFor(async () => (await row(page, 'My feed').locator('.row-health').textContent()) === `Turned off by Orivon: ${reason}`, 30_000)).toBe(true)
+    expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
+    expect(await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).count()).toBe(1)
+  } finally {
+    await closeElectron(app)
+    await server.close()
   }
 }, QA_TEST_TIMEOUT_MS)
 

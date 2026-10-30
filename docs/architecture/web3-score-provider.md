@@ -29,7 +29,8 @@ build publishes its files in the `score/` folder under it.
 
 ## What a client fetches
 
-Two kinds of file, both JSON in UTF-8, each at most 1 MiB.
+Three kinds of file, all JSON in UTF-8, each at most 1 MiB: the provider's description, buckets of evaluations, and
+optionally one block list.
 
 ### `P/provider.json`
 
@@ -74,6 +75,49 @@ status other than 200 or 404, a malformed file) means "this provider did not ans
 client shows as such and never as "no score". A client that already holds a provider's score for a site keeps showing it while the
 provider cannot be asked; only an answer the provider gives replaces it.
 
+### `P/filters.json`
+
+A provider may publish a block list: resources a client can refuse to load, whichever site asks for them. It is one
+file, not a bucket, because it is matched on the client and a lookup of it names no site.
+
+```json
+{
+  "standard": "orivon-web3-score/1",
+  "subject": "filters",
+  "updated": "2026-10-20",
+  "rules": [
+    { "match": "host-suffix", "value": "tracker.example", "kind": "tracker", "note": "Sells browsing histories." },
+    { "match": "url-prefix", "value": "https://cdn.example/ads/", "kind": "ad" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `standard` | yes | Exactly `orivon-web3-score/1` |
+| `subject` | yes | Exactly `filters` |
+| `updated` | yes | The day the list last changed, `YYYY-MM-DD` |
+| `rules` | yes | At most 20,000 rules; a file that lists more is not used at all |
+
+A rule is `{ "match", "value", "kind", "note"? }`:
+
+- `match` is `host-suffix` or `url-prefix`. A client reads past a rule of another `match` or `kind` and never blocks
+  by it, so a later addition does not make the file unusable to an older client.
+- `value`, for `host-suffix`, is a host name of two or more labels in letters, digits and hyphens, such as
+  `tracker.example`: it matches that host and every host below it (`px.tracker.example`), never a host that merely ends
+  in the same letters (`nottracker.example`). For `url-prefix` it is an `http://` or `https://` address with a host,
+  without credentials or a fragment, and it matches an address that begins with it, at that host and port. A prefix that
+  names only a host (`https://ads.example`) ends at the host (`https://ads.example/`), so it cannot match a longer host.
+- `kind` is `tracker`, `ad` or `malicious-script`. It is a label for the person and for a client that wants to treat kinds
+  apart; a client that blocks blocks every kind it knows.
+- `note` is at most 300 characters, for a person.
+
+A client rejects the whole file for a rule that breaks this, or for a missing or malformed field, as it rejects an
+evaluation that breaks the standard: a list read in part would block by rules the provider did not mean to stand alone.
+A rejected file leaves the last list the client read in use.
+A provider with no block list answers 404, which is "none"; any other failure means "this provider did not answer", and
+a client keeps the last list it read.
+
 ### Test vectors
 
 | Identifier | SHA-256 starts | Bucket at 2 |
@@ -96,7 +140,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
-| `caip10` | A CAIP-10 account, such as `eip155:1:0xab…`: the contract an operation calls | `operation` | no |
+| `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
@@ -105,9 +149,9 @@ that type, and a value that breaks its form is not looked up. A provider that do
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation and connection subjects now; this build of Orivon reads `website`
-buckets and, for an installed integration, `connection` buckets
-([Connection levels](#connection-levels)). It reads a website's operations and connections from inside
-its evaluation, and no operation bucket.
+buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), and
+for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
+website's operations and connections from inside its evaluation, and no other operation bucket.
 
 ### Connection identifiers
 
@@ -138,7 +182,9 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
     { "name": "Blockchain data APIs", "trustlessity": { "level": 1, "privacy": false }, "note": "Answers are not checked against the chain." }
   ],
   "evidence": ["https://github.com/asgardex/asgardex-desktop"],
-  "names": ["asgardex.eth", "ipns://docs.asgardex.example"]
+  "names": ["asgardex.eth", "ipns://docs.asgardex.example"],
+  "warnings": [{ "kind": "phishing", "note": "Copies the login page of another wallet." }],
+  "security": { "level": 2, "note": "An admin key can change the contracts." }
 }
 ```
 
@@ -154,6 +200,8 @@ rating". No field is added to version 1, and a version 1 reader that finds the e
 | `connections` | no | Website only: at most 32 parts on the connection scale |
 | `evidence` | no | At most 10 addresses a person can check the judgement against |
 | `names` | no | Website only: the names the content was judged at, [below](#names). Absent means the evaluation lists none |
+| `warnings` | no | Website only: at most 8 warnings about the content, [below](#warnings-and-security). Absent means the provider warns of nothing |
+| `security` | no | Website only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
@@ -193,10 +241,20 @@ The meaning of each level is the canonical page's. A client rejects an evaluatio
 off its scale, or which claims privacy where the scale does not allow it, and treats the bucket as
 holding no evaluation for that identifier.
 
-The canonical page also names a Security score, with no levels defined yet. This standard has no
-field for it: once the levels exist, a new optional field carries them, and a version 1 reader
-ignores it. The field name `security` is reserved for that, and a reader ignores it until the levels
-are defined.
+### Warnings and security
+
+A website evaluation may warn of its content, and may give it a Security level. Both are optional fields of
+version 1, and a reader that does not know them ignores them.
+
+`warnings` is a list of at most 8 entries `{ "kind", "note"? }`. `kind` is one of `phishing`, `drainer`, `malware`,
+`web2` (the site presents itself as Web3 and is not) and `other`; `note` is at most 300 characters, for a person.
+A client reads a `kind` it does not know as `other`, so a kind added later is still shown as a warning and
+never hides one. A warning is about the content the evaluation names, whatever level the evaluation gives it.
+
+`security` is `{ "level", "note"? }`. Its levels, 1 to 4, are *provisional*: the canonical page names a Security
+score without defining its levels yet, and defining them settles the scale. A client rejects an evaluation whose
+`security` is off that scale, as it rejects a `trustlessity` that is, and one whose `warnings` is not a list of at
+most 8 entries of this shape. Neither field is read from a connection evaluation.
 
 ## Compatibility
 
@@ -226,6 +284,9 @@ whether or not the person opened it. It therefore learns that this person opened
 about this set of sites: the pattern of buckets one page load produces, such as the roughly sixty a
 directory of sites asks for at once. It still never sees an identifier, a name or an address, and the
 grant is the person's consent to that pattern.
+
+A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for
+everyone, so that request names no site: the provider learns that this address runs a client that keeps its list.
 
 ## How Orivon uses an answer
 
@@ -320,11 +381,29 @@ say is mixed (`src/trust/score-mix.ts`).
 - **Showing takes one voice.** The level shown is the first provider in the order that judged the page, named. A provider
   that is unreachable, has no score for the page, or has not answered yet is passed over; while the first is still being
   asked, the shield asks again soon. The Web3 Score page and the site's mark name the provider whose level they show.
+- **Disagreement is shown, never settled.** The shield stays the colour of the level shown. The site info header says how the
+  providers that judged stand: "Attila (+1 agrees)" when they agree, "1 of 3 says L2" in amber when one judged another level
+  (counting only providers that judged the page; the agreeing words need the level shown to be a provider's claim, Level 3 or 4, and the amber count also shows beside a level this browser
+  observes that the first provider shares). The shield's tooltip adds each provider that judged another level ("judged by
+  Attila; Kann says L2", or "Kann says L4" when no provider's claim is shown), and the Web3 Score page lists every provider asked, the first marked, with its level, or "not judged"
+  or "did not answer".
 - **Unlocking takes agreement.** What a mix may loosen (a high-risk colour shown softer) needs the first provider in the order to
-  have judged Level 4 and no provider to warn. A Level 4 from a later provider, shown because the first did not answer, loosens
-  nothing. An update at a name is verified by the first provider alone.
+  have judged Level 4, no provider to warn, and none to be still asking, since it may yet warn. A Level 4 from a later provider,
+  shown because the first did not answer, loosens nothing. An update at a name is verified by the first provider alone.
+- **A warning from any provider shows, named.** Warnings are the union of every provider's, in the order of the providers, each
+  named by the provider that gave it, and none is folded into a level or hidden by one: a page that every provider rates Level 4
+  still shows a warning one of them gives, and a developer override changes the level and not the warnings. The site info header
+  has a red line under the glance, "Warning from Attila: phishing", with "(+1 more)" when others follow; the Web3 Score page lists
+  every warning with its note; the shield's tooltip ends with "Warning: phishing (Attila)"; the Web3 mark carries a red "!"; and
+  the code-grant and install questions lead their facts with the same red line, and show no row softened. A warning is shown
+  wherever the page is shown, including at an address the evaluation's names do not list: a judgement that does not count there
+  is still a provider's word that the files are bad. With `web3.scoreMix` off only the first provider's warnings show.
+- **Security is the lowest.** The Web3 Score page names the lowest Security level any provider gave and whose it is ("Security:
+  Level 2 (lowest, from Kann)", without "lowest" when one provider gave one), the first provider in the order when two tie. It
+  changes no colour and unlocks nothing.
+- **Block lists join.** The block lists of the providers that are on are one list, each provider's with a switch of its own ([Block lists](#block-lists)).
 - **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
-  the level shown is the first's or none.
+  the level shown is the first's or none. The switch "Mix several providers" is at the top of Scores in Integrations.
 - **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
   request came from, for every page looked up ([What the provider learns](#what-the-provider-learns)). A page that holds
   `trust.score` makes every provider on learn the pattern of buckets one page load produces.
@@ -332,6 +411,50 @@ say is mixed (`src/trust/score-mix.ts`).
   the file holds it: it becomes the installed provider "Your provider", the only one on, with Attila installed and off.
   A provider on this computer lives until the browser quits, so its address stays in the file and the row is rebuilt at the next
   start.
+
+## Block lists
+
+What follows bounds this build of Orivon, not the standard.
+
+- **A provider's list is matched here, never asked about a page.** Orivon fetches `P/filters.json` whole once a day (and when the browser starts, and when a provider is
+  turned on or its list switched on), keeps it in memory and matches every request on this computer. The provider learns that
+  this browser keeps its list, and the address the request came from; it never learns which page is open or what the page asked for.
+- **The lists of every provider that is on are joined.** A resource any list names is blocked; no provider's list lifts
+  another's. Each provider's row under Scores in Integrations has a switch, "Use its block list", on by default: switched off, that
+  provider's list is not fetched and not matched, and the others still are. A provider that is turned off is not asked at
+  all, so its list is not used either. The switch is `web3.scoreFilterOff`, which holds the ids of the rows whose list is off.
+- **Subresources only.** A request is cancelled when a page of a tab made it and it is not the page itself: scripts, images,
+  frames, `fetch` and `XMLHttpRequest`, WebSockets. The address a person opens is never cancelled, so a site a list names still opens,
+  with its blocked parts missing. A request the browser makes for itself, one an extension makes, and one a service worker makes (which no
+  tab's request carries) are not cancelled.
+- **In every session a website runs in:** the shared session and the tunnel and direct profiles. The handler runs after the
+  extensions' own: uBlock Origin and any other blocker keep blocking their own lists, the block lists cancel what is left, and only that is counted.
+- **The site info says how many.** For the tab it is about, "Blocked 3 requests (Web3 Score block lists)" counts what the lists cancelled
+  in the document the tab shows now, and starts again with the next one.
+- **Nothing is registered while no list is in use.** A browser whose providers publish no list adds no handler to any session.
+- *Provisional*: the lists are kept in memory only, so each start asks again, 20 seconds after the browser began.
+
+## Operation scores
+
+What follows bounds this build of Orivon, not the standard. A confirmation of a signature or a payment leg shows "Operation L3 · Attila"
+or "Operation not rated", the Web3 Score of the contract the operation calls.
+
+- **Asked of every provider that is on**, in the person's order, each through its own client and cache, for the `operation` bucket of
+  the CAIP-10 account of the contract ([Identifiers](#identifiers)); with `web3.scoreMix` off only the first is asked. An operation
+  whose chain is not an EVM chain, or whose address is not a `0x` address, has no subject in this build and reads "not rated".
+- **Weakest voice.** Unlike a page, where one voice shows, the level shown is the lowest any provider that answered gave, the first in the
+  order when two tie, named, and every provider's answer is listed with it (`src/trust/operation-mix.ts`). A confirmation that read
+  better than one provider's word would let a signature through on a level that provider disputes. `privacy` is claimed only when every
+  provider at the shown level claims it. No provider answered reads "not rated".
+- **Never blocks.** A provider that has not answered after 1.5 seconds is passed over: the confirmation shows what the others said, or
+  "not rated", and the lookup carries on to answer the next ask. No verdict is kept for an operation; the files fetched are kept
+  10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be
+  asked leaves "not rated", never the level it gave earlier.
+- **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
+- **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
+- **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a
+  confirmation is shown. Never the account, and not what the operation does. A bucket names which contracts may be in view, and a provider
+  that knows few contracts can guess which one it means.
 
 ## Connection levels
 

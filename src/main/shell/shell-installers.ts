@@ -28,6 +28,7 @@ import { installReader } from '../reader/install-reader.js'
 import { installLoadErrors } from '../sad-tab/install-load-errors.js'
 import { installLoadingScreen } from '../loading-screen/install-loading-screen.js'
 import { installQuestions } from './question/install-questions.js'
+import { installScoreFilterGate } from '../sessions/score-filter-gate.js'
 import { installSidePanel } from '../side-panel/install-side-panel.js'
 import { installUpdateNotice } from '../self-update/install-update-notice.js'
 import { installContentSettings } from '../site-settings/install-content-settings.js'
@@ -35,6 +36,7 @@ import { installSitePermissions } from '../site-settings/install-site-permission
 import { installSiteSessions } from './install-site-sessions.js'
 import { installSiteStorageSeam } from '../site-storage/install-site-storage-seam.js'
 import { installTabGroups } from '../tab-groups/install-tab-groups.js'
+import { installTabTunnel } from './install-tab-tunnel.js'
 import type { ShellServices } from './shell-services.js'
 
 export interface ShellInstaller {
@@ -66,12 +68,14 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installPrivacyNet,
   installQuestions,
   installReader,
+  installScoreFilterGate,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,
   installSiteStorageSeam,
   installTabGroups,
   installTabSlots,
+  installTabTunnel,
   installTabVisibility,
   installTelemetrySites,
   installUpdateNotice

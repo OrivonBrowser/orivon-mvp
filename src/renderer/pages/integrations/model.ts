@@ -15,6 +15,11 @@ export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly I
   return snapshot.groups.filter((group) => group.type === type)
 }
 
+/** The record types no source gathers yet, in the order main listed them: the groups of the load order that hold no row. */
+export function noSourceTypes (snapshot: Snapshot): string[] {
+  return snapshot.groups.filter((group) => group.type === 'data-gathering' && group.empty).map((group) => group.key)
+}
+
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
@@ -70,12 +75,16 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
+    case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
   }
 }
+
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
 
 /** The nouns the Health view names a row's type by: singular, as a person says it. */
 const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
@@ -147,4 +156,14 @@ export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: 
     findCode: controls && canFindOne && row.health.status === 'needs-setup' && row.health.code !== undefined ? row.health.code : null,
     remove: showsRemove(row, isPrivate)
   }
+}
+
+/** The title of the Scores list's switch, and what it changes for the person, in either state. */
+export const MIX_TITLE = 'Mix several providers'
+
+export function mixDetail (on: boolean): string {
+  const unlocks = 'Softer colours and automatic connection need the first provider and no warnings.'
+  return on
+    ? `The first provider that answers sets the level you see. ${unlocks}`
+    : `Only the first provider is asked, so the others learn nothing about the sites you visit. ${unlocks}`
 }
