@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callerKeyFromSenderFrame, isReservedPrincipalKey } from '../origin.js'
-import { INTERNAL_PRINCIPALS, integrationNetKey, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
+import { INTERNAL_PRINCIPALS, extensionPrincipal, integrationNetKey, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
 
 describe('parsePrincipal', () => {
   const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
@@ -11,7 +11,8 @@ describe('parsePrincipal', () => {
     ['integration:https://bisq.eth#bitcoin-node', { kind: 'integration', origin: 'https://bisq.eth', declarationId: 'bitcoin-node' }],
     ['integration:https://x.example:8443#a.b_c-1', { kind: 'integration', origin: 'https://x.example:8443', declarationId: 'a.b_c-1' }],
     ['internal:wallet', { kind: 'internal', name: 'wallet' }],
-    ['internal:passwords', { kind: 'internal', name: 'passwords' }]
+    ['internal:passwords', { kind: 'internal', name: 'passwords' }],
+    ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', { kind: 'extension', id: 'abcdefghijklmnopabcdefghijklmnop' }]
   ]
   for (const [text, parsed] of ACCEPTED) {
     it(`reads ${text}`, () => {
@@ -28,7 +29,10 @@ describe('parsePrincipal', () => {
     'integration:bisq.eth#a', 'integration:internal:wallet#a', 'integration:integration:https://a.eth#b#c',
     'integration:https://bisq.eth#a#b', 'integration:https://bisq.eth#' + 'a'.repeat(65),
     'Integration:https://bisq.eth#a', ' internal:wallet', 'internal:wallet ',
-    'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'chrome-extension://abc'
+    'chrome-extension://abc', 'chrome-extension://', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html',
+    'chrome-extension://ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP', 'chrome-extension://abcdefghijklmnopabcdefghijklmnoq', 'chrome-extension://abcdefghijklmnopabcdefghijklmnopa',
+    'chrome-extension://abcdefghijklmnopabcdefghijklmnop#x', 'Chrome-Extension://abcdefghijklmnopabcdefghijklmnop', 'integration:chrome-extension://abcdefghijklmnopabcdefghijklmnop#a',
+    'internal:chrome-extension://abcdefghijklmnopabcdefghijklmnop'
   ]
   for (const text of REFUSED) {
     it(`refuses ${JSON.stringify(text.length > 50 ? `${text.slice(0, 30)}...` : text)}`, () => {
@@ -77,9 +81,11 @@ describe('principalKind and siteOriginOf', () => {
     expect(principalKind('https://bisq.eth')).toBe('site')
     expect(principalKind('integration:https://bisq.eth#node')).toBe('integration')
     expect(principalKind('internal:wallet')).toBe('internal')
+    expect(principalKind('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBe('extension')
     expect(principalKind('nonsense')).toBeNull()
     expect(siteOriginOf('https://bisq.eth')).toBe('https://bisq.eth')
     expect(siteOriginOf('integration:https://bisq.eth#node')).toBeNull()
+    expect(siteOriginOf('chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBeNull()
     expect(siteOriginOf('internal:wallet')).toBeNull()
     expect(siteOriginOf('nonsense')).toBeNull()
   })
@@ -123,5 +129,17 @@ describe('integrationNetKey', () => {
     for (const text of ['https://bisq.eth', 'internal:browser', 'integration:https://bisq.eth', 'integration:https://bisq.eth/#node', 'integration:https://bisq.eth#Node', 'integration:integration:https://a.eth#b#c', ' integration:https://bisq.eth#node', '']) {
       expect(integrationNetKey(text)).toBeNull()
     }
+  })
+})
+
+describe('extensionPrincipal', () => {
+  it('builds what parsePrincipal reads back, and refuses an id that is not 32 letters a to p', () => {
+    const built = extensionPrincipal('abcdefghijklmnopabcdefghijklmnop')
+    expect(built).toBe('chrome-extension://abcdefghijklmnopabcdefghijklmnop')
+    expect(parsePrincipal(built ?? '')).toEqual({ kind: 'extension', id: 'abcdefghijklmnopabcdefghijklmnop' })
+    for (const id of ['', 'abc', 'abcdefghijklmnopabcdefghijklmnoq', 'ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP', 'abcdefghijklmnopabcdefghijklmnop/x']) {
+      expect(extensionPrincipal(id)).toBeNull()
+    }
+    expect(extensionPrincipal(5 as unknown as string)).toBeNull()
   })
 })

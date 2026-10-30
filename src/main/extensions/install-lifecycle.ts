@@ -35,6 +35,7 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     clearOpenOnActionClick(dirname(entry.path))
     restoreBaseManifest(dirname(entry.path), undefined)
     ctx.prefs?.forget(id)
+    ctx.codeGrants?.forget(id)
     writeRegistry(ctx.userDataPath, registry.filter((candidate) => candidate.id !== id))
   })
 }

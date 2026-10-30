@@ -4,6 +4,7 @@
 // and how the answer is read, is `./code-grant-prompt.ts`; what is recorded, and when, is the broker's (`dispatch/use.ts`).
 // After an answer that allowed something, a hook is run once the answer has been returned, never before and never awaited.
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
+import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer, CodeGrantAsker, CodeGrantCaller, CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { CallerWatch } from './ask-caller.js'
 import { withOriginTurn } from './request-grant.js'
@@ -25,6 +26,8 @@ export interface CodeGrantAskerDeps {
   readonly turns?: PendingGrantPrompts
   /** Run for the codes an answer left a group on for (`./missing-provider-sheet.ts`). */
   readonly afterAllow?: AfterAllow | undefined
+  /** Whether the site's page was loaded from a source Orivon checked, as of the question: recorded with what the person allows, so a source nothing can check later is asked about the broad ones again. Absent or undefined: nothing is recorded. */
+  readonly loadedUnder?: ((origin: string) => Promise<GivenUnder | undefined>) | undefined
   /** Runs `run` after everything already queued, so the reply to the page is on its way first. */
   readonly defer?: ((run: () => void) => void) | undefined
 }
@@ -41,7 +44,7 @@ const allowedCodes = (answer: CodeGrantAnswer): readonly string[] =>
 
 const afterThisTurn = (run: () => void): void => { setTimeout(run, 0) }
 
-export function createCodeGrantAsker ({ plan, show, watch, turns = new Map(), afterAllow, defer = afterThisTurn }: CodeGrantAskerDeps): CodeGrantAsker {
+export function createCodeGrantAsker ({ plan, show, watch, turns = new Map(), afterAllow, loadedUnder, defer = afterThisTurn }: CodeGrantAskerDeps): CodeGrantAsker {
   return async (origin, asked, caller, abandoned) => {
     const left = watch?.(caller)
     const stop = left === undefined ? abandoned : AbortSignal.any([abandoned, left.signal])
@@ -51,7 +54,9 @@ export function createCodeGrantAsker ({ plan, show, watch, turns = new Map(), af
         stop.throwIfAborted()
         const current = plan(origin, asked.codes.map((entry) => entry.code), offeredGroups(asked))
         if (!current.unasked) return NOTHING_LEFT
-        return await show(origin, current, caller, stop)
+        const under = await loadedUnder?.(origin).catch(() => undefined)
+        const given = await show(origin, current, caller, stop)
+        return under === undefined ? given : { ...given, givenUnder: under }
       }, stop)
       const allowed = allowedCodes(answer)
       if (afterAllow !== undefined && allowed.length > 0) {

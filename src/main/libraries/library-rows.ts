@@ -1,0 +1,32 @@
+// The Libraries list as the Integrations page is sent it, and what that page may do to the store: list the copies and remove
+// one. A copy of `LibraryRow` is in `src/renderer/pages/integrations/library-words.ts`, because a page imports types, never
+// values, from main: a change to one is made in both.
+import type { SubsystemContext } from '../registry.js'
+import type { LibraryRecord } from './library-store.js'
+
+export interface LibraryRow {
+  /** The name without its `lib.` prefix: `sqlite3`. */
+  readonly name: string
+  readonly version: string
+  readonly sha256: string
+  readonly bytes: number
+  /** How many Web3sites use it. */
+  readonly sites: number
+}
+
+export interface LibrariesFacts {
+  readonly list: () => readonly LibraryRow[]
+  /** Removes the copy with this hash; false when none is held. */
+  readonly remove: (sha256: string) => Promise<boolean>
+}
+
+export const libraryRows = (records: readonly LibraryRecord[]): readonly LibraryRow[] =>
+  records.map((record) => ({ name: record.id.replace(/^lib\./, ''), version: record.version, sha256: record.sha256, bytes: record.bytes, sites: record.usedBy.length }))
+
+/** What the page may do, read from the store at each call: it is published once the loader's start-up has begun, and a private session has none. */
+export const librariesFacts = (ctx: Pick<SubsystemContext, 'libraries'>): { readonly libraries: LibrariesFacts } => ({
+  libraries: {
+    list: () => libraryRows(ctx.libraries?.list() ?? []),
+    remove: async (sha256) => await ctx.libraries?.remove(sha256) ?? false
+  }
+})

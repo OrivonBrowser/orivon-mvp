@@ -71,9 +71,15 @@ describe('with no tunnel on', () => {
   })
 
   const sheetShown = async (): Promise<boolean> => await popoverShown(app, 'overlay=load-error')
+  // Under load the sheet is shown before its words are filled in, so it is read until it has some.
   const sheetText = async (): Promise<string> => {
-    const overlay = app.windows().find((w) => w.url().includes('overlay=load-error') && !w.isClosed())
-    return (await overlay?.locator('.load-error').innerText().catch(() => '')) ?? ''
+    let text = ''
+    await waitFor(async () => {
+      const overlay = app.windows().find((w) => w.url().includes('overlay=load-error') && !w.isClosed())
+      text = (await overlay?.locator('.load-error').innerText().catch(() => '')) ?? ''
+      return text !== ''
+    }, 15_000)
+    return text
   }
 
   it('[app:onion-name-never-resolved] an onion address opened in the default session is stopped before its name is looked up, and the sheet says it opens only through a Tor tunnel', async () => {

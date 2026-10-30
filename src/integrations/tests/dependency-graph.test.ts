@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
+import { DATA_GATHERING_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
@@ -19,6 +19,15 @@ describe('providesOf', () => {
   it('gives a resolver the names code and a score provider the score code', () => {
     expect(providesOf({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] })).toEqual([NAMES_CODE])
     expect(providesOf({ type: 'web3-score', id: 's', name: 'S', address: 'ipfs://bafy' })).toEqual([WEB3_SCORE_CODE])
+  })
+
+  it('gives a data gatherer that runs code the code of the gather group, and one that asks a server or runs nothing none', () => {
+    const gatherer = { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'] } as const
+    expect(providesOf({ ...gatherer, entry: 'source.html' })).toEqual([DATA_GATHERING_CODE])
+    expect(providesOf({ ...gatherer, hosting: 'component', module: 'source.wasm', hash: SHA })).toEqual([DATA_GATHERING_CODE])
+    expect(providesOf({ ...gatherer, entry: 'source.html', endpoint: 'https://source.example' })).toEqual([])
+    expect(providesOf({ ...gatherer, hosting: 'data' })).toEqual([])
+    expect(providesOf(gatherer)).toEqual([])
   })
 
   it('names the code of the one official module of each of those two kinds', () => {

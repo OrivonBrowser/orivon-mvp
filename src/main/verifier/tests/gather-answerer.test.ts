@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest'
+import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { createGatherAnswerer, MAX_BOUND_MOUNTS } from '../gather-answerer.js'
+import type { GatherSourceFacts } from '../gather-answerer.js'
+
+type Message = Extract<FromHost, { type: 'gather-call' }>
+
+const ROW = 'https://arweave.example#arw-source'
+const PRINCIPAL = 'integration:https://arweave.example#arw-source'
+const SOURCE: GatherSourceFacts = { provider: PRINCIPAL, record: 'arw', state: 'on' }
+
+interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly signal: AbortSignal | undefined }
+
+function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1' })): { answerer: ReturnType<typeof createGatherAnswerer>, seen: Seen[], sources: Map<string, GatherSourceFacts> } {
+  const seen: Seen[] = []
+  const sources = new Map<string, GatherSourceFacts>([[ROW, SOURCE]])
+  const answerer = createGatherAnswerer({
+    call: async (principal, code, fn, args, options) => {
+      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, signal: options.signal }
+      seen.push(entry)
+      const answer = answers(entry)
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+    sourceOf: (row) => sources.get(row)
+  })
+  return { answerer, seen, sources }
+}
+
+const mount = (over: Partial<Message> = {}, recordType: 'arw' | 'magnet' = 'arw'): Message => ({
+  type: 'gather-call', id: 1, row: ROW, onBehalfOf: 'load of bisq.eth', partition: 'space-a', deadlineMs: 1000,
+  call: { fn: 'mount', recordType, value: 'A'.repeat(43), partition: 'space-a' },
+  ...over
+})
+const read = (over: Partial<Message> = {}, mountId = 'm1'): Message => ({
+  type: 'gather-call', id: 2, row: ROW, onBehalfOf: 'load of bisq.eth', partition: 'space-a', deadlineMs: 1000,
+  call: { fn: 'read', mountId, path: '/', offset: 0, length: 1024 },
+  ...over
+})
+const report = (over: Partial<Message> = {}): Message => ({ ...read(over), call: { fn: 'report', mountId: 'm1' } })
+
+const failure = (code: string): Error => Object.assign(new Error(code), { code })
+
+describe('answering the verifier host about a source that runs as a page', () => {
+  it('asks the row\'s own provider, as the verifier, on behalf of the load, and hands back what it answered', async () => {
+    const { answerer, seen } = harness()
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ principal: 'internal:verifier', code: 'DATA_GATHERING_0_1', fn: 'mount', args: ['arw', 'A'.repeat(43), 'space-a'], provider: PRINCIPAL, onBehalfOf: 'load of bisq.eth' })
+  })
+
+  it('refuses a row that is not an installed source, and asks nobody', async () => {
+    const { answerer, seen } = harness()
+    expect(await answerer.answer(mount({ row: 'ipfs-node' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount({ row: 'https://other.example#nope' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toEqual([])
+  })
+
+  it('asks a row set to Ask for a load the person said yes to, and never for a page\'s fetch', async () => {
+    const { answerer, seen, sources } = harness()
+    sources.set(ROW, { ...SOURCE, state: 'ask' })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
+    const before = seen.length
+    expect(await answerer.answer(mount({ id: 3, onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(before)
+    sources.set(ROW, SOURCE)
+    expect(await answerer.answer(mount({ id: 4, onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
+  })
+
+  it('refuses a mount of a record type other than the one its row loads', async () => {
+    const { answerer, seen } = harness()
+    expect(await answerer.answer(mount({}, 'magnet'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toEqual([])
+  })
+
+  it('refuses a source its person turned off or removed since the row was last read', async () => {
+    const { answerer, seen, sources } = harness()
+    await answerer.answer(mount(), 1)
+    sources.delete(ROW)
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(1)
+  })
+
+  describe('a mount id', () => {
+    it('is served only to the provider, host and profile space it was minted for', async () => {
+      const { answerer, seen } = harness()
+      await answerer.answer(mount(), 1)
+      expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+      expect(await answerer.answer(report(), 1)).toMatchObject({ ok: true })
+      const before = seen.length
+      expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read(), 2)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(report({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(seen).toHaveLength(before)
+    })
+
+    it('is not served at all when it was never minted, or when the host is gone', async () => {
+      const { answerer, seen } = harness()
+      expect(await answerer.answer(read({}, 'never'), 1)).toEqual({ ok: false, code: 'denied' })
+      await answerer.answer(mount(), 1)
+      answerer.forget()
+      expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(seen).toHaveLength(1)
+    })
+
+    it('is bound to the provider that minted it: another provider\'s row cannot read it', async () => {
+      const { answerer, seen, sources } = harness()
+      sources.set('https://other.example#arw', { provider: 'integration:https://other.example#arw', record: 'arw', state: 'on' })
+      await answerer.answer(mount(), 1)
+      expect(await answerer.answer(read({ row: 'https://other.example#arw' }), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(seen).toHaveLength(1)
+    })
+
+    it('stays with the first profile space when a source hands the same id to a mount in another', async () => {
+      const { answerer } = harness()
+      await answerer.answer(mount(), 1)
+      expect(await answerer.answer(mount({ id: 3, partition: 'space-b', call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
+      expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+      expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
+    })
+
+    it('may be handed again to a mount in the same space', async () => {
+      const { answerer } = harness()
+      await answerer.answer(mount(), 1)
+      expect(await answerer.answer(mount({ id: 3, call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: 'space-a' } }), 1)).toMatchObject({ ok: true })
+    })
+
+    it('is not bound by a mount that failed', async () => {
+      const { answerer } = harness((seen) => seen.fn === 'mount' ? failure('invalid') : { found: false })
+      expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'invalid' })
+      expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    })
+
+    it('is remembered for a bounded number of mounts, the oldest forgotten first', async () => {
+      let next = 0
+      const { answerer } = harness(() => ({ mountId: `m${String(next++)}` }))
+      for (let index = 0; index <= MAX_BOUND_MOUNTS; index++) await answerer.answer(mount({ id: index + 10 }), 1)
+      expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({}, `m${String(MAX_BOUND_MOUNTS)}`), 1)).toMatchObject({ ok: true })
+    })
+  })
+
+  describe('a failure', () => {
+    it.each(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])('of the standards that says %s reaches the host as it is', async (code) => {
+      const { answerer } = harness(() => failure(code))
+      expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code })
+    })
+
+    it('of any other kind reaches the host as unavailable, with none of its words', async () => {
+      const { answerer } = harness(() => new Error('the page at https://secret.example crashed'))
+      expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    })
+  })
+
+  describe('a call the host stops waiting for', () => {
+    it('is told to stop: the signal the standards were given fires', async () => {
+      const { answerer, seen } = harness(() => new Promise<never>(() => {}))
+      const pending = answerer.answer(mount(), 1)
+      await Promise.resolve()
+      expect(seen[0]?.signal?.aborted).toBe(false)
+      answerer.cancel(1)
+      expect(seen[0]?.signal?.aborted).toBe(true)
+      void pending
+    })
+
+    it('is stopped, all of them, when the host is gone', async () => {
+      const { answerer, seen } = harness(() => new Promise<never>(() => {}))
+      void answerer.answer(mount(), 1)
+      void answerer.answer(read({ id: 5 }), 1)
+      await Promise.resolve()
+      answerer.forget()
+      expect(seen.every((entry) => entry.signal?.aborted === true)).toBe(true)
+    })
+  })
+})
