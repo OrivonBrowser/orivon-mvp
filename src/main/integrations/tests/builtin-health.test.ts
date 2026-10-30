@@ -11,6 +11,8 @@ import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
+import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
+import type { AccountHealth } from '../../wallet/wallet-health.js'
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
@@ -20,6 +22,7 @@ interface World {
   swarm: LocalNodeState
   nym: NymState
   providers: ReadonlySet<string>
+  account: AccountHealth
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
@@ -36,6 +39,7 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
+    account: { status: 'working' },
     entries: seeded(...describeBuiltins({ modules: [] })),
     revoked: new Map(),
     hosted: new Map()
@@ -49,6 +53,7 @@ function healthOver (w: World, now = () => 1000) {
     ipfs: { state: () => w.ipfs },
     swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
+    wallet: { account: () => w.account },
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
@@ -264,5 +269,41 @@ describe('the health of an installed integration with a host', () => {
     const w = withNode()
     w.hosted.set(HELIOS_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
     expect(healthOver(w)(HELIOS_ID)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of the built-in Account', () => {
+  it('is what the wallet says of it: starting, then needing setup in its words, then working once an account is there', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.account = { status: 'starting' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'starting' })
+    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+    w.account = { status: 'working' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'working' })
+  })
+
+  it('is off when the person switched the row off, whatever the wallet says', () => {
+    const w = world()
+    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
+    w.entries = (setState(w.entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(healthOver(w)(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'off' })
+  })
+
+  it('works when no wallet source was handed in', () => {
+    const w = world()
+    const health = createBuiltinHealth({
+      settings: { get: () => undefined },
+      lightClient: { view: () => w.light, forcedOff: () => false },
+      ipfs: { state: () => w.ipfs },
+      swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym },
+      entries: () => w.entries,
+      revocationOf: () => undefined,
+      hasProvider: () => false,
+      onChange: () => () => {}
+    })
+    expect(health.healthOf(w.entries.find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry)).toEqual({ status: 'working' })
   })
 })

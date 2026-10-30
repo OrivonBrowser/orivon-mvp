@@ -12,6 +12,8 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
+import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
+import type { AccountHealth } from '../wallet/wallet-health.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
@@ -25,6 +27,8 @@ export interface HealthSources {
   readonly ipfs: { readonly state: () => LocalNodeState }
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
+  /** The built-in Account's condition; without it the Account works. */
+  readonly wallet?: { readonly account: () => AccountHealth }
   readonly entries: () => readonly IntegrationEntry[]
   /** Why Orivon turned a row off, if it did (`IntegrationsService.revocationOf`). */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
@@ -126,6 +130,7 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case HELIOS_ID: return lightClientHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
+    case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
     default: return hostedHealth(entry, sources)
   }
 }

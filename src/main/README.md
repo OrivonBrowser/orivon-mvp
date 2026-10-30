@@ -82,6 +82,7 @@ rather than editing here.
 | [`local-files/`](local-files/) | The sessions, handler and fence that make a document opened from this computer an origin of its exact path | the record of files allowed to use Orivon permissions (`local-file-apps.json`) | `local-partition.ts`, `refuse-file-scheme.ts`, `local-files-subsystem.ts` only |
 | [`sessions/`](sessions/) | What an Electron `Session` is allowed to do | each site's notification answer | `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`, `session-attribution.ts` |
 | [`keyring/`](keyring/) | The identity seed, OS-keyring-backed or session-only | the encrypted seed file | `electron-keychain.ts` only |
+| [`wallet/`](wallet/) | The built-in Account: its recovery phrases sealed by the OS keyring, made at a profile's first start, and the card that says when the computer has no keyring | `wallet/keystore.json` on disk (nothing in a private session) | `wallet-subsystem.ts` only |
 | [`self-update/`](self-update/) | Look for a newer release and tell the person in the window in use, never install | `lastCheckedAt`, `lastFoundVersion`, `lastNotifiedVersion` in `update-check-state.json` | `update-check-runner.ts` only; the window files reach it through the question panel |
 | [`dev/`](dev/) | Dev only: inert, gated, or compiled out | no | `local-ddoc.ts` only, lazily |
 | [`verifier/`](verifier/) | Start the `.eth` verifier, trust its certificate, choose its checkpoint | host process, checkpoint, IPNS sequences | `verifier-subsystem.ts` only |

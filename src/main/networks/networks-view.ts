@@ -1,5 +1,5 @@
 // What the Available networks popup shows: one card per node Orivon runs on this computer, in words, and under them a card
-// for each installed integration that is failing or waits for the person. Pure: the facts come in (networks-source.ts
+// for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
 // gathers them), nothing here reads a process, a setting or a clock.
 
 import type { IntegrationHealth } from '../../integrations/health.js'
@@ -36,9 +36,9 @@ export interface NetworkCard {
   readonly metrics: readonly Metric[]
 }
 
-/** An installed integration that does not work now: the one card the popup gives it, with a button into the Integrations page. */
+/** An integration that does not work now, an installed one or the built-in Account: the one card the popup gives it, with a button into the Integrations page. */
 export interface IntegrationCard {
-  /** The row's id, `<origin>#<declarationId>`. */
+  /** The row's id, `<origin>#<declarationId>` or `builtin:<name>`. */
   readonly id: string
   readonly name: string
   /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
@@ -83,7 +83,7 @@ export interface NodeFacts {
 
 export interface NetworkFacts {
   readonly now: number
-  /** Every installed integration row: built-in rows have the cards above. */
+  /** Every installed integration row, and the built-in Account: the other built-in rows have the cards above. */
   readonly integrations: readonly IntegrationFacts[]
   readonly lightClient: {
     readonly view: LightClientView

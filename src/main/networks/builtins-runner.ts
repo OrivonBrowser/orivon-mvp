@@ -14,6 +14,7 @@ import type { SettingsStore } from '../settings/settings-store.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
+import { walletHealth } from '../wallet/wallet-health.js'
 import { nymSourceFor } from './nym-watch.js'
 
 const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
@@ -59,6 +60,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     ipfs: ipfsNode,
     swarm: swarmNode,
     nym,
+    wallet: walletHealth,
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
@@ -70,6 +72,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         ipfsNode.onChange(listener),
         swarmNode.onChange(listener),
         nym.onChange(listener),
+        walletHealth.onChange(listener),
         integrations.onChange(listener),
         ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {})
       ]
