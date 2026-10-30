@@ -3298,6 +3298,8 @@ PT-FX-51-1  A Sepolia light client that cannot start tries again from a newly fe
   Expected:  Steps 1 and 2: 0xaa36a7 within 7 minutes of the first ask, whatever the moment of the epoch it fell in; every ask before it is unavailable with the light client's reason, never an answer of another chain. Step 3: one line for each start or retry that reached the servers; the root is the same within an epoch and a newer one after it, so at least two roots appear in 7 minutes. Step 4: the log says the checkpoint could not be fetched and why, no server is asked again for a few seconds after, and the client starts from the one in its config, so the answer is unavailable with the light client's reason (the shipped Sepolia checkpoint is not one its server still bootstraps), never a stall
   Failure:   Unavailable for the whole 7 minutes with the same root in every log line, or no line at all: a retry does not ask for a new checkpoint (the host's port to the shell, or the fetch). A line at every retry in less than five seconds: the servers are asked in a loop. Any line while the row is off
   Evidence:  The answers of steps 1 and 2 with the time of each, and the verifier lines of the main log with their times
+  Status:    open
+````
 ### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
 
 ````
