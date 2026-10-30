@@ -1,11 +1,15 @@
 // Who may define a code, and which codes an integration of a type may provide.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { subjectOfEntry } from '../../integrations/revocations.js'
+import type { RevocationSubject } from '../../integrations/revocations.js'
 import { mayDefine, parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
-import { bareCode, coreAnswered, foreignDefiner, officialCode, wrongKind } from './install-refusals.js'
+import { registryIdOf } from './cycle-check.js'
+import { bareCode, coreAnswered, foreignDefiner, officialCode, revokedCode, wrongKind } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 
 /** The kind of module that defines the codes a type provides; an address list lists crypto codes without providing them. */
@@ -51,4 +55,21 @@ export function governanceRefusals (declaration: Integration, origin: string, vi
     if (kind !== undefined && expected !== undefined && kind !== expected) refusals.push(wrongKind(declaration.type, code, kind))
   }
   return refusals
+}
+
+/**
+ * A standard Orivon turned off leaves the live registry but stays listed with the grants on its code, so a newer list can
+ * turn it back on. A new declaration of the same code would meet those grants and answer them without a question, so it is
+ * refused while the turned-off row is installed; removing that row forgets the grants. A row of the same id is the same
+ * integration, not a new definition.
+ */
+export function redefinitionRefusals (declaration: Integration, origin: string, entries: readonly IntegrationEntry[], revocationFor: (subject: RevocationSubject) => string | undefined): readonly Refusal[] {
+  if (declaration.type !== 'standard') return []
+  const own = registryIdOf(origin, declaration)
+  const turnedOff = entries.some((row) => {
+    if (row.id === own || row.declaration?.type !== 'standard' || row.declaration.code !== declaration.code) return false
+    const subject = subjectOfEntry(row)
+    return subject !== undefined && revocationFor(subject) !== undefined
+  })
+  return turnedOff ? [revokedCode(declaration.code)] : []
 }

@@ -16,7 +16,7 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
-import { governanceRefusals } from './code-governance.js'
+import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -95,6 +95,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...redefinitionRefusals(declaration, origin, entries, context.revocationFor),
     ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])

@@ -28,7 +28,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
-| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
+| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide, and that a code whose definer Orivon turned off is not defined again while that row is installed; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover; the check that a score provider answers in its format |
 | `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
 | `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page it has to test, a page node or a data source that runs as a page (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
@@ -202,7 +202,8 @@ refuses leaves the integration listed to be removed again; then it leaves the li
 integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
-code it defines are judged. The code grants other principals hold on a standard that is removed go with it.
+code it defines are judged. The code grants other principals hold on a standard that is removed go with it, but a standard that Orivon turned off keeps them, so that a newer list can turn it
+back on: a new declaration of its code is refused ('revoked-code') while that row is installed, and removing the row forgets the grants.
 
 **An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
 window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the

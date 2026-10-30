@@ -432,6 +432,10 @@ What a list does, with no question to the person:
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
   question is drawn. Removing it is allowed.
+- **A turned-off standard keeps its grants,** so that a newer list can turn it back on as it was. Another declaration of the
+  same code is therefore refused while the row is installed ('An integration that defined <code> is installed and turned off
+  by Orivon ...'), whatever the list names: a module that took its place would answer every grant given on the code without a
+  question. Removing the row forgets the grants, and a new MINOR or MAJOR code is a new definition.
 - **A newer list that no longer names it** lets the row be switched on and the integration added again.
 
 A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given
