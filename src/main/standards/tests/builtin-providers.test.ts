@@ -346,7 +346,8 @@ describe('the connection levels Orivon gives what it ships', () => {
 
 describe('a call nobody waits for any more', () => {
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.at(-1)
+  // The signal is the argument before the sender's web contents id, which every host request ends with.
+  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.at(-2)
 
   it('hands the signal of its context to every host request, so the host can stop the work', async () => {
     const verifier = verifierOf({
