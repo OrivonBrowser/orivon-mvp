@@ -5,7 +5,7 @@
 //
 // Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem and integrationsSubsystem.
 import type { Principal } from '../../broker/policy/principal.js'
-import { installIntegrationHostSeam } from '../dev/dev-integration-install.js'
+import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
@@ -19,6 +19,8 @@ import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -52,6 +54,7 @@ export const integrationInstallSubsystem: Subsystem = {
       use: broker.use,
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
+      invokeFor: testBuildInvokeFor(standards.view),
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
@@ -60,6 +63,8 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      // A private session cannot start again, and adds no integrations.
+      ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]

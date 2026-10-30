@@ -2030,6 +2030,32 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
 
+````
+PT-S4-13a-1  Restart now, pressed by a person, on each system: the browser comes back on the same profile and the new namespace opens
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     After a name resolver for a namespace the browser does not route is added, pressing Restart now closes the browser and starts it again on the same profile and data directory, and a name under the namespace then reaches the verifier with its certificate accepted
+  Why here:  The e2e spec presses Later and starts the browser again itself, because the test build answers every question with the second button and would restart the build under test; what app.relaunch and app.quit do with the switches and the windows is a platform behaviour that only a run of the real button on a packaged build shows
+  Setup:     A packaged build (node scripts/ci/cross-os.mjs --packaged for Windows and macOS, and one local on Linux) with an Orivon profile of its own; a resolver Web3site for a namespace of its own, such as the one in test/apps/integrations/fixturens-resolver/, served from a name the build reaches
+  Steps:     1. Open the site and add the resolver from the prompt. 2. Read the second question: Restart Orivon to open the namespace's names. 3. Press Restart now. 4. When the browser is back, open a name under the namespace. 5. Remove the resolver in Web3sites and open the name again without restarting
+  Expected:  Step 2 names the namespace and offers Later and Restart now. Step 3 closes the browser and opens it again on the same profile, with the same data directory and no leftover address in the command line. Step 4 shows the verifier's page for a name no resolver answers, with no certificate warning. Step 5 shows the same page: the mapping stays until the next start
+  Failure:   The browser not coming back, or coming back on a fresh profile: the relaunch lost the profile switches. A certificate warning at step 4: the table the certificate check reads did not learn the namespace. A second copy of the old run still open: the quit did not finish, and the stores may not have flushed
+  Evidence:  The two screenshots (the question and the page of step 4) and the process list before and after the restart
+  Status:    open
+````
+
+````
+PT-S4-13a-2  A hand-edited installed file cannot unmap a host or claim a delegated name
+  Added:     2026-10-28, S4-13a, branch wip/int-S4-13a
+  Check:     A profile whose installed-integrations file holds a resolver row for a reserved namespace, a row for a namespace such as .123, a row with a rule-shaped namespace and a row for a resolver the revocation list names starts normally, maps none of them, and keeps the one good row's namespace working
+  Why here:  The unit tests read the file and compose the rules; only a start of the real browser shows that Chromium accepts the switch the list produced and that no name outside the good namespace was sent to the verifier
+  Setup:     A profile with the e2e build's data directory; the file integrations/installed.json edited by hand with the rows above next to the fixture resolver's row; the browser started through node scripts/run-headless.mjs
+  Steps:     1. Start the browser. 2. Resolve a name under each namespace with session.defaultSession.resolveHost from the main process. 3. Open https://example.com/ and a name under .eth
+  Expected:  Only the good namespace and .eth map to 127.0.0.1. A reserved or delegated name resolves as it does without the file. The two pages open as before
+  Failure:   A name outside the good namespace mapping to the verifier: a row got past the re-check before ready. A page that does not open: the composed switch is malformed, and every host after it is lost
+  Evidence:  The list of resolveHost answers, and the browser's command-line switch as read from app.commandLine
+  Status:    open
+````
+
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
@@ -2051,6 +2077,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 
 ### S5-01 Wallet triage core: Account, Crypto, Address-list interfaces, address groups, per-site
 
+````
+PT-S5-01-1  Two sites never share an address, whatever the person changes afterwards
+  Added:     2026-10-29, S5-01, branch wip/int-S5-01
+  Check:     That in the real wallet no two groups of addresses ever hold the same index of a code, through a separate address for a site, a change of list or account, a new default list, a list removed and installed again, a site forgotten, and an account removed and imported again
+  Why here:  The unit test drives the triage with fixtures; only the finished wallet shows the same property across its page, the site connections and the Account import, none of which exist in this change
+  Setup:     A build that has the wallet page, site connections and the recovery-phrase import; a fresh profile with the built-in Account; a fixture Web3site that asks for ETH_0_1 and BTC_0_1 from three origins (a.example, b.example, c.example) and an installed Address list for ETH_0_1 that is a derivation list on a path other than the built-in ones
+  Steps:     1. Connect a.example with the default address, b.example with Use a separate address for this site, and c.example with a separate address. Note each Ethereum address. 2. Switch b.example to the installed list, then to the other built-in list. 3. Make the installed list the default, then remove it and install it again. 4. Forget b.example, then connect it again with a separate address. 5. Remove the Account, import the same recovery phrase again, and connect a fourth origin with a separate address. 6. Read the signing addresses of every connected origin in the wallet page
+  Expected:  Every origin in a different group shows a different address at every step; a.example keeps the main address throughout; b.example's address changes only when it is connected again as a new group, never to one another origin holds; after step 5 the new group's address is not one handed out before; a list switch keeps the site's index
+  Failure:   Two origins showing one address: an index was handed out twice, which links the sites to anyone who compares addresses. A group whose address came back after being forgotten: a counter was lowered
+  Evidence:  The address of each origin after every step, and the triage file with the wallet closed
+  Status:    open
+````
+
 ### S5-02 Key layer: pinned noble/scure deps, @scure/btc-signer, independent key vectors in
 
 ### S5-03 Built-in Account keystore sealed by the OS keyring, created at first launch per profile
@@ -2064,6 +2103,19 @@ PT-S4-14-1  A real component node in the host's Worker syncs headers from the Bi
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
+
+````
+PT-S5-08a-1  With the light client on, a send through the real execution RPC is seen by exactly one RPC host, and an RPC error is reported to the page and not retried elsewhere
+  Added:     2026-10-29, S5-08a, branch wip/int-S5-08a
+  Check:     A site holding the broadcast group of ETH_NET_0_1 sends a signed Ethereum transaction through the light client Orivon runs; the three default execution RPCs see the transaction at most once between them, and a refusal by the first RPC is the page's error with no second request
+  Why here:  The unit and e2e tests count the requests a fixture endpoint receives; only the real public RPCs show which of them the browser picks, that their error texts (insufficient funds, nonce too low, already known) are the ones the code reads, and that nothing else of Orivon's repeats the send
+  Setup:     A build on each system with the light client on and Orivon's own servers chosen in Settings > Web3, and the whole browser on a tunnel whose front keeps a request log (or a logging proxy in front of the three RPC hosts). A page, run from a loopback Web3site, that holds ETH_NET_0_1 with the broadcast group and sends the bytes it is given. Two mainnet transactions signed outside the browser: one from an account with no balance, and one small transfer from a funded account to itself
+  Steps:     1. Wait until the light client reports synced. 2. Send the transaction from the account with no balance and note the page's error and the front's log. 3. Send the small transfer, note the page's answer and the front's log. 4. Send the same small transfer again straight away. 5. Turn the light client off in Settings > Web3 and send once more
+  Expected:  Step 2: the page gets code invalid, and the log shows one eth_sendRawTransaction to one of the hosts and none to the other two. Step 3: the page gets the transaction hash, equal to the keccak-256 of the bytes, and the log shows one eth_sendRawTransaction to one host. Step 4: the page gets the same hash again (the RPC answers already known, or nonce too low with a receipt) and the log shows one more request to one host, or two to the same host when the nonce was too low. Step 5: the page gets code unavailable and the log shows none
+  Failure:   The same eth_sendRawTransaction at two hosts: a failover repeats the send. A hash that differs from the bytes' hash: the answer is taken from the server. Code timeout in step 2: a refusal is being read as a send of unknown outcome. Any request in step 5: the switch does not stop a send
+  Evidence:  The front's log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, and the page's answer in each
+  Status:    open
+````
 
 ### S5-08b Sepolia and Hoodi behind a developer setting: one lazy Helios per network, checkpoints
 
