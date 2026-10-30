@@ -283,7 +283,11 @@ describe('CodeGrantLedger forgetting', () => {
     ledger.grant(EXTENSION, SCORE, ['read'], { duration: 'remembered' })
     const fresh = ledgerWith(storage)
     fresh.grant(THIRD, SCORE, ['read'], { duration: 'remembered' })
+    fresh.grant(OTHER, BTC, ['read'], { duration: 'this-time' })
+    fresh.declineFor(OTHER, 'NAMES_0_1')
+    fresh.declineVisit('https://fourth.eth')
     fresh.forgetAllSites()
+    expect(fresh.isVisitDeclined('https://fourth.eth')).toBe(false)
     expect(fresh.granted(SITE)).toEqual([])
     expect(fresh.granted(OTHER)).toEqual([])
     expect(fresh.granted(THIRD)).toEqual([])
@@ -292,6 +296,15 @@ describe('CodeGrantLedger forgetting', () => {
     expect(fresh.has(INTEGRATION, SCORE, 'read')).toBe(true)
     expect(fresh.has(EXTENSION, SCORE, 'read')).toBe(true)
     expect(ledgerWith(storage).holdsAny(SITE)).toBe(false)
+  })
+
+  it('forgetAllSites still drops memory and says internal when the stored sites cannot be listed', () => {
+    const storage = memoryStorage()
+    const refusing = { ...storage, listPrincipals: () => { throw new Error('EACCES') } }
+    const ledger = ledgerWith(refusing)
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'this-time' })
+    expect(() => { ledger.forgetAllSites() }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.granted(SITE)).toEqual([])
   })
 
   it('forgetAllSites tells the listeners of each site that held rows, and leaves an integration alone', () => {
