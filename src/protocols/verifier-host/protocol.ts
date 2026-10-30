@@ -103,6 +103,12 @@ export interface NodeNotice { readonly type: 'node', readonly node: string, read
 
 export interface HostConfig {
   readonly port: number
+  /**
+   * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
+   * host reads each again and drops what it would not route (a reserved or malformed name), so a snapshot that is not what main
+   * checked cannot widen what the host serves. Absent: none.
+   */
+  readonly namespaces?: readonly string[]
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */

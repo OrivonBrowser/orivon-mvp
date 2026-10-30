@@ -82,8 +82,9 @@ draws it: Details always; 'Use the built-in instead' for an installed integratio
 code a row lacks a provider of, when this build has the sheet that finds one; Remove, with the reason, for an installed
 integration Orivon turned off. A built-in has no way back and no Remove. The sidebar's amber dot is lit exactly when Health has a card.
 
-**Loading is the load order table, drawn as it is in the shared kit.** The table reads and writes `web3.loadOrder` through the
-settings, so `loading.ts` gives it `LoadingSettings`: the three settings it shows, read once and kept in step with what main
-announces, because the same setting is changed from the toolbar's Available networks and from another window. A change the page
-makes goes through main's settings domain, which names this page as one it answers. A redraw that arrives while a row is dragged
-waits for the drop, as it does in a type's list.
+**Loading is the load order table, drawn as it is in the shared kit.** The table is the registry's data-gathering rows: it reads
+them from the page's snapshot (`registryTable`) and sends each change, a mode (`setState`), a place (`moveInList`) or a whole
+arrangement (`arrangeLoading`), to the integrations domain, which is where the order is kept. `LoadingSettings` follows the two
+settings its notes depend on (the Swarm node's switch and the lookup service's) and writes none, because they are also changed
+from Settings and from the toolbar's Available networks. A redraw that arrives while a row is dragged waits for the drop, as it
+does in a type's list.

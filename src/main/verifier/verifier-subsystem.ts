@@ -8,7 +8,7 @@
 import { join } from 'node:path'
 import { app, session, utilityProcess } from 'electron'
 import type { Subsystem } from '../registry.js'
-import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
+import { isDevEthName } from '../dev/eth-resolver.js'
 import type { HostLoadChoice, LightClientState, LoadChoice, NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
@@ -19,7 +19,7 @@ import { installFileFailureWatch, installPartitionStamp } from './partition-stam
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
-import { hostFieldsOf, LoadChoicesStore } from './load-choices.js'
+import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
 import { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -28,8 +28,7 @@ import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { TrafficLedger } from './traffic-ledger.js'
 import type { ProcessInfo } from './process-supervisor.js'
-import { loopbackPort } from './loopback-port.js'
-import { composeResolverRules } from './resolver-rules.js'
+import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
@@ -149,11 +148,11 @@ export const loadOrderInUse = hostLoadOrder
 const rowMode = (id: string): LoadRow['mode'] | undefined => loadOrderChoice().find((row) => row.id === id)?.mode
 
 /**
- * The person changed the load order: applied at once. Whether the IPFS node row is Off decides the host's config and whether
+ * The load order changed (the registry's data-gathering rows): applied at once. Whether the IPFS node row is Off decides the host's config and whether
  * the node may run, so a flip of it is the source change below. Any other change reaches a running host as the new order,
  * and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
-export function loadOrderSettingChanged (): void {
+export function loadOrderChanged (): void {
   const nodeRowOff = rowMode('ipfs-node') === 'off'
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
@@ -285,6 +284,7 @@ const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
+  namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
   renewal,
   ethServers,
   store: verifierStore,
@@ -345,15 +345,12 @@ export async function forgetNameSchemes (): Promise<void> {
 export const verifierSubsystem: Subsystem = {
   name: 'verifier',
   beforeReady: () => {
-    const dev = devEthNames()
-    const existing = app.commandLine.getSwitchValue('host-resolver-rules')
-    app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: loopbackPort(), suffixes: BUILTIN_ADDRESSES.routedSuffixes(), existing }))
-    if (dev.secureOrigins !== '') app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', dev.secureOrigins)
+    setLaunchRules(app)
     app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'))
+    choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions)
     choiceWorkers = workers
