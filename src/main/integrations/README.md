@@ -181,7 +181,7 @@ read whose argument picks the party it reaches: a name lookup can be read at the
 reaches peers the argument chooses) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
 unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
-so a new official function is judged when it is added. The Ethereum read group counts as `free` on one condition: the calls an
+so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
 integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
 until that channel exists).
 

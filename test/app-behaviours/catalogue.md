@@ -382,5 +382,6 @@ and the spec replaces the line.
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
 | `NAMES_0_1` | `names-code-resolves` |
 | `NOSTR_0_1` | `use-null-without-provider` |
+| `PASSWORD_0_1` | not covered: browser-only, no page reaches it |
 | `SWARM_0_1` | `swarm-code-get` |
 | `WEB3_SCORE_0_1` | `web3-score-code-answers` |
