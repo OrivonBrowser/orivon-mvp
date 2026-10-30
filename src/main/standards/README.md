@@ -46,9 +46,8 @@ and [`../integration-host/`](../integration-host/) for a hosted integration's ch
 chain, and only code that holds the router can learn them. It gives the channel the context the call serves; the channel sends the integration the
 call's depth and deadline and nothing of the parties, so a provider the browser does not ship learns no more than `ProviderContext` carries.
 
-**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
-decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
-it.
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` other than a coin's pure decoder (`src/wallet/<coin>/<coin>-decoder.ts`), which `builtin-decoders.ts`
+registers by id, or anything that opens a connection.
 
 **Owner stream.** `broker`.
 

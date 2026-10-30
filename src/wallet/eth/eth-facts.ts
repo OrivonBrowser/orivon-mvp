@@ -1,0 +1,90 @@
+// The plain facts a person reads before an Ethereum signature, and how they are written as the one line a built-in
+// decoder returns. Every piece of text that came from the payload goes through `visible` or `quoted`: a request can
+// carry line breaks, right-to-left overrides and lines that read like the browser's own, and none of that may reach the
+// screen as anything but visible characters.
+
+export interface FactRow {
+  readonly label: string
+  readonly value: string
+}
+
+/** What the confirmation shows: a headline, the rows under it, and the things to be careful about. */
+export interface Facts {
+  readonly headline: string
+  readonly rows: readonly FactRow[]
+  readonly warnings: readonly string[]
+}
+
+export type EthKind =
+  | 'transfer' | 'token-transfer' | 'approval' | 'approval-for-all' | 'revoke' | 'permit'
+  | 'contract-call' | 'contract-creation' | 'message' | 'message-bytes' | 'sign-in' | 'typed-data'
+
+/** The facts and what a screening step needs to rate them, read from the payload and from nothing else. */
+export interface EthReading extends Facts {
+  readonly kind: EthKind
+  /** The address that gains power over the person's assets: a spender, an operator. */
+  readonly spender?: string
+  /** The token or the verifying contract the request is about. */
+  readonly contract?: string
+  /** True when an approval has no practical limit. */
+  readonly unlimited?: true
+  /** The domain a sign-in message names, as the message writes it. */
+  readonly signInDomain?: string
+  readonly chainId?: number
+}
+
+/** The longest line a built-in decoder may return. */
+export const MAX_FACTS_LINE = 500
+
+const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
+const SEPARATOR = ' | '
+
+/** `text` with every control and format character spelled out as \u{...}, so it shows as what it is. */
+export function visible (text: string): string {
+  return text.replace(UNSAFE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`)
+}
+
+/** At most `max` characters of `text`, visible, with an ellipsis where it was cut. */
+export function shortened (text: string, max: number): string {
+  const chars = [...text]
+  return `${visible(chars.slice(0, max).join(''))}${chars.length > max ? '...' : ''}`
+}
+
+/** `text` in double quotes, shortened, with quotes and backslashes escaped. */
+export function quoted (text: string, max: number): string {
+  return `"${shortened(text, max).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+
+/** An amount of `decimals` places as the digits a person reads: no trailing zeros, no exponent. */
+export function formatUnits (value: bigint, decimals: number): string {
+  const digits = value.toString().padStart(decimals + 1, '0')
+  const whole = digits.slice(0, digits.length - decimals)
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '')
+  return fraction === '' ? whole : `${whole}.${fraction}`
+}
+
+/** An address short enough for a headline. The rows carry the whole address. */
+export function shortAddress (address: string): string {
+  return `${address.slice(0, 6)}...${address.slice(-4)}`
+}
+
+/** A time in seconds since 1970 as UTC text, or the number itself when it is out of range. */
+export function utcTime (seconds: bigint): string {
+  if (seconds > 8_640_000_000_000n) return seconds.toString()
+  return `${new Date(Number(seconds) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+}
+
+/**
+ * The facts as one line: the headline, the warnings, then the rows, joined by " | ". Rows are dropped from the end until
+ * the line fits, and the headline is cut last, so a warning is never the part that falls off.
+ */
+export function factsLine (facts: Facts): string {
+  const part = (text: string): string => text.replaceAll('|', '\\|')
+  const lead = [facts.headline, ...facts.warnings.map((warning) => `Warning: ${warning}`)].map(part)
+  const rows = facts.rows.map((row) => part(`${row.label}: ${row.value}`))
+  while (rows.length > 0 && [...lead, ...rows].join(SEPARATOR).length > MAX_FACTS_LINE) rows.pop()
+  const line = [...lead, ...rows].join(SEPARATOR)
+  if (line.length <= MAX_FACTS_LINE) return line
+  const cut = line.slice(0, MAX_FACTS_LINE - 3)
+  return `${/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut}...`
+}

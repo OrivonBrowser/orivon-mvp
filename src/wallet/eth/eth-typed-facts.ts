@@ -1,0 +1,161 @@
+// The facts of typed data: the permits that hand over a token (EIP-2612, DAI's, Permit2's) named as what they do, and
+// for any other request a summary of its fields. Only fields the request's types declare are read, which are exactly
+// the fields the signing digest covers (eth-typed-data.ts).
+import { parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js'
+import { integerValue } from '../sign-payloads/eth-typed-data.js'
+import type { JsonObject, JsonValue, TypedData, TypedField } from '../sign-payloads/eth-typed-data.js'
+import { UNLIMITED_AMOUNT, UNLIMITED_PERMIT2_AMOUNT } from './eth-calldata.js'
+import { formatUnits, quoted, shortAddress, shortened, utcTime } from './eth-facts.js'
+import type { EthReading, FactRow } from './eth-facts.js'
+import { chainName, knownToken, PERMIT2 } from './eth-known.js'
+
+const MAX_ROWS = 6
+const MAX_VALUE_SHOWN = 48
+const MAX_DEPTH = 3
+const MAX_ITEMS_SHOWN = 3
+
+const isObject = (value: JsonValue | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const fieldsOf = (data: TypedData, type: string): readonly TypedField[] => data.types.get(type) ?? []
+const hasShape = (data: TypedData, type: string, shape: ReadonlyArray<readonly [string, string]>): boolean => {
+  const fields = fieldsOf(data, type)
+  return fields.length === shape.length && shape.every(([name, kind]) => fields.some((field) => field.name === name && (kind === 'uint' ? /^uint\d+$/.test(field.type) : field.type === kind)))
+}
+
+function addressOf (value: JsonValue | undefined): string | null {
+  const bytes = parseAddress(value)
+  return bytes === null ? null : toChecksumAddress(bytes)
+}
+
+function atomText (type: string, value: JsonValue | undefined): string {
+  if (type === 'address') return addressOf(value) ?? 'invalid'
+  if (type === 'string') return typeof value === 'string' ? quoted(value, MAX_VALUE_SHOWN) : 'invalid'
+  if (type === 'bool') return value === true ? 'yes' : 'no'
+  if (type.startsWith('bytes')) return typeof value === 'string' ? shortened(value, MAX_VALUE_SHOWN) : 'invalid'
+  return integerValue(type, value)?.toString() ?? 'invalid'
+}
+
+/** The fields of a struct as rows named by their path; the request has been read whole already, so every value fits its type. */
+function describe (data: TypedData, type: string, value: JsonValue | undefined, path: string, depth: number, out: FactRow[]): void {
+  const array = /^(.+)\[[0-9]*\]$/.exec(type)
+  if (array !== null) {
+    const items = Array.isArray(value) ? (value as readonly JsonValue[]) : []
+    items.slice(0, MAX_ITEMS_SHOWN).forEach((item, index) => { if (out.length < MAX_ROWS) describe(data, array[1] as string, item, `${path}[${index.toString()}]`, depth, out) })
+    if (items.length > MAX_ITEMS_SHOWN && out.length < MAX_ROWS) out.push({ label: path, value: `${items.length.toString()} entries in all` })
+    return
+  }
+  if (data.types.has(type)) {
+    if (depth >= MAX_DEPTH || !isObject(value)) { if (out.length < MAX_ROWS) out.push({ label: path, value: '(nested)' }); return }
+    for (const field of fieldsOf(data, type)) if (out.length < MAX_ROWS) describe(data, field.type, value[field.name], `${path}.${field.name}`, depth + 1, out)
+    return
+  }
+  if (out.length < MAX_ROWS) out.push({ label: path, value: atomText(type, value) })
+}
+
+function domainRows (data: TypedData): { rows: FactRow[], chainId: bigint | null, contract: string | null, name: string | null, warnings: string[] } {
+  const chainId = integerValue('uint256', data.domain.chainId)
+  const contract = addressOf(data.domain.verifyingContract)
+  const name = typeof data.domain.name === 'string' ? data.domain.name : null
+  const rows: FactRow[] = [{ label: 'Network', value: chainId === null ? 'none named' : chainName(chainId) }]
+  if (contract !== null) rows.push({ label: 'Contract', value: contract })
+  return { rows, chainId, contract, name, warnings: chainId === null ? ['It names no network, so it is good on every network'] : [] }
+}
+
+interface Grant { readonly token: string, readonly amount: bigint, readonly limit: bigint }
+
+type Network = ReturnType<typeof domainRows>
+
+function permitReading (grants: readonly Grant[], spender: string, deadline: string, viaPermit2: boolean, network: Network): EthReading {
+  const chain = network.chainId ?? 0n
+  const amountOf = (grant: Grant): string => {
+    const known = knownToken(chain, grant.token)
+    return known === undefined ? `${grant.amount.toString()} (smallest units)` : `${formatUnits(grant.amount, known.decimals)} ${known.symbol}`
+  }
+  const unlimited = grants.some((grant) => grant.amount >= grant.limit)
+  const revoking = grants.every((grant) => grant.amount === 0n)
+  const rows: FactRow[] = [...network.rows, { label: 'Spender', value: spender }]
+  for (const grant of grants.slice(0, MAX_ITEMS_SHOWN)) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
+  rows.push({ label: 'Good until', value: deadline })
+  const warnings = [...network.warnings]
+  if (viaPermit2 && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
+  const first = grants[0] as Grant
+  const what = grants.length > 1 ? `${grants.length.toString()} kinds of token` : knownToken(chain, first.token)?.symbol ?? shortAddress(first.token)
+  if (unlimited) warnings.push(`Unlimited approval: ${shortAddress(spender)} can take every ${what} you hold now or get later`)
+  const headline = unlimited
+    ? `Let ${shortAddress(spender)} spend all your ${what}, with no limit`
+    : revoking
+      ? `Stop ${shortAddress(spender)} from spending your ${what}`
+      : `Let ${shortAddress(spender)} spend up to ${grants.length > 1 ? `${grants.length.toString()} kinds of token` : amountOf(first)}`
+  return {
+    kind: revoking ? 'revoke' : 'permit', headline, rows, warnings, spender, ...(unlimited ? { unlimited: true as const } : {}),
+    ...(network.contract === null ? {} : { contract: network.contract }),
+    ...(network.chainId === null || network.chainId > BigInt(Number.MAX_SAFE_INTEGER) ? {} : { chainId: Number(network.chainId) })
+  }
+}
+
+/** The grants a list of `{ token, amount }` objects holds, or null when one is not that. */
+function grantsOf (list: readonly JsonValue[], amountType: string, limit: bigint): Grant[] | null {
+  const grants: Grant[] = []
+  for (const item of list) {
+    const token = isObject(item) ? addressOf(item.token) : null
+    const amount = isObject(item) ? integerValue(amountType, item.amount) : null
+    if (token === null || amount === null) return null
+    grants.push({ token, amount, limit })
+  }
+  return grants.length === 0 ? null : grants
+}
+
+const asList = (value: JsonValue | undefined, single: boolean): readonly JsonValue[] => single ? (value === undefined ? [] : [value]) : Array.isArray(value) ? (value as readonly JsonValue[]) : []
+
+function readPermit (data: TypedData, network: Network): EthReading | null {
+  const { message, primaryType } = data
+  const token = network.contract
+  const address = (name: string): ReadonlyArray<readonly [string, string]> => [[name, 'address']]
+  if (primaryType === 'Permit' && token !== null && hasShape(data, 'Permit', [...address('owner'), ...address('spender'), ['value', 'uint'], ['nonce', 'uint'], ['deadline', 'uint']])) {
+    const spender = addressOf(message.spender)
+    const value = integerValue('uint256', message.value)
+    const deadline = integerValue('uint256', message.deadline)
+    return spender === null || value === null || deadline === null ? null : permitReading([{ token, amount: value, limit: UNLIMITED_AMOUNT }], spender, utcTime(deadline), false, network)
+  }
+  if (primaryType === 'Permit' && token !== null && hasShape(data, 'Permit', [...address('holder'), ...address('spender'), ['nonce', 'uint'], ['expiry', 'uint'], ['allowed', 'bool']])) {
+    const spender = addressOf(message.spender)
+    const expiry = integerValue('uint256', message.expiry)
+    if (spender === null || expiry === null || typeof message.allowed !== 'boolean') return null
+    return permitReading([{ token, amount: message.allowed ? UNLIMITED_AMOUNT : 0n, limit: UNLIMITED_AMOUNT }], spender, expiry === 0n ? 'no deadline' : utcTime(expiry), false, network)
+  }
+  const allowance: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint'], ['expiration', 'uint'], ['nonce', 'uint']]
+  const take: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint']]
+  for (const [name, single] of [['PermitSingle', true], ['PermitBatch', false]] as const) {
+    if (primaryType !== name || !hasShape(data, 'PermitDetails', allowance) || !hasShape(data, name, [['details', single ? 'PermitDetails' : 'PermitDetails[]'], ...address('spender'), ['sigDeadline', 'uint']])) continue
+    const grants = grantsOf(asList(message.details, single), 'uint160', UNLIMITED_PERMIT2_AMOUNT)
+    const spender = addressOf(message.spender)
+    const deadline = integerValue('uint256', message.sigDeadline)
+    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
+  }
+  for (const [name, single] of [['PermitTransferFrom', true], ['PermitBatchTransferFrom', false]] as const) {
+    if (primaryType !== name || !hasShape(data, 'TokenPermissions', take) || !hasShape(data, name, [['permitted', single ? 'TokenPermissions' : 'TokenPermissions[]'], ...address('spender'), ['nonce', 'uint'], ['deadline', 'uint']])) continue
+    const grants = grantsOf(asList(message.permitted, single), 'uint256', UNLIMITED_AMOUNT)
+    const spender = addressOf(message.spender)
+    const deadline = integerValue('uint256', message.deadline)
+    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
+  }
+  return null
+}
+
+/** The facts of typed data: a permit named as what it does, or a summary of the request. */
+export function typedDataReading (data: TypedData): EthReading {
+  const network = domainRows(data)
+  const permit = readPermit(data, network)
+  if (permit !== null) return permit
+  const rows = [...network.rows]
+  const fields: FactRow[] = []
+  describe(data, data.primaryType, data.message, data.primaryType, 0, fields)
+  rows.push(...fields)
+  const app = network.name === null ? 'an app with no name' : quoted(network.name, 40)
+  return {
+    kind: 'typed-data', headline: `Sign ${quoted(data.primaryType, 40)} for ${app}`, rows,
+    warnings: [...network.warnings, 'The browser cannot say what this does: read every field before you sign'],
+    ...(network.contract === null ? {} : { contract: network.contract }),
+    ...(network.chainId === null || network.chainId > BigInt(Number.MAX_SAFE_INTEGER) ? {} : { chainId: Number(network.chainId) })
+  }
+}

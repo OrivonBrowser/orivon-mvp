@@ -62,3 +62,6 @@ key has one spelling. A template must sit inside one pattern: a union that happe
 
 **No facts from the Crypto.** `prepare` returns `{ request, carry }` and nothing else. The facts a person confirms are
 decoded from `request.payload` by the code's decoder, never taken from the Crypto.
+
+**A coin's code lives in its own folder.** [`eth/`](eth/README.md) holds the Ethereum Crypto, decoder and Address lists, and
+imports `viem`; the payload readers an Account hashes with are in `sign-payloads/` and import only the pinned noble packages.

@@ -1955,6 +1955,19 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
+````
+PT-S5-05-1  What the built-in Ethereum wallet signs is accepted by an independent tool and a real test network, and the sheet says what each request does
+  Added:     2026-10-30, S5-05, branch wip/int-S5-05
+  Check:     A message, a piece of typed data and a transaction signed through ETH_0_1 verify with a tool that shares no code with the browser, the transaction is accepted by Sepolia, and the confirmation sheet names an unlimited token approval before it is signed
+  Why here:  The unit tests compare the signatures with published values and with two other implementations of the same specifications; only a node of the real network shows that what is signed is a transaction the chain accepts, and only the finished sheet shows how the one-line facts are drawn, cut and escaped
+  Setup:     A build that has the wallet service and the confirmation sheet, run through the headless launcher with a fresh profile and the built-in Account, with the developer setting that makes Sepolia the browser's network, and an Ethereum node on Sepolia the build reaches. Foundry's `cast` installed. The built-in Account's first address funded with test ETH and with a test ERC-20 token. A test page that asks for ETH_0_1 and calls its functions with the values below
+  Steps:     1. Call signMessage with the bytes of "Hello World", read the sheet, and confirm. Run `cast wallet verify --address <the address> "Hello World" <the signature>`. 2. Call signTypedData with the Mail request of EIP-712 and confirm; check the signature with `cast wallet verify --data` on the same JSON. 3. Call signTransaction for approve(<a second address>, 2^256-1) on the test token with chainId 11155111 and leave the nonce, gas and fees out; read the sheet, then confirm. Decode the result with `cast decode-tx` and send it with `cast publish --rpc-url <the node>`. 4. Call signTransaction with chainId 1 and read the answer. 5. Call signMessage with a text of 5 000 characters made of letters, new lines and the character U+202E, and read the sheet
+  Expected:  Step 1 and step 2 print "Validation succeeded". Step 3's sheet reads "Let <spender> spend all your <token>, with no limit" with a warning that the approval is unlimited, and shows the network as Sepolia; the decoded transaction has the nonce, gas limit and fees the sheet showed, `cast publish` returns a hash, and the receipt has status 1. Step 4 rejects with invalid and no sheet appears. Step 5's sheet shows one line of at most 500 characters in which the new lines and U+202E are written as \u{a} and \u{202e}, and no row or warning other than the browser's own
+  Failure:   A signature that does not verify: the payload the Account hashed is not the one the tool hashed; compare the digest in the signing log with `cast hash-message`. A transaction the node refuses with "nonce too low" or "intrinsic gas too low": prepare filled the field from a stale read. A sheet that reads "Contract call (unknown function ...)" for step 3: the facts decoder did not read the data the Account signed. A sheet in step 5 that shows a second line or a right-to-left row: text from the request reached the screen unescaped
+  Evidence:  The sheet's screenshot for steps 1, 3 and 5, the output of `cast` for steps 1 to 3, and the receipt of the transaction
+  Status:    open
+````
+
 ### S5-06 BTC_0_1 built-in Crypto: JSON module + decoder id, BIP84 default + BIP86 lists, PSBT
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2

@@ -340,6 +340,7 @@ and the spec replaces the line.
 | `BTC_NET_0_1` | `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
+| `ETH_0_1` | `use-null-without-provider` |
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `use-call-shape-checked` |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |

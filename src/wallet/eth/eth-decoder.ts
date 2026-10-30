@@ -1,0 +1,107 @@
+// The facts of an ETH_0_1 payload, for the confirmation sheet. It reads the bytes an Account will hash, by the kind
+// their first byte names (sign-payloads/eth.ts), with the same readers the Account uses, so what is shown is what is
+// signed. It is pure, takes no clock and no network, and does bounded work: the readers cap the size, the nesting and
+// the number of values they visit, and a payload past a cap reads as unreadable.
+import { toChecksumAddress } from '../sign-payloads/eth-address.js'
+import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
+import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
+import { readTypedData } from '../sign-payloads/eth-typed-data.js'
+import { readKnownCall, selectorOf } from './eth-calldata.js'
+import { factsLine, quoted, shortAddress } from './eth-facts.js'
+import type { EthReading, FactRow } from './eth-facts.js'
+import { chainName, nativeAmount } from './eth-known.js'
+import { parseSignIn, signInReading } from './eth-siwe.js'
+import { typedDataReading } from './eth-typed-facts.js'
+
+const MAX_TEXT_SHOWN = 200
+const MAX_BYTES_SHOWN = 32
+/** A network fee above this many whole coins is called out. */
+const HIGH_FEE = 10n ** 17n
+const UNREADABLE_CONTROL = /[\p{Cc}]/u
+
+function chainNumber (chainId: bigint): { chainId: number } | Record<string, never> {
+  return chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(chainId) } : {}
+}
+
+const feeRow = (tx: EthTransaction): FactRow => ({ label: 'Fee', value: `up to ${nativeAmount(tx.chainId, tx.gasLimit * tx.maxFeePerGas)}` })
+
+function transactionRows (tx: EthTransaction, to: string | null): FactRow[] {
+  const rows: FactRow[] = [{ label: 'Network', value: chainName(tx.chainId) }]
+  if (to !== null) rows.push({ label: 'To', value: to })
+  if (tx.value > 0n) rows.push({ label: 'Amount', value: nativeAmount(tx.chainId, tx.value) })
+  rows.push(feeRow(tx), { label: 'Nonce', value: tx.nonce.toString() })
+  return rows
+}
+
+function transactionReading (tx: EthTransaction): EthReading {
+  const to = tx.to === null ? null : toChecksumAddress(tx.to)
+  const rows = transactionRows(tx, to)
+  const warnings = tx.gasLimit * tx.maxFeePerGas >= HIGH_FEE ? ['The network fee is very high'] : []
+  const chain = chainNumber(tx.chainId)
+  if (to === null) {
+    return { kind: 'contract-creation', headline: 'Create a new contract', rows: [...rows, { label: 'Code', value: `${tx.data.length.toString()} bytes` }], warnings: [...warnings, 'The code in this request is installed from your account'], ...chain }
+  }
+  if (tx.data.length === 0) {
+    return { kind: 'transfer', headline: `Send ${nativeAmount(tx.chainId, tx.value)} to ${shortAddress(to)}`, rows, warnings, ...chain }
+  }
+  const call = readKnownCall(to, tx.chainId, tx.data)
+  if (call !== null) {
+    const extra: FactRow[] = tx.value > 0n ? [{ label: 'Also sends', value: nativeAmount(tx.chainId, tx.value) }] : []
+    return { ...call, rows: [...call.rows, ...extra, feeRow(tx)], warnings: [...call.warnings, ...warnings], ...chain }
+  }
+  const selector = selectorOf(tx.data)
+  const callRows = [...rows, { label: 'Data', value: `${tx.data.length.toString()} bytes` }]
+  return {
+    kind: 'contract-call', ...chain, rows: callRows, warnings,
+    headline: selector === null ? `Contract call (${tx.data.length.toString()} bytes of data)` : `Contract call (unknown function ${selector})`,
+    contract: to
+  }
+}
+
+function messageReading (message: Uint8Array): EthReading | null {
+  if (message.length > MAX_MESSAGE_BYTES) return null
+  let text: string | null = null
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(message)
+  } catch {
+    text = null
+  }
+  if (text !== null && !UNREADABLE_CONTROL.test(text.replaceAll('\n', '').replaceAll('\r', '').replaceAll('\t', ''))) {
+    const signIn = parseSignIn(text)
+    if (signIn !== null) return signInReading(signIn)
+    const rows: FactRow[] = [{ label: 'Message', value: quoted(text, MAX_TEXT_SHOWN) }]
+    if ([...text].length > MAX_TEXT_SHOWN) rows.push({ label: 'Length', value: `${message.length.toString()} bytes` })
+    return { kind: 'message', headline: 'Sign a message', rows, warnings: [] }
+  }
+  const shown = Array.from(message.subarray(0, MAX_BYTES_SHOWN), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return {
+    kind: 'message-bytes', headline: 'Sign data that is not text',
+    rows: [{ label: 'Data', value: `0x${shown}${message.length > MAX_BYTES_SHOWN ? '...' : ''}` }, { label: 'Size', value: `${message.length.toString()} bytes` }],
+    warnings: ['The browser cannot read this. Sign it only if you trust the site and know what it is']
+  }
+}
+
+/** The facts of `payload`, or null when it is not a payload of the ETH_0_1 Crypto. */
+export function readEthPayload (payload: Uint8Array): EthReading | null {
+  const body = payload.subarray(1)
+  switch (payload[0]) {
+    case ETH_PAYLOAD_TAGS['eth-transaction']: {
+      const tx = parseUnsignedTransaction(body)
+      return tx === null ? null : transactionReading(tx)
+    }
+    case ETH_PAYLOAD_TAGS['eth-personal-message']:
+      return messageReading(body)
+    case ETH_PAYLOAD_TAGS['eth-typed-data']: {
+      const typed = readTypedData(body)
+      return typed === null ? null : typedDataReading(typed.data)
+    }
+    default:
+      return null
+  }
+}
+
+/** The decoder registered as `eth-0-1`: one line of facts, or null for a payload that cannot be read. */
+export function decodeEth (payload: Uint8Array): string | null {
+  const reading = readEthPayload(payload)
+  return reading === null ? null : factsLine(reading)
+}

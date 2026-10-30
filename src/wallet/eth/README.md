@@ -1,0 +1,76 @@
+# `src/wallet/eth/`: the Ethereum Crypto, its decoder, its address lists and its vectors
+
+**What lives here.** Everything Ethereum that is not a key. `eth-crypto.ts` is the Crypto of `ETH_0_1` (`createEthCrypto`):
+it turns `signMessage`, `signTypedData` and `signTransaction` into the payload an Account signs and the signature back into
+what the site asked for, and fills a transaction's nonce, gas and fees through an injected read of the network.
+`eth-decoder.ts` is the built-in decoder `eth-0-1` (`decodeEth`): the facts a person confirms, read from the payload bytes
+with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, `eth-transaction.ts`, `eth-typed-data.ts`,
+`eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
+`eth-known.ts` (networks and tokens) and `eth-facts.ts` (the one-line form). `eth-address-lists.ts` holds the three Address
+lists. `eth-vectors.json` is the table of published and cross-checked values the code must reproduce, and `conformance.ts`
+runs the module's behaviour vectors against any implementation of the Crypto.
+
+**What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
+the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and
+`viem` in `eth-crypto.ts` alone, to serialise a transaction.
+
+**What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, the key layer
+(`keys/`) from non-test code, or another coin's folder. `viem` is imported by no file outside this folder, and by no payload
+reader: [`tests/eth-imports.test.ts`](tests/eth-imports.test.ts) reads every import. The decoder and the files it reaches
+import nothing but the noble packages, because the main process loads it.
+
+**Tied to Electron?** No: pure functions over bytes and plain data. `src/main/standards/builtin-decoders.ts` registers
+`decodeEth` under `eth-0-1`.
+
+**Owner stream.** `broker`, as for [`src/wallet/`](../README.md).
+
+## Design notes
+
+**A payload names its kind in its first byte.** `ethPayload(type, body)` puts 1 (a transaction), 2 (a personal message) or
+3 (typed data) before the bytes. The decoder sees only the payload, and the Account receives the payload together with a
+`payloadType`; a payload whose tag disagrees with its type is refused by both, so the facts shown and the digest signed always
+describe the same bytes. The body is the unsigned transaction as EIP-155 or EIP-1559 serialises it, the raw message bytes, or
+the UTF-8 text of the typed-data request.
+
+**The facts are the payload's, never the Crypto's.** `prepare` returns `{ ok, request, carry }` and nothing more. The decoder
+runs over `request.payload` with the same readers the Account hashes with, so what the person is shown is what is signed:
+a field the reader does not parse is a field the digest does not cover, and a payload with a field it cannot parse is refused
+by both.
+
+**The readers are strict.** RLP is read in its canonical form only (no leading zeros, no long form for a short length), and a
+transaction of type 1, 3 or 4, a legacy transaction without a chain id and a fee cap below the tip are refused. The typed-data
+reader refuses a domain with a key its type does not declare, a declared field the message lacks, an alias type such as `uint`,
+a lone surrogate, a number a double cannot hold, and more than 20 000 values or 24 levels. Each is a request whose digest another
+wallet could compute differently.
+
+**The reply is 65 bytes.** An Account answers r, s and a recovery bit of 0 or 1; `finish` also takes 64 bytes (the recovery bit
+is found by trying both) or a recovery byte of 27 or 28, and refuses a high s, so a signature has one spelling. A message or
+typed-data signature leaves as r, s and 27 or 28, the form every wallet library reads; a transaction leaves serialised and
+signed. `finish` checks that the signature recovers to the address the request was prepared for.
+
+**viem serialises; nothing that signs imports it.** The signer process holds a seed, so its import graph is kept small:
+`sign-payloads/eth*.ts` use `@noble/*` and each other. `eth-crypto.ts` runs in the main process and uses viem's
+`serializeTransaction` for the unsigned and the signed form, which the vectors cross-check against a second implementation.
+
+**An unlimited approval is one at or above 2^255.** No token has as many units, and a limit that large is the same as none for
+the person: the token's own `approve(spender, 2^256 - 1)` and a half-range value both read as "no limit". Permit2's amounts are 160
+bits, so its threshold is 2^159.
+
+**Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
+argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call
+(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning.
+
+**Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a quote and a bar are
+spelled out or escaped (`\u{a}`, `\u{202e}`, `\"`, `\|`), and every value is cut to a length, so a message cannot fake a row, a
+warning or the browser's own line. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
+to both.
+
+**The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
+estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed
+for a network the person was not shown. Gas is capped at 30 000 000.
+
+**The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file
+holds the value published there. A row that names viem was computed once by viem and is recomputed by
+[`scripts/vectors/eth-vectors.mjs`](../../../scripts/vectors/eth-vectors.mjs), which imports nothing but `node:*` and the
+Keccak of its folder. `conformance.ts` signs the module's vectors with the key of the Keccak-256 of the text "cow", which the
+libraries publish for this purpose, and answers the chain and nothing else; a Crypto that needs more fails its vector.

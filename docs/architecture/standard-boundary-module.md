@@ -403,9 +403,9 @@ resolver (`RECORD_KEYS` in `src/protocols/ens/record-keys.ts`); a test pins that
 
 ## Decoder ids
 
-A builtin decoder is a function registered under its id by the code that owns it
-(`registerBuiltinDecoder` in `src/main/standards/builtin-decoders.ts`); `src/standards` never imports that
-code, and a test checks that every builtin id an official module names is registered. A decoder takes the
+A builtin decoder is a function registered under its id in
+`src/main/standards/builtin-decoders.ts` (`registerBuiltinDecoder` adds one from code that owns it), which imports a
+coin's pure decoder from `src/wallet/`; `src/standards` never imports that code, and a test checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
 character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
 answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
