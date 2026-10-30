@@ -19,12 +19,14 @@ const addressWord = (address: string): string => address.slice(2).toLowerCase().
 
 const base = { type: 'eip1559', chainId: 1, nonce: 9, gas: 100_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n } as const
 
-function transaction (fields: Partial<TransactionSerializable> & { to?: string | null, data?: string }): Uint8Array {
+interface Fields { to?: `0x${string}` | null, data?: `0x${string}`, value?: bigint, chainId?: number, gas?: bigint, maxFeePerGas?: bigint }
+
+function transaction (fields: Fields): Uint8Array {
   const merged = { ...base, ...fields } as TransactionSerializable
   return ethPayload('eth-transaction', hexToBytes(serializeTransaction(merged).slice(2)))
 }
 
-const call = (to: string, selector: string, ...words: string[]): Uint8Array => transaction({ to, data: `0x${selector}${words.join('')}` })
+const call = (to: `0x${string}`, selector: string, ...words: string[]): Uint8Array => transaction({ to, data: `0x${selector}${words.join('')}` })
 const message = (value: string | Uint8Array): Uint8Array => ethPayload('eth-personal-message', typeof value === 'string' ? text(value) : value)
 const typed = (request: unknown): Uint8Array => ethPayload('eth-typed-data', text(JSON.stringify(request)))
 
@@ -145,7 +147,7 @@ describe('the facts of a transaction', () => {
   })
 
   it('names the creation of a contract and the size of its code', () => {
-    const facts = line(transaction({ to: undefined, data: `0x${'60'.repeat(300)}` }))
+    const facts = line(transaction({ to: null, data: `0x${'60'.repeat(300)}` }))
     expect(facts).toContain('Create a new contract')
     expect(facts).toContain('Code: 300 bytes')
     expect(facts).toContain('installed from your account')
