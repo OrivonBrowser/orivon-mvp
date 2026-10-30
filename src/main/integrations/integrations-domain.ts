@@ -5,6 +5,8 @@
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
+import { SHA256_PATTERN } from '../../libraries/library-ref.js'
+import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
@@ -59,6 +61,8 @@ export interface IntegrationsDomainDeps {
   readonly detail?: DetailFacts
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
+  /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
+  readonly libraries?: LibrariesFacts
 }
 
 interface Request {
@@ -221,6 +225,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
+        case 'libraries':
+          return { ok: true, libraries: deps.libraries?.list() ?? [] }
+        case 'removeLibrary': {
+          if (typeof request.sha256 !== 'string' || !SHA256_PATTERN.test(request.sha256)) return INVALID
+          if (service.privateSession) return reply('private-session')
+          if (deps.libraries === undefined) return { ok: false, reason: 'unavailable' }
+          return await deps.libraries.remove(request.sha256) ? { ok: true } : reply('unknown-entry')
+        }
         case 'findOne': {
           if (!isText(request.code, MAX_KEY_LENGTH)) return INVALID
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }

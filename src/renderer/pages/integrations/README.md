@@ -9,7 +9,7 @@ dragged. `types.ts` says what a view, an integration's section and a sidebar lin
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`), the
 Health view (`health.ts`) and the Loading view (`loading.ts`). The words the page puts around what main sends are in
-`entry-words.ts`. The main side is
+`entry-words.ts`. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.

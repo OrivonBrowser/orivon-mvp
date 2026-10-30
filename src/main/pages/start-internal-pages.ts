@@ -11,6 +11,7 @@ import { detailDeps } from '../integrations/detail-deps.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { librariesFacts } from '../libraries/library-rows.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -210,6 +211,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
     pages: pagesDomain(services.windows),
