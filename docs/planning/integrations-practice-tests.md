@@ -3434,6 +3434,8 @@ PT-FX-50-2  A profile whose libraries folder is on another volume keeps working,
   Expected:  Both sites load. The three files have three identities, equal bytes (hash tool), and the log has no line saying a download failed or an install could not be written.
   Failure:   A site that does not appear in Settings, Web3sites: the copy fallback failed and the install was rejected (read the log for "could not be written to local storage"). A pinned module with different bytes: the fallback copied a file other than the held one
   Evidence:  The identity listings, the hash of each file, and the log
+  Status:    open
+````
 ### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
 
 ````
