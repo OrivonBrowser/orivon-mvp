@@ -63,6 +63,8 @@ import type { StandardsService } from '../standards/standards-service.js'
 import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 
+export { configurePinnedRecord } from './pinned-record.js'
+
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
 const LISTEN_WAIT_MS = 10_000
