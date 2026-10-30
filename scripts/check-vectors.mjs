@@ -173,6 +173,7 @@ function checkSecretsVectors() {
  * or renaming a module is deleted coverage, and a glob alone would not notice. A module's own `MINIMUM` also
  * applies; the higher of the two is the floor.
  */
+/** @type {ReadonlyArray<readonly [string, number]>} */
 export const REQUIRED_MODULES = [['key-vectors.mjs', 90]]
 
 const VECTORS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'vectors')
@@ -217,6 +218,7 @@ function importProblems (dir, name, seen = new Set()) {
 /**
  * Runs every `*-vectors.mjs` of `dir`. A module exports `MINIMUM` (the rows it must verify) and `verify()`, which
  * returns `{ failures, rows, summary }`. `required` is the list a module can be missed from.
+ * @param {{ dir?: string, required?: ReadonlyArray<readonly [string, number]> }} [options]
  * @returns {Promise<{ failures: string[], lines: string[] }>}
  */
 export async function checkVectorModules ({ dir = VECTORS_DIR, required = REQUIRED_MODULES } = {}) {
