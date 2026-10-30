@@ -3447,6 +3447,8 @@ PT-P2-12-1  Drag feel in Integrations > Loading
   Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
   Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
   Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
 ### FX-42 A network node packaged as a component passes its tests at install, then runs
 
 ````
