@@ -37,15 +37,15 @@ Integrations keep their own look at the site that offered them.
   A step that fails after the pin puts the old tree back and the hosts start again, so the records still find what they name; a
   start that finds the records naming a tree other than the pinned one puts the named tree back.
 - **An integration that runs as a page is tested over the new files, pinned for the purpose.** The hosts of the site stop, the new
-  bundle is pinned, and each node is started in a host of its own over it and put through the tests of its codes, as an install does.
+  bundle is pinned, and each node is started in a host of its own, under an identity of its own so that ending it clears nothing the installed node stored, over it and put through the tests of its codes, as an install does.
   A node that fails leaves the old files pinned and every record as it was, and nothing of the site is updated.
 - **A new namespace of a name resolver asks for a restart.** Chromium maps names once, at launch, so an update that gives a resolver
   a namespace the person had not accepted offers the restart an install of a resolver offers, for the namespaces it added.
 - **The publisher is a baseline, recorded when an integration is added.** For a `.eth` name it is the account that controls the name
   (the owner the NameWrapper holds when the registry names the wrapper, so a sale inside the wrapper is seen) and, when the contenthash
-  is an IPNS key, that key, both read through the verifier at the newest block the light client has verified. For an `ipns://` DNS
-  name it is the IPNS key its DNSLink names, as DNS says it (the first such value in DNSLink's sort order), which nobody proves. An
-  `ipfs://` or `bzz://` address, and an `ipns://` key, is `fixed`; every other address, and a DNS name whose DNSLink names content
+  is an IPNS key, that key, both read through the verifier at the newest block the light client has verified. For a site
+  served from a DNS name under `ipns` it is the IPNS key its DNSLink names, as DNS says it (the first such value in DNSLink's sort order), which nobody proves. A
+  site served from an `ipfs` or `bzz` address, or from an IPNS key, is `fixed`; every other address, and a DNS name whose DNSLink names content
   and no key, is `unobservable`. Every later look is compared with this record and nothing else.
 - **A change stops the integration.** Another account or key records "stopped" in the integration's record: its rows read as off,
   so the router, the registry's providers and the launch of Background execution all skip it; its host is stopped and not started
@@ -84,12 +84,13 @@ running behind a router that skips it.
 
 ## Consequences
 
-- **The key a DNSLink names is noticed, not proven.** The light client cannot prove a DNS answer, so a change of the key behind an
-  `ipns://` DNS name is a notice and no defence: whoever can alter the answer on its way can also leave it as it was, or show the
+- **The key a DNSLink names is noticed, not proven.** The light client cannot prove a DNS answer, so a change of the key behind a
+  DNS name served under `ipns` is a notice and no defence: whoever can alter the answer on its way can also leave it as it was, or show the
   recorded key to this check and another to a load. A different key is handled as a proven change is, with the integration stopped
   until the person accepts, and the question names the key DNS gives and says DNS does not prove it. A lookup that fails or finds no
   DNSLink changes nothing at a look, and stops an integration that is being added as "publisher not recorded". An `https` or `http`
-  address, and a DNSLink that names content and no key, records `unobservable` and is never stopped.
+  address, and a DNSLink that names content and no key, records `unobservable`. Such a site is not stopped while its DNSLink names no
+  key; the DNSLink starting to name a key is a change, and stops it like any other.
 - **One bundle for each site.** The new files are pinned in place of the old, and the old tree stays beside them while a record
   names it; the hosts are stopped first, and every record of the site then switches in one write. A write the disk refuses, or a
   step that stops after the pin, puts the old tree back, so the records still name files that are held and the hosts start. The old

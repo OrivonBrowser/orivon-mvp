@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { createHostHandler } from '../../integration-host/host-handler.js'
-import { ORIGIN, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
 import type { UpdatesRig } from './updates-rig.js'
@@ -126,5 +126,76 @@ describe('an update that completes', () => {
     expect(await hostServes(made, moved)).toMatchObject({ status: 200, body: expect.stringContaining('2.0.0') })
     expect(existsSync(join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN), 'kept'))).toBe(false)
     expect(up.relaunch).toHaveBeenCalled()
+  })
+})
+
+describe('an update that does not complete leaves the code grants and the standards as they were', () => {
+  it('keeps the uses an integration held when the registry change fails', async () => {
+    const { made, up } = await installedThenServing()
+    const principal = principalOf('search') as Parameters<typeof made.ledger.granted>[0]
+    made.ledger.grant(principal, TRADE, ['read'], { askedAtInstall: true })
+    const held = made.ledger.granted(principal)
+    expect(held.length).toBeGreaterThan(0)
+    vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    expect(made.ledger.granted(principal)).toEqual(held)
+  })
+
+  it('puts the uses its record lists back when the code grants cannot be written after the rows changed', async () => {
+    const uses = [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }]
+    const made = start({ site: { integrations: [standardDeclaration(trade), searchDeclaration({ uses })], files } })
+    const up = updatesRig(made)
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const first = made.integrations.grants.get(principalOf('trade'))?.bundleHash ?? ''
+    made.serve({ version: '2.0.0', integrations: [standardDeclaration(trade), searchDeclaration({ background: true, uses })], files })
+    const principal = principalOf('search') as Parameters<typeof made.ledger.granted>[0]
+    const listed = made.integrations.grants.get(principal)?.uses ?? []
+    expect(listed.length).toBeGreaterThan(0)
+    const held = made.ledger.granted(principal).map((grant) => grant.code)
+    expect(held.length).toBeGreaterThan(0)
+    const rows = made.integrations.entries()
+    vi.spyOn(made.use, 'grantPrincipal').mockImplementationOnce(() => { throw new Error('ledger refused') })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    expect(made.integrations.entries()).toEqual(rows)
+    expect(namedBy(made)).toEqual([first, first])
+    expect(made.ledger.granted(principal).map((grant) => grant.code)).toEqual(held)
+  })
+
+  it('keeps the standard the registry held when the update that redefines it fails', async () => {
+    const { made, up } = await installedThenServing()
+    const old = made.registry.view.lookup(TRADE)
+    expect(old).not.toBeNull()
+    const changed = JSON.parse(trade) as { groups: { read: { words: string } } }
+    changed.groups.read.words = 'Read something else entirely'
+    const file = JSON.stringify(changed)
+    made.serve({ version: '2.0.0', integrations: [standardDeclaration(file), searchDeclaration()], files: { 'trade.json': file } })
+    vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    expect(made.registry.view.lookup(TRADE)).toEqual(old)
+  })
+
+  it('does not clear the grants of a redefined code before the change is saved', async () => {
+    const { made, up } = await installedThenServing()
+    const principal = principalOf('search') as Parameters<typeof made.ledger.granted>[0]
+    made.ledger.grant(principal, TRADE, ['read'], { askedAtInstall: true })
+    const changed = JSON.parse(trade) as { groups: { read: { words: string } } }
+    changed.groups.read.words = 'Read something else entirely'
+    const file = JSON.stringify(changed)
+    made.serve({ version: '2.0.0', integrations: [standardDeclaration(file), searchDeclaration()], files: { 'trade.json': file } })
+    vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await up.updates.check(ORIGIN)
+
+    expect(made.ledger.has(principal, TRADE, 'read')).toBe(true)
   })
 })

@@ -31,10 +31,10 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   const now = deps.now ?? Date.now
   return {
-    async start ({ origin, declaration, bundleHash, registry = deps.registry }) {
+    async start ({ origin, declaration, bundleHash, registry = deps.registry, underTest = false }) {
       const host = deps.host()
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry))
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), underTest)
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.

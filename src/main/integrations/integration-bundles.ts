@@ -11,7 +11,7 @@ import type { CreateLoaderOptions, FirstBundle, FirstManifestApp, Loader, Loader
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { bundleFolder, bundlesRoot } from './bundle-folder.js'
-import { dropUnwanted, keptHashes, shelve, unshelve } from './bundle-retention.js'
+import { dropUnwanted, keptHashes, mendShelved, shelve, unshelve } from './bundle-retention.js'
 
 /** A bundle fetched and verified against its tree, held in staging until it is pinned or discarded. */
 export type FetchedBundle = Extract<FirstBundle, { readonly ok: true }>
@@ -104,8 +104,10 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       const folder = bundleFolder(options.userData, origin)
       const replaced = await pinnedHash(origin)
       // A record that names the tree about to be replaced is a record that must find it again; the new files then go into an empty code folder.
-      const keeping = replaced !== undefined && replaced !== bundle.tree.root && options.named().has(replaced) && await shelve(folder, replaced)
+      const toKeep = replaced !== undefined && replaced !== bundle.tree.root && options.named().has(replaced) ? replaced : undefined
+      let keeping = false
       try {
+        keeping = toKeep !== undefined && await shelve(folder, toKeep)
         const installed = await loader.installFetched(origin, bundle.manifest, bundle.tree, bundle.entries, bundle.declaration, bundle.content)
         if (installed.outcome !== 'installed') {
           if (keeping && replaced !== undefined) await unshelve(folder, replaced)
@@ -114,7 +116,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
         await prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
         return { ok: true, bundleHash: installed.pin.bundleHash }
       } catch (error) {
-        if (keeping && replaced !== undefined) await unshelve(folder, replaced).catch(() => false)
+        if (toKeep !== undefined) await (keeping ? unshelve(folder, toKeep) : mendShelved(folder, toKeep)).catch(() => false)
         throw error
       }
     },
@@ -127,6 +129,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
     settle: async (origin) => {
       const named = options.named()
       const current = await pinnedHash(origin)
+      if (current !== undefined) await mendShelved(bundleFolder(options.userData, origin), current)
       if (current === undefined || !named.has(current)) {
         const held = (await keptHashes(bundleFolder(options.userData, origin))).find((hash) => named.has(hash))
         if (held !== undefined) await unshelve(bundleFolder(options.userData, origin), held)

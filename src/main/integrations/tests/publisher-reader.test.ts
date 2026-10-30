@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { isPublisher } from '../../../integrations/publisher.js'
 import { createPublisherReader } from '../publisher-reader.js'
 
 const OWNER = `0x${'ab'.repeat(20)}`
@@ -40,8 +41,8 @@ describe('who publishes a site, as far as this build can tell', () => {
 
   it('is fixed for an address that is its own content, and asks nobody', async () => {
     const { read, nameOwner } = reader(proven())
-    expect(await read('ipfs://bafyexamplecid')).toEqual({ ok: true, publisher: { kind: 'fixed' } })
-    expect(await read('ipns://k51abc')).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${CID}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${KEY}.ipns.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
     expect(nameOwner).not.toHaveBeenCalled()
   })
 
@@ -52,27 +53,27 @@ describe('who publishes a site, as far as this build can tell', () => {
     expect(nameOwner).not.toHaveBeenCalled()
   })
 
-  it('is the key the DNSLink of an ipns:// DNS name names, as DNS says it, with no block', async () => {
+  it('is the key the DNSLink of a DNS name served under ipns names, as DNS says it, with no block', async () => {
     const { read, dnslinkValues, nameOwner } = reader(proven(), { ok: true, values: [`/ipfs/${CID}`, `/ipns/${KEY}`, `/ipns/${OTHER}`] })
-    expect(await read('ipns://example.com')).toEqual({ ok: true, publisher: { kind: 'dnslink', key: KEY } })
-    expect(dnslinkValues).toHaveBeenCalledWith('ipns://example.com', 'example.com', expect.any(Number), undefined)
+    expect(await read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'dnslink', key: KEY } })
+    expect(dnslinkValues).toHaveBeenCalledWith('https://example-com.ipns.orivon', 'example.com', expect.any(Number), undefined)
     expect(nameOwner).not.toHaveBeenCalled()
   })
 
   it('cannot be observed for a DNSLink that names content and no key, and nothing else is compared', async () => {
-    expect(await reader(proven(), { ok: true, values: [`/ipfs/${CID}`] }).read('ipns://example.com')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
-    expect(await reader(proven(), { ok: true, values: ['/ipns/other.example.org'] }).read('ipns://example.com')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await reader(proven(), { ok: true, values: [`/ipfs/${CID}`] }).read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await reader(proven(), { ok: true, values: ['/ipns/other.example.org'] }).read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
   })
 
   it('is no answer when DNS fails, publishes nothing or the read cannot be made', async () => {
-    expect(await reader(proven(), { ok: false, failure: 'unavailable', reason: 'no resolver answered' }).read('ipns://example.com')).toEqual({ ok: false, reason: 'no resolver answered' })
-    expect(await reader(proven(), { ok: false, failure: 'not-found', reason: 'example.com publishes no DNSLink' }).read('ipns://example.com')).toMatchObject({ ok: false })
-    expect(await reader(proven(), new Error('the verifier is not running')).read('ipns://example.com')).toEqual({ ok: false, reason: 'the verifier is not running' })
+    expect(await reader(proven(), { ok: false, failure: 'unavailable', reason: 'no resolver answered' }).read('https://example-com.ipns.orivon')).toEqual({ ok: false, reason: 'no resolver answered' })
+    expect(await reader(proven(), { ok: false, failure: 'not-found', reason: 'example.com publishes no DNSLink' }).read('https://example-com.ipns.orivon')).toMatchObject({ ok: false })
+    expect(await reader(proven(), new Error('the verifier is not running')).read('https://example-com.ipns.orivon')).toEqual({ ok: false, reason: 'the verifier is not running' })
   })
 
   it('does not look at DNS for an ipns:// key, an https address or a .eth name', async () => {
     const { read, dnslinkValues } = reader(proven())
-    expect(await read(`ipns://${KEY}`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(await read(`https://${KEY}.ipns.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
     expect(await read('https://example.com')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
     await read('https://bisq.eth')
     expect(dnslinkValues).not.toHaveBeenCalled()
@@ -80,7 +81,21 @@ describe('who publishes a site, as far as this build can tell', () => {
 
   it('cannot observe a DNS name in a build that has no way to read DNS', async () => {
     const read = createPublisherReader({ nameOwner: async () => proven() })
-    expect(await read('ipns://example.com')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await read('https://example-com.ipns.orivon')).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+  })
+
+  it('does not take a key longer than a record holds for a key, so a forged answer cannot spoil a record', async () => {
+    const long = `k51${'q'.repeat(469)}`
+    expect(long).toHaveLength(472)
+    const result = await reader(proven(), { ok: true, values: [`/ipns/${long}`] }).read('https://example-com.ipns.orivon')
+    expect(result).toEqual({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(result.ok && isPublisher(result.publisher)).toBe(true)
+  })
+
+  it('is its own content for an ipfs origin and asks nobody', async () => {
+    const { read, dnslinkValues } = reader(proven())
+    expect(await read(`https://${CID}.ipfs.orivon`)).toEqual({ ok: true, publisher: { kind: 'fixed' } })
+    expect(dnslinkValues).not.toHaveBeenCalled()
   })
 
   it('is no answer for text that is not an address', async () => {

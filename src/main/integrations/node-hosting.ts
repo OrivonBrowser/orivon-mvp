@@ -21,6 +21,8 @@ export interface NodeStart {
   readonly bundleHash: string
   /** Where the node's codes are read from. Absent, the browser's own standards; an install gives it those with the ones the site defines in the same step. */
   readonly registry?: NodeRegistry | undefined
+  /** The integration is installed already (an update): its test host has an identity of its own, so ending it clears nothing the installed one stored. */
+  readonly underTest?: boolean | undefined
 }
 
 export type StartedNode =

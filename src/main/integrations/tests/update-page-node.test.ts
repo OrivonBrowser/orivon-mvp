@@ -3,7 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { NodeHosting, StartedNode } from '../node-hosting.js'
-import { ORIGIN, createRig, searchDeclaration } from './install-rig.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
 
@@ -75,6 +75,32 @@ describe('an update of a site that offers an integration that runs as a page', (
     expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, 'node.html'))).toBe(files['node.html'])
     expect(made.integrations.grants.list()).toEqual(before)
     expect(up.relaunch).toHaveBeenCalled()
+  })
+
+  it('clears nothing of an integration of another type while a check can still fail: it sleeps, and ends only once every check passed', async () => {
+    const nodes = hosting()
+    const made = start({ site: { integrations: [scoreDeclaration(), node], files } })
+    const up = updatesRig(made, { nodes })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.serve({ version: '2.0.0', integrations: [{ ...searchDeclaration(), id: 'score', name: 'Now a search' }, node], files: nextFiles })
+    nodes.start.mockResolvedValueOnce({ ok: false, reason: 'the page did not load' })
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+    expect(up.sleep).toHaveBeenCalledWith(principalOf('score'))
+    expect(up.end).not.toHaveBeenCalled()
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(up.end).toHaveBeenCalledWith(principalOf('score'))
+  })
+
+  it('tests the node under an identity of its own, so ending the test host clears nothing the installed node stored', async () => {
+    const nodes = hosting()
+    const { up } = await installedThenServing(nodes)
+    nodes.start.mockClear()
+
+    await up.updates.check(ORIGIN)
+
+    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ underTest: true })
   })
 
   it('stops before it pins anything when a host will not stop', async () => {

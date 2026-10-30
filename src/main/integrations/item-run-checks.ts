@@ -43,7 +43,7 @@ export interface Checked {
  * first refusal ends the run. The standards of the site come first, so a node of the site is tested against the code the site
  * defines in the same step, in the host and for the vectors alike.
  */
-export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin'>, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin?: CheckPin): Promise<Checked | { readonly refusal: RunRefusal }> {
+export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin'>, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin?: CheckPin, underTest = false): Promise<Checked | { readonly refusal: RunRefusal }> {
   const { nodes } = deps
   let nodeView: StandardRegistryView = deps.standards.view
   const conformance: ConformanceDeps = {
@@ -64,7 +64,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, underTest }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()

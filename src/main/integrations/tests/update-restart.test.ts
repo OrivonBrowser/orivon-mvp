@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { LATER, RESTART_NOW } from '../restart-offer.js'
-import { ORIGIN, createRig, pressed, searchDeclaration } from './install-rig.js'
+import { ORIGIN, createRig, pressed, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
 import { updatesRig } from './updates-rig.js'
@@ -64,5 +64,31 @@ describe('an update that gives a name resolver another namespace', () => {
     const plain = updatesRig(made, { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await plain.updates.check(ORIGIN)).not.toHaveProperty('restartFor')
     expect(restarts).toEqual([])
+  })
+})
+
+describe('an install that asks the update first', () => {
+  it('offers the restart for the namespace the update added once the install has finished, together with its own', async () => {
+    const trade = tradeFile()
+    const swap = tradeFile('SWAP_0_1')
+    const swapDeclaration = standardDeclaration(swap, { id: 'swap', name: 'Swap', code: (JSON.parse(swap) as { code: string }).code, module: 'swap.json' })
+    const old = { 'resolver.html': files['resolver.html'], 'trade.json': trade }
+    const made = start({ site: { integrations: [resolver('.sol'), standardDeclaration(trade)], files: old } })
+    expect(await updatesRig(made, { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.asked.length = 0
+    made.serve({ version: '2.0.0', integrations: [resolver('.sol', '.bonk'), standardDeclaration(trade), swapDeclaration], files: { ...old, 'resolver.html': '<!doctype html><title>resolver 2</title>', 'swap.json': swap } })
+    const order: string[] = []
+    const ask: typeof made.deps.ask = async (caller, spec, signal) => {
+      order.push(spec.buttons[0] === 'Later' ? 'restart' : spec.title)
+      return spec.buttons[0] === 'Later' ? pressed(LATER) : await made.deps.ask(caller, spec, signal)
+    }
+    const up = updatesRig(made, { ask, restartOffer: { routed: () => false, restart: vi.fn() }, skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
+
+    const result = await up.runner.install({ hintedUrl: ORIGIN, ids: ['swap'] })
+
+    expect(result).toMatchObject({ outcome: 'installed', restartFor: ['.bonk'] })
+    expect(order.at(-1)).toBe('restart')
+    expect(order.filter((entry) => entry === 'restart')).toHaveLength(1)
+    expect(order.indexOf('restart')).toBeGreaterThan(order.findIndex((entry) => entry.startsWith('Add')))
   })
 })

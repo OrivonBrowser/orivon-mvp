@@ -55,10 +55,34 @@ export async function unshelve (folder: string, hash: string): Promise<boolean> 
     if (isMissing(error)) return false
     throw error
   }
-  for (const part of TREE_PARTS) await rm(join(folder, part), { recursive: true, force: true })
+  // A part is dropped only when the kept tree holds the part that takes its place: a crash between the renames can leave the code in the folder with the pin aside.
+  for (const part of TREE_PARTS) {
+    if (await exists(join(aside, part))) await rm(join(folder, part), { recursive: true, force: true })
+  }
   await moveTree(aside, folder)
   await rm(aside, { recursive: true, force: true })
   return true
+}
+
+async function exists (path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
+}
+
+/**
+ * Brings back the tree with `hash` that a shelve left half done: its parts are aside without a pin, because the pin moves last, and the
+ * folder still holds the pin. Does nothing when the tree is not kept, or kept whole.
+ */
+export async function mendShelved (folder: string, hash: string): Promise<void> {
+  const aside = keptFolder(folder, hash)
+  if (aside === undefined || !await exists(aside) || await exists(join(aside, 'pin.json'))) return
+  await moveTree(aside, folder)
+  await rm(aside, { recursive: true, force: true })
 }
 
 /** The hashes of the trees kept in `folder`. */

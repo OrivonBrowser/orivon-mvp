@@ -186,3 +186,16 @@ describe('a data source that runs as a page, started for the tests of an install
     expect(calls[0]).toMatchObject({ code: 'DATA_GATHERING_0_1', fn: 'mount', depth: 1, deadlineAt: 1_000 + 30_000 })
   })
 })
+
+describe('a node started for the tests of an update', () => {
+  it('runs and ends under an identity of its own, so the installed node\'s principal is never ended', async () => {
+    const { hosting, events } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
+    expect(started.ok).toBe(true)
+    if (started.ok) await started.end()
+    const own = integrationPrincipal(ORIGIN, 'node.under-test')
+    expect(own).not.toBeNull()
+    expect(events).toContain(`end ${String(own)}`)
+    expect(events).not.toContain(`end ${principal}`)
+  })
+})
