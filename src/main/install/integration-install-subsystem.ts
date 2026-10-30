@@ -9,6 +9,7 @@ import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integ
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
@@ -68,7 +69,7 @@ export const integrationInstallSubsystem: Subsystem = {
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
-      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
       connectionOf: async (bundleHash) => {
         const id = connectionIdOf(bundleHash)

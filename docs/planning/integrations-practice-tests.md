@@ -2779,6 +2779,30 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 
 ### S9-02 Library linking in the socketless component runner
 
+````
+PT-S9-02-1  A call that hands a large buffer to a linked library costs time in proportion to its size, on Windows and macOS, and the Worker's memory stays level over many calls
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     A component that links a library answers a call that passes up to a megabyte through the library in a time that grows with the size and no faster, and a thousand such calls leave the memory of the integration host where they found it
+  Why here:  The unit tests and the end-to-end spec call a library that hashes 256 KiB at most, in a fast headless run; a call copies its bytes into the library's memory and the answer out, and what that costs, and whether the library's memory is given back, only shows with the sizes a real library gets (a prover, a codec) on a real computer with the browser's other work running
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the test/apps/integrations/libraries site (component-site.mjs) served as library-component.eth by ORIVON_TEST_ETH_FIXTURES, and its standard, library and integration installed through the test build's hosting seam (install ['libhash-standard'], then ['hash', 'digest']). The seam's callProvided from the browser's developer console of the main process, and the task manager or Activity Monitor
+  Steps:     1. Start the host with the seam and call hex with 4 KiB, 64 KiB, 512 KiB and 1 MiB of bytes, twenty times each, noting the time of each series. 2. Note the memory of the integration host's process (the renderer named after library-component.eth) after the first call. 3. Make a thousand calls of hex with 64 KiB and note the memory again. 4. End the host with the seam and start it again, and repeat step 2
+  Expected:  The median time of a series grows about as fast as the size (a 1 MiB call under a second), every answer is the SHA-256 the platform gives for the same bytes, the memory after a thousand calls is within a few megabytes of the memory after the first, and a restarted host starts from the memory of the first call
+  Failure:   A time that grows faster than the size: the copy across the library's boundary does something worse than a copy. Memory that grows with the number of calls: a buffer is kept for each call, in the Worker or in the library's allocator. A restarted host with more memory than the first: the Worker was not ended
+  Evidence:  The four series of times with their medians, the three memory readings
+  Status:    open
+
+PT-S9-02-2  Removing the shared copy of a linked library from Libraries leaves the component that links it working
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     After the person presses Remove twice on the library a component links, in orivon://integrations, Libraries, the component still answers its calls, because it runs from the files its site was accepted with and not from the shared copy
+  Why here:  The unit tests give the host handler a pin and never a Libraries page, and the end-to-end spec never opens that page; only the two together show that what the person sees as a removal of a library does not reach the files a running component is held to
+  Setup:     As PT-S9-02-1, with the library installed (a row in Libraries that reads hash 0.1.0 and is used by 1 Web3site) and the host started once so that a call has been answered
+  Steps:     1. Open orivon://integrations, Libraries, and press Remove on the row that reads hash 0.1.0, then press it again to confirm. 2. Call hex through the seam with the bytes of "abc". 3. End the host with the seam and call hex again, so that it starts afresh. 4. Open Libraries again
+  Expected:  Both calls answer ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad. After step 3 the row is still absent, since nothing of a component's run puts a copy back, and no call failed
+  Failure:   A call fails unavailable after the removal: the host read the shared copy, or the removal reached the site's pinned files. A row that comes back: a run of the component kept a copy, which only a page of a site that declares the library does
+  Evidence:  A screenshot of the Libraries page before and after, and the two answers
+  Status:    open
+````
+
 ### S9-03 sqlite3.wasm as the first shared library
 
 ````
