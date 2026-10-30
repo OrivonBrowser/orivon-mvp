@@ -8,8 +8,9 @@ import { readPsbt } from '../../btc/psbt-inspect.js'
 import { BIP84, BIP86, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../../btc/tests/psbt-fixtures.js'
 import { vectors } from '../../btc/tests/vector-rows.js'
 import type { SignRequest } from '../../account.js'
+import { messagePayload, readMessagePayload } from '../../btc/message-frame.js'
 import { PAYLOAD_TYPES } from '../index.js'
-import { BTC_BIP322, BTC_PAYLOAD_TYPES, BTC_PSBT, ECDSA_SCHEME, messagePayload, readMessagePayload, SCHNORR_SCHEME, signBtcPayload, type BtcSigner } from '../btc.js'
+import { BTC_BIP322, BTC_PAYLOAD_TYPES, BTC_PSBT, ECDSA_SCHEME, SCHNORR_SCHEME, signBtcPayload, type BtcSigner } from '../btc.js'
 
 const CONTEXT = { chain: 'bitcoin', network: 'mainnet' }
 
