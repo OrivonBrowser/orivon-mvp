@@ -16,6 +16,7 @@ travels through them, and which are tied to Electron: [`ARCHITECTURE.md`](../ARC
 | [`shim-electron/`](shim-electron/) | `electron` itself, reconstructed or refused on top of `orivon.*`, for a tier-2 app | 3 |
 | [`loader/`](loader/) | Manifest discovery, fetch, cache, hash-pinning, DDOC | 4 |
 | [`protocols/`](protocols/) | Finding and loading a site besides DNS and HTTP: ENS, IPFS, and the verifier host that serves them | 6 |
+| [`payments/`](payments/) | The route planner for a payment: legs, routes, weakest-leg score, rules and ranking. Pure | 8 |
 | [`trust/`](trust/) | The trust indicator, from observed behaviour | 7 |
 | [`nostr/`](nostr/) | `window.nostr` (NIP-07) backed by `orivon.id` | none: parked |
 | [`wallet/`](wallet/) | The three wallet layers over the integration registry (Account, Crypto, Address list) and the triage that picks an address for each site | none |
