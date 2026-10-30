@@ -19,7 +19,9 @@ of its own. The session is named by the declaration, `persist:integration-<64 he
 `<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
 browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
 channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
-integration is added, and each host of the origin reads it, read-only, at the hash the person accepted.
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
 
 A host:
 

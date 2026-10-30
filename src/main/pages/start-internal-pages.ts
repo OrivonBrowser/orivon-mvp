@@ -279,6 +279,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (ctx.broker === undefined) throw new Error('the broker is not published')
         await ctx.broker.forgetAllSiteCodeGrants()
       },
+      forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
+      endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now

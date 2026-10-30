@@ -14,7 +14,7 @@ was built with, and clears the session's own storage once closed.
 rather than leaving one an unregistered origin can no longer reach), caps one connect in flight
 per document, gets or creates that origin's host, and hands a fresh `MessageChannelMain` across
 (one end to the host, the other back to the tab). `children-subsystem.ts`: registers all of
-it, answers `CHILD_HOST_CONNECT_CHANNEL`, and logs rather than crashes the process should that
+it, exports the one `pageTracker` the rest of the main process counts a site's pages with (a site's own integration ends when its count reaches zero), answers `CHILD_HOST_CONNECT_CHANNEL`, and logs rather than crashes the process should that
 answer ever reject.
 
 The page's own side of the handshake is `../../preload/expose-child-host-connect.ts` and

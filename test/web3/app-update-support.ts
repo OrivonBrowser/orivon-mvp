@@ -87,6 +87,8 @@ export interface PhaseOptions {
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
+  /** Launch arguments after the hermetic resolver, such as `--orivon-private`. */
+  readonly args?: readonly string[]
   /** Writes more into the new profile before the shell starts: an installed integration, a kept file. */
   readonly seed?: (dir: string) => void | Promise<void>
   /** The colour scheme the shell runs in; a launch with none follows the system. */
@@ -94,7 +96,7 @@ export interface PhaseOptions {
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
@@ -103,8 +105,7 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
   const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, ownedBy(name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)])))]))
   const app = await launchElectron({
     appPath: '.',
-    args: [HERMETIC_RESOLVER],
-    ...(scheme === undefined ? {} : { scheme }),
+    args: [HERMETIC_RESOLVER, ...args],
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
