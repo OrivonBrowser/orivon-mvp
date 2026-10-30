@@ -91,9 +91,21 @@ export interface PageGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
 
+/**
+ * The place a record type no source gathers yet holds in the load order. It is no row of any group: Loading draws it
+ * where `order` puts it among the data-gathering rows, until a source of its type is among them.
+ */
+export interface PageGap {
+  readonly id: string
+  readonly key: string
+  /** Its place in the list of every data-gathering row, as the rows' `order` counts. */
+  readonly order: number
+}
+
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
+  readonly gaps: readonly PageGap[]
   /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
   readonly scoreMix?: boolean
 }
@@ -181,13 +193,14 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   }
 }
 
-/** The rows of the registry in the order the page draws them, and the groups they fall into. */
+/** The rows of the registry in the order the page draws them, and the groups they fall into. A placeholder is none of them: it is a gap. */
 export function pageList (
-  entries: readonly IntegrationEntry[],
+  all: readonly IntegrationEntry[],
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined
 ): PageList {
+  const entries = all.filter((entry) => entry.placeholder !== true)
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
   for (const type of INTEGRATION_TYPES) {
@@ -213,5 +226,6 @@ export function pageList (
       ...(turnedOff === undefined ? {} : { turnedOff })
     }
   })
-  return { rows, groups }
+  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))
+  return { rows, groups, gaps }
 }

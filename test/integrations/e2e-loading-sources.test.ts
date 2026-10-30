@@ -15,8 +15,10 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
+import { moveInList } from '../../src/integrations/registry-edit.js'
 import { ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
+import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
@@ -59,8 +61,18 @@ async function drawnRows (view: Page): Promise<LoadingRow[]> {
   })), ROWS)
 }
 
+/** The profile as a person who put the installed source first leaves it: an installed IPFS source lands right below the gateways, so the move below them is only the person's when they started from elsewhere. */
+function seedSourceFirst (profile: string, declaration: Integration): void {
+  seedInstalled(profile, [installedRow(declaration, 'ipfs')], [], loadingSource())
+  const service = createIntegrationsService({ userData: profile, privateSession: false, log: () => {} })
+  service.seedBuiltIns(loadingSource())
+  expect(service.change((rows) => moveInList(rows, { id: ROW, key: 'ipfs' }, 0)).ok, 'the source went first').toBe(true)
+}
+
 /** Moves the installed row, by keyboard, to the place right below the IPFS gateways row. */
 async function moveBelowGateways (view: Page): Promise<void> {
+  const start = (await drawnRows(view)).map((row) => row.id)
+  expect(start.indexOf(ROW), `the row starts above the gateways, where the profile left it (${start.join()})`).toBeLessThan(start.indexOf('ipfs-gateways'))
   await view.locator(`${ROWS}[data-id="${ROW}"] .drag-grip`).focus()
   for (let presses = 0; presses < MOVE_LIMIT; presses++) {
     const before = (await drawnRows(view)).map((row) => row.id)
@@ -87,7 +99,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       running = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
-        seedProfile: async (profile: string) => { seedInstalled(profile, [installedRow(declaration, 'ipfs')], [], loadingSource()) },
+        seedProfile: async (profile: string) => { seedSourceFirst(profile, declaration) },
         env: { ORIVON_TEST_ETH_FIXTURES: fixtures, ORIVON_TEST_IPFS_GATEWAYS: gateways.url, ORIVON_TEST_DOH: `${gateways.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
@@ -164,7 +176,7 @@ it('[app:eth-name-loads-from-installed-source] hands a content id the gateways r
       running = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
-        seedProfile: async (profile: string) => { seedInstalled(profile, [installedRow(declaration, 'ipfs')], [], loadingSource()) },
+        seedProfile: async (profile: string) => { seedSourceFirst(profile, declaration) },
         env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pinned.eth': { contenthash: `ipfs://${mirror.roots['pinned']!}` } }), ORIVON_TEST_IPFS_GATEWAYS: stalled.url, ORIVON_TEST_DOH: `${stalled.url}/dns-query`, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' }
       })
       const app = running
