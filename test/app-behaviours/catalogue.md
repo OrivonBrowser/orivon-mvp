@@ -366,6 +366,7 @@ and the spec replaces the line.
 
 | Code | Proven by rows |
 |---|---|
+| `BTC_0_1` | `use-null-without-provider` |
 | `BTC_NET_0_1` | `btc-net-0-1-reads-utxos-after-the-grant`, `btc-net-0-1-broadcast-sends-once`, `use-null-without-provider` |
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |

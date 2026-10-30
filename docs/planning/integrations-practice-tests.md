@@ -2262,6 +2262,19 @@ PT-S5-05-2  What the built-in Ethereum wallet signs is accepted by an independen
 
 ### S5-06 BTC_0_1 built-in Crypto: JSON module + decoder id, BIP84 default + BIP86 lists, PSBT
 
+````
+PT-S5-06-1  A payment built and signed by the Bitcoin Crypto is accepted by a real testnet broadcast
+  Added:     2026-10-30, S5-06, branch wip/int-S5-06
+  Check:     That a transaction the Bitcoin Crypto builds from a page's coins and signs with the person's own key is valid Bitcoin: a public testnet node accepts its raw hex and the payment arrives
+  Why here:  The unit tests check the transaction against the published BIP-143, BIP-341 and BIP-322 vectors and against this repository's own reading of a PSBT; only a real node applies consensus and relay rules (dust, fee rate, signature and witness encoding) to the bytes, and it needs testnet coins that cannot be made by a test
+  Setup:     A build in which a page can call BTC_0_1 (the wallet serves the code and the Account signs for it) on a fresh profile whose Account is made from a recovery phrase kept only for testnet. The Bitcoin Testnet Native SegWit list (tb1q) chosen for the site, and the Bitcoin Testnet Taproot list (tb1p) for a second run. A faucet sends a few thousand sats to the first address of the list the page is shown; wait for one confirmation. A fixture page that asks for BTC_0_1, lists the coin the faucet made (txid, index, sats and address, read from https://mempool.space/testnet/api/address/<address>/utxo) and calls buildTransaction then signTransaction. Manual testnet funds are needed, so this entry is run by a person
+  Steps:     1. Open the fixture page and allow BTC_0_1 for it. 2. Call getAddresses and note the address. 3. Send it coins from the faucet; when the coin is confirmed, give the page its txid, index, sats and address. 4. Call buildTransaction with one output paying 1500 sats to another testnet address and a fee rate of 2 sat/vB; read feeSats, changeSats and changeAddress. 5. Call signTransaction with the psbt; the confirmation sheet shows the payment, the fee and the change; read them and confirm. 6. POST the txHex of the answer to https://mempool.space/testnet/api/tx. 7. Open the transaction on https://mempool.space/testnet/tx/<txid>. 8. Repeat steps 2 to 7 with the taproot list. 9. Call signMessage with "Hello World" and check the answer with a BIP-322 verifier for the same address
+  Expected:  Step 4 answers a fee near 2 sat/vB of the transaction's size and a change address that is a different address of the same list. Step 5 shows the same amounts as step 4, no warning about the fee, and a note that the payment can be replaced. Step 6 answers the transaction id, with no error from the node. Step 7 shows the payment, the change and the fee equal to the sheet's, spending the faucet's coin. Step 9 verifies
+  Failure:   "non-mandatory-script-verify-flag" or "mandatory-script-verify-flag-failed" in step 6: a signature or witness is encoded wrongly for that input type. "dust" or "min relay fee not met": the amounts the build chose are below what nodes relay. "bad-txns-inputs-missingorspent": the coin the page listed is not the one the faucet made. A sheet that shows "cannot be checked" for the fee in step 5: the previous transaction of the coin could not be read, so the amount was not proven
+  Evidence:  The answers of steps 2, 4 and 5, the screenshot of the sheet, the node's reply to step 6 and the page of step 7
+  Status:    open
+````
+
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
 ````
