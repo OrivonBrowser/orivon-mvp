@@ -12,11 +12,12 @@ import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
+import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthNetwork, EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -107,6 +108,10 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
+  /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
+  ethProviders: (providers: readonly EthProviderEntry[]) => void
+  /** Main's answer to a call the host made to an Ethereum node. */
+  codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
@@ -135,7 +140,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   let order = config.loadOrder ?? (config.ipfsNode === undefined ? withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') : DEFAULT_LOAD_ORDER)
   // `code`: the table is the one a principal's code reads in, which never reaches a gateway while the person's node is their IPFS source.
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls)
+  const ethNodes = createEthNodes(config.ethProviders, deps.post)
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls, ethNodes)
   const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
@@ -232,6 +238,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)
-    }
+    },
+    ethProviders: (providers) => {
+      ethNodes.set(providers)
+      // A name resolved through a node the person has since moved is not served again: the mounts are made anew, under the order as it is.
+      for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
+    },
+    codeReply: (reply) => { ethNodes.asker.reply(reply) }
   }
 }

@@ -1,22 +1,45 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
-// which the call tracker records as the calls they stand for, and the calls to the sources that run as pages, which main answers through
-// the standards, and the checkpoint a test network's light client asks for when it starts. Each is forgotten when the host that made it is gone.
+// which the call tracker records as the calls they stand for, the calls to the Ethereum nodes that only main reaches, the calls to the
+// sources that run as pages, which main answers through the standards, and the checkpoint a test network's light client asks for when it
+// starts. Each is forgotten when the host that made it is gone.
 
-import type { EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../standards/standards-service.js'
+import { createCodeCallAnswerer } from './code-call-answerer.js'
+import type { CodeCall } from './code-call-answerer.js'
 import { createCodeWaits } from './code-waits.js'
 import type { CodeWait } from './code-waits.js'
+import { createEthereumNodes } from './ethereum-nodes.js'
+import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
 
+export interface HostAsksOptions {
+  /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
+  readonly send?: (message: ToHost) => void
+  /** Finds a fresh checkpoint for a test network's light client that is starting; none when it may ask no server. */
+  readonly checkpoints?: { readonly fresh: (network: EthTestNetwork) => Promise<string | undefined> }
+}
+
 export interface HostAsks {
-  /** The supervisor's handlers: a wait on a code began or ended, a call to a source or a test network's light client's ask for a checkpoint (each answered by `send` unless the host that asked has been replaced meanwhile), the host no longer waits for a call. */
-  events: (send: (reply: ToHost) => void) => { codeWait: (wait: CodeWait) => void, gatherCall: (message: Extract<FromHost, { type: 'gather-call' }>) => void, gatherCancel: (id: number) => void, checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void }
+  /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered by `send` unless the host that asked has been replaced meanwhile), a call to an Ethereum node, a test network's light client's ask for a checkpoint, the host no longer waits for a call. */
+  events: (send: (reply: ToHost) => void) => {
+    codeWait: (wait: CodeWait) => void
+    codeCall: (call: CodeCall) => void
+    codeCancel: (id: number) => void
+    gatherCall: (message: Extract<FromHost, { type: 'gather-call' }>) => void
+    gatherCancel: (id: number) => void
+    checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
+  }
+  /** The Ethereum nodes the host reads names through, in the person's order. */
+  readonly ethereumNodes: EthereumNodes
   /** The standards service of the process, once it exists. */
   standardsFrom: (standards: () => StandardsService | undefined) => void
+  /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
+  nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
   /** A host starts: the mounts of an earlier one are read by no other. */
   hostStarting: () => void
@@ -24,10 +47,22 @@ export interface HostAsks {
   hostGone: () => void
 }
 
-export function createHostAsks (checkpoints: { readonly fresh: (network: EthTestNetwork) => Promise<string | undefined> } = { fresh: async () => undefined }): HostAsks {
+export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
+  const send = options.send ?? (() => undefined)
+  const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
+  let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
+  const ethereumNodes = createEthereumNodes({
+    standards: () => {
+      const service = standards()
+      return service === undefined ? undefined : { providers: service.providers, groupsOf: (code) => service.view.groupsFor(code) }
+    },
+    send: (providers) => { send({ type: 'eth-providers', providers }) },
+    stateOf: (id) => nodeState(id)
+  })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, reply: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -38,24 +73,28 @@ export function createHostAsks (checkpoints: { readonly fresh: (network: EthTest
     sourceOf: (row) => sourceOf(row)
   })
   return {
-    events: (send) => ({
+    ethereumNodes,
+    events: (reply) => ({
       codeWait: (wait) => { waits.note(wait) },
+      codeCall: (call) => { calls.answer(call) },
+      codeCancel: (id) => { calls.cancel(id) },
       gatherCall: (message) => {
         const asked = generation
         gathers.answer(message, asked).then((answer) => {
           if (asked !== generation) return
-          send(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
+          reply(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
         }).catch((error: unknown) => { console.error('[verifier] could not answer a source call:', error) })
       },
       gatherCancel: (id) => { gathers.cancel(id) },
       checkpointWanted: (message) => {
         const asked = generation
         checkpoints.fresh(message.network).then((root) => {
-          if (asked === generation) send({ type: 'checkpoint-given', id: message.id, ...(root !== undefined && { root }) })
+          if (asked === generation) reply({ type: 'checkpoint-given', id: message.id, ...(root !== undefined && { root }) })
         }).catch((error: unknown) => { console.error('[verifier] could not answer a light client\'s ask for a checkpoint:', error) })
       }
     }),
     standardsFrom: (found) => { standards = found },
+    nodeStateFrom: (found) => { nodeState = found },
     sourcesFrom: (found) => { sourceOf = found },
     hostStarting () {
       generation++
@@ -63,6 +102,7 @@ export function createHostAsks (checkpoints: { readonly fresh: (network: EthTest
     },
     hostGone () {
       waits.clear()
+      calls.hostGone()
       gathers.forget()
     }
   }

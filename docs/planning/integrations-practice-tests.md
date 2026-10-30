@@ -2098,6 +2098,30 @@ PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question show
 
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
 
+````
+PT-S4-08b-1  A real third-party Ethereum node above Helios: the name reads "As <node> said, not proven" with a lower level, and Helios back restores "Proven by Helios"
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real Ethereum node added from a site and moved above the browser's own node, a name with a contenthash opens, its site information reads "As <node> said, not proven" and a lower level, and moving Helios back above the node reads "Proven by Helios" again for the same name without waiting for anything to expire
+  Why here:  The fixture node answers from a static table and follows one scripted lookup. Only a real node shows the time a real first hop costs inside the 45 second mount budget, the revert data a real resolver gives for an offchain name, and that a name already open shows the new order at its next load
+  Setup:     A real Ethereum node added as a page node (for example the page of PT-S4-08a-1 reading a public JSON-RPC endpoint); a name whose contenthash is onchain, and one whose resolver answers by CCIP-Read (a name under an offchain resolver); Helios synced; no site holding broad grants
+  Steps:     1. Open the onchain name and read its site information. 2. Open the offchain name and read it. 3. In Settings > Integrations move the node above Helios, reload both names and read them. 4. Move Helios back above the node, reload both names and read them. 5. Move the node above Helios again and turn the node's endpoint off, then reload a name
+  Expected:  Step 1 and 2 read "Proven by Helios". Step 3 reads "As <node> said, not proven" for both with a lower level, and the offchain name loads with the lookups made by the node. Step 4 reads "Proven by Helios" at once. Step 5 loads the name through Helios after the node's share of the time, and reads "Proven by Helios"
+  Failure:   A name that stays "Proven by Helios" after step 3: the mount made under the old order was served again. A name that reads "not proven" after step 4: the order did not reach the host. A load that fails in step 5: the first node was given all of the time, or its failure was final
+  Evidence:  The site information of each name after each step, and the time step 5 took
+  Status:    open
+
+PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an offchain name itself, through its own egress, and no lookup goes out from the browser
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real node first, an offchain name (one whose resolver answers by CCIP-Read) opens, and the lookups it needed were fetched by the node page over https on port 443, not by the browser's own verifier
+  Why here:  The fixture node checks a lookup's address against a table and fetches nothing, so no spec shows that a page-hosted node can reach a CCIP gateway under its egress and the module's fence (POST, https, port 443). Only a real node and a real gateway show it
+  Setup:     The real node of PT-S4-08b-1 above Helios; a name under an offchain resolver; the node's network log or a proxy that shows its outgoing requests
+  Steps:     1. Open the offchain name. 2. Read the requests the node page made and the requests the browser's own verifier made
+  Expected:  The node page made the gateway requests (POST, https, port 443) and the name loads; the verifier made none to the gateway
+  Failure:   The name does not load while the node is first: the node's egress or the module's fence refuses the gateway. A gateway request from the verifier: the browser followed the lookup itself
+  Evidence:  The two request logs and the name's site information
+  Status:    open
+````
+
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
 
 ### S4-09b Page-visible data gathering: DATA_GATHERING_0_1 fetch answered by the browser through
@@ -3410,6 +3434,32 @@ PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes
   Expected:  The page wrote the file's exact bytes and `arw:<transaction id>` for the first call, `unavailable` for the missing file, and `invalid` for the other two. The answer holds `bytes` and `identity` and nothing else a source could be read from. The Uses page lists the code with the fetch group on, and its provider line ends with "last answered by" and the name of the Arweave source. The host log shows one mount and the reads of the file, filed under a key that is not the key of any website that loaded the same transaction, and no request for the IPNS name
   Failure:   The first call answered `unavailable`: the source vouched for no identity, or its ranges did not match (read the host log). A key in the host log equal to the key of a site loaded earlier: the page was served from that site's space. A request for the IPNS name anywhere: a mutable address was looked up
   Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
+  Status:    open
+````
+
+### FX-50 A library module several sites declare is held once: a pin links it to the store and does not fetch it again
+
+````
+PT-FX-50-1  Two Web3sites that declare one library hold its file once on disk, on Windows and macOS
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     After two Web3sites that declare the same library are pinned, each site's pinned module and the shared copy are one file on disk under three names, and both pages load
+  Why here:  The unit tests and the end-to-end specs run on the machine that builds them; whether the system's hard links (NTFS on Windows, APFS on macOS) make one file of the three, and whether renaming a link over a file the page has open succeeds there, differs from Linux
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, with the profile's folder on the system drive. Two Web3sites that declare the same library by the same hash (the fixture sites of test/apps/integrations/library-a and library-b, published to a gateway the build reaches). A way to list a file's names: `fsutil hardlink list <file>` on Windows, `stat -f "%i %l" <file>` on macOS
+  Steps:     1. Launch the build and open the first site; answer the question and let it be kept (Settings, Web3sites lists it). 2. Open the first site again so it is served from its pin. 3. List the names of the shared copy (the .wasm file in the profile's libraries folder). 4. Open the second site, answer, and open it again once kept. 5. List the names of the shared copy again. 6. Delete the first site from Settings, Web3sites, and list the names once more. 7. Remove the copy from orivon://integrations, Libraries (two presses), and open the second site
+  Expected:  Step 3 lists two names (the store's and the first site's pinned file, under apps/<sha256 of the origin>/code/). Step 5 lists three. Step 6 lists two and the second site still loads. Step 7 leaves the second site loading, and the copy returns to the libraries folder after that visit. Both pages read the same hash of the module in their titles
+  Failure:   One name at every step: the system refused the link and the sites kept their own files (read the log for "was not linked"). A page that fails to load after step 2 or 4: the rename over the open file failed on that system; read the log for the link and the error code. A second .wasm in the libraries folder: the two sites declare different hashes
+  Evidence:  The name listings after steps 3, 5 and 6, a screenshot of the Libraries row, and the log lines naming the module
+  Status:    open
+
+PT-FX-50-2  A profile whose libraries folder is on another volume keeps working, with a copy in place of a link
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     When the libraries folder is on a different volume from the sites' folders, pinning a site that declares a held library still succeeds and loads, the pinned module being a copy of the shared one
+  Why here:  A link between volumes fails only on a machine with two volumes; the unit test simulates the refusal, not the system's error or what the profile looks like after it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, a second volume or disk image, and a fresh profile in which the libraries folder (inside the profile) has been replaced by a link to a folder on the second volume before the first launch. The fixture sites of test/apps/integrations/library-a and library-b on a gateway the build reaches
+  Steps:     1. Launch and pin the first site, then open it again. 2. Pin the second site and open it again. 3. Compare the files' identities as in the first test (file id or inode) for the shared copy and each site's pinned module
+  Expected:  Both sites load. The three files have three identities, equal bytes (hash tool), and the log has no line saying a download failed or an install could not be written.
+  Failure:   A site that does not appear in Settings, Web3sites: the copy fallback failed and the install was rejected (read the log for "could not be written to local storage"). A pinned module with different bytes: the fallback copied a file other than the held one
+  Evidence:  The identity listings, the hash of each file, and the log
   Status:    open
 ````
 ### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0

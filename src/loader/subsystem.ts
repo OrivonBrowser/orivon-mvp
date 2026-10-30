@@ -65,7 +65,8 @@ export const loaderSubsystem: Subsystem = {
       updateCheckIntervalMs: UPDATE_CHECK_INTERVAL_MS,
       contentAddress: verifierContentAddress,
       // Read per load: an installed app the person routed is not asked about from this machine.
-      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true
+      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+      ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries })
     })
     publishLoader(ctx, loader)
     // An installed app's name is read again for the record it was installed from (`contenthash` when its pin names none).
