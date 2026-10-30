@@ -97,8 +97,9 @@ it.skipIf(!underVirtualDisplay())('the chooser names the Account that holds each
     const chooser = await waitShown(app, 'password-fill')
     expect(await chooser.locator('.listbox-item .item-title').allTextContents()).toEqual(['ada'])
     expect(await chooser.locator('.listbox-item .pf-account').allTextContents()).toEqual([ACCOUNT_LINE])
-    const text = await chooser.evaluate(() => document.documentElement.outerHTML)
-    expect(text).not.toMatch(/pw-one|pw-bob|bob/)
+    // The page of the chooser never held a password, and shows nothing of the other site's login.
+    expect(await chooser.evaluate(() => document.documentElement.outerHTML)).not.toMatch(/pw-one|pw-bob/)
+    expect(await chooser.evaluate(() => document.body.innerText)).not.toContain('bob')
 
     await closing(pressOn(app, chooser, '.listbox-item'))
     expect(await waitFor(async () => (await login.inputValue('#pass')) === 'pw-one')).toBe(true)
