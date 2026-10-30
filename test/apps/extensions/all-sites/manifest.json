@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Orivon E2E All Sites",
+  "version": "1.0.0",
+  "description": "Reads and changes every site, and uses one standard.",
+  "orivon": { "codes": ["ETH_NET_0_1_READONLY"] },
+  "host_permissions": ["<all_urls>"]
+}

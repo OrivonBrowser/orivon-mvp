@@ -4,7 +4,7 @@
 // it). A declined question installs nothing and leaves no row in the registry of integrations; an accepted one adds the row, and
 // removing the extension takes it away. The row comes back at the next start, and a Web Store install asks the same question.
 //
-// Fixtures: test/apps/extensions/codes-extension/ (all sites, one standard code) and site-list/ (three named sites, no code).
+// Fixtures: test/apps/extensions/all-sites/ (all sites, one standard code) and site-list/ (three named sites, no code).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-install-colours.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -19,7 +19,7 @@ import type { QuestionText } from '../support/question-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
-const ALL_SITES = { fixture: 'codes-extension', name: 'Orivon E2E Codes Extension' }
+const ALL_SITES = { fixture: 'all-sites', name: 'Orivon E2E All Sites' }
 const SITE_LIST = { fixture: 'site-list', name: 'Orivon E2E Site List' }
 const TEST_TIMEOUT_MS = 180_000
 const ADD = 'Add extension'
@@ -81,7 +81,7 @@ it('all sites is a red row and the button needs two presses; declining installs 
     const first = await asked(app)
     expect(first.said.title).toBe(`Load “${ALL_SITES.name}”?`)
     expect(first.said.warning).toBe(true)
-    expect(first.said.buttons).toEqual([ADD, 'Cancel'])
+    expect(first.said.buttons).toEqual(['Cancel', ADD])
     expect(first.said.choices[0]).toBe('Read and change all your data on all websites')
     expect(first.said.risks[0]).toBe('High')
     expect(first.said.choices[1]).toMatch(/^Uses from your browser: /)

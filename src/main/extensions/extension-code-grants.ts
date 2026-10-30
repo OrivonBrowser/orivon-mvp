@@ -15,7 +15,7 @@ const WORDING_PRINCIPAL = `chrome-extension://${'a'.repeat(32)}`
 const UNDESCRIBED_RISK = 5
 
 export interface ExtensionCodeGrants {
-  /** One row per group of each code a page may use, for the install question: what it is called, what it lets the extension do, who answers it, how risky it is; a code this browser does not define has a row saying so. */
+  /** One row per group of each code a page may use, for the install question: what it is called, who answers it, how risky it is; a code this browser does not define has a row saying so. */
   rowsFor (codes: readonly string[]): readonly ExtensionUseRow[]
   /** Replaces what the extension `id` holds with the groups of `codes` the install question showed. When no question was drawn (`asked: false`, a silent update), only the codes that already held a group are kept, so a code defined since the last question grants nothing unseen. Never throws: a refused write is logged and the extension simply holds less. */
   record (id: string, codes: readonly string[], options?: { readonly asked: boolean }): void
@@ -42,7 +42,7 @@ export function createExtensionCodeGrants (broker: () => Broker | undefined, fac
         const found = facts?.(entry.code)
         return entry.groups.map((group) => found === undefined
           ? { code: entry.code, words: group.words, detail: '', risk: group.risk }
-          : { code: entry.code, words: `${found.title} (${group.id})`, detail: `${group.words}\n${answeredLine(found, group.id)}`, risk: group.risk })
+          : { code: entry.code, words: `${found.title} (${group.id})`, detail: answeredLine(found, group.id), risk: group.risk })
       })
     },
 

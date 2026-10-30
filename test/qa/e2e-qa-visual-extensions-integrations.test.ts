@@ -115,7 +115,7 @@ for (const scheme of SCHEMES) {
     try {
       await stubNativeDialogs(app)
       await runPhase('visual states of the extension install question', async (check) => {
-        const allSites = startInstall(app, 'codes-extension')
+        const allSites = startInstall(app, 'all-sites')
         const red = await waitQuestion(app)
         await red.waitForSelector('.q:not(.arming)')
         const redSaid = await readQuestion(red)
@@ -124,8 +124,8 @@ for (const scheme of SCHEMES) {
         const redFit = await panelFits(red)
         check('the card sits inside its view, uncut and unscrolled', redFit.fits, redFit.detail)
         await state(check, app, `extension-install-all-sites-${scheme}`, {
-          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar, in the warning style. Its title is "Load \u201cOrivon E2E Codes Extension\u201d?", under it the extension\'s one-line description, then two rows without switches. The first row has a round icon, the words "Read and change all your data on all websites" and, at its right end, a rounded chip "High" in red text on pale red. The second row has a round icon, the words "Uses from your browser: " followed by the name of a standard and its group, a small grey code "ETH_NET_0_1_READONLY" under the words and a dim line saying who answers it; its chip is grey "Low" or amber "Medium". Under the rows the dim line "Web3 Score: not judged". A bold line just above the buttons reads "Press Add extension twice: a high-risk row is on." with the buttons Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chips and dim text are readable in this colour scheme.',
-          action: 'Started the install of the codes-extension fixture, which asks for all sites and one standard, and waited out the guard.',
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar, in the warning style. Its title is "Load \u201cOrivon E2E All Sites\u201d?", under it the one-line description "Reads and changes every site, and uses one standard." and the dim line "Web3 Score: not judged". Then two rows without switches, all showing without a scrollbar. The first row has a round icon, the words "Read and change all your data on all websites" and, at its right end, a rounded chip "High" in red text on pale red. The second row has a round icon, the words "Uses from your browser: " followed by the name of a standard and its group, a small grey code "ETH_NET_0_1_READONLY" under the words and a dim line "Answered by" followed by who answers it; its chip is grey "Low" or amber "Medium". A bold line just above the buttons reads "Press Add extension twice: a high-risk row is on." with the buttons Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chips and dim text are readable in this colour scheme.',
+          action: 'Started the install of the all-sites fixture, which asks for all sites and one standard, and waited out the guard.',
           ignore: [ADDRESS]
         })
         await answerQuestion(app, 'Cancel')
@@ -137,7 +137,7 @@ for (const scheme of SCHEMES) {
         const amberSaid = await readQuestion(amber)
         check('the host row is medium and amber, names the three sites, and needs no double press', amberSaid.risks[0] === 'Medium' && amberSaid.choices.join('|') === 'Read and change your data on 3 sites: a.example, b.example, c.example' && amberSaid.doubleNote === '' && amberSaid.facts.join('|') === 'Web3 Score: not judged', JSON.stringify(amberSaid))
         await state(check, app, `extension-install-site-list-${scheme}`, {
-          expected: 'The same panel, now not in the warning style. Its title is "Load \u201cOrivon E2E Site List\u201d?" with the extension\'s description under it, then one row: a round icon, the words "Read and change your data on 3 sites: a.example, b.example, c.example" and, at its right end, a rounded chip "Medium" in dark text on amber. Under the row the dim line "Web3 Score: not judged". There is no line about pressing twice. The buttons are Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chip and dim text are readable in this colour scheme.',
+          expected: 'The same panel, now not in the warning style. Its title is "Load \u201cOrivon E2E Site List\u201d?" with the description "Reads and changes three named sites." and the dim line "Web3 Score: not judged" under it, then one row: a round icon, the words "Read and change your data on 3 sites: a.example, b.example, c.example" and, at its right end, a rounded chip "Medium" in dark text on amber. There is no line about pressing twice. The buttons are Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chip and dim text are readable in this colour scheme.',
           action: 'Cancelled the first question, started the install of the site-list fixture, which asks for three named sites and no standard, and waited out the guard.',
           ignore: [ADDRESS]
         })

@@ -57,8 +57,8 @@ describe('what an extension asks for at install', () => {
     const { grants, use } = build()
     const ids = (use.plan(`chrome-extension://${'a'.repeat(32)}`, [NET]).codes[0]?.groups ?? []).map((group) => group.id)
     const details = grants.rowsFor([NET]).map((row) => row.detail)
-    expect(details.filter((detail) => detail.endsWith('Answered by Helios (verified)')).length).toBe(ids.filter((id) => id === 'read').length)
-    expect(details.filter((detail) => detail.endsWith('Nothing answers it yet.')).length).toBe(ids.filter((id) => id !== 'read').length)
+    expect(details.filter((detail) => detail === 'Answered by Helios (verified)').length).toBe(ids.filter((id) => id === 'read').length)
+    expect(details.filter((detail) => detail === 'Nothing answers it yet.').length).toBe(ids.filter((id) => id !== 'read').length)
   })
 
   it('words a group by what it lets the extension do when the browser\'s standards are not up yet', () => {

@@ -14,7 +14,7 @@ export interface ExtensionUseRow {
   readonly code: string
   /** The row's headline: what the code is called and the group, such as "Ethereum network (read)". */
   readonly words: string
-  /** What the group lets the extension do, and who answers it now. */
+  /** Who answers the group now. */
   readonly detail: string
   /** The group's risk from 0 to 10, its module's risk raised to its section's floor. */
   readonly risk: number

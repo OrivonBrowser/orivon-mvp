@@ -136,7 +136,7 @@ extension allowed there, and keeps every change in memory.
 **The install question names how far an extension reaches, in the colour the one risk table gives it.**
 `extension-install-question.ts` lays out the rows `describeExtensionInstall` words: the host-access row at the table's risk for
 `extension` (all sites is 9, high and red; a list of sites is 5, medium and amber), then the API permissions, then one row for each
-standard the extension uses from the browser at the risk its group has, and the Web3 Score of the copy as a line under them
+standard the extension uses from the browser at the risk its group has, and, above them under the message, the Web3 Score of the copy as a line
 ("not judged" unless a site carried the copy and the judgement was given for the very bytes being installed). The button that adds
 the extension needs two presses while a high or severe row is on. More than eight standards collapse into an "and N more" row that
 keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
