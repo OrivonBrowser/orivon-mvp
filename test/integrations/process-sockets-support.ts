@@ -1,5 +1,6 @@
 // What kind of socket each descriptor of a process is, read from the process's own network tables, so a process in a
-// network namespace of its own is classified by the tables it can see and not by the reader's. Linux only.
+// network namespace of its own is classified by the tables it can see and not by the reader's. A netlink socket is not
+// among the network kinds: it talks to the kernel only. Linux only.
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 
 const TABLES = ['unix', 'tcp', 'tcp6', 'udp', 'udp6', 'udplite', 'udplite6', 'raw', 'raw6', 'netlink', 'packet'] as const
