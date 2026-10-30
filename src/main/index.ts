@@ -273,7 +273,7 @@ export function boot (runtime: Runtime): void {
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
     // The extensions installed before this start have their rows in the registry from here.
-    void restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? [])
+    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
     // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
     ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
