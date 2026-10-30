@@ -1,46 +1,23 @@
 // A pinned site that declares a library serves the module at its declared path from the shared copy, when this computer
 // holds one, and from its own pinned file otherwise, which it then keeps for the next site. The two answers are the same
-// bytes: the shared copy is only used once the site's own file is shown to hash to the declared hash, so a site cannot
-// declare a hash it does not ship to learn whether the copy is held, and the page cannot tell which one it was given.
+// bytes: the shared copy is only used once the site's own file is shown to hash to the declared hash, so at a load a site
+// cannot declare a hash it does not ship to learn whether the copy is held, and the page cannot tell which one it was given.
 // Both answers are local reads, so the load takes no longer when the copy is absent. A site that is not served from its
-// pin (an online site) never reaches this file: it loads its own copy.
-import { createHash } from 'node:crypto'
+// pin (an online site) never reaches this file: it loads its own copy. Once the shared copy exists the site's pinned file
+// is replaced by a link to it, so the module is on disk once (cache/library-link.ts).
 import type { Manifest } from '../../contracts/index.js'
-import { libraryRefOf } from '../../libraries/library-ref.js'
 import type { LibraryRef } from '../../libraries/library-ref.js'
-import { entryCanonicalPath } from '../fetch/bundle.js'
+import { linkPinnedModule } from '../cache/library-link.js'
 import type { LoaderStorage, OpenedAsset } from '../cache/storage.js'
+import { libraryModules, sha256Of } from '../library-modules.js'
+import type { LibrarySource } from '../library-modules.js'
 import type { ServableFile } from './asset.js'
 
-/** What the loader asks of the shared copies; `src/main/libraries/library-store.ts` is the one implementation. */
-export interface LibrarySource {
-  open: (sha256: string) => Promise<OpenedAsset | undefined>
-  keep: (ref: LibraryRef, origin: string, source: { readonly byteLength: number, readonly chunks: AsyncIterable<Uint8Array> }) => Promise<unknown>
-  noteUse: (sha256: string, origin: string) => Promise<void>
-  remove: (sha256: string) => Promise<boolean>
-}
+export type { LibrarySource } from '../library-modules.js'
 
 export interface LibraryRoutes {
   /** The shared copy to serve for the pinned file at `canonicalPath`, or undefined to serve the site's own file. */
   servable: (canonicalPath: string) => Promise<ServableFile | undefined>
-}
-
-/** The module path of each library the manifest declares, by canonical path. A path two declarations share keeps the first. */
-export function libraryModules (origin: string, manifest: Manifest): ReadonlyMap<string, LibraryRef> {
-  const modules = new Map<string, LibraryRef>()
-  for (const declaration of manifest.integrations ?? []) {
-    if (declaration.type !== 'library' || !declaration.module.endsWith('.wasm')) continue
-    const ref = libraryRefOf(declaration)
-    const path = entryCanonicalPath(origin, declaration.module)
-    if (ref !== null && path !== null && !modules.has(path)) modules.set(path, ref)
-  }
-  return modules
-}
-
-async function sha256Of (asset: OpenedAsset): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of asset.read(0, asset.byteLength - 1)) hash.update(chunk)
-  return hash.digest('hex')
 }
 
 /** `origin`'s library routes, or undefined when its manifest declares no library. */
@@ -78,6 +55,11 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     }
   }
 
+  /** The site's pinned file becomes a link to the shared copy; a link that cannot be made leaves the file as it is. */
+  const linkOwnCopy = async (path: string, ref: LibraryRef): Promise<void> => {
+    await linkPinnedModule(storage, source, origin, path, ref).catch((error: unknown) => { console.warn('[libraries] a pinned library was not linked to the shared copy:', error) })
+  }
+
   return {
     servable: async (path) => {
       const ref = modules.get(path)
@@ -102,6 +84,7 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
       if (!noted.has(path)) {
         noted.add(path)
         void source.noteUse(ref.sha256, origin).catch(() => {})
+        void linkOwnCopy(path, ref) // orivon:floating-ok -- linkOwnCopy catches its own failure
       }
       return { canonicalPath: path, byteLength, identity, reopen: async () => await source.open(ref.sha256) }
     }

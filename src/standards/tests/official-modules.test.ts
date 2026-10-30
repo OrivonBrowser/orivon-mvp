@@ -282,3 +282,47 @@ describe('the small codes', () => {
     expect(registry.checkResult('SWARM_0_1', 'get', new Uint8Array(4_194_304)).ok).toBe(true)
   })
 })
+
+describe('PASSWORD_0_1', () => {
+  const code = 'PASSWORD_0_1'
+  const login = { accountId: 'builtin:vault saved', account: 'Saved passwords (this computer)', id: 'l1', username: 'ada', used: 0 }
+
+  it('is browser-only as a module, so no group of it is left for a page and none carries a flag of its own', () => {
+    const module = byCode(code)
+    expect(module?.browserOnly).toBe(true)
+    expect(registry.groupsFor(code).length).toBeGreaterThan(0)
+    for (const group of registry.groupsFor(code)) expect(registry.isBrowserOnly(code, group), group).toBe(true)
+    for (const group of Object.values(module?.groups ?? {})) expect(group.browserOnly).toBeUndefined()
+    expect(registry.isCoreAnswered(code)).toBe(false)
+  })
+
+  it('is the code of a Crypto, and every function of it reaches an Account', () => {
+    const module = byCode(code)
+    expect(module?.kind).toBe('crypto')
+    expect(Object.values(module?.functions ?? {}).map((fn) => fn.effect)).toEqual(['account', 'account', 'account', 'account'])
+    expect([...registry.functionsFor(code)].sort()).toEqual(['listForSite', 'remove', 'reveal', 'save'])
+  })
+
+  it('takes the arguments of each function and no more', () => {
+    expect(registry.checkCall(code, 'listForSite', ['https://site.example']).ok).toBe(true)
+    expect(registry.checkCall(code, 'listForSite', []).ok).toBe(false)
+    expect(registry.checkCall(code, 'listForSite', ['https://site.example', 'x']).ok).toBe(false)
+    expect(registry.checkCall(code, 'reveal', ['acct', 'https://site.example', 'l1']).ok).toBe(true)
+    expect(registry.checkCall(code, 'reveal', ['acct', 'https://site.example', 5]).ok).toBe(false)
+    expect(registry.checkCall(code, 'save', ['acct', 'https://site.example', 'ada', 'pw']).ok).toBe(true)
+    expect(registry.checkCall(code, 'save', ['acct', 'https://site.example', 'ada', 'p'.repeat(1025)]).ok).toBe(false)
+    expect(registry.checkCall(code, 'remove', ['acct', 'l1']).ok).toBe(true)
+  })
+
+  it('answers each login with its Account, at most 256 of them, and a password only as a user name and password', () => {
+    expect(registry.checkResult(code, 'listForSite', [login]).ok).toBe(true)
+    expect(registry.checkResult(code, 'listForSite', Array.from({ length: 257 }, () => login)).ok).toBe(false)
+    expect(registry.checkResult(code, 'listForSite', [{ ...login, password: 'leak' }]).ok).toBe(false)
+    expect(registry.checkResult(code, 'reveal', null).ok).toBe(true)
+    expect(registry.checkResult(code, 'reveal', { username: 'ada', password: 'pw' }).ok).toBe(true)
+    expect(registry.checkResult(code, 'reveal', 'pw').ok).toBe(false)
+    expect(registry.checkResult(code, 'save', 'l1').ok).toBe(true)
+    expect(registry.checkResult(code, 'save', null).ok).toBe(true)
+    expect(registry.checkResult(code, 'remove', true).ok).toBe(true)
+  })
+})

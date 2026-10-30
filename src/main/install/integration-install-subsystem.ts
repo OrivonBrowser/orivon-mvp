@@ -31,7 +31,7 @@ import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
-import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
+import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -106,7 +106,7 @@ export const integrationInstallSubsystem: Subsystem = {
       startUpdateWatch({
         openOrigins: updates.origins,
         check: async (origin) => { await updates.check(origin) },
-        intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS,
+        intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
         paused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
         what: 'the integrations of a site'

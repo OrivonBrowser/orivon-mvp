@@ -65,6 +65,14 @@ describe('missingProviderQuestion', () => {
     expect(spec.options?.map((option) => option.id)).toEqual(['own', 'not-now'])
   })
 
+  it('opens on an entry that asks to be selected, and leaves Not now unselected beside it', () => {
+    const own: SheetEntry = { option: { id: 'own', message: 'Use the site\'s own' }, preselected: true, choose: () => {} }
+    const other: SheetEntry = { option: { id: 'other', message: 'Add another' }, preselected: true, choose: () => {} }
+    const spec = missingProviderQuestion(request(), [own, other])
+    expect(spec.options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['explore', false], ['not-now', false]])
+    expect(normaliseSpec(spec).options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['explore', false], ['not-now', false]])
+  })
+
   it('is about a code alone when no site is named', () => {
     const spec = missingProviderQuestion(request({ origin: undefined }), [])
     expect(spec.title).toBe('Your browser has no provider for Bitcoin network (BTC_NET_0_1) yet.')

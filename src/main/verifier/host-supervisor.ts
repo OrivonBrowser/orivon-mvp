@@ -28,6 +28,10 @@ export interface SupervisorEvents extends ProcessEvents {
   gatherCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
+  /** The host asks an Ethereum node main reaches for it (`code-call`); the answer goes back as `code-reply`. */
+  codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
+  /** The host no longer waits for the answer to a call it asked. */
+  codeCancel?: (id: number) => void
   /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
 }
@@ -121,6 +125,12 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
+      case 'code-call': {
+        const { type: _type, ...call } = message
+        events.codeCall?.(call)
+        break
+      }
+      case 'code-cancel': events.codeCancel?.(message.id); break
       case 'gather-call': events.gatherCall?.(message); break
       case 'gather-cancel': events.gatherCancel?.(message.id); break
       case 'checkpoint-wanted': events.checkpointWanted?.(message); break

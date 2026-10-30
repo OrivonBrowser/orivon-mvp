@@ -614,12 +614,12 @@ describe('a local file is an origin of its own', () => {
     })
 
     it('spells a reserved principal key as one, and no site or local file key', () => {
-      for (const key of ['internal:browser', 'internal:verifier', 'integration:https://bisq.eth#node', 'internal:', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop']) expect(isReservedPrincipalKey(key)).toBe(true)
+      for (const key of ['internal:browser', 'internal:verifier', 'internal:passwords', 'integration:https://bisq.eth#node', 'internal:', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop']) expect(isReservedPrincipalKey(key)).toBe(true)
       for (const key of ['https://bisq.eth', 'http://127.0.0.1:8080', 'file:///home/u/a.html', 'Internal:browser', ' internal:browser']) expect(isReservedPrincipalKey(key)).toBe(false)
     })
 
     it('never speaks for an internal or integration principal, whatever the frame claims', () => {
-      for (const key of ['internal:browser', 'internal:verifier', 'integration:https://bisq.eth#node']) {
+      for (const key of ['internal:browser', 'internal:verifier', 'internal:passwords', 'integration:https://bisq.eth#node']) {
         expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
         expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()
         expect(callerKeyFromSenderFrame({ url: key, origin: 'file://' })).toBeNull()

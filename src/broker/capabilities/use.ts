@@ -114,6 +114,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
 
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
 
+    endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
+
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 
     revoke (origin, code, group) {

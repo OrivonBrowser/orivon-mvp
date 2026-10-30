@@ -2,8 +2,10 @@
 // so every interval each origin the caller lists is looked at again: an origin with an app tab open, and, for the integrations a
 // site offered, each origin one was added from. Electron-free: which origins are listed and what one check does come in as functions.
 
-/** How often an origin is looked at. */
-export const OPEN_TAB_CHECK_MS = 30 * 60_000
+/** How often an origin with an open app tab is looked at: one proof of its name, and the manifest only when the name moved. */
+export const OPEN_TAB_CHECK_MS = 5 * 60_000
+/** How often a site an integration came from is looked at: no tab of it need be open, so nobody is waiting on the answer. */
+export const INTEGRATION_CHECK_MS = 30 * 60_000
 
 export interface UpdateWatchDeps {
   /** The origins to look at now, in any window; may repeat one. */
