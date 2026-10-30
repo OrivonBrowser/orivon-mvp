@@ -16,8 +16,8 @@ const MODE_NOTES: Readonly<Record<'all' | 'sites', string>> = {
   sites: 'The extension can read and change only the sites below, and no other.'
 }
 
-/** What was typed and not yet added, kept across a redraw. */
-let draft = ''
+/** What was typed and not yet added, per extension, kept across a redraw. */
+const drafts = new Map<string, string>()
 
 function accessOf (details: DetailsPayload): SiteAccess | null {
   const value = details.parts['siteAccessChoice']
@@ -64,10 +64,10 @@ function siteRow (site: Site, access: SiteAccess, details: DetailsPayload, ctx: 
 
 function addForm (access: SiteAccess, details: DetailsPayload, ctx: PageContext): HTMLElement {
   const problem = h('p', { className: 'site-access-problem', role: 'alert' })
-  const input = h('input', { className: 'text', type: 'text', value: draft, placeholder: 'example.com', autocomplete: 'off', spellcheck: false })
+  const input = h('input', { className: 'text', type: 'text', value: drafts.get(details.id) ?? '', placeholder: 'example.com', autocomplete: 'off', spellcheck: false })
   input.setAttribute('aria-label', 'Add a site')
   input.dataset['focus'] = `${details.id}:site-add`
-  input.addEventListener('input', () => { draft = input.value; problem.textContent = '' })
+  input.addEventListener('input', () => { drafts.set(details.id, input.value); problem.textContent = '' })
   const add = h('button', { className: 'btn', type: 'submit', textContent: 'Add a site' })
   return h('form', {
     className: 'site-add',
@@ -76,7 +76,7 @@ function addForm (access: SiteAccess, details: DetailsPayload, ctx: PageContext)
       if (input.value.trim() === '') return
       add.disabled = true
       void ctx.request<Reply>('setSiteAccess', { id: details.id, mode: 'sites', sites: [...access.sites.map((site) => site.value), input.value] }).then((reply) => {
-        if (reply?.ok === true) { draft = ''; ctx.refresh(); return }
+        if (reply?.ok === true) { drafts.delete(details.id); ctx.refresh(); return }
         add.disabled = false
         problem.textContent = reply?.ok === false ? reply.message : 'That could not be added.'
       })

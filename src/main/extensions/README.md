@@ -202,7 +202,7 @@ look like it asks for more.
 **A site-access list only narrows what an extension loads.** With "Only these sites" chosen,
 `manifest-stage-site-access.ts` keeps of each host permission and each content script's `matches` the part a listed
 site covers (`site-access-patterns.ts`), and drops a content script no site covers. A listed site is one http or
-https host, so an entry that is wider, has a port or names another scheme is refused, and a stored one is dropped.
+https host, so an entry that is wider (a wildcard over a top-level name such as `*.com` included), has a port or names another scheme is refused, and a stored one is dropped.
 `site-access-host-rule.ts` answers no for a URL outside the list ahead of the reload and over a grant. "When you
 click" is not offered, because the library holds no activeTab grant for page access, and a stored `click` limits like
 the list. Two path globs with inner wildcards and no cover between them intersect to nothing: the extension then holds

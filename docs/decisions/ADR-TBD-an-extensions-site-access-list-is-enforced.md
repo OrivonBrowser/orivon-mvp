@@ -23,7 +23,7 @@ them:
   them, and a stored entry that is none of those is dropped when the limit is read, so an edited file cannot widen it.
 - **The host-access answers follow at once.** A rule at the head of the host-access rules answers no for a URL outside
   the list before the narrowed manifest has loaded, and over an origin the person granted earlier, so `chrome.cookies`,
-  `chrome.tabs`, request rules and the page's own checks agree with the list from the moment it is saved.
+  `chrome.tabs`, webRequest events and the page's own checks agree with the list from the moment it is saved.
 - **Changing it reloads the extension** (the same reload a granted or taken-back permission uses), and the page says so.
   The page asks main with one request, `setSiteAccess`, that carries the mode and the whole list, so one reload covers both.
 - **"When you click" is not offered.** It would grant the clicked tab's site for the session, which needs an activeTab
@@ -69,6 +69,8 @@ only on a listed site, in a window that was already open before the reload as we
 - An extension limited to a site list that is empty does nothing on any page until a site is added.
 - `chrome.permissions.contains` still reports a granted origin outside the list as held; the narrowed manifest and the
   host-access answers do not honour it, so the extension cannot use it.
+- `declarativeNetRequest` redirect and modifyHeaders rules follow the list once the reload completes, and block rules
+  apply on every site, as in Chrome.
 - A reload resets the extension's worker. The page tells the person before they change the choice.
 - A private window runs a copy and changes none of this: the card is left out there, and the copy keeps the list it was
   made with.

@@ -6,6 +6,7 @@ import type { HostAccessRule } from './extension-host-access.js'
 import type { ExtensionPrefsStore } from './extension-prefs.js'
 import { siteLimitOf } from './site-access-patterns.js'
 
+const cache = new WeakMap<object, readonly string[] | undefined>()
 let prefs: Pick<ExtensionPrefsStore, 'get'> | undefined
 
 /** `permissions-api.ts` hands in the store when it installs. */
@@ -15,6 +16,8 @@ export function setSiteAccessHostSource (source: Pick<ExtensionPrefsStore, 'get'
 
 export const siteAccessHostRule: HostAccessRule = ({ extensionId, url }) => {
   if (prefs === undefined || url === undefined) return undefined
-  const sites = siteLimitOf(prefs.get(extensionId).siteAccess)
+  const access = prefs.get(extensionId).siteAccess
+  if (!cache.has(access)) cache.set(access, siteLimitOf(access))
+  const sites = cache.get(access)
   return sites !== undefined && !matchesAnyHostPattern(sites, url) ? false : undefined
 }

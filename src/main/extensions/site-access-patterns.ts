@@ -115,13 +115,14 @@ export function limitPatterns (patterns: readonly string[], sites: readonly stri
 
 function validHost (host: string): boolean {
   const name = host.startsWith('*.') ? host.slice(2) : host
+  if (host.startsWith('*.') && !name.includes('.')) return false
   return name !== '' && name.length <= 253 && name.split('.').every((label) => label.length <= 63 && LABEL.test(label))
 }
 
 /**
  * A site as a person types it, as the one match pattern it means: a host name (`example.com`, one site; `*.example.com`
  * or `[*.]example.com`, the site and its subdomains), a pasted address (its site, whatever page it names), or a
- * pattern. Only http and https sites are listed. Anything wider than one named site, a port, an address that is not
+ * pattern. Only http and https sites are listed. Anything wider than one named site (a wildcard over a top-level name such as `*.com` included), a port, an address that is not
  * a host name, or a scheme an extension may not reach is refused.
  */
 export function normalizeSite (input: string): string | undefined {
