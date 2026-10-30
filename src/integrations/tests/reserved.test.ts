@@ -3,10 +3,14 @@ import { RESERVED_NAMESPACES, isReservedCode, isReservedNamespace } from '../res
 
 describe('the reserved namespaces', () => {
   it('list the special-use names and the address suffix', () => {
-    expect(RESERVED_NAMESPACES).toEqual(['.alt', '.arpa', '.example', '.home.arpa', '.internal', '.invalid', '.local', '.localhost', '.onion', '.orivon', '.test'])
+    expect(RESERVED_NAMESPACES).toEqual(['.alt', '.arpa', '.corp', '.example', '.home', '.home.arpa', '.internal', '.intranet', '.invalid', '.lan', '.local', '.localhost', '.mail', '.onion', '.orivon', '.private', '.test'])
   })
 
   it.each(['.localhost', '.local', '.test', '.example', '.invalid', '.arpa', '.internal', '.onion', '.alt', '.home.arpa', '.orivon'])('reserve %s', (namespace) => {
+    expect(isReservedNamespace(namespace)).toBe(true)
+  })
+
+  it.each(['.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('reserve %s, a name networks use inside and ICANN has not delegated', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 

@@ -19,6 +19,7 @@ travels through them, and which are tied to Electron: [`ARCHITECTURE.md`](../ARC
 | [`payments/`](payments/) | The route planner for a payment: legs, routes, weakest-leg score, rules and ranking. Pure | 8 |
 | [`trust/`](trust/) | The trust indicator, from observed behaviour | 7 |
 | [`nostr/`](nostr/) | `window.nostr` (NIP-07) backed by `orivon.id` | none: parked |
+| [`wallet/`](wallet/) | The three wallet layers over the integration registry (Account, Crypto, Address list) and the triage that picks an address for each site | none |
 | [`telemetry/`](telemetry/) | Collection, first-run disclosure, "what has been sent" | 8 |
 | [`shared/`](shared/) | Helpers needed on both sides of a trust boundary | none |
 
