@@ -1,0 +1,56 @@
+// Visual QA of orivon://integrations on its Network nodes list as the browser ships it, on a fresh profile with nothing seeded: the
+// built-in THORChain node as one row under its own code, said to ship with the browser and to be working, in light and in dark,
+// audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report
+// lists them).
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+
+import type { ElectronApplication } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const CODE = 'THORNODE_NET_0_1'
+const NAME = 'THORNode (ninerealms)'
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
+  await prepareWindow(app)
+  checkState(check, await captureState(app, name, spec))
+}
+
+for (const scheme of SCHEMES) {
+  it(`Integrations > Network nodes lists the built-in THORChain node under its code (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual state of the built-in THORChain node on the Integrations page', async (check) => {
+        const page = await openIntegrations(app, chrome)
+        const group = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: CODE }) })
+        check('the THORChain node is the one row under its code', await waitFor(async () => (await namesUnder(page, CODE)).join() === NAME), (await namesUnder(page, CODE)).join())
+        check('the row says it ships with the browser', (await group.locator('.row-origin').allTextContents()).join() === 'Built in', (await group.locator('.row-origin').allTextContents()).join())
+        check('the row reads Working', await waitFor(async () => (await group.locator('.row-health').allTextContents()).join() === 'Working'), (await group.locator('.row-health').allTextContents()).join())
+        // The browser ships other rows above this one, so the list is scrolled to the group the state is about.
+        await group.locator('h3.group-head').evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-built-in-thornode-${scheme}`, {
+          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "THORChain network · THORNODE_NET_0_1" sits near the top of the page; the window, its tab strip and the address "orivon://integrations/" stay as they are. A column of types stays in place at the left with Network nodes selected. Under the heading one boxed row: a grip of six dots, the number 1, a round coloured letter tile, the name "THORNode (ninerealms)" over a small grey line "Built in", the status "Working" with a small coloured dot, a switch that is on and a round "more" button with three dots at the right end. No row is lit as if the pointer were on it, the row shares its left and right edges with the rows of the other headings, and nothing overlaps or is cut at a side.',
+          action: 'Opened orivon://integrations on a fresh profile and scrolled to the heading of the THORChain node.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
