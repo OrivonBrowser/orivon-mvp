@@ -13,7 +13,8 @@ derivation state and its edits, `triage-state.ts` reads the file that state is k
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
-rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else.
+rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
+except [`keys/`](keys/README.md), the key layer, which also depends on the pinned noble and scure packages.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
 `src/broker/` but the code grammar named above. A principal is checked by a function main passes in
