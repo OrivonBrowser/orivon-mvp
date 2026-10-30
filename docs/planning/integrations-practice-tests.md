@@ -1904,43 +1904,6 @@ PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections u
   Status:    open
 ````
 
-### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture tunnel
-
-````
-PT-S4-12a-1  The relay tunnel carries a large download from a public server on Windows and macOS, byte for byte
-  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
-  Check:     A 100 MB file fetched through the loopback SOCKS5 server of the relay tunnel on Windows and on macOS arrives with the checksum the server publishes, and the host's memory does not grow with the size of the file
-  Why here:  The e2e spec moves 10 MB over loopback on the CI machine; how fast MessagePortMain moves frames on each operating system, and whether the credit windows keep memory flat on a slow link, only shows on a real network and a real machine
-  Setup:     A build on each system with the relay tunnel installed (test/apps/integrations/relay-tunnel/ published as a Web3site) and its SOCKS5 address and password read from the test seam; a public HTTPS file of about 100 MB with a published SHA-256
-  Steps:     1. Run curl --socks5-hostname with the tunnel's user name and password on the file and write it to disk. 2. Compare the SHA-256. 3. Read the memory of the host's renderer process before the download, in the middle and after it
-  Expected:  The checksum matches and the host's memory in the middle is within a few MB of the memory before
-  Failure:   A wrong checksum: a frame was lost or reordered. Memory that grows with the download: the credit is returned before the client has taken the bytes. A stall: a credit that is never returned
-  Evidence:  The two checksums, the three memory readings and the time each system took
-  Status:    open
-
-PT-S4-12a-2  A quiet connection through the tunnel is not ended, and a host that dies ends the connections it carried at once
-  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
-  Check:     A WebSocket held open and silent for ten minutes through the relay tunnel is still open; when the relay tunnel's renderer is killed, the connection ends in the same moment and the next connection works
-  Why here:  The unit specs run the timers with a fake clock, and the e2e spec kills the host once on one system; how a real server, a real NAT and the operating system's own timeouts treat a silent connection, and what the person sees in the page, are measured by hand
-  Setup:     The relay tunnel installed, the whole browser sent through it, and a page of a site that opens a WebSocket to a public echo server and sends one message every ten minutes; the process monitor open
-  Steps:     1. Open the page and leave it for ten minutes. 2. Send a message from the page. 3. End the process of the tunnel's host in the process monitor. 4. Look at the page, then reload it
-  Expected:  The message of step 2 is echoed on the same connection; after step 3 the page shows its connection closed within a second and the reload loads through the tunnel again
-  Failure:   A connection closed in step 1 or 2: a quiet stream was ended by the idle timeout. A page that still shows the connection open after step 3, or a reload that loads directly: the stream or the route outlived its tunnel
-  Evidence:  The page's console, the times of each step and a screenshot of the page after the reload
-  Status:    open
-
-PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks to Tor
-  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
-  Check:     Two sites sent through a tunnel integration that isolates by the token it is given appear to a what-is-my-address service under different exit addresses, and one site keeps its address across its connections
-  Why here:  The browser hands the integration a token per identity and cannot check what the integration does with it; whether a real Tor integration gives each token a circuit of its own can only be seen against Tor
-  Setup:     A tunnel integration that speaks to Tor and passes the token as the SOCKS sign-in, installed; two sites in the tunnel profile, or two installed apps, each sent through it
-  Steps:     1. Open the address service in each site and note the exit address. 2. Reload each three times. 3. Open it in a third site
-  Expected:  The first two sites show different addresses, each keeps its own across the reloads, and the third differs from both
-  Failure:   One address for several sites: the integration ignores the token, and its Web3 Score should say so. An address that changes on every reload: the token changes between streams of one identity
-  Evidence:  The addresses seen by each site and the integration's version
-  Status:    open
-````
-
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
@@ -2824,6 +2787,46 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Expected:  Step 3 draws the Arweave row between "Public gateways" and HTTPS. Step 5 draws the added source in that place with its On | Ask | Off control, no Arweave "No source yet" row, and the Torrent row still last
   Failure:   The Arweave row back below HTTP after step 3: the place was not kept. The added source below HTTP or above the gateways in step 5: it did not take the place of the row
   Evidence:  A screenshot of the table after steps 3 and 5
+  Status:    open
+````
+
+### S4-12a Third-party Tunnel bridge: provideTunnel streams, loopback SOCKS5 server, fixture tunnel
+
+````
+PT-S4-12a-1  The relay tunnel carries a large download from a public server on Windows and macOS, byte for byte
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     A 100 MB file fetched through the loopback SOCKS5 server of the relay tunnel on Windows and on macOS arrives with the checksum the server publishes, and the host's memory does not grow with the size of the file
+  Why here:  The e2e spec moves 10 MB over loopback on the CI machine; how fast MessagePortMain moves frames on each operating system, and whether the credit windows keep memory flat on a slow link, only shows on a real network and a real machine
+  Setup:     A build on each system with the relay tunnel installed (test/apps/integrations/relay-tunnel/ published as a Web3site) and its SOCKS5 address and password read from the test seam; a public HTTPS file of about 100 MB with a published SHA-256
+  Steps:     1. Run curl --socks5-hostname with the tunnel's user name and password on the file and write it to disk. 2. Compare the SHA-256. 3. Read the memory of the host's renderer process before the download, in the middle and after it
+  Expected:  The checksum matches and the host's memory in the middle is within a few MB of the memory before
+  Failure:   A wrong checksum: a frame was lost or reordered. Memory that grows with the download: the credit is returned before the client has taken the bytes. A stall: a credit that is never returned
+  Evidence:  The two checksums, the three memory readings and the time each system took
+  Status:    open
+
+PT-S4-12a-2  A quiet connection through the tunnel is not ended, and a host that dies ends the connections it carried at once
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     A WebSocket held open and silent for ten minutes through the relay tunnel is still open; when the relay tunnel's renderer is killed, the connection ends in the same moment and the next connection works
+  Why here:  The unit specs run the timers with a fake clock, and the e2e spec kills the host once on one system; how a real server, a real NAT and the operating system's own timeouts treat a silent connection, and what the person sees in the page, are measured by hand
+  Setup:     The relay tunnel installed, the whole browser sent through it, and a page of a site that opens a WebSocket to a public echo server and sends one message every ten minutes; the process monitor open
+  Steps:     1. Open the page and leave it for ten minutes. 2. Send a message from the page. 3. End the process of the tunnel's host in the process monitor. 4. Look at the page, then reload it
+  Expected:  The message of step 2 is echoed on the same connection; after step 3 the page shows its connection closed within a second and the reload loads through the tunnel again
+  Failure:   A connection closed in step 1 or 2: a quiet stream was ended by the idle timeout. A page that still shows the connection open after step 3, or a reload that loads directly: the stream or the route outlived its tunnel
+  Evidence:  The page's console, the times of each step and a screenshot of the page after the reload
+  Status:    open
+
+PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks to Tor
+  Added:     2026-10-29, S4-12a, branch wip/int-S4-12a
+  Check:     Two sites sent through a tunnel integration that isolates by the token it is given appear to a what-is-my-address service under different exit addresses, and one site keeps its address across its connections
+  Why here:  The browser hands the integration a token per identity and cannot check what the integration does with it; whether a real Tor integration gives each token a circuit of its own can only be seen against Tor
+  Setup:     A tunnel integration that speaks to Tor and passes the token as the SOCKS sign-in, installed; two sites in the tunnel profile, or two installed apps, each sent through it
+  Steps:     1. Open the address service in each site and note the exit address. 2. Reload each three times. 3. Open it in a third site
+  Expected:  The first two sites show different addresses, each keeps its own across the reloads, and the third differs from both
+  Failure:   One address for several sites: the integration ignores the token, and its Web3 Score should say so. An address that changes on every reload: the token changes between streams of one identity
+  Evidence:  The addresses seen by each site and the integration's version
+  Status:    open
+````
+
 ### FX-25 Two fetches of one Web3site's bundle never share a staging area, so one clearing it cannot delete the other's staged files
 
 ````
