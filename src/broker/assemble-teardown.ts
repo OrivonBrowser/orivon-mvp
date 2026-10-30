@@ -31,6 +31,7 @@ export interface Teardown {
   readonly dropOrigin: (origin: string) => Promise<void>
   readonly endVisit: (origin: string) => Promise<void>
   readonly forgetCodeGrants: (origin: string) => Promise<void>
+  readonly forgetAllSiteCodeGrants: () => Promise<void>
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
@@ -149,6 +150,11 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     codeGrants.forgetOrigin(canonical(origin))
   }
 
+  /** See `Broker.forgetAllSiteCodeGrants`'s own doc. */
+  async function forgetAllSiteCodeGrants (): Promise<void> {
+    codeGrants.forgetAllSites()
+  }
+
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, grantsChanged })
-  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetOrigin }
+  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin }
 }

@@ -11,7 +11,7 @@ import type { TunnelKind } from '../route/route-state.js'
 import type { ProcessInfo } from '../verifier/process-supervisor.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { buildNetworksView, dotOf } from './networks-view.js'
-import type { Dot, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
+import type { Dot, IntegrationFacts, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
 export interface ProcessMetric {
@@ -72,6 +72,11 @@ export interface NetworksEnv {
   readonly tunnel?: {
     readonly defaultKind: () => TunnelKind | undefined
     readonly integrationName: () => string | undefined
+    readonly onChange: (listener: () => void) => () => void
+  }
+  /** The installed integrations, with how each is doing (a row that is off reports so). Left out: no card of that kind is ever drawn. */
+  readonly integrations?: {
+    readonly list: () => readonly IntegrationFacts[]
     readonly onChange: (listener: () => void) => () => void
   }
   /** Reads `app.getAppMetrics()`; asked only when a popup is drawn. */
@@ -160,6 +165,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
     return {
       now: now(),
+      integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
@@ -178,6 +184,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       env.nym.onChange(listener),
       ...(env.nym.onRoutesChange === undefined ? [] : [env.nym.onRoutesChange(listener)]),
       ...(env.tunnel === undefined ? [] : [env.tunnel.onChange(listener)]),
+      ...(env.integrations === undefined ? [] : [env.integrations.onChange(listener)]),
       env.loadOrder.onChange(listener),
       env.settings.onChange(({ key }) => { if (WATCHED.has(key)) listener() })
     ]
@@ -189,7 +196,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     dot: () => {
       // Watching starts with the first read, once Nym and the rest are there to be watched, and then lasts.
       if (!watching) { watching = true; subscribe(() => { dot = undefined }) }
-      dot ??= dotOf(buildNetworksView(facts([])).cards)
+      if (dot === undefined) {
+        const view = buildNetworksView(facts([]))
+        dot = dotOf(view.cards, view.integrations)
+      }
       return dot
     },
     setSwitch: (id, on) => {

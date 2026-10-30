@@ -83,7 +83,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
-  let rows: readonly IntegrationEntry[] = repaired(stored.installed)
+  let rows: readonly IntegrationEntry[] = repaired(stored.installed, { closeLists: false })
   if (privateSession) rows = privateView(rows, stored.handBack)
   rows = turnOffRevoked(rows, revoked)
   const listeners = new Set<() => void>()
