@@ -83,9 +83,11 @@ describe('the official modules', () => {
     for (const module of OFFICIAL_MODULES) expect(module.waitWords.startsWith('your '), module.code).toBe(true)
   })
 
-  it('only the IPFS code names a decoder, and it is the built-in one', () => {
+  it('only the codes that sign or store a payload name a decoder, and each is a built-in one', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
-      ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }]
+      ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
+      ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
+      ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }]
     ])
   })
 

@@ -1,0 +1,372 @@
+// How long each host lives, and whether the integration behind it is well. A host with Background execution is started with the browser
+// and kept; any other is started by the first call and put to sleep after ten minutes without one. A host that stops is started again by
+// its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
+// failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
+// registry's view of the hosts come in, so the rules run under plain vitest.
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrations/lifetime.js'
+import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
+import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
+import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
+import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
+
+/** What the rest of the browser reads of the hosts' lives. */
+export interface IntegrationLifetime {
+  stateOf: (principal: Principal) => LifetimeState
+  /** Present while the integration has struck out: three strikes inside ten minutes, and no clean answer since. */
+  failing: (principal: Principal) => Failing | undefined
+  /** Whether the router leaves the integration out of its order now. */
+  skipped: (principal: Principal) => boolean
+  /** The health a host adds to its row's own: failing, starting, or waiting for the person. Undefined for a host that works. */
+  conditionOf: (principal: Principal) => HostedCondition | undefined
+  /** Why a host was not started when the browser asked, if the pool refused it. */
+  refusalOf: (principal: Principal) => AcquireRefusal | undefined
+  /** Counts a strike against an integration for something the channel or the adapter saw. */
+  strike: (principal: Principal, kind: StrikeKind, reason: string) => void
+  /** The background instance of a component ended by itself, in `failure` or by returning. Counted like a host that stopped; the third in ten minutes makes the integration failing and puts its host to sleep, which ends the instance for good. */
+  backgroundEnded: (principal: Principal, failure: string | undefined) => void
+  /** What the router tells of each call. Ids that are not integrations are ignored. */
+  readonly outcomes: ProviderOutcomes
+  /** The state of every host the manager knows. */
+  states: () => ReadonlyMap<Principal, LifetimeState>
+  /** Called with the principal whenever its host changes state or its health does. Returns the removal. */
+  onChange: (listener: (principal: Principal) => void) => () => void
+}
+
+export interface LifetimeManager extends IntegrationLifetime {
+  /** Starts the host of an installed integration, or finds it live, and counts the call as use. */
+  start: (principal: Principal) => Promise<AcquireResult>
+  /** Starts the host of every integration with Background execution, one after the other. Never rejects. A host that does not start is tried again each minute. */
+  launch: () => Promise<void>
+  /** The integration's Background execution changed: a host that is up leaves, and one that now has the grant is started at once, unless the integration is failing. Never rejects. */
+  applyBackground: (principal: Principal) => Promise<void>
+  /** The pool's word on a host's life. */
+  onEvent: (principal: Principal, event: HostEvent) => void
+  /** The integration is gone: nothing about it is kept. */
+  forget: (principal: Principal) => void
+  /** Stops the timers. The pool stops the hosts. */
+  shutdown: () => void
+}
+
+export interface LifetimeDeps {
+  readonly pool: Pick<HostPool, 'acquire' | 'sleep'>
+  /** Whether the host of an integration is up now. Without it every integration whose strikes lapse is taken to have a host. */
+  readonly live?: (principal: Principal) => boolean
+  /** The host the registry says an installed integration has now; null when it has none. */
+  readonly specOf: (principal: Principal) => HostSpec | null
+  /** Every installed integration that runs in a host of its own. */
+  readonly installed: () => readonly Principal[]
+  /** Whether the host carries something that putting it to sleep would cut (the connections of a tunnel): it counts as used. */
+  readonly busy?: (principal: Principal) => boolean
+  readonly strikes?: Strikes
+  /** How long a host that was not given Background execution may go unused. */
+  readonly idleMs?: number
+  readonly now?: () => number
+  /** Calls `run` once after `ms`; returns the stop. */
+  readonly setTimer?: (run: () => void, ms: number) => () => void
+  readonly log?: (message: string) => void
+}
+
+interface Life {
+  state: LifetimeState
+  lastUsed: number
+  background: boolean
+  stopTimer: (() => void) | undefined
+  /** Fires when the failing state can lapse, so the cards and the dot follow it with nobody reading. */
+  lapseTimer: (() => void) | undefined
+  /** Fires when a background host that did not start is tried again. */
+  retryTimer: (() => void) | undefined
+}
+
+const TOO_MANY = 'Too many integrations run in the background'
+const NOT_STARTED = 'Could not start in the background'
+/** Refusals that waiting a minute can change. */
+const RETRIED: ReadonlySet<string> = new Set(['failed', 'at-capacity', 'ending', 'restarting'])
+
+const realTimer = (run: () => void, ms: number): (() => void) => {
+  const timer = setTimeout(run, ms)
+  timer.unref()
+  return () => { clearTimeout(timer) }
+}
+
+const isIntegration = (id: string): boolean => parsePrincipal(id)?.kind === 'integration'
+
+export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
+  const now = deps.now ?? Date.now
+  const idleMs = deps.idleMs ?? IDLE_MS
+  const setTimer = deps.setTimer ?? realTimer
+  const log = deps.log ?? (() => {})
+  const lives = new Map<Principal, Life>()
+  const refusals = new Map<Principal, AcquireRefusal>()
+  /** The background hosts that were asked to start and did not. */
+  const unstarted = new Set<Principal>()
+  let forgetting = false
+  const applying = new Set<Principal>()
+  /** Whether the standards' providers exist, so a host can be started: the browser's launch or a first call says so. */
+  let launched = false
+  const listeners = new Set<(principal: Principal) => void>()
+  const strikes = deps.strikes ?? createStrikes({ now })
+  const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
+
+  const announce = (principal: Principal): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(principal)
+      } catch (error) {
+        log(`[integration-host] a listener of the lifetime failed: ${String(error)}`)
+      }
+    }
+  }
+
+  const lifeOf = (principal: Principal): Life => {
+    let life = lives.get(principal)
+    if (life === undefined) {
+      life = { state: 'idle', lastUsed: now(), background: false, stopTimer: undefined, lapseTimer: undefined, retryTimer: undefined }
+      lives.set(principal, life)
+    }
+    return life
+  }
+
+  function step (principal: Principal, event: LifetimeEvent): void {
+    const life = lifeOf(principal)
+    const next = lifetimeStep(life.state, event)
+    if (next === life.state) return
+    life.state = next
+    announce(principal)
+  }
+
+  function stopTimer (life: Life): void {
+    life.stopTimer?.()
+    life.stopTimer = undefined
+  }
+
+  function stopAll (life: Life): void {
+    stopTimer(life)
+    life.lapseTimer?.()
+    life.lapseTimer = undefined
+    life.retryTimer?.()
+    life.retryTimer = undefined
+  }
+
+  /** Reads the strikes when the failing state can lapse: they lapse only when read, and a card must not wait for a reader. */
+  function watchLapse (principal: Principal): void {
+    const life = lifeOf(principal)
+    life.lapseTimer?.()
+    life.lapseTimer = undefined
+    const at = strikes.lapseAt(principal)
+    if (at === undefined) return
+    life.lapseTimer = setTimer(() => {
+      life.lapseTimer = undefined
+      if (strikes.failing(principal) !== undefined) watchLapse(principal)
+    }, Math.max(0, at - now()) + 1)
+  }
+
+  /** Puts the host to sleep once it has gone unused for the idle time; a call in the meantime moves the moment back. */
+  function watchIdle (principal: Principal): void {
+    const life = lifeOf(principal)
+    if (life.background || life.stopTimer !== undefined) return
+    life.stopTimer = setTimer(() => {
+      life.stopTimer = undefined
+      // A host that is failing but up still sleeps; only one that is gone or leaving has nothing to put to sleep.
+      if (life.state === 'idle' || life.state === 'sleeping') return
+      if (deps.busy?.(principal) === true) life.lastUsed = now()
+      if (dueToSleep({ background: life.background, lastUsed: life.lastUsed, now: now(), idleMs })) {
+        step(principal, 'sleep')
+        deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not go to sleep: ${String(error)}`) })
+        return
+      }
+      watchIdle(principal)
+    }, Math.max(0, life.lastUsed + idleMs - now()))
+  }
+
+  strikes.onChange((principal) => {
+    const failing = strikes.failing(principal)
+    if (failing !== undefined) {
+      log(`[integration-host] ${principal} is failing: ${failingWords(failing)}`)
+      step(principal, 'fail')
+      watchLapse(principal)
+    } else if (!forgetting) {
+      const life = lifeOf(principal)
+      life.lapseTimer?.()
+      life.lapseTimer = undefined
+      // A clean answer or a lapse with a host up is a host that works; a lapse with none up is a host that waits to be asked, or for the browser to start it.
+      const up = deps.live?.(principal) ?? true
+      step(principal, up ? 'recover' : 'lapse')
+      if (!up && deps.specOf(principal)?.background === true) startBackground(principal).catch(logFailure)
+    }
+    announce(principal)
+  })
+
+  /** Starts a host that has Background execution. When it does not start, the person is told and it is tried again after the retry time. */
+  async function startBackground (principal: Principal): Promise<void> {
+    const life = lifeOf(principal)
+    life.retryTimer?.()
+    life.retryTimer = undefined
+    let reason: string
+    try {
+      const result = await start(principal)
+      if (result.ok) {
+        if (unstarted.delete(principal)) announce(principal)
+        return
+      }
+      if (result.reason === 'unknown') {
+        unstarted.delete(principal)
+        return
+      }
+      reason = `${result.reason}${result.reason === 'failed' && result.detail !== undefined ? ` (${result.detail})` : ''}`
+      if (!RETRIED.has(result.reason)) {
+        if (unstarted.delete(principal)) announce(principal)
+        log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
+        return
+      }
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error)
+    }
+    log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
+    if (!unstarted.has(principal)) {
+      unstarted.add(principal)
+      announce(principal)
+    }
+    const current = lives.get(principal) ?? life
+    current.retryTimer = setTimer(() => {
+      current.retryTimer = undefined
+      if (!lives.has(principal) || deps.specOf(principal)?.background !== true || deps.live?.(principal) === true) {
+        if (unstarted.delete(principal)) announce(principal)
+        return
+      }
+      startBackground(principal).catch(logFailure)
+    }, RETRY_AFTER_MS)
+  }
+
+  async function start (principal: Principal): Promise<AcquireResult> {
+    launched = true
+    const life = lifeOf(principal)
+    life.lastUsed = now()
+    step(principal, 'ask')
+    let result: AcquireResult
+    try {
+      result = await deps.pool.acquire(principal, () => {
+        const spec = deps.specOf(principal)
+        if (spec !== null) life.background = spec.background
+        return spec
+      })
+    } catch (error) {
+      step(principal, 'exit')
+      throw error
+    }
+    if (result.ok) {
+      refusals.delete(principal)
+      step(principal, 'up')
+      watchIdle(principal)
+    } else {
+      if (result.reason === 'unknown') lives.delete(principal)
+      else step(principal, 'exit')
+      if (result.reason === 'at-capacity') refusals.set(principal, result.reason)
+      announce(principal)
+    }
+    return result
+  }
+
+  return {
+    start,
+    async launch () {
+      launched = true
+      const specs = deps.installed().flatMap((principal) => deps.specOf(principal) ?? [])
+      for (const principal of wakesAtLaunch(specs)) await startBackground(principal)
+    },
+    async applyBackground (principal) {
+      if (applying.has(principal)) return
+      applying.add(principal)
+      try {
+        if (deps.live?.(principal) ?? lives.has(principal)) {
+          const life = lifeOf(principal)
+          stopTimer(life)
+          step(principal, 'sleep')
+          try {
+            await deps.pool.sleep(principal)
+          } catch (error) {
+            log(`[integration-host] ${principal} did not stop for its new background setting: ${String(error)}`)
+          }
+        }
+      } finally {
+        applying.delete(principal)
+      }
+      if (launched && deps.specOf(principal)?.background === true && strikes.failing(principal) === undefined) await startBackground(principal)
+    },
+    onEvent (principal, event) {
+      switch (event.kind) {
+        case 'up':
+          step(principal, 'up')
+          // A host the supervisor started again after a crash was not asked for by a call, and still sleeps once it goes unused.
+          watchIdle(principal)
+          return
+        case 'exit':
+          stopTimer(lifeOf(principal))
+          step(principal, 'exit')
+          return
+        case 'down':
+          // A host that was put to sleep, or ended, is not a crash; only one the supervisor will start again is.
+          if (!event.restarting) return
+          step(principal, 'crash')
+          if (strikes.record(principal, 'crash') !== undefined) {
+            // Starting it again and again would not help: it waits to be asked for, and the router lets a call through in time.
+            deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not stop starting: ${String(error)}`) })
+          }
+          return
+      }
+    },
+    stateOf: (principal) => strikes.failing(principal) === undefined ? lives.get(principal)?.state ?? 'idle' : 'failed',
+    failing: (principal) => strikes.failing(principal),
+    skipped: (principal) => strikes.skipped(principal),
+    conditionOf (principal) {
+      const failing = strikes.failing(principal)
+      if (failing !== undefined) return { status: 'failing', reason: failingWords(failing), since: failing.since, strikes: failing.strikes }
+      if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
+      if (refusals.get(principal) === 'at-capacity') return { status: 'needs-setup', reason: TOO_MANY }
+      return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED } : undefined
+    },
+    refusalOf: (principal) => refusals.get(principal),
+    strike (principal, kind, reason) {
+      if (!isIntegration(principal)) return
+      log(`[integration-host] ${principal}: ${reason}`)
+      strikes.record(principal, kind)
+    },
+    backgroundEnded (principal, failure) {
+      if (!isIntegration(principal)) return
+      log(`[integration-host] ${principal}: its background run ended${failure === undefined ? '' : ` (${failure})`}`)
+      if (strikes.record(principal, 'crash') !== undefined) {
+        // Starting it again and again would not help: the host leaves, and the router lets a call through in time.
+        deps.pool.sleep(principal).catch((error: unknown) => { log(`[integration-host] ${principal} did not stop its background run: ${String(error)}`) })
+      }
+    },
+    outcomes: {
+      asked: (id) => !isIntegration(id) || strikes.asked(id),
+      answered: (id) => { if (isIntegration(id)) strikes.clean(id) },
+      missed: (id, askedAt) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt) }
+    },
+    states: () => new Map([...lives].map(([principal, life]) => [principal, strikes.failing(principal) === undefined ? life.state : 'failed'])),
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    forget (principal) {
+      // First, because the strikes tell the listener above, which would make a record for a host that is gone.
+      forgetting = true
+      try {
+        strikes.forget(principal)
+      } finally {
+        forgetting = false
+      }
+      const life = lives.get(principal)
+      if (life !== undefined) stopAll(life)
+      lives.delete(principal)
+      refusals.delete(principal)
+      unstarted.delete(principal)
+      announce(principal)
+    },
+    shutdown () {
+      for (const life of lives.values()) stopAll(life)
+    }
+  }
+}

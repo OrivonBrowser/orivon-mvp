@@ -487,3 +487,46 @@ describe('a one-list type (data gathering)', () => {
     expect(entriesOfType(removed, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
   })
 })
+
+describe('a placeholder (the place of a record type no source gathers yet)', () => {
+  const place = (key: string) => builtIn(`no-source-${key}`, 'data-gathering', key, { state: 'off', placeholder: true })
+  const listOf = (entries: readonly IntegrationEntry[]): string[] => entriesOfType(entries, 'data-gathering').map((entry) => entry.name)
+  const gathering = (id: string, records: readonly string[]): Integration => ({ type: 'data-gathering', id, name: id.toUpperCase(), records })
+  const start = (): readonly IntegrationEntry[] => seeded(
+    builtIn('node', 'data-gathering', 'ipfs', { position: 0 }),
+    builtIn('https', 'data-gathering', 'https', { position: 1 }),
+    place('arw'),
+    place('magnet')
+  )
+
+  it('is a built-in row of its key that starts Off, after the other rows, and carries its mark', () => {
+    expect(listOf(start())).toEqual(['NODE', 'HTTPS', 'NO-SOURCE-ARW', 'NO-SOURCE-MAGNET'])
+    expect(entriesOf(start(), 'data-gathering', 'arw')[0]).toMatchObject({ builtIn: true, state: 'off', placeholder: true })
+  })
+
+  it('moves like any row of the list, and keeps its place when other rows move', () => {
+    const moved = accepted(moveInList(start(), { id: 'builtin:no-source-arw', key: 'arw' }, 1))
+    expect(listOf(moved)).toEqual(['NODE', 'NO-SOURCE-ARW', 'HTTPS', 'NO-SOURCE-MAGNET'])
+    expect(listOf(accepted(moveInList(moved, { id: 'builtin:node', key: 'ipfs' }, 3)))).toEqual(['NO-SOURCE-ARW', 'HTTPS', 'NO-SOURCE-MAGNET', 'NODE'])
+  })
+
+  it('cannot be switched, so nothing can make it a source', () => {
+    for (const state of ['on', 'ask', 'off'] as const) {
+      expect(setState(start(), { id: 'builtin:no-source-arw', key: 'arw' }, state)).toEqual({ ok: false, reason: 'not-switchable' })
+    }
+  })
+
+  it('stays Off when a key goes back to its built-ins', () => {
+    const entries = accepted(add(start(), installed(gathering('mine', ['arw']), 'arw')))
+    const back = accepted(backToBuiltIn(entries, 'data-gathering', 'arw'))
+    expect(entriesOf(back, 'data-gathering', 'arw').map((entry) => `${entry.name}:${entry.state}`)).toEqual(['NO-SOURCE-ARW:off', 'MINE:on'])
+  })
+
+  it('is followed by the first source of its type, which lands right after it and leaves the other rows alone', () => {
+    const moved = accepted(moveInList(start(), { id: 'builtin:no-source-arw', key: 'arw' }, 1))
+    const after = accepted(add(moved, installed(gathering('mine', ['arw']), 'arw')))
+    expect(listOf(after)).toEqual(['NODE', 'NO-SOURCE-ARW', 'MINE', 'HTTPS', 'NO-SOURCE-MAGNET'])
+    expect(listOf(accepted(removeIntegration(after, installedId('mine'))))).toEqual(listOf(moved))
+  })
+})
+

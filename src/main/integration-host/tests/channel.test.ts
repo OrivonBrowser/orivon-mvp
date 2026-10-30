@@ -96,6 +96,21 @@ describe('a call to the integration', () => {
     expect(r.strikes).toHaveLength(2)
   })
 
+  it('hears that the background instance of a component ended, with the failure it ended in or with none', () => {
+    const r = rig()
+    r.channel.receive({ type: 'background-ended', failure: 'timeout' })
+    r.channel.receive({ type: 'background-ended' })
+    expect(r.backgroundEnds).toEqual(['timeout', undefined])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('strikes an end of the background instance it cannot read, and does not count it as an ending', () => {
+    const r = rig()
+    r.channel.receive({ type: 'background-ended', failure: 'nonsense' })
+    expect(r.backgroundEnds).toEqual([])
+    expect(r.strikes).toHaveLength(1)
+  })
+
   it('strikes a reply to a call it was never sent, and a message it cannot read, and ignores a duplicate reply', async () => {
     const r = rig()
     const { id, settled } = await ask(r)

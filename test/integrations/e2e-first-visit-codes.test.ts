@@ -15,7 +15,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } 
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { pageValue, savedGrants, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
-import { readRows } from './use-support.js'
+import { leaveBitcoinUnprovided, readRows } from './use-support.js'
 
 const STANDARDS = ['BTC_NET_0_1', 'WEB3_SCORE_0_1']
 
@@ -82,6 +82,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       })
       const running = app
       await stubNativeDialogs(running)
+      await leaveBitcoinUnprovided(running)
       await watchPages(running)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
       if (!listening) throw new Error('the verifier host never reported listening')

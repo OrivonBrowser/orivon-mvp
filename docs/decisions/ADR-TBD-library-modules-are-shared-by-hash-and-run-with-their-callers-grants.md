@@ -70,6 +70,8 @@ the same work, which is what keeps the copy's presence from being observable.
 - A site that is kept, or has been answered, can see from its own server that a declared module was not requested, and so that this
   computer holds a module with that hash; it can declare several hashes to test. This is the cost of not downloading the same
   bytes again, taken only after the person has answered. Before that, and in a private window, nothing differs.
+  *Provisional:* the owner's answer on whether a site the person kept may see a module go unrequested settles it, against spec
+  section 14's sentence that a site cannot learn which libraries the person has.
 - An installed integration's bundle is fetched by a loader that is not offered the store, and its library is kept into the store after
   the pin, so in this build an integration holds its own copy as well as the store's and is asked for the file.
 - The link is never made while a response is being built from the same pinned file: a first load that has to keep the site's own

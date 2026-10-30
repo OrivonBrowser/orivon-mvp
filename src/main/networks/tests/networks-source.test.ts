@@ -6,6 +6,7 @@ import type { NymState } from '../../route/nym-status.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 import { createNetworksSource, isNetworkId, switchSetting } from '../networks-source.js'
 import type { NetworksEnv, ProcessMetric } from '../networks-source.js'
+import type { IntegrationFacts } from '../networks-view.js'
 
 interface Rig {
   readonly env: NetworksEnv
@@ -253,5 +254,33 @@ describe('what wakes a listener', () => {
     r.emit.setting('web3.lightClient')
     r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('the integrations in the view', () => {
+  it('shows an installed integration that fails, and the dot goes amber and back as it recovers', () => {
+    const r = rig()
+    let health: IntegrationFacts['health'] = { status: 'working' }
+    const listeners = new Set<() => void>()
+    const source = createNetworksSource({ ...r.env, integrations: {
+      list: () => [{ id: 'https://x.eth#node', name: 'X node', typeWords: 'Ethereum node', health }],
+      onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+    } })
+    expect(source.view().integrations).toEqual([])
+    const heard = vi.fn()
+    source.onChange(heard)
+    expect(source.dot()).toBe('none')
+    health = { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }
+    for (const listener of listeners) listener()
+    expect(heard).toHaveBeenCalled()
+    expect(source.view().integrations).toEqual([{ id: 'https://x.eth#node', name: 'X node', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad' }])
+    expect(source.dot()).toBe('amber')
+    health = { status: 'working' }
+    for (const listener of listeners) listener()
+    expect(source.dot()).toBe('none')
+  })
+
+  it('draws none when the build keeps no integrations', () => {
+    expect(createNetworksSource(rig().env).view().integrations).toEqual([])
   })
 })

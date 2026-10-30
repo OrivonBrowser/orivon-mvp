@@ -15,7 +15,7 @@
       "words": "Read your Bitcoin balances and history",
       "risk": 2,
       "section": "read",
-      "learns": "the addresses the site asks about",
+      "learns": "the addresses and transactions the site asks about",
       "privacy": "the balance and history of the addresses the site asks about"
     },
     "broadcast": {

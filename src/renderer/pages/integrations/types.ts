@@ -49,9 +49,18 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
 }
 
+/** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
+export interface IntegrationGap {
+  readonly id: string
+  readonly key: string
+  /** Its place among the data-gathering rows, counted as their `order` is. */
+  readonly order: number
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
+  readonly gaps: readonly IntegrationGap[]
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
 }

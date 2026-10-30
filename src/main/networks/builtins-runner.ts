@@ -4,6 +4,7 @@
 
 import { session } from 'electron'
 import { useEngineSource } from '../browsing/search-engines.js'
+import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
 import { engineSourceOver, enginesSignature } from '../integrations/builtins/search.js'
@@ -62,6 +63,8 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
+    hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    nodeCondition: nodeConditions.failingOf,
     onChange: (listener) => {
       const stops = [
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
@@ -69,7 +72,9 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         ipfsNode.onChange(listener),
         swarmNode.onChange(listener),
         nym.onChange(listener),
-        integrations.onChange(listener)
+        integrations.onChange(listener),
+        nodeConditions.onChange(listener),
+        ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {})
       ]
       return () => { for (const stop of stops) stop() }
     }
