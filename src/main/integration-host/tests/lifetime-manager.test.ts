@@ -502,6 +502,25 @@ describe('Background execution switched while the host runs', () => {
     expect(manager.stateOf(principalOf('a'))).toBe('running')
   })
 
+  it('starts a host that is not up when the grant goes on, and not while the integration is failing', async () => {
+    const { manager, pool, background } = rig({ installed: ['a', 'b'] })
+    await manager.launch()
+    background.add('a')
+    background.add('b')
+    for (let miss = 0; miss < 3; miss++) manager.outcomes.missed(principalOf('b'))
+    await manager.applyBackground(principalOf('a'))
+    await manager.applyBackground(principalOf('b'))
+    expect(pool.acquired).toEqual([principalOf('a')])
+    expect(pool.slept).toEqual([])
+  })
+
+  it('starts nothing before the browser has launched its hosts', async () => {
+    const { manager, pool, background } = rig({ installed: ['a'] })
+    background.add('a')
+    await manager.applyBackground(principalOf('a'))
+    expect(pool.acquired).toEqual([])
+  })
+
   it('does nothing for an integration with no host', async () => {
     const { manager, pool } = rig({ installed: ['a'] })
     await manager.applyBackground(principalOf('a'))

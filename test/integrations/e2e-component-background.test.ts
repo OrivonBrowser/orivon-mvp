@@ -31,7 +31,9 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 type Answer = { ok: true, value: unknown } | { ok: false, code: unknown, message: string }
 
-const workersOf = async (app: ElectronApplication): Promise<number> => await seam<number>(app, 'componentWorkers', PRINCIPAL)
+/** The Workers of a component's host; none when no host runs, which the seam reports as an error. */
+const workersAt = async (app: ElectronApplication, principal: string): Promise<number> => await seam<number>(app, 'componentWorkers', principal).catch(() => 0)
+const workersOf = async (app: ElectronApplication): Promise<number> => await workersAt(app, PRINCIPAL)
 
 /** The site with the calculator's declaration asking for Background execution. */
 function backgroundSite (): Record<string, string | Uint8Array> {
@@ -87,7 +89,7 @@ it('a component asking for Background execution is started with the browser and 
 
 const TICK_ORIGIN = `https://${COMPONENT_BACKGROUND_SITE}`
 const TICK = integrationPrincipal(TICK_ORIGIN, 'tick') ?? ''
-const tickWorkers = async (app: ElectronApplication): Promise<number> => await seam<number>(app, 'componentWorkers', TICK)
+const tickWorkers = async (app: ElectronApplication): Promise<number> => await workersAt(app, TICK)
 
 it('a real component whose background run ends is started again after one second and then two, and the third ending makes the integration failing and stops it', async () => {
   await runPhase('component-background-ends', async (record) => {
