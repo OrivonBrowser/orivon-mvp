@@ -32,7 +32,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
-import { ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
+import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
 import { EthServersSource } from './eth-servers-source.js'
@@ -45,6 +45,8 @@ import { installCertificateCheck, installListeningGate } from './session-hooks.j
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createHostAsks, type SourceOf } from './host-asks.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
+import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
@@ -78,7 +80,8 @@ let choiceWorkers: ChoiceWorkers | undefined
 let lightClient: LightClientState = { state: 'off' }
 const logLightClient = lightClientLog()
 let hostDown: string | undefined
-const hostAsks = createHostAsks()
+/** The test networks' light clients ask for a checkpoint each time they start: only while the person has them on, and never in a test build, which asks no server. */
+const hostAsks = createHostAsks(createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url) => await beaconJson(url) }))
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** The node asks being answered, which later asks for the same node share. */
@@ -293,7 +296,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -306,7 +309,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })

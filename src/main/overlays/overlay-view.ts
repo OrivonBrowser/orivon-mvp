@@ -67,6 +67,7 @@ export interface OverlayViewSpec {
 }
 
 function backgroundFor (surface: OverlayDef['surface']): string {
+  if (surface === 'clear') return '#00000000'
   if (surface === 'page') return resolveThemeColor(INTERNAL_PAGE_BACKGROUND)
   return resolveThemeColor(surface === 'menu' ? MENU_POPOVER_BACKGROUND : PANEL_POPOVER_BACKGROUND)
 }

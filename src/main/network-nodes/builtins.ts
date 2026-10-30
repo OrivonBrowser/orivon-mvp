@@ -11,9 +11,12 @@ import type { BuiltinEnvironment } from '../standards/builtin-providers/environm
 import type { CodeProvider } from '../standards/standard-router.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
+import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
+import type { PriceNodeDeps } from './price-node.js'
 
 export const ESPLORA_NODE_ID = 'builtin:esplora'
 export const THORNODE_NODE_ID = 'builtin:thornode'
+export const PRICE_NODE_ID = 'builtin:chainlink-prices'
 
 /** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
 export interface NodeSources {
@@ -26,17 +29,20 @@ export interface NodeSources {
   readonly thornode?: string
 }
 
-export interface NodeEnvironment extends BuiltinEnvironment, NodeSources {
+export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
   /** Told whether the node of the row `rowId` answered or could not; absent, nothing is recorded. */
   readonly report?: (rowId: string) => { readonly answered: () => void, readonly failed: () => void }
 }
 
+/** A node's connection level is Orivon's own, or the one of whichever provider answers `code`'s `group` now, for a node that works through it. */
+export type NodeRating = Pick<ConnectionRating, 'level'> | { readonly follows: { readonly code: string, readonly group: string } }
+
 interface NetworkNode {
   readonly row: NewBuiltIn
   /** The id of the provider that answers for the row, which its connection level and its page are read under. */
   readonly providerId: string
-  readonly rating: Pick<ConnectionRating, 'level'>
+  readonly rating: NodeRating
   readonly create: (env: NodeEnvironment) => CodeProvider
 }
 
@@ -56,7 +62,16 @@ const THORNODE: NetworkNode = {
   create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), endpoint: env.thornode ?? THORNODE_ENDPOINT, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, THORNODE]
+const PRICES: NetworkNode = {
+  providerId: PRICE_PROVIDER_ID,
+  // One row, listed with the Ether price: it answers the Bitcoin price too, and takes the Ethereum node's read for both.
+  row: { builtIn: true, id: PRICE_NODE_ID, type: 'network-node', key: 'ETH_PRICE_0_1', name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], note: 'through your Ethereum node', installedAt: 0 },
+  // The feeds are on the chain, read through the person's Ethereum node, so the price is as well connected as the node that answered.
+  rating: { follows: { code: 'ETH_NET_0_1', group: 'read' } },
+  create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })
+}
+
+export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)
@@ -70,7 +85,7 @@ export const networkNodeRows = (): readonly NewBuiltIn[] => NETWORK_NODES.map((n
 export interface MadeNode {
   readonly rowId: string
   readonly provider: CodeProvider
-  readonly rating: Pick<ConnectionRating, 'level'>
+  readonly rating: NodeRating
 }
 
 export function createNetworkNodes (env: NodeEnvironment): readonly MadeNode[] {

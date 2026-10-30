@@ -234,7 +234,7 @@ describe('the status of a deposit', () => {
     const odd = { ...STATUS, out_txs: [STATUS.out_txs[0], { id: 'x', chain: 'ETH' }, { ...STATUS.out_txs[0], coins: [] }, { ...STATUS.out_txs[0], coins: [{ asset: 'ETH.ETH', amount: 'many' }] }] }
     expect((await rig(() => reply(odd)).client.depositStatus(HASH))?.outTxs).toHaveLength(1)
     const many = { ...STATUS, out_txs: Array.from({ length: 17 }, () => STATUS.out_txs[0]) }
-    expect(await failure(rig(() => reply(many)).client.depositStatus(HASH))).toBe('limit')
+    expect(await failure(rig(() => reply(many)).client.depositStatus(HASH))).toBe('unavailable')
     const bare = { stages: STATUS.stages }
     expect(await rig(() => reply(bare)).client.depositStatus(HASH)).toMatchObject({ plannedOutTxs: [], outTxs: [] })
   })

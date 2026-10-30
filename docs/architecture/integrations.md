@@ -331,8 +331,12 @@ a declaration the site has changed since is refused with that reason.
 **One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
 site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
 
-**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
-removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+**Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
+defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
+If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
+and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
+cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
@@ -429,6 +433,12 @@ What a list does, with no question to the person:
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
   question is drawn. Removing it is allowed.
+- **A turned-off standard keeps its grants,** so that a newer list can turn it back on as it was. Another declaration of the
+  same code is therefore refused while the row is installed ('An integration that defined <code> is installed and turned off
+  by Orivon ...'), whatever the list names: a module that took its place would answer every grant given on the code without a
+  question. The same holds for a code the row's grants also cover: a higher or lower minor of it (at MAJOR 1 or above) and its
+  profiles, and a row whose definition is not in the live registry is held the same way, whatever the list names. Removing
+  the row forgets the grants, and a new MAJOR, or a new MINOR at MAJOR 0, is a new definition.
 - **A newer list that no longer names it** lets the row be switched on and the integration added again.
 
 A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given

@@ -127,11 +127,11 @@ export interface IntegrationBase {
   /** The standard codes this integration calls; each is a grant the person sees at install. */
   readonly uses?: readonly IntegrationUse[]
   /**
-   * A page of the integration, as a path in the site's bundle, that the
-   * browser draws inside the confirmation of an operation this integration
-   * takes part in. The browser draws the frame and the facts around it and
-   * the Confirm button; the page can show device steps and options, and can
-   * reject, but cannot confirm.
+   * A page of an Account, as a path in the site's bundle, that the browser
+   * draws inside the confirmation of an operation that Account signs.
+   * Other integrations are not given a body. The browser draws the frame and
+   * the facts around it and the Reject and Confirm buttons; the page can
+   * show device steps and options, but cannot answer.
    */
   readonly panel?: string
 }

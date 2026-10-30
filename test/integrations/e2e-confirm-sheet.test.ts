@@ -1,0 +1,350 @@
+// The confirmation sheet and the wash behind it, in the running shell. The wash is proven first, with the display's own
+// pointer and keyboard (they pass through the window's view stack, which a debugger's input never does): over an
+// ordinary tab it takes a click, a middle click, a wheel turn and a key, and the page counts none of
+// them, while the same input before and after reaches the page. The sheet is then driven as a person drives it: its
+// real buttons, after its guard, twice at high risk.
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.js'
+import {
+  askAnchored, anchoredResults, askConfirm, confirmGone, confirmResults, failConfirm, finishConfirm, inputListeners, pressConfirm, pressConfirmOnce, pressReject, readConfirm,
+  setCover, setLoadingCover, tabCentre, useDisplayInputOn, waitConfirm
+} from '../support/confirm-support.js'
+import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
+import type { FixtureServer } from '../support/qa-helpers.js'
+import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+
+const E2E_TIMEOUT_MS = 180_000
+const servers: FixtureServer[] = []
+
+afterAll(async () => {
+  for (const server of servers) await server.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** A page that counts what it hears, by kind. */
+const COUNTING_PAGE = `<!doctype html><meta charset="utf-8"><title>Counting page</title>
+<body style="margin:0;height:100vh;font:16px sans-serif"><h1>Counting page</h1>
+<script>
+window.__seen = {}
+for (const kind of ['mousedown', 'mouseup', 'click', 'auxclick', 'wheel', 'keydown', 'keyup']) {
+  window.addEventListener(kind, () => { window.__seen[kind] = (window.__seen[kind] || 0) + 1 }, true)
+}
+</script></body>`
+
+async function serveCountingPage (): Promise<string> {
+  const server = await startServer((_request, response) => { html(response, COUNTING_PAGE) })
+  servers.push(server)
+  return server.origin
+}
+
+const heard = async (page: Page): Promise<Record<string, number>> => await page.evaluate(() => ({ ...(window as unknown as { __seen: Record<string, number> }).__seen }))
+
+it.skipIf(!underVirtualDisplay())('the wash over a tab takes the click, the middle click, the wheel and the keys, and the page hears none of them', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+    const centre = await tabCentre(app)
+
+    // The same input reaches the page when nothing covers it, so the count below can tell.
+    useDisplayInputOn(centre)
+    expect(await waitFor(async () => { const seen = await heard(page); return (seen['click'] ?? 0) >= 1 && (seen['auxclick'] ?? 0) >= 1 && (seen['wheel'] ?? 0) >= 1 && (seen['keydown'] ?? 0) >= 1 })).toBe(true)
+    const before = await heard(page)
+    const idle = await inputListeners(app, origin)
+
+    await setCover(app, true)
+    expect(await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover'))).toBe(true)
+    // Its page has loaded and reported itself drawn, and the tab's page now drops what is sent to it.
+    await delay(1_000)
+    expect(await inputListeners(app, origin)).toEqual({ keys: idle.keys + 1, mouse: idle.mouse + 1 })
+
+    useDisplayInputOn(centre)
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await heard(page)).toEqual(before)
+
+    await setCover(app, false)
+    expect(await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-cover')))).toBe(true)
+    expect(await inputListeners(app, origin)).toEqual(idle)
+    await focusWebContents(app, page.url())
+    useDisplayInputOn(centre)
+    expect(await waitFor(async () => { const seen = await heard(page); return (seen['click'] ?? 0) > (before['click'] ?? 0) && (seen['keydown'] ?? 0) > (before['keydown'] ?? 0) })).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+const HIGH: ConfirmSpec = {
+  asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
+  verb: 'send 0.50 ETH',
+  code: 'ETH_0_1',
+  facts: {
+    headline: 'Send 0.50 ETH to 0x12ab...90ef',
+    rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Memo', value: 'Looks like a normal line\nSECOND LINE', payload: true }],
+    chips: [{ kind: 'danger', text: 'New address' }]
+  },
+  operationScore: { level: 3, provider: 'Attila' },
+  risk: 'high',
+  body: { kind: 'shell' }
+}
+const LOW: ConfirmSpec = { ...HIGH, risk: 'low', verb: 'sign a message', facts: { headline: 'Sign a message', rows: [], chips: [] }, operationScore: 'not rated' }
+
+const coverShown = async (app: ElectronApplication): Promise<boolean> => await popoverShown(app, 'overlay=confirm-cover')
+
+it('the sheet draws the asker, the facts and the buttons over a dimmed page, signs only on a pair of presses at high risk, and gives the page back', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+    const idle = await inputListeners(app, origin)
+    const n = await askConfirm(app, HIGH)
+
+    // A press inside the guard answers nothing.
+    const sheet = await waitConfirm(app, false)
+    await sheet.locator('.cs-confirm').click({ force: true, timeout: 5_000 })
+    await sheet.locator('.cs-reject').click({ force: true, timeout: 5_000 })
+    await waitConfirm(app)
+    expect(await confirmResults(app)).toEqual([])
+
+    const said = await readConfirm(sheet)
+    expect(said.asker).toContain('bisq.eth')
+    expect(said.asker).toContain('L4')
+    expect(said.asks).toBe('asks you to send 0.50 ETH')
+    expect(said.operation).toBe('Operation L3 (Attila)')
+    expect(said.headline).toBe('Send 0.50 ETH to 0x12ab...90ef')
+    expect(said.risk).toBe('High risk')
+    expect(said.shellRows).toEqual(['Network: Ethereum'])
+    expect(said.payloadRows).toEqual(['Memo: Looks like a normal line SECOND LINE'])
+    expect(said.chips).toEqual(['New address'])
+    expect(said.note).toContain('Only Reject and Confirm')
+    expect(said.confirm).toBe('Sign (press twice)')
+    expect(said.bodyTitle).toBe('Details')
+
+    // The page behind is dimmed and takes nothing from the display's pointer or keys.
+    expect(await waitFor(async () => await coverShown(app))).toBe(true)
+    expect(await waitFor(async () => { const now = await inputListeners(app, origin); return now.keys === idle.keys + 1 && now.mouse === idle.mouse + 1 })).toBe(true)
+    if (underVirtualDisplay()) {
+      const before = await heard(page)
+      useDisplayInputOn(await tabCentre(app))
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await heard(page)).toEqual(before)
+      await waitConfirm(app)
+    }
+
+    // One press of the pair says so, and is forgotten when the second does not come.
+    await pressConfirmOnce(sheet)
+    await sheet.waitForSelector('.cs-confirm.pressed')
+    expect((await readConfirm(sheet)).confirm).toBe('Press again to sign')
+    expect(await confirmResults(app)).toEqual([])
+    await sheet.waitForSelector('.cs-confirm:not(.pressed)', { timeout: 5_000 })
+    expect((await readConfirm(sheet)).confirm).toBe('Sign (press twice)')
+    expect(await confirmResults(app)).toEqual([])
+
+    await pressConfirm(sheet)
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['confirm'])
+    // Signed is not done: the sheet stays up, waiting on the account.
+    await sheet.waitForSelector('.cs[data-phase="waiting"]')
+    expect(await confirmGone(app)).toBe(false)
+    expect(await coverShown(app)).toBe(true)
+    // Escape does not take a sheet whose answer is given off the screen while the account signs.
+    await sheet.keyboard.press('Escape')
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await confirmGone(app)).toBe(false)
+    expect(await coverShown(app)).toBe(true)
+
+    await failConfirm(app, n, 'No device')
+    await sheet.waitForSelector('.cs[data-phase="failed"]')
+    expect(await sheet.locator('.cs-failure').textContent()).toContain('No device')
+    await sheet.locator('.cs-close').click()
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+    expect(await inputListeners(app, origin)).toEqual(idle)
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('a low-risk sheet signs on one press, Reject answers reject, and two sheets of a tab share one wash and a third party cover stays out', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+
+    const first = await askConfirm(app, LOW)
+    await askConfirm(app, HIGH)
+    const sheet = await waitConfirm(app)
+    expect((await readConfirm(sheet)).headline).toBe('Sign a message')
+
+    // Another cover asked meanwhile ends without showing: the sheet and the wash stay.
+    await setLoadingCover(app, true)
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await popoverShown(app, 'overlay=loading-screen')).toBe(false)
+    expect(await confirmGone(app)).toBe(false)
+    expect(await coverShown(app)).toBe(true)
+
+    await pressConfirm(sheet)
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    await finishConfirm(app, first)
+
+    // The next sheet of the tab comes up under the same wash, which never went.
+    const next = await waitConfirm(app)
+    expect(await waitFor(async () => (await readConfirm(next)).headline === 'Send 0.50 ETH to 0x12ab...90ef')).toBe(true)
+    expect(await coverShown(app)).toBe(true)
+    await waitConfirm(app)
+    await pressReject(next)
+    expect(await waitFor(async () => (await confirmResults(app)).length === 2)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['confirm', 'reject'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+    await setLoadingCover(app, false)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('a navigation of the tab cancels its sheet at once, and Escape on the sheet rejects it', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+
+    await askConfirm(app, HIGH)
+    await waitConfirm(app)
+    await page.evaluate(() => { window.location.href = '/elsewhere' })
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['cancelled'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+
+    await askConfirm(app, HIGH)
+    const sheet = await waitConfirm(app)
+    await sheet.keyboard.press('Escape')
+    expect(await waitFor(async () => (await confirmResults(app)).length === 2)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['cancelled', 'reject'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('a navigation to an ipfs:// address cancels the sheet before the loading screen can show', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+
+    await askConfirm(app, HIGH)
+    await waitConfirm(app)
+    let loadingShown = false
+    const watching = (async () => {
+      while (!(await confirmGone(app))) {
+        if (await popoverShown(app, 'overlay=loading-screen')) loadingShown = true
+        await delay(25)
+      }
+    })()
+    await page.evaluate(() => { window.location.href = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' }).catch(() => {})
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['cancelled'])
+    await watching
+    expect(loadingShown).toBe(false)
+    expect(await waitFor(async () => !(await coverShown(app)))).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('a confirmation with no tab opens a tab of its own to ask on, and answers cancelled when that tab closes', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    // The wallet's activity page itself is proven with the wallet; here the tab the sheet asks on is a new, active one.
+    const tabsBefore = (await tabIds(chrome)).length
+    await askAnchored(app, HIGH, { kind: 'internal' })
+    const sheet = await waitConfirm(app)
+    expect((await readConfirm(sheet)).headline).toBe('Send 0.50 ETH to 0x12ab...90ef')
+    expect((await tabIds(chrome)).length).toBe(tabsBefore + 1)
+    await pressReject(sheet)
+    expect(await waitFor(async () => (await anchoredResults(app)).length === 1)).toBe(true)
+    expect(await anchoredResults(app)).toEqual(['reject'])
+
+    await askAnchored(app, HIGH, { kind: 'internal' })
+    await waitConfirm(app)
+    const { activeId } = await activeTabInfo(chrome)
+    await (chrome as Page).evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, activeId as string)
+    expect(await waitFor(async () => (await anchoredResults(app)).length === 2)).toBe(true)
+    expect(await anchoredResults(app)).toEqual(['reject', 'cancelled'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    expect(chrome.isClosed()).toBe(false)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+interface Box { x: number, y: number, width: number, height: number }
+
+/** Where the wash and the tabs in front are in the window (content coordinates), and the tabs' centres on the screen. */
+async function layoutOf (app: ElectronApplication, origin: string): Promise<{ wash: Box | undefined, tabs: Box[], centres: Array<{ x: number, y: number }> }> {
+  return await app.evaluate(({ BaseWindow }, part) => {
+    const [win] = [...BaseWindow.getAllWindows()].sort((a, b) => a.id - b.id)
+    const content = win?.getContentBounds() ?? { x: 0, y: 0 }
+    const views = (win?.contentView.children ?? []).flatMap((child) => {
+      const url = (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL() ?? ''
+      return child.getVisible() ? [{ url, bounds: child.getBounds() }] : []
+    })
+    const tabs = views.filter((view) => view.url.startsWith(part)).map((view) => view.bounds)
+    return {
+      wash: views.find((view) => view.url.includes('overlay=confirm-cover'))?.bounds,
+      tabs,
+      centres: tabs.map((box) => ({ x: content.x + box.x + box.width / 2, y: content.y + box.y + box.height / 2 }))
+    }
+  }, origin)
+}
+
+it('in a split window the wash lies over both panes, and neither page hears the display', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await visit(app, chrome, `${origin}/a`)
+    await chrome.click('#new-tab')
+    await clickAddressBarRetrying(chrome, `${origin}/b`)
+    expect((await waitForTab(chrome, { address: `${origin}/b` })).ok).toBe(true)
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('split.toggle') })
+    expect(await waitFor(async () => (await layoutOf(app, origin)).tabs.length === 2)).toBe(true)
+    const pages = [`${origin}/a`, `${origin}/b`].map((url) => app.windows().find((candidate) => candidate.url() === url))
+    expect(pages.every((candidate) => candidate !== undefined)).toBe(true)
+
+    await askConfirm(app, HIGH)
+    await waitConfirm(app)
+    expect(await waitFor(async () => (await layoutOf(app, origin)).wash !== undefined)).toBe(true)
+    const { wash, tabs, centres } = await layoutOf(app, origin)
+    const left = Math.min(...tabs.map((box) => box.x))
+    const top = Math.min(...tabs.map((box) => box.y))
+    const right = Math.max(...tabs.map((box) => box.x + box.width))
+    const bottom = Math.max(...tabs.map((box) => box.y + box.height))
+    expect(wash).toBeDefined()
+    expect(wash?.x).toBeLessThanOrEqual(left)
+    expect(wash?.y).toBeLessThanOrEqual(top)
+    expect((wash?.x ?? 0) + (wash?.width ?? 0)).toBeGreaterThanOrEqual(right)
+    expect((wash?.y ?? 0) + (wash?.height ?? 0)).toBeGreaterThanOrEqual(bottom)
+
+    if (underVirtualDisplay()) {
+      const before = await Promise.all(pages.map(async (candidate) => await heard(candidate as Page)))
+      for (const centre of centres) useDisplayInputOn(centre)
+      await delay(ABSENCE_SETTLE_MS)
+      expect(await Promise.all(pages.map(async (candidate) => await heard(candidate as Page)))).toEqual(before)
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)

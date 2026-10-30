@@ -11,7 +11,7 @@ export const THORNODE_ENDPOINT = 'https://thornode.ninerealms.com'
 export const MAX_RESPONSE_BYTES = 1024 * 1024
 /** Time the node gets to answer one request when the call names no deadline. */
 export const ATTEMPT_MS = 12_000
-/** The inbound addresses and the outbound transactions this client keeps; more than the first is not an answer, more than the second is cut. */
+/** The inbound addresses and the outbound transactions this client keeps; more than either is not an answer. */
 export const MAX_INBOUND_ADDRESSES = 64
 export const MAX_OUT_TXS = 16
 /** Digits of an amount: THORChain's units fit in 64 bits, and a product of two of them stays inside 256. */
@@ -19,7 +19,7 @@ const MAX_AMOUNT_DIGITS = 24
 const MAX_SECONDS = 365 * 24 * 3600
 const MAX_BPS = 1_000_000
 
-export type ThornodeFailure = 'invalid' | 'unavailable' | 'limit'
+export type ThornodeFailure = 'invalid' | 'unavailable'
 
 export class ThornodeError extends Error {
   override readonly name = 'ThornodeError'
@@ -266,7 +266,7 @@ function plannedOutOf(value: unknown): PlannedOutTx | undefined {
 function listOf<T>(value: unknown, read: (entry: unknown) => T | undefined, what: string): T[] {
   if (value === undefined || value === null) return []
   if (!Array.isArray(value)) throw unavailable(`the node answered ${what} that is not a list`)
-  if (value.length > MAX_OUT_TXS) throw new ThornodeError('limit', `the node listed more ${what} than the limit`)
+  if (value.length > MAX_OUT_TXS) throw unavailable(`the node listed more ${what} than the limit`)
   return value.map(read).filter((entry): entry is T => entry !== undefined)
 }
 

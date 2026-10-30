@@ -37,6 +37,11 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  'BTC_0_1.getAddresses': 'free',
+  'BTC_0_1.getAddressLists': 'free',
+  'BTC_0_1.buildTransaction': 'free',
+  'BTC_0_1.signTransaction': 'free',
+  'BTC_0_1.signMessage': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',

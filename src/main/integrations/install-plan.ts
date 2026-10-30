@@ -17,7 +17,7 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
-import { governanceRefusals } from './code-governance.js'
+import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -60,7 +60,8 @@ export interface DeclarationContext {
   readonly revocationFor: (subject: RevocationSubject) => string | undefined
 }
 
-function runnableRefusal (declaration: Integration): Refusal | null {
+/** Why this build cannot run the declaration's type in its hosting, or null. */
+export function runnableRefusal (declaration: Integration): Refusal | null {
   const hosting = effectiveHosting(declaration) ?? 'none'
   if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
   // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
@@ -96,6 +97,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
@@ -180,7 +182,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration needs at run time. */
+export function filesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,

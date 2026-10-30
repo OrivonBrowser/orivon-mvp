@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
-import type { ClientLane } from '../light-client/light-client.js'
+import type { CheckpointRenewal, ClientLane, LightClientPace } from '../light-client/light-client.js'
 import { TESTNETS_OFF_REASON } from '../protocol.js'
 import type { EthNetwork, EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
@@ -21,7 +21,7 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
   return { port: 0, lightClient: MAINNET, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
-interface Started { readonly network: EthNetwork, readonly route: ClientLane | undefined, readonly config: LightClientConfig, readonly fetch: WebFetch, readonly report: (message: FromHost) => void }
+interface Started { readonly network: EthNetwork, readonly route: ClientLane | undefined, readonly config: LightClientConfig, readonly fetch: WebFetch, readonly report: (message: FromHost) => void, readonly pace: LightClientPace | undefined, readonly renewal: CheckpointRenewal | undefined }
 
 /** Each light client started answers a balance that names its network and route, so the answer says who gave it. */
 function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, started: Started[], asked: string[], posted: FromHost[] } {
@@ -32,9 +32,9 @@ function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, started: S
     fetch: async () => { throw new Error('no fetch in this test') },
     resolveHost: async () => ['93.184.216.34'],
     post: (message) => { posted.push(message) },
-    startLightClient: (clientConfig, fetch, report, route): LightClient => {
+    startLightClient: (clientConfig, fetch, report, route, pace, renewal): LightClient => {
       const network = clientConfig.network ?? 'mainnet'
-      started.push({ network, route, config: clientConfig, fetch, report })
+      started.push({ network, route, config: clientConfig, fetch, report, pace, renewal })
       const name = `${network}/${route ?? 'direct'}`
       return {
         provider: { request: async () => { asked.push(name); return name } },
@@ -112,6 +112,38 @@ describe('with test networks on', () => {
     expect(asked).toEqual(['sepolia/direct', 'sepolia/direct', 'hoodi/direct'])
   })
 
+  it('lets a test network\'s client ask main for a checkpoint each time it starts, and gives the shared client no way to', async () => {
+    const root = `0x${'44'.repeat(32)}`
+    const { deps, started, posted } = world()
+    const host = await startHost(config({ ethTestnets: ON }), deps)
+    running.push(host)
+    await read(host, 'sepolia')
+    await read(host, 'hoodi')
+    expect(started[0]?.renewal, 'the shared client keeps the checkpoint it was started with').toBeUndefined()
+
+    const first = started[1]?.renewal?.()
+    expect(posted).toEqual([{ type: 'checkpoint-wanted', id: 1, network: 'sepolia' }])
+    host.checkpointGiven({ type: 'checkpoint-given', id: 1, root })
+    expect(await first).toBe(root)
+
+    const again = started[1]?.renewal?.()
+    const other = started[2]?.renewal?.()
+    expect(posted.slice(1)).toEqual([{ type: 'checkpoint-wanted', id: 2, network: 'sepolia' }, { type: 'checkpoint-wanted', id: 3, network: 'hoodi' }])
+    host.checkpointGiven({ type: 'checkpoint-given', id: 3, root })
+    host.checkpointGiven({ type: 'checkpoint-given', id: 2 })
+    expect(await other, 'an answer is for the question it names').toBe(root)
+    expect(await again, 'main had none to give').toBeUndefined()
+  })
+
+  it('tries a failed test network client again within half a minute, which the shared client does not', async () => {
+    const { deps, started } = world()
+    const host = await startHost(config({ ethTestnets: ON }), deps)
+    running.push(host)
+    await read(host, 'hoodi')
+    expect(started[0]?.pace?.maxRetryMs).toBeUndefined()
+    expect(started[1]?.pace?.maxRetryMs).toBe(30_000)
+  })
+
   it('answers a mainnet read from the shared client, leaving the test networks asleep', async () => {
     const { deps, started } = world()
     const host = await startHost(config({ ethTestnets: ON }), deps)
@@ -154,6 +186,7 @@ describe('with test networks on', () => {
     expect(await read(host, 'sepolia', 'socks5')).toMatchObject({ result: 'sepolia/socks5' })
     expect(await read(host, 'sepolia', 'nym')).toMatchObject({ result: 'sepolia/nym' })
     expect(started.map(({ network, route }) => `${network}/${route ?? 'direct'}`)).toEqual(['mainnet/direct', 'sepolia/nym', 'sepolia/socks5'])
+    expect(started.map(({ renewal }) => renewal), 'a tunnel\'s client keeps its config\'s checkpoint: the ask carries no route').toEqual([undefined, undefined, undefined])
     await started[1]?.fetch('https://sepolia-rpc.example/', { method: 'POST', body: '{}' })
     expect(routed).toHaveBeenCalledTimes(1)
     expect(asked).toEqual(['sepolia/nym', 'sepolia/socks5', 'sepolia/nym'])

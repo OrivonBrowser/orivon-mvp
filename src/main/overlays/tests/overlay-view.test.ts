@@ -42,7 +42,7 @@ vi.mock('../../shell/context-menu.js', () => ({ showContextMenu: (...args: unkno
 const { createOverlayView, overlayUrl } = await import('../overlay-view.js')
 
 const PORT = { ready: vi.fn(), request: vi.fn(), size: vi.fn(), close: vi.fn() }
-const spec = (surface: 'panel' | 'menu' | 'page' = 'panel'): Parameters<typeof createOverlayView>[0] =>
+const spec = (surface: 'panel' | 'menu' | 'page' | 'clear' = 'panel'): Parameters<typeof createOverlayView>[0] =>
   ({ dirname: '/app/out/main', def: { name: 'demo', surface }, port: PORT, onBlur: vi.fn(), onTake: vi.fn(), onFocus: vi.fn(), onGone: vi.fn() })
 
 afterEach(() => { calls.length = 0; theme.dark = false })
@@ -73,6 +73,15 @@ describe('createOverlayView', () => {
     theme.dark = true
     createOverlayView(spec('page'))
     expect(calls[0]).toBe('background:#17181c')
+  })
+
+  it('takes no colour at all on the clear surface, in either theme: its page paints what lies over the view under it', () => {
+    createOverlayView(spec('clear'))
+    expect(calls[0]).toBe('background:#00000000')
+    calls.length = 0
+    theme.dark = true
+    createOverlayView(spec('clear'))
+    expect(calls[0]).toBe('background:#00000000')
   })
 
   it('is sandboxed, isolated, in the shell partition, and told its own exact address', () => {

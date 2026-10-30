@@ -46,6 +46,7 @@ type Answers = (url: string) => { body: string, status: number } | Error | undef
 
 function rig (answers: Answers, overrides: Partial<Parameters<typeof createThornodeProvider>[0]> = {}) {
   const requests: string[] = []
+  const inits: Array<RequestInit | undefined> = []
   const report = { answered: vi.fn(), failed: vi.fn() }
   const provider = createThornodeProvider({
     now: () => NOW,
@@ -55,8 +56,9 @@ function rig (answers: Answers, overrides: Partial<Parameters<typeof createThorn
     mayServeTunnelSite: () => true,
     endpoint: ENDPOINT,
     report,
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       requests.push(url)
+      inits.push(init)
       const answer = answers(url)
       if (answer === undefined) return new Response('not found', { status: 404 })
       if (answer instanceof Error) throw answer
@@ -65,7 +67,7 @@ function rig (answers: Answers, overrides: Partial<Parameters<typeof createThorn
     ...overrides
   })
   const call = async (fn: string, ...args: unknown[]): Promise<unknown> => await provider.call('THORNODE_NET_0_1', fn, args, ctx)
-  return { provider, call, requests, report }
+  return { provider, call, requests, inits, report }
 }
 
 const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? String(error))
@@ -150,6 +152,13 @@ describe('THORNODE_NET_0_1 over THORNode', () => {
     const redirect = rig(() => ({ body: '', status: 302 }))
     expect(await code(redirect.call('inboundAddresses'))).toBe('unavailable')
     expect(redirect.requests).toEqual([`${ENDPOINT}/thorchain/inbound_addresses`])
+    expect(redirect.inits.map((init) => init?.redirect)).toEqual(['manual'])
+  })
+
+  it('refuses a redirect the fetch reports as an opaque one, and the failure counts against the node', async () => {
+    const opaque = rig(ok, { fetch: async () => ({ status: 0, type: 'opaqueredirect', ok: false, body: null }) as unknown as Response })
+    expect(await code(opaque.call('inboundAddresses'))).toBe('unavailable')
+    expect(opaque.report.failed).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -193,12 +202,13 @@ describe('the THORChain node as a built-in', () => {
     mayServeTunnelSite: () => true,
     esplora: ['https://esplora.test/api'],
     thornode: ENDPOINT,
+    callInternal: async () => { throw new Error('the THORChain node makes no nested call') },
     fetchFor: (name) => async (url) => { requested.push(`${name} ${url}`); return new Response(JSON.stringify([VAULT])) },
     ...overrides
   })
 
   it('is a row of the Network nodes list beside the Bitcoin one, keyed THORNODE_NET_0_1', () => {
-    expect(NETWORK_NODES).toHaveLength(2)
+    expect(NETWORK_NODES).toHaveLength(3)
     expect(NETWORK_NODE_PROVIDERS).toMatchObject({ [THORNODE_NODE_ID]: THORNODE_PROVIDER_ID })
     expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:thornode', type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (ninerealms)', provides: ['THORNODE_NET_0_1'], installedAt: 0 })
     expect(isNetworkNodeRow(THORNODE_NODE_ID)).toBe(true)

@@ -1,0 +1,57 @@
+// The Address lists the Bitcoin code ships: native segwit (BIP-84) as the default and taproot (BIP-86), each for
+// mainnet, testnet and regtest. A list is a path template and the `format` the Crypto reads to pick the encoding.
+import type { DerivationListInfo } from '../address-list.js'
+import type { BtcNetwork } from './btc-address.js'
+import { PURPOSE_OF_KIND, coinOf } from './btc-paths.js'
+
+export const BTC_CODE = 'BTC_0_1'
+
+export type BtcKind = 'p2wpkh' | 'p2tr'
+
+export interface BtcFormat {
+  readonly kind: BtcKind
+  readonly network: BtcNetwork
+}
+
+/** `p2wpkh` for mainnet, `p2tr-regtest` for a taproot list on regtest. */
+export function formatText (format: BtcFormat): string {
+  return format.network === 'mainnet' ? format.kind : `${format.kind}-${format.network}`
+}
+
+export function parseFormat (text: string | undefined): BtcFormat | null {
+  if (text === undefined) return null
+  const [kind, network, ...extra] = text.split('-')
+  if ((kind !== 'p2wpkh' && kind !== 'p2tr') || extra.length > 0) return null
+  if (network === undefined) return { kind, network: 'mainnet' }
+  return network === 'testnet' || network === 'regtest' ? { kind, network } : null
+}
+
+interface ListShape extends BtcFormat {
+  readonly key: string
+  readonly label: string
+}
+
+const SHAPES: readonly ListShape[] = [
+  { key: 'btc-bip84', label: 'Bitcoin Native SegWit (bc1q)', kind: 'p2wpkh', network: 'mainnet' },
+  { key: 'btc-bip86', label: 'Bitcoin Taproot (bc1p)', kind: 'p2tr', network: 'mainnet' },
+  { key: 'btc-bip84-testnet', label: 'Bitcoin Testnet Native SegWit (tb1q)', kind: 'p2wpkh', network: 'testnet' },
+  { key: 'btc-bip86-testnet', label: 'Bitcoin Testnet Taproot (tb1p)', kind: 'p2tr', network: 'testnet' },
+  { key: 'btc-bip84-regtest', label: 'Bitcoin Regtest Native SegWit (bcrt1q)', kind: 'p2wpkh', network: 'regtest' },
+  { key: 'btc-bip86-regtest', label: 'Bitcoin Regtest Taproot (bcrt1p)', kind: 'p2tr', network: 'regtest' }
+]
+
+/**
+ * The lists, each deriving the receiving chain of its first account. Change addresses are the same account's chain 1,
+ * which the Crypto reaches itself when it builds a transaction.
+ */
+export const BTC_ADDRESS_LISTS: readonly DerivationListInfo[] = SHAPES.map((shape) => ({
+  id: `builtin:${shape.key}`,
+  code: BTC_CODE,
+  label: shape.label,
+  kind: 'derivation',
+  pathTemplate: `m/${String(PURPOSE_OF_KIND[shape.kind])}'/${String(coinOf(shape.network))}'/0'/0/{i}`,
+  format: formatText(shape)
+}))
+
+/** The list a new wallet uses for the code: native segwit on mainnet. */
+export const BTC_DEFAULT_LIST_ID = 'builtin:btc-bip84'
