@@ -21,6 +21,12 @@ export interface ComponentCallContext {
   readonly remainingMs: number
 }
 
+/** Where the files of one library a component links are: the same two addresses a component's own output has. */
+export interface ComponentLibrary {
+  readonly glue: string
+  readonly base: string
+}
+
 /** `role`: `provider` serves calls; `background` runs the component's `background.run`, sharing nothing with it but the files. */
 export interface ComponentStart {
   readonly type: 'integration-component'
@@ -31,6 +37,8 @@ export interface ComponentStart {
   readonly base: string
   /** Whether the component's type holds its egress grant now, which is the only thing that lets its glue name sockets and gives it any. */
   readonly egress: boolean
+  /** The libraries the site declares, by the id it declares them under (`lib.<name>@<semver>`); the component links those its glue imports. */
+  readonly libraries?: Readonly<Record<string, ComponentLibrary>>
 }
 
 export interface ComponentCall {

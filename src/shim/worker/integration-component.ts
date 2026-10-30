@@ -11,6 +11,7 @@ import { InputStream, OutputStream } from '../wasi-p2/io.js'
 import { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, callExport, instantiateReactor, unmarkedAsyncImports } from '../wasi-p2/run.js'
 import type { Instantiate } from '../wasi-p2/run.js'
 import { isComponentFailure } from './integration-component-protocol.js'
+import { linkLibraries } from './integration-libraries.js'
 import type { ComponentCall, ComponentFailure, ComponentOutcome, ComponentStart, FromComponent, NetValue, ToComponent } from './integration-component-protocol.js'
 import type { WitValue } from './integration-value.js'
 import { createSocketBinding, valueOf } from './socket-binding.js'
@@ -53,17 +54,19 @@ async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, u
   const unmarked = unmarkedAsyncImports(text, true)
   if (unmarked.length > 0) throw new Error(`its glue lowers ${unmarked.join(', ')} synchronously, and this host answers them asynchronously`)
   const instantiate = await deps.loadGlue(start.glue, text)
+  const host = componentImports({
+    fs: deps.fs,
+    sockets: start.egress ? createSocketBinding(net) : false,
+    preopens: { '/': VIRTUAL_ROOT },
+    args: [],
+    env: {},
+    stdin: new InputStream(async () => new Uint8Array(0)),
+    stdout: new OutputStream(async () => {}),
+    stderr: new OutputStream(async () => {})
+  })
   const imports = {
-    ...componentImports({
-      fs: deps.fs,
-      sockets: start.egress ? createSocketBinding(net) : false,
-      preopens: { '/': VIRTUAL_ROOT },
-      args: [],
-      env: {},
-      stdin: new InputStream(async () => new Uint8Array(0)),
-      stdout: new OutputStream(async () => {}),
-      stderr: new OutputStream(async () => {})
-    }),
+    ...host,
+    ...await linkLibraries(text, start.libraries ?? {}, deps, host),
     [REACTOR_IMPORT]: {
       call: async (code: string, fn: string, args: readonly WitValue[], serving: bigint | number | undefined): Promise<WitValue> => {
         const outcome = await uses({ code, function: fn, args, serving: serving === undefined ? undefined : Number(serving) })
