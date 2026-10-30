@@ -103,17 +103,46 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined)
   })
 
-  it('answers every read function of the module, and no broadcast', () => {
+  it('answers every read function of the module and its broadcast', () => {
     const module = registry.lookup('ETH_NET_0_1')
-    const reads = Object.entries(module?.functions ?? {}).filter(([, spec]) => spec.group === 'read').map(([name]) => name)
-    expect(new Set([...table.map((row) => row.fn), 'call'])).toEqual(new Set(reads))
+    const answered = Object.entries(module?.functions ?? {}).filter(([, spec]) => spec.group === 'read' || spec.group === 'broadcast').map(([name]) => name)
+    expect(new Set([...table.map((row) => row.fn), 'call', 'sendRawTransaction'])).toEqual(new Set(answered))
   })
 
-  it('answers a broadcast unavailable: this provider is read only', async () => {
-    const verifier = verifierOf()
-    const provider = createEthNetProvider(verifier, env)
-    expect(await failure(provider.call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])], ctx))).toBe('unavailable')
-    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
+  describe('sendRawTransaction', () => {
+    const RAW = new Uint8Array([0x02, 0xf8, 0x01])
+    const sendWith = (verifier: ReturnType<typeof verifierOf>): Promise<unknown> => createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'sendRawTransaction', [RAW], ctx)
+    const answerWith = (reply: EthRpcReply): Promise<string> => failure(sendWith(verifierOf({ verifierEthRpc: vi.fn(async () => reply) })))
+
+    it('asks the host once for eth_sendRawTransaction with the raw bytes as hex, and answers the hash', async () => {
+      const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok(HASH)) })
+      const value = await sendWith(verifier)
+      expect(value).toBe(HASH)
+      expect(declaredShape('sendRawTransaction', value)).toBe(true)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal)
+    })
+
+    it('is invalid when the network refused the transaction or the host refused the request', async () => {
+      expect(await answerWith({ ok: false, failure: 'rejected', reason: 'the server refused the transaction (code -32000)' })).toBe('invalid')
+      expect(await answerWith(refused('eth_sendRawTransaction: the raw transaction is not valid'))).toBe('invalid')
+    })
+
+    it('is unavailable only when the host says nothing was sent, so no other provider can send it twice', async () => {
+      expect(await answerWith({ ok: false, failure: 'unavailable', reason: 'the light client is switched off' })).toBe('unavailable')
+    })
+
+    it('is a timeout when the transaction may have reached the network, or the host did not answer', async () => {
+      expect(await answerWith({ ok: false, failure: 'undetermined', reason: 'the server did not answer in time' })).toBe('timeout')
+      expect(await answerWith({ ok: false, failure: 'failed', reason: 'x' })).toBe('timeout')
+      expect(await answerWith({ ok: false, failure: 'unverifiable', reason: 'x' })).toBe('timeout')
+      expect(await failure(sendWith(verifierOf({ verifierEthRpc: vi.fn(async () => { throw new Error('the verifier host did not answer') }) })))).toBe('timeout')
+    })
+
+    it('is invalid when the host answers something that is not a hash', async () => {
+      expect(await answerWith(ok(7))).toBe('invalid')
+      expect(await answerWith(ok(null))).toBe('invalid')
+    })
   })
 
   it('answers call with the data, the revert or the unfollowed lookup, exactly one of them', async () => {
@@ -258,6 +287,7 @@ describe('an installed app on a tunnel', () => {
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
+      ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
       ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
       ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
       ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]

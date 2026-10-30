@@ -97,7 +97,7 @@ describe('the verifier subsystem and the load order', () => {
     const reason = (): string => { const state = ipfsNodeState(); return state.state === 'off' ? state.reason ?? '' : '' }
     expect(reason()).toContain('public gateways')
     order = setMode(order, 'ipfs-gateways', 'ask')
-    launched.loadOrderSettingChanged()
+    launched.loadOrderChanged()
     expect(reason()).toContain(LOAD_ORDER_PLACE.words)
     expect(reason()).not.toContain('public gateways')
   })
@@ -115,45 +115,45 @@ describe('the verifier subsystem and the load order', () => {
     const sentOrders = (): unknown[] => (forks()[0]?.sent as Array<{ type: string }>).filter((message) => message.type === 'load-order')
 
     it('puts the host to sleep and stops the node when the IPFS node row flips to Off, and the next start has no node', async () => {
-      const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
+      const { loadOrderChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
       expect(started(0)?.config).toHaveProperty('ipfsNode')
       set(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-      loadOrderSettingChanged()
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(true)
       expect(sentOrders()).toEqual([])
     })
 
     it('puts the host to sleep when the node row comes back from Off', async () => {
-      const { loadOrderSettingChanged, set } = await launchOrdered(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+      const { loadOrderChanged, set } = await launchOrdered(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
       set(DEFAULT_LOAD_ORDER)
-      loadOrderSettingChanged()
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(true)
     })
 
     it('tells the running host the new order, and leaves it running, for any other change', async () => {
-      const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
+      const { loadOrderChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
       const changed = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
       set(changed)
-      loadOrderSettingChanged()
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(false)
       expect(sentOrders()).toEqual([{ type: 'load-order', order: changed }])
     })
 
     it('tells the host the order it was configured with, the test seam\'s conversion included', async () => {
       seamOf.current = { fixtures: {}, gateways: undefined, swarmEndpoints: undefined, dnsOverHttps: undefined }
-      const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
+      const { loadOrderChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
       expect(started(0)?.config).not.toHaveProperty('ipfsNode')
       const changed = setMode(DEFAULT_LOAD_ORDER, 'https', 'ask')
       set(changed)
-      loadOrderSettingChanged()
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(false)
       expect(sentOrders()).toEqual([{ type: 'load-order', order: withIpfsSource(changed, 'gateways') }])
     })
 
     it('does not restart the host when the node row only goes between On and Ask', async () => {
-      const { loadOrderSettingChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
+      const { loadOrderChanged, set } = await launchOrdered(DEFAULT_LOAD_ORDER)
       set(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))
-      loadOrderSettingChanged()
+      loadOrderChanged()
       expect(forks()[0]?.killed).toBe(false)
       expect(sentOrders()).toHaveLength(1)
     })

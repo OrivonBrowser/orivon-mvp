@@ -6,6 +6,9 @@
 
 import type { WebFetch } from '../egress.js'
 
+/** The JSON-RPC method that puts a signed transaction on the network; `single-send.ts` is the only way it is sent on purpose. */
+const BROADCAST_METHOD = 'eth_sendRawTransaction'
+
 /** The body is re-sent decoded, so the headers that described how it travelled no longer apply. */
 const TRANSPORT_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding'])
 
@@ -29,6 +32,15 @@ function answerProblem (response: Response, text: string): string | undefined {
   return undefined
 }
 
+/** Whether a request carries a broadcast, read as text however its body travels (Helios's requests arrive as bytes). A body that cannot be read as text is no broadcast. */
+function carriesBroadcast (init: RequestInit | undefined): boolean {
+  const body = init?.body
+  if (typeof body === 'string') return body.includes(BROADCAST_METHOD)
+  if (body instanceof ArrayBuffer) return new TextDecoder().decode(body).includes(BROADCAST_METHOD)
+  if (ArrayBuffer.isView(body)) return new TextDecoder().decode(body).includes(BROADCAST_METHOD)
+  return false
+}
+
 /** What a failed connection says about itself that is safe to show: its code, never its message, which may quote the address. */
 export function problemOf (error: unknown): string {
   const named = error as { code?: unknown, name?: unknown, message?: unknown } | null
@@ -41,6 +53,8 @@ export function problemOf (error: unknown): string {
  * A fetch for Helios's one configured execution RPC (`endpoints[0]`) that
  * tries each endpoint in order. When every one fails, the last answer is
  * returned, so the light client reports that error rather than a made-up one.
+ * A request that carries a broadcast is tried at the first endpoint alone and its outcome
+ * is final: a second send of a signed transaction is never made here.
  * `note` hears each endpoint's outcome as it happens: why it failed (a status or a
  * code), or `undefined` once it answers, so a caller can say which server broke.
  */
@@ -48,7 +62,7 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
   return async (url, init) => {
     let last: Response | undefined
     let lastError: unknown
-    for (const endpoint of endpoints) {
+    for (const endpoint of carriesBroadcast(init) ? endpoints.slice(0, 1) : endpoints) {
       try {
         const response = await fetch(endpoint, init)
         const text = await response.text()

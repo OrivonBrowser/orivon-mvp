@@ -83,6 +83,11 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
+resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
+routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
+host the same list, so a namespace added while the browser runs is routed from the next start.
+
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
 What is here has no other home.
@@ -195,9 +200,9 @@ kept by [`process-supervisor.ts`](process-supervisor.ts): forking, the config ha
 [`host-supervisor.ts`](host-supervisor.ts) adds the verifier host's requests and replies,
 [`local-node-supervisor.ts`](local-node-supervisor.ts) a node's reports.
 
-**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of `web3.loadOrder` flips to or from Off, or
+**Where IPFS is read from applies at once.** `ipfsSettingsChanged` stops the IPFS node when the node's row of the load order (the registry's data-gathering rows) flips to or from Off, or
 `web3.ipfsLookupService` changes, and its next start reads the routing mode again (the controller's `options`).
-`loadOrderSettingChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
+`loadOrderChanged` is the order's one entry: a flip of that row is the source change, and any other change reaches a
 running host as a `load-order` message (the host keeps mounts per generation of the order, so the next load follows it). Only a change of the source also puts the verifier host to sleep, whose next wake builds `HostConfig` from it (the
 lookup service touches only the node's arguments, so the light client, the mounted sites and the Swarm node are
 left alone): `ipfsNode` (the node's endpoint) is present only while the node's row is not Off, and never in a test

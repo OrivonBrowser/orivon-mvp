@@ -205,6 +205,49 @@ describe('the refusals on an item', () => {
   })
 })
 
+describe('a name resolver', () => {
+  const codesOf = async (declaration: Integration, over: { skipRunnableGate?: boolean } = {}): Promise<string[]> => {
+    const result = await buildInstallPlan(planDeps(manifestRead([declaration]), over).deps, { hintedUrl: ORIGIN })
+    if (!result.ok) throw new Error(result.refusal.words)
+    return result.plan.items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+  }
+
+  it('is runnable hosted as a page or as a component, and in no other way', async () => {
+    expect(await codesOf(resolverDeclaration('r', ['.sol']))).toEqual([])
+    expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'page', entry: 'r.html' })).toEqual([])
+    expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'component', module: 'r.wasm' })).toEqual([])
+    expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
+  })
+
+  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+    expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
+  })
+
+  it('is refused for one reserved namespace among several, and the words name that one', async () => {
+    const result = await buildInstallPlan(planDeps(manifestRead([resolverDeclaration('r', ['.sol', '.com', '.bonk'])])).deps, { hintedUrl: ORIGIN })
+    const refusals = result.ok ? result.plan.items[0]?.refusals ?? [] : []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['reserved-namespace'])
+    expect(refusals[0]?.words).toContain('.com')
+    expect(refusals[0]?.words).not.toContain('.sol')
+  })
+
+  it.each(['.123', '.0', '.a-', '.-a', '.a--', '.1a'])('is refused the namespace %s, which Orivon cannot route', async (namespace) => {
+    expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['unroutable-namespace'])
+  })
+
+  it('may claim a namespace a built-in already serves, which its row lands below', async () => {
+    const plan = await planOf([resolverDeclaration('r', ['.eth'])])
+    expect(plan.items[0]?.refusals).toEqual([])
+    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.eth'])
+  })
+
+  it('is checked for its namespaces on the fly and at an update as it is at an install', () => {
+    const { deps } = planDeps(manifestRead(undefined))
+    const context = { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined }
+    expect(checkDeclaration(resolverDeclaration('r', ['.sol', '.com']), context).map((refusal) => refusal.code)).toEqual(['reserved-namespace'])
+  })
+})
+
 describe('what stops a plan before any item', () => {
   it('is a site that offers nothing, one that is not an app, one that cannot be read, and an integration it does not offer', async () => {
     const stops = async (read: Parameters<typeof planDeps>[0], ids?: readonly string[]): Promise<string | undefined> => {

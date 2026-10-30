@@ -15,7 +15,8 @@ process that runs Nym's mixnet client and offers it to the tunnel for apps as a 
 Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains no protocol
 or integration may claim (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
-name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared.
+name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
+which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `learnNamespaces` takes the descriptor once, at launch.
 
 **Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
 

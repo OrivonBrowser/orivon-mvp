@@ -50,7 +50,8 @@ function hostLabels (host: string): string[] {
 
 export class ProtocolAddresses {
   private readonly schemes: ReadonlySet<string>
-  private readonly topLevelDomains: ReadonlySet<string>
+  private topLevelDomains: ReadonlySet<string>
+  private learned: readonly string[] | undefined
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
@@ -63,6 +64,24 @@ export class ProtocolAddresses {
       for (const namespace of namespacesOf(protocol)) loadingScreens.set(namespace, protocol.loadingScreen)
     }
     this.loadingScreens = loadingScreens
+  }
+
+  /**
+   * Adds the top-level domains that installed name resolvers claim, from `installedNamesDescriptor`, once and before the
+   * resolver rules are set: Chromium maps them at launch, so a namespace learned later would be routed here and nowhere
+   * else. Only its top-level domains are taken, never a scheme, and nothing a protocol already serves. A second call
+   * throws. Pass undefined when nothing is installed, so a later call is still refused.
+   */
+  learnNamespaces (installed: ProtocolDescriptor | undefined): void {
+    if (this.learned !== undefined) throw new Error('installed namespaces are learned once, before the resolver rules are set')
+    const fresh = (installed?.topLevelDomains ?? []).filter((domain) => !this.topLevelDomains.has(domain))
+    this.learned = fresh
+    this.topLevelDomains = new Set([...this.topLevelDomains, ...fresh])
+  }
+
+  /** The namespaces `learnNamespaces` took (`.sol`), in the order they were given: what the verifier host is told, so both processes route the same names. */
+  learnedNamespaces (): string[] {
+    return (this.learned ?? []).map((domain) => `.${domain}`)
   }
 
   /**
