@@ -84,14 +84,14 @@ const facts = (code: string): CodeFacts | undefined => ({ WEB3_SCORE_0_1: SCORE,
 describe('archivedCodeOffer', () => {
   const archived = [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }]
 
-  it('has a row per archived group the registry describes, with the words of the code prompt and its risk, each on', () => {
+  it('has a row per archived group the registry describes, with the words of the code prompt and its risk, each on, the broadest first', () => {
     const offer = archivedCodeOffer(archived, planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)]), planCode('WEB3_SCORE_0_1', [group('read', 3)])), facts, 30)
     expect(offer.choices).toMatchObject([
-      { id: 'r0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true },
-      { id: 'r1', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'high', on: true },
+      { id: 'r0', icon: 'code-network', message: 'words of broadcast', tag: 'ETH_NET_0_1', risk: 'high', on: true },
+      { id: 'r1', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', on: true },
       { id: 'r2', icon: 'code-score', message: 'words of read', tag: 'WEB3_SCORE_0_1', risk: 'low', on: true }
     ])
-    expect(offer.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'read' }, { code: 'ETH_NET_0_1', group: 'broadcast' }, { code: 'WEB3_SCORE_0_1', group: 'read' }])
+    expect(offer.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'broadcast' }, { code: 'ETH_NET_0_1', group: 'read' }, { code: 'WEB3_SCORE_0_1', group: 'read' }])
     expect(offer.undescribed).toEqual([])
   })
 
@@ -140,7 +140,7 @@ describe('permissionsQuestion with code grants', () => {
     expect(spec.choices?.map((choice) => choice.id)).toEqual(['fs', 'r0', 'r1'])
     expect(spec.doublePressWhenRisky).toEqual([0])
     const normalised = normaliseSpec(spec)
-    expect(normalised.choices?.[2]).toMatchObject({ risk: 'high', tag: 'ETH_NET_0_1' })
+    expect(normalised.choices?.[1]).toMatchObject({ risk: 'high', tag: 'ETH_NET_0_1' })
   })
 
   it('keeps a question with no code row as it was', () => {
