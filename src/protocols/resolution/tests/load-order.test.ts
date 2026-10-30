@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, encodeLoadOrder, ipfsSourceOf, isLoadOrderText, isRowId, loadEntryId, loadTableOf, rowNameOf,
-  moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
+  BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, badgeOfType, encodeLoadOrder, installedRowName, ipfsSourceOf, isLoadOrderText, isRowId, loadEntryId, loadTableOf, rowNameOf,
+  rowTypeOf, moveRow, nudgeRow, parseLoadOrder, setMode, withIpfsSource
 } from '../load-order.js'
-import type { TableSource } from '../load-order.js'
+import type { InstalledRows, TableSource } from '../load-order.js'
 
 const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 
@@ -136,6 +136,32 @@ describe('the one name of the table', () => {
 })
 
 const INSTALLED = 'https://arweave.example#gather'
+const FAST = 'https://fast.example#gateway'
+const FAST_ROWS: InstalledRows = { [FAST]: { type: 'ipfs', name: 'Fast gateway' }, 'https://bee.example#swarm': { type: 'bzz', name: 'Swarm - Bee' } }
+
+describe('the words of a row an installed source brought', () => {
+  it('puts the record type\'s badge before the declaration\'s name, once', () => {
+    expect(installedRowName({ type: 'ipfs', name: 'Fast gateway' })).toBe('IPFS Fast gateway')
+    expect(installedRowName({ type: 'ipfs', name: 'Fast IPFS gateway' })).toBe('Fast IPFS gateway')
+    expect(installedRowName({ type: 'bzz', name: 'Bee' })).toBe('Swarm Bee')
+    expect(badgeOfType('arw')).toBe('Arweave')
+    expect(badgeOfType('ddoc')).toBe('DDOC')
+  })
+
+  it('names an installed row by its words, a built-in by the table\'s, and anything else by itself', () => {
+    expect(rowNameOf(FAST, FAST_ROWS)).toBe('IPFS Fast gateway')
+    expect(rowNameOf(FAST)).toBe(FAST)
+    expect(rowNameOf('ipfs-node', FAST_ROWS)).toBe("Orivon's IPFS node")
+    expect(rowNameOf('constructor', FAST_ROWS)).toBe('constructor')
+  })
+
+  it('types a built-in row by the table and an installed row by what the integration gathers', () => {
+    expect(rowTypeOf('swarm-node')).toBe('bzz')
+    expect(rowTypeOf(FAST, FAST_ROWS)).toBe('ipfs')
+    expect(rowTypeOf(FAST)).toBeUndefined()
+    expect(rowTypeOf('toString', FAST_ROWS)).toBeUndefined()
+  })
+})
 
 describe('rows an installed source brings', () => {
   it('accepts an installed row id beside the built-in rows, in the order and with the modes the text gives it', () => {

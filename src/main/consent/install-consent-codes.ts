@@ -36,7 +36,7 @@ export function codesAllowed (plan: CodeGrantPlan, answered: CodeGrantAnswer['gr
 export function grantAllowedCodes (broker: Broker, origin: string, codes: InstallCodes | undefined): void {
   if (codes === undefined || codes.groups.length === 0) return
   try {
-    broker.use.grant(origin, codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true })
+    broker.use.grant(origin, codes.plan, { decision: 'remembered', groups: codes.groups }, { askedAtInstall: true, givenUnder: 'checked' })
   } catch (error) {
     console.error('[install-consent] a code could not be granted after the person accepted', origin, error)
   }

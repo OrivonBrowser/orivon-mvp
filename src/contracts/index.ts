@@ -3,8 +3,8 @@
 // change without touching any stream.
 //
 // This directory references only its own siblings -- no electron, no node:*,
-// no package -- and emits almost no runtime code; ./limits.js,
-// ./standards.js, ./integrations.js and ./ipc.js hold the only runtime values. See
+// no package -- and emits almost no runtime code; ./limits.js, ./standards.js,
+// ./pay.js, ./integrations.js and ./ipc.js hold the only runtime values. See
 // scripts/check-contracts-pure.mjs and
 // docs/planning/repo-and-parallel-work-design.md Part B.
 //
@@ -14,8 +14,8 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> capability-api -> app -> trust -> standards -> integration-host -> devices. Those are
-// the product surface; ./limits.ts, ./standards.ts, ./integrations.ts and ./ipc.ts
+// integrations -> capability-api -> app -> trust -> standards -> pay -> integration-host -> devices. Those are
+// the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./integrations.ts and ./ipc.ts
 // hold its runtime values, and this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
@@ -111,6 +111,17 @@ export type {
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+
+export type {
+  PaymentAmount,
+  PaymentAccept,
+  PaymentRequest,
+  PaymentStatus,
+  PaymentReceipt,
+  PaymentHandle,
+  OrivonPay
+} from './pay.js'
+export { PAY_LIMITS } from './pay.js'
 
 export type {
   StandardCode,

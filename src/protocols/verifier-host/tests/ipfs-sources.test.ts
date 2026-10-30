@@ -8,10 +8,11 @@ import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import { GatewaysOffered } from '../../resolution/records.js'
 import { nodeSource } from '../ipfs-sources.js'
 
-const RECORDS: NameRecord[] = [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'address' } }]
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const RECORDS: NameRecord[] = [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }]
 const SITE = 'https://a.eth'
 
-const site: MountedSite = { gatherer: 'ipfs', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+const site: MountedSite = { gatherer: 'ipfs', root: { kind: 'ipfs', cid: CID }, pointers: [], open: async () => { throw new Error('not used') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function gatherer (mount: DataGatherer['mount'], calls: string[] = []): DataGatherer {
   return { id: 'ipfs', supports: () => true, mount: async (...args) => { calls.push('mount'); return await mount(...args) } }

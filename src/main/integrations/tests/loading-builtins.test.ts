@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import { applyLoadOrder, loadEntryId, loadOrderFacts, loadOrderOf, loadingSource, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
+import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
@@ -81,6 +82,114 @@ describe('what a surface summarises', () => {
   })
 })
 
+const MIRROR: Integration = { type: 'data-gathering', id: 'mirror', name: 'Example mirror', records: ['ipfs'], endpoint: 'https://gateway.example' }
+const BEE: Integration = { type: 'data-gathering', id: 'bee', name: 'Example Bee', records: ['bzz'], endpoint: 'https://bee.example' }
+const MIRROR_ID = 'https://source.example#mirror'
+const BEE_ID = 'https://source.example#bee'
+
+describe('the sources that load by asking a server', () => {
+  it('puts the row of an IPFS endpoint right below the last IPFS row, and a Swarm one below the Swarm node', () => {
+    const made = service()
+    expect(made.install(installed(MIRROR, 'ipfs', 'https://source.example')).ok).toBe(true)
+    expect(made.install(installed(BEE, 'bzz', 'https://source.example')).ok).toBe(true)
+    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', BEE_ID, 'ipfs-gateways', MIRROR_ID, 'https', 'http'])
+  })
+
+  it('lists each endpoint of an IPFS or Swarm declaration with the row it is, and nothing else', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(BEE, 'bzz', 'https://source.example'))
+    made.install(installed(MINE, 'arw', 'https://source.example'))
+    expect(endpointSourcesOf(made.entries())).toEqual([
+      { row: BEE_ID, record: 'bzz', endpoint: 'https://bee.example', name: 'Example Bee' },
+      { row: MIRROR_ID, record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
+    ])
+  })
+
+  it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), MIRROR_ID, 'off'))).ok).toBe(true)
+    expect(endpointSourcesOf(made.entries()).map((source) => source.row)).toEqual([MIRROR_ID])
+  })
+
+  it('leaves a revoked source out of the host and out of the rows a site may have chosen', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    const revoked = (entry: { name: string }): string | undefined => entry.name === 'Example mirror' ? 'turned off' : undefined
+    expect(isLoadableRow(made.entries(), () => undefined, MIRROR_ID)).toBe(true)
+    expect(isLoadableRow(made.entries(), revoked, MIRROR_ID)).toBe(false)
+    expect(endpointSourcesOf(unrevoked(made.entries(), revoked))).toEqual([])
+    expect(isLoadableRow(made.entries(), revoked, 'ipfs-gateways')).toBe(true)
+  })
+
+  it('lists none from the built-in rows, nor from a declaration that has no endpoint', () => {
+    expect(endpointSourcesOf(service().entries())).toEqual([])
+    expect(endpointSourcesOf(withMine().entries())).toEqual([])
+  })
+
+  it('names each installed row, for a surface that has only its id', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(MINE, 'arw', 'https://source.example'))
+    expect(installedRowsOf(made.entries())).toEqual({ [MIRROR_ID]: { type: 'ipfs', name: 'Example mirror' }, [MINE_ID]: { type: 'arw', name: 'Mine' } })
+    expect(installedRowsOf(service().entries())).toEqual({})
+  })
+})
+
+const PAGE: Integration = { type: 'data-gathering', id: 'page', name: 'Page source', records: ['arw'], entry: 'source.html' }
+const PAGE_ID = 'https://source.example#page'
+
+describe('the sources that run as pages', () => {
+  const withPage = (): IntegrationsService => {
+    const made = service()
+    expect(made.install(installed(PAGE, 'arw', 'https://source.example')).ok).toBe(true)
+    return made
+  }
+
+  it('lists each declaration that runs as a page with the record type it loads, and nothing else', () => {
+    const made = withPage()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(MINE, 'arw', 'https://source.example'))
+    expect(gatherSourcesOf(made.entries())).toEqual([{ row: PAGE_ID, record: 'arw', name: 'Page source' }])
+    expect(gatherSourcesOf(service().entries())).toEqual([])
+  })
+
+  it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {
+    const made = withPage()
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)
+    expect(gatherSourcesOf(made.entries()).map((source) => source.row)).toEqual([PAGE_ID])
+  })
+
+  it('names the provider and the record type behind a row the host may call, for On and for Ask', () => {
+    const made = withPage()
+    const provider = integrationPrincipal('https://source.example', 'page') ?? ''
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'on' })
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'ask'))).ok).toBe(true)
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toEqual({ provider, record: 'arw', state: 'ask' })
+  })
+
+  it('names none for a row set Off, a row that loads by asking a server, a built-in row or a row nobody installed', () => {
+    const made = withPage()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)
+    expect(gatherSourceFacts(made.entries(), PAGE_ID)).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), MIRROR_ID)).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), 'ipfs-node')).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), 'https://nobody.example#none')).toBeUndefined()
+  })
+
+  it('calls back when one is added or removed', () => {
+    const made = service()
+    const heard = vi.fn()
+    watchLoadOrder(made, heard)
+    made.install(installed(PAGE, 'arw', 'https://source.example'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(made.uninstall(PAGE_ID).ok).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('watching the load order', () => {
   it('calls back for a mode and for a place, and for no other change of the registry', () => {
     const made = service()
@@ -94,6 +203,17 @@ describe('watching the load order', () => {
     expect(heard).toHaveBeenCalledTimes(2)
     expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
     expect(heard).toHaveBeenCalledTimes(3)
+  })
+
+  it('calls back when a source that loads by asking a server is added or removed', () => {
+    const made = service()
+    const heard = vi.fn()
+    watchLoadOrder(made, heard)
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(made.uninstall(MIRROR_ID).ok).toBe(true)
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(endpointSourcesOf(made.entries())).toEqual([])
   })
 
   it('stops when it is told to', () => {

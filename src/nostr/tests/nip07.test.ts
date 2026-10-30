@@ -64,7 +64,8 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
     trust: {
       websiteScore: notImplemented('trust.websiteScore')
     },
-    use: notImplemented('use')
+    use: notImplemented('use'),
+    pay: notImplemented('pay')
   }
 }
 

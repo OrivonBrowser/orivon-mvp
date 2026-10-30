@@ -22,7 +22,8 @@ import { admitControlCall } from './control-limiter.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { handleSyncFsRequest } from './sync-fs.js'
 import type { SyncControlEvent, SyncFsPolicy } from './sync-fs.js'
-import { callerKeyFromSenderFrame, isAttributedSession } from '../policy/origin.js'
+import { callerKeyFromSenderFrame, extensionPrincipalOf, isAttributedSession } from '../policy/origin.js'
+import { principalKind } from '../policy/principal.js'
 import { fail } from '../errors.js'
 import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
@@ -154,6 +155,12 @@ async function dispatch (
   }
 }
 
+/** The extension whose own page sent a `use.*` call, as its principal; null for any other method or frame. */
+function extensionCaller (event: ControlEvent, method: string, running: ((id: string) => boolean) | undefined): string | null {
+  if (running === undefined || !method.startsWith('use.')) return null
+  return extensionPrincipalOf(event.senderFrame, event.sender, running)
+}
+
 /** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
 function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
   if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') return transport?.dials.begin(frame, origin, envelope.id)
@@ -195,6 +202,10 @@ function beginPending (transport: PortTransport | undefined, frame: object, orig
  * `windowForSender`, when supplied, resolves a tab's window for
  * `dispatch()`'s `app.requestGrant` case alone; omitted, that dialog shows
  * unparented, the same optionality `attributed` already has.
+ *
+ * `extensionRunning`, when supplied, is main's answer to whether an extension id is installed and on. With it, a `use.*` call
+ * from the top frame of that extension's own page is made as the extension's principal (`extensionPrincipalOf`); every other
+ * method, and every frame that is not such a page, is refused as before. Omitted, no extension is ever a caller.
  */
 export async function handleControlRequest (
   broker: Broker,
@@ -205,7 +216,8 @@ export async function handleControlRequest (
   requestGrantCtx?: ControlCtx,
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
-  windowForSender?: (sender: unknown) => unknown
+  windowForSender?: (sender: unknown) => unknown,
+  extensionRunning?: (id: string) => boolean
 ): Promise<ResponseEnvelope<unknown>> {
   // The envelope itself is untrusted, not just its payload. Reading
   // `envelope.id` off a null or non-object value throws a TypeError straight
@@ -218,7 +230,7 @@ export async function handleControlRequest (
     return { id: envelopeId(envelope), ok: false, code: 'invalid', message: 'malformed request envelope' }
   }
 
-  const origin = callerKeyFromSenderFrame(event.senderFrame)
+  const origin = callerKeyFromSenderFrame(event.senderFrame) ?? extensionCaller(event, envelope.method, extensionRunning)
   if (origin === null) {
     return { id: envelope.id, ok: false, code: 'denied', message: 'no authenticated origin for this frame' }
   }
@@ -228,7 +240,7 @@ export async function handleControlRequest (
   // (policy/origin.ts) for when and why. Checked right after origin
   // derivation, before the rate limiter spends any of this origin's budget
   // on a call that is refused either way.
-  if (attributed !== undefined && !isAttributedSession(event.senderFrame, event.sender, origin, attributed)) {
+  if (attributed !== undefined && principalKind(origin) !== 'extension' && !isAttributedSession(event.senderFrame, event.sender, origin, attributed)) {
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
@@ -274,10 +286,11 @@ export function registerBrokerIpc (
   requestGrantCtx?: ControlCtx,
   fsTransport?: FsTransport,
   attributed?: (sender: unknown, origin: string) => boolean,
-  windowForSender?: (sender: unknown) => unknown
+  windowForSender?: (sender: unknown) => unknown,
+  extensionRunning?: (id: string) => boolean
 ): void {
   ipc.handle(CONTROL_CHANNEL, async (event, envelope) =>
-    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender))
+    await handleControlRequest(broker, event, envelope, transport, limiter, requestGrantCtx, fsTransport, attributed, windowForSender, extensionRunning))
 }
 
 /**

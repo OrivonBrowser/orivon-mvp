@@ -21,6 +21,7 @@ import type { SiteInfo } from '../permissions/site-info.js'
 import { switchedOffUses } from '../permissions/site-uses.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
+import { scoreFilterBlocks } from '../browsing/score-filter-enforcer.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
@@ -192,11 +193,13 @@ export function registerSiteInfoIpc (
 ): void {
   // Rows the person switched off here stay in the list, off, until this popup closes, so the switch can be put back; a new popup starts with none.
   const switchedOff = switchedOffUses()
-  // A website the person opened through their proxy from a routed app says so, in the tab the popover is about.
+  // What the popover says of the tab it is about: a website opened through the proxy from a routed app, and the requests a block list cancelled.
   const withRoute = (info: SiteInfo): SiteInfo => {
     const routed = controller.inSession(info, activeWebContents()?.session)
     const uses = switchedOff.merge(routed.uses)
-    return uses === routed.uses ? routed : { ...routed, uses }
+    const shown = uses === routed.uses ? routed : { ...routed, uses }
+    const blocked = scoreFilterBlocks.of(activeWebContents())
+    return blocked === 0 ? shown : { ...shown, blockedByLists: blocked }
   }
   // After the site's service workers are gone, and on every tab of the site: a worker the old source registered would answer a reload sent sooner from its own cache, and a tab left alone would go on showing the old source's page.
   const reloadForChoice = async (): Promise<void> => {

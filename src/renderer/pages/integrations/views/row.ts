@@ -6,7 +6,7 @@ import { gripIcon, moreIcon } from '../../shared/icons.js'
 import { letterTile } from '../../shared/letter-tile.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, healthWords, offersControls, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import type { IntegrationGroup, IntegrationRow, PageContext } from '../types.js'
 import { command } from './command.js'
@@ -24,7 +24,8 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   })
   link.dataset['focus'] = `${rowKey(row)}:name`
   return h('div', { className: 'row-main' }, link,
-    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }))
+    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }),
+    blockListCell(row, ctx))
 }
 
 function healthCell (row: IntegrationRow): HTMLElement {
@@ -45,6 +46,22 @@ function switchCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   input.setAttribute('aria-label', `${row.name} is ${row.state === 'off' ? 'off' : 'on'}`)
   input.dataset['focus'] = `${rowKey(row)}:switch`
   return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
+}
+
+/** A Web3 Score provider's "Use its block list", under its name, with what the browser holds of the list. Only a row that is on, since a provider that is not asked gives no list. */
+function blockListCell (row: IntegrationRow, ctx: PageContext): HTMLElement | null {
+  const list = row.blockList
+  if (list === undefined || row.state !== 'on') return null
+  const input = h('input', {
+    type: 'checkbox',
+    checked: list.on,
+    onchange: () => { command(ctx, 'setScoreFilter', { id: row.id, on: input.checked }) }
+  })
+  input.setAttribute('aria-label', `${BLOCK_LIST_TITLE}: ${row.name}, ${list.on ? 'on' : 'off'}`)
+  input.dataset['focus'] = `${rowKey(row)}:filter`
+  return h('label', { className: 'check row-filter' }, input,
+    h('span', { textContent: BLOCK_LIST_TITLE }),
+    list.note === undefined ? null : h('span', { className: 'muted', textContent: `· ${list.note}` }))
 }
 
 /** The active row of an exclusive group reads Default; the others offer Make default. */
