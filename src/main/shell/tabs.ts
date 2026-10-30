@@ -419,20 +419,14 @@ export class TabManager {
 
   reload (id: string): void { reloadTab(this.navigation, id) }
 
-  /** The icon this tab is currently showing, already fetched, size-capped
-   * and re-encoded to a `data:` URL by favicon-fetch.ts. `null` when the page
-   * declares none, or when its fetch has not landed yet. Read when a page
-   * is starred, so the bookmark keeps the icon rather than the shell going
-   * back to the network for one (bookmarks.ts's `favicon`). */
+  /** The icon this tab shows, already fetched, size-capped and re-encoded to a `data:` URL by favicon-fetch.ts; `null` when the page
+   * declares none or its fetch has not landed. Read when a page is starred, so the bookmark keeps the icon (bookmarks.ts's `favicon`). */
   faviconFor (id: string): string | null {
     return this.tabs.get(id)?.favicon ?? null
   }
 
-  /** Resolves an IPC event's own sender back to a tab id -- used by the
-   * dashboard's `navigate` command (newtab-ipc.ts), which must act on
-   * the CALLING tab, never a tab id the page could simply claim. Linear
-   * scan is fine here: bounded by MAX_TABS, and called once per
-   * dashboard interaction, not per frame. */
+  /** Resolves an IPC event's own sender back to a tab id -- used by the dashboard's `navigate` command (newtab-ipc.ts), which must act on
+   * the CALLING tab, never a tab id the page could simply claim. A linear scan is fine: bounded by MAX_TABS, once per dashboard interaction. */
   findTabIdByWebContents (wc: Electron.WebContents): string | null {
     for (const [id, record] of this.tabs) {
       if (record.view.webContents === wc) return id
