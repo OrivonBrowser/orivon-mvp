@@ -10,7 +10,7 @@ import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
+import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
@@ -155,13 +155,14 @@ async function logSpanRefusal (filter: { fromBlock?: unknown, toBlock?: unknown,
 }
 
 function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
-  if (source.by === 'fixture') return { provider: 'fixture', proven: false }
+  const network = request.network === undefined || request.network === 'mainnet' ? {} : { network: request.network }
+  if (source.by === 'fixture') return { provider: 'fixture', proven: false, ...network }
   const proven = isProvenMethod(request.method)
   const index = BLOCK_PARAMETER[request.method]
   const tag = index === undefined ? undefined : request.params[index]
-  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)) }
+  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)), ...network }
   const state = source.status()
-  return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }) }
+  return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }), ...network }
 }
 
 /** `eth_call`, following an offchain lookup the way viem does, every call of it pinned to one block (`pinnedTo`). */
@@ -203,6 +204,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
   let result: unknown
   let by: EthAnsweredBy
   try {
+    if (request.network !== undefined && !ETH_NETWORKS.includes(request.network)) return refused(`${String(request.network)} is not a network this browser reads`)
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request

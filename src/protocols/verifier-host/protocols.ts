@@ -231,7 +231,7 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
  * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
  */
-function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
   return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 

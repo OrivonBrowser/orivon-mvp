@@ -4,7 +4,8 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import type { EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { contentAddressOf } from './content-address.js'
@@ -62,7 +63,7 @@ export interface VerifierRequests {
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
-  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal) => Promise<EthRpcReply>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-records']>
 }
 
@@ -114,11 +115,22 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * A read of Ethereum for the page at `origin`, answered by the light client of the route that origin's requests travel: a
    * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
-   * a refusal or a failure of the read itself is the reply.
+   * a refusal or a failure of the read itself is the reply. `network` is mainnet unless a test network is named, which the host answers
+   * only while the person has test networks on.
    */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal): Promise<EthRpcReply> {
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+    const reply = await supervisor.request({ kind: 'eth-rpc', method, params, ...inputs.routeOf(origin), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
+    if (network !== undefined && network !== 'mainnet' && !reply.ok) noteTestnetFailure(network, reply.reason)
+    return reply
+  }
+
+  /** The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each reason, not for each read. */
+  const loggedTestnetFailures = new Set<string>()
+  function noteTestnetFailure (network: EthNetwork, reason: string): void {
+    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(`${network}/${reason}`)) return
+    loggedTestnetFailures.add(`${network}/${reason}`)
+    console.error(`[verifier] ${network}: ${reason}`)
   }
 
   /**

@@ -15,8 +15,8 @@ import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { MAX_LOAD_ROWS } from './protocol.js'
-import type { FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import { ETH_TEST_NETWORKS, MAX_LOAD_ROWS } from './protocol.js'
+import type { EthNetwork, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -31,9 +31,10 @@ import type { SiteRecord } from './serve/sites.js'
 import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
 import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
-import { answerEthRpc, fixtureEthSource } from './eth-rpc.js'
+import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
 import type { EthSource } from './eth-rpc.js'
+import { testnetSources } from './testnets.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
@@ -163,8 +164,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord): SiteProvenance =>
     ({ host, resolver, ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. */
-  const ethSourceOf = (tunnel: TunnelRoute | undefined): EthSource => {
+  const testnetSourceOf = testnetSources(config, deps)
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`). */
+  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: EthNetwork | undefined): EthSource => {
+    if (network !== undefined && network !== 'mainnet') return ETH_TEST_NETWORKS.includes(network) ? testnetSourceOf(network, tunnel) : offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
   }
@@ -175,7 +178,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     cancelled?.throwIfAborted()
     switch (request.kind) {
       case 'status': return lightClient?.status() ?? { state: 'off' }
-      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route), cancelled)
+      case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)

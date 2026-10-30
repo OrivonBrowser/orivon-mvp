@@ -235,7 +235,12 @@ Settings shows what it is doing.
 | `ORIVON_TEST_BEACON_APIS`, `ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS` | Test builds only: the beacon servers asked for a fresh checkpoint (comma-separated origins) in place of the real two, and how many days old the release's own checkpoint is taken to be, so a suite reaches the state of an old release on any date (`src/main/verifier/test-seam.ts`). An ordinary build contains none of this |
 | `ORIVON_TEST_LOCAL_POINTER=1` | Test builds only: treats the pointer's screen position as unknown, as on a native Wayland session, so a tab drag is the browser's own drag and drop on a virtual X display (`src/main/shell/local-pointer.ts`). An ordinary build contains none of this |
 
-Each release ships a checkpoint for the light client. `node scripts/refresh-eth-checkpoint.mjs --write`
+Each release ships a checkpoint for the light client, and one for each test network behind Settings, Developer
+(`node scripts/refresh-eth-checkpoint.mjs --network sepolia --write`, and `--network hoodi`; they write
+`src/main/verifier/sepolia-checkpoint.json` and `hoodi-checkpoint.json`, and the browser asks the same servers,
+`TESTNET_ENDPOINTS`). The browser asks those servers for an agreed fresh checkpoint each time the host starts with the
+setting on, because Sepolia's consensus server bootstraps only a checkpoint finalized minutes ago; the shipped file is
+the fallback, and one over 14 days old with no fresh one at hand leaves that network off, with the reason. `node scripts/refresh-eth-checkpoint.mjs --write`
 refreshes it and refuses unless two beacon APIs agree on the block at the first slot of the newest finalized epoch whose bootstrap the light client's consensus server serves (publicnode, or the API `--consensus <url>` names); the scheduled workflow
 `.github/workflows/refresh-eth-checkpoint.yml` runs it every Monday and Thursday and opens a pull request
 when the file changed. The Release workflow refuses a checkpoint over 7 days old. An install keeps a newer
