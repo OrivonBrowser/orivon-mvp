@@ -14,6 +14,8 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../channels.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import { parseInternalUrl } from '../pages/internal-pages.js'
+import type { InternalPageId } from '../pages/internal-pages.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import type { SiteInfo } from '../permissions/site-info.js'
 import { switchedOffUses } from '../permissions/site-uses.js'
@@ -186,7 +188,8 @@ export function registerSiteInfoIpc (
   closePopup: () => void = () => {},
   openHome: (domain: string) => void = () => {},
   openScoreHelp: () => void = () => {},
-  openSupport: (url: string) => void = () => {}
+  openSupport: (url: string) => void = () => {},
+  openInternal: (page: InternalPageId, path: string) => void = () => {}
 ): void {
   // Rows the person switched off here stay in the list, off, until this popup closes, so the switch can be put back; a new popup starts with none.
   const switchedOff = switchedOffUses()
@@ -344,9 +347,11 @@ export function registerSiteInfoIpc (
       case 'openTunnelSettings':
         openSettings(command.everywhere === true ? '/tunnels#route-everywhere' : '/tunnels')
         return
-      case 'openLoadOrder':
-        openSettings(LOAD_ORDER_PLACE.settingsPath)
+      case 'openLoadOrder': {
+        const place = parseInternalUrl(LOAD_ORDER_PLACE.url)
+        if (place !== null) openInternal(place.page, place.path)
         return
+      }
       case 'openExtensions':
         openExtensions()
         return

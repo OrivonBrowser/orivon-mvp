@@ -1,4 +1,4 @@
-// The rows the person orders under Settings, Web3, 'Load sites from': what each source of a name's content does (on,
+// The rows the person orders in Integrations, under Loading: what each source of a name's content does (on,
 // ask, off) and where it stands among the rows of its record type. The setting `web3.loadOrder` is the writer, and the
 // registry mirrors it.
 import { move, setState } from '../../../integrations/registry-edit.js'

@@ -14,6 +14,7 @@ import { checkStandard } from '../conformance-at-install.js'
 import { checkDeclaration } from '../install-plan.js'
 import { manifestRead, planDeps, standardsWith } from './plan-support.js'
 import { buildInstallPlan } from '../install-plan.js'
+import type { StandardModule } from '../../../standards/module-format.js'
 
 const ORIGIN = 'https://component-logic.eth'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
@@ -76,5 +77,57 @@ describe('the logic component\'s site', () => {
     const component = result.plan.items.find((item) => item.declaration.id === 'calc')
     expect(component?.files).toEqual(['logic/component-logic.wasm', 'logic/component-logic.p2/component-logic.js'])
     expect(result.plan.needsBundle).toBe(true)
+  })
+})
+
+describe('the logic component\'s site with the page that answers a text', () => {
+  const ECHO = 'ECHO_0_1@component-logic.eth'
+  const RELAY = 'RELAY_0_1@component-logic.eth'
+  const withEcho = componentLogicIntegrations({ echo: true }) as unknown as Integration[]
+  const echoSite = componentLogicSiteFiles({ echo: true })
+  const byId = (id: string): Integration => withEcho.find((declaration) => declaration.id === id) ?? (() => { throw new Error(`no declaration ${id}`) })()
+  const moduleOf = (path: string): StandardModule => {
+    const result = validateModule(JSON.parse(readFileSync(join(FILES, path), 'utf8')))
+    if (!result.ok) throw new Error(result.errors.join('; '))
+    return result.module
+  }
+  const modules = [moduleOf('standards/echo-0-1.json'), moduleOf('standards/relay-0-1.json'), moduleOf('standards/calc-0-1.json')]
+  const sitesOwn = { ...context(ORIGIN), standards: standardsWith(modules) }
+
+  it('adds nothing to the site unless asked: the default declarations are the standard and the crypto component', () => {
+    expect(declarations.map((declaration) => declaration.id)).toEqual(['calc-standard', 'calc'])
+    expect(withEcho.map((declaration) => declaration.id)).toEqual(['calc-standard', 'calc', 'echo-standard', 'relay-standard', 'echo', 'relay'])
+  })
+
+  it('is a manifest this build reads, and lists the page it adds among its assets', () => {
+    const manifest = JSON.parse(echoSite['.well-known/orivon.json'] as string) as { integrations: unknown[], assets: string[] }
+    expect(readIntegrations(manifest as unknown as Record<string, unknown>).ignored).toEqual([])
+    expect(manifest.assets).toEqual(expect.arrayContaining(['echo.html', 'echo.js', 'standards/echo-0-1.json', 'standards/relay-0-1.json']))
+  })
+
+  it('states the hashes of the two standards it adds, and defines each for a network node', () => {
+    for (const [id, path, code] of [['echo-standard', 'standards/echo-0-1.json', ECHO], ['relay-standard', 'standards/relay-0-1.json', RELAY]] as const) {
+      expect((byId(id) as { hash: string }).hash).toBe(sha256(readFileSync(join(FILES, path))))
+      expect(moduleOf(path)).toMatchObject({ code, kind: 'network-node' })
+    }
+    expect(Object.keys(moduleOf('standards/echo-0-1.json').functions)).toEqual(['echo'])
+    expect(Object.keys(moduleOf('standards/relay-0-1.json').functions)).toEqual(['relay'])
+  })
+
+  it('declares the same component module as the crypto integration, as a network node that uses the code the page provides', () => {
+    expect(byId('relay')).toMatchObject({ type: 'network-node', hosting: 'component', codes: [RELAY], module: 'logic/component-logic.wasm', hash: (calc as { hash: string }).hash, uses: [{ code: ECHO }] })
+    expect(byId('echo')).toMatchObject({ type: 'network-node', codes: [ECHO], entry: 'echo.html' })
+  })
+
+  it('lets the network node ask the site\'s own code, which no crypto integration may: the reach rule is the same for both', async () => {
+    expect(checkDeclaration(byId('relay'), sitesOwn)).toEqual([])
+    expect(checkDeclaration(byId('echo'), sitesOwn)).toEqual([])
+    const asCrypto = { ...calc, uses: [{ code: ECHO, why: 'The relay asks it.' }] } as unknown as Integration
+    expect(checkDeclaration(asCrypto, sitesOwn).map((refusal) => refusal.code)).toEqual(['not-orivons-code'])
+  })
+
+  it('has a component that may name sockets only where its type has the network, and its glue names none', async () => {
+    expect(await checkComponent(byId('relay'), bundle(), true)).toBeUndefined()
+    expect(await checkComponent(byId('relay'), bundle(), false)).toBeUndefined()
   })
 })

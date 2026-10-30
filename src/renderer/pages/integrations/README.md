@@ -7,14 +7,15 @@ the type the address names. `main.ts` draws the header, the sidebar and the curr
 dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
-back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`). The
-words the page puts around what main sends are in `entry-words.ts`. The main side is
+back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`), the
+Health view (`health.ts`) and the Loading view (`loading.ts`). The words the page puts around what main sends are in
+`entry-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
-tile and the kit styles) and the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts).
+tile, the load order table and the kit styles) and the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts).
 The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
 values, from main; a change to one is made in both.
 
@@ -73,3 +74,16 @@ integration until the person turns it on and on for a built-in other than the Ac
 the line under the switch says a window already open is not changed. In a private window `setPrivateWindows` is refused, so the
 page shows the answer and 'Change this in a normal window.'. When Orivon turned an integration off, the page says why and
 draws no switch; Remove stays.
+
+**Health lists what is not working and what can be done about it.** `problemRows` picks the integrations that have a card, one
+for each however many keys it answers: one Orivon turned off (first), one that fails, and one that cannot answer until the
+person acts. A row the person switched off is not a problem. `healthCard` works out what a card offers, so `health.ts` only
+draws it: Details always; 'Use the built-in instead' for an installed integration whose group can go back; 'Find one' for the
+code a row lacks a provider of, when this build has the sheet that finds one; Remove, with the reason, for an installed
+integration Orivon turned off. A built-in has no way back and no Remove. The sidebar's amber dot is lit exactly when Health has a card.
+
+**Loading is the load order table, drawn as it is in the shared kit.** The table reads and writes `web3.loadOrder` through the
+settings, so `loading.ts` gives it `LoadingSettings`: the three settings it shows, read once and kept in step with what main
+announces, because the same setting is changed from the toolbar's Available networks and from another window. A change the page
+makes goes through main's settings domain, which names this page as one it answers. A redraw that arrives while a row is dragged
+waits for the drop, as it does in a type's list.

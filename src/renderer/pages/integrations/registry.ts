@@ -5,7 +5,8 @@ import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
 import { entryView } from './views/entry.js'
-import { pendingView } from './views/pending.js'
+import { healthView } from './views/health.js'
+import { loadingView } from './views/loading.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
 import { grantsSection } from './views/sections/grants.js'
@@ -81,8 +82,8 @@ type OtherView = Exclude<Place['view'], 'type'>
 /** The views that are not a type's list. */
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   entry: entryView(sortedSections),
-  health: pendingView('Health'),
-  loading: pendingView('Loading')
+  health: healthView,
+  loading: loadingView
 }
 
 /** What a type is called and says, or undefined for one the page hides. */

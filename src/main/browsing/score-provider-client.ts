@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { MAX_SCORE_FILE_BYTES, SCORE_STANDARD, findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
 import { isSettled, verdictToShow } from '../../trust/score-provider.js'
+import { isCaip10 } from '../../trust/operation-subject.js'
 import type { ProviderDescriptor, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
@@ -44,6 +45,8 @@ export interface ScoreProviderClient {
   readonly connectionVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that connection, without asking; undefined before it did, and after `forget`. */
   readonly connectionSettled: (id: string, origin?: string) => ProviderVerdict | undefined
+  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
+  readonly operationVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** The chosen provider's own name; its address when its description cannot be read; undefined with none chosen. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
   /** Forgets the verdicts kept for pages, so none is shown when the provider cannot be asked. */
@@ -212,12 +215,15 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (id === undefined) return { status: 'not-assessable', address }
     const key = keyOf(subject, origin, address, id)
     const askedIn = generation
-    const answer = lookup(subject, address, id, origin).then((verdict) => remember(subject, key, verdict, askedIn))
-    if (waitMs === undefined) return verdictToShow(await answer, settledOf(subject).get(key))
+    // An operation is shown as the provider rates it now or as not rated: a level the provider has since lowered must not be read from memory over a signature.
+    const carriesLast = subject !== 'operation'
+    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict)
+    const toShow = (verdict: ProviderVerdict): ProviderVerdict => carriesLast ? verdictToShow(verdict, settledOf(subject).get(key)) : verdict
+    if (waitMs === undefined) return toShow(await answer)
     let timer: ReturnType<typeof setTimeout> | undefined
     const pending = new Promise<ProviderVerdict>((resolve) => { timer = setTimeout(() => { resolve({ status: 'pending', address }) }, waitMs) })
     try {
-      return verdictToShow(await Promise.race([answer, pending]), settledOf(subject).get(key))
+      return toShow(await Promise.race([answer, pending]))
     } finally {
       clearTimeout(timer)
     }
@@ -237,6 +243,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     },
     verdictFor: async (id, waitMs, origin) => await verdictOf('website', id, waitMs, origin),
     connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
+    operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && isCaip10(id) ? id : undefined, waitMs, origin),
     connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id))
   }
 }
