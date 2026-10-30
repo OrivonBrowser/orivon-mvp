@@ -105,6 +105,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const applying = new Set<Principal>()
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {
     for (const listener of [...listeners]) {
@@ -190,7 +191,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       // A clean answer or a lapse with a host up is a host that works; a lapse with none up is a host that waits to be asked, or for the browser to start it.
       const up = deps.live?.(principal) ?? true
       step(principal, up ? 'recover' : 'lapse')
-      if (!up && deps.specOf(principal)?.background === true) void startBackground(principal)
+      if (!up && deps.specOf(principal)?.background === true) startBackground(principal).catch(logFailure)
     }
     announce(principal)
   })
@@ -232,7 +233,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         if (unstarted.delete(principal)) announce(principal)
         return
       }
-      void startBackground(principal)
+      startBackground(principal).catch(logFailure)
     }, RETRY_AFTER_MS)
   }
 
