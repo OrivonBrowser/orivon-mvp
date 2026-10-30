@@ -7,7 +7,7 @@ import { codeGrantStorageFor, nodeCodeGrantStorage, privateCodeGrantStorage } fr
 import { nodeLedgerStorage } from '../node-ledger-storage.js'
 import { originHash } from '../origin-hash.js'
 import { parsePersistedCodeGrants } from '../code-grant-storage.js'
-import { integrationPrincipal } from '../../policy/principal.js'
+import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 
 const SITE = 'https://bisq.eth'
 const ROW = { code: 'WEB3_SCORE_0_1', group: 'read', grantedAt: 5, askedAtInstall: false }
@@ -187,6 +187,65 @@ describe('privateCodeGrantStorage', () => {
     ledger.forgetPrincipal(integration)
     expect(ledger.granted(integration)).toEqual([])
     expect(nodeCodeGrantStorage(root).read(integration)).toEqual([ROW])
+  })
+})
+
+describe('the code grants of an extension', () => {
+  const extension = extensionPrincipal('abcdefghijklmnopabcdefghijklmnop') ?? ''
+
+  it('are stored in a directory of their own, beside neither a site\'s nor an integration\'s', () => {
+    const root = userData()
+    const storage = nodeCodeGrantStorage(root)
+    storage.write(extension, [ROW])
+    storage.write(SITE, [ROW])
+    expect(storage.read(extension)).toEqual([ROW])
+    expect(JSON.parse(readFileSync(codesPath(root, extension), 'utf8'))).toMatchObject({ version: 1, principal: extension })
+    expect([...storage.listPrincipals()].sort()).toEqual([extension, SITE].sort())
+    storage.delete(extension)
+    expect(storage.read(extension)).toBeUndefined()
+    expect(storage.read(SITE)).toEqual([ROW])
+  })
+
+  it('survive a restart through the ledger as remembered rows, marked as asked at install', () => {
+    const root = userData()
+    new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 }).grant(extension, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered', askedAtInstall: true })
+    const next = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 2 })
+    expect(next.granted(extension)).toMatchObject([{ principal: extension, code: 'WEB3_SCORE_0_1', group: 'read', duration: 'remembered', askedAtInstall: true }])
+    expect(next.holdsAny(extension)).toBe(true)
+  })
+
+  it('go with the extension: forgetting removes the file, and an Only this time row ends with dropPrincipal', () => {
+    const root = userData()
+    const ledger = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 })
+    ledger.grant(extension, 'WEB3_SCORE_0_1', ['read'], { duration: 'remembered' })
+    ledger.grant(extension, 'BTC_0_1', ['read'], { duration: 'this-time' })
+    ledger.dropPrincipal(extension)
+    expect(ledger.granted(extension).map((row) => row.code)).toEqual(['WEB3_SCORE_0_1'])
+    ledger.forgetPrincipal(extension)
+    expect(ledger.granted(extension)).toEqual([])
+    expect(nodeCodeGrantStorage(root).read(extension)).toBeUndefined()
+    expect(new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 2 }).holdsAny(extension)).toBe(false)
+  })
+
+  it('are read by a private window from the copy, and a change there stays in memory and is gone in the next one', () => {
+    const root = userData()
+    nodeCodeGrantStorage(root).write(extension, [ROW])
+    const first = new CodeGrantLedger({ storage: privateCodeGrantStorage(root), now: () => 2 })
+    expect(first.granted(extension).map((row) => row.group)).toEqual(['read'])
+    first.grant(extension, 'WEB3_SCORE_0_1', ['verdict'], { duration: 'remembered' })
+    first.revoke(extension, 'WEB3_SCORE_0_1', 'read')
+    expect(first.granted(extension).map((row) => row.group)).toEqual(['verdict'])
+    expect(nodeCodeGrantStorage(root).read(extension)).toEqual([ROW])
+    expect(readdirSync(join(root, 'grants'))).toEqual([originHash(extension)])
+    const next = new CodeGrantLedger({ storage: privateCodeGrantStorage(root), now: () => 3 })
+    expect(next.granted(extension).map((row) => row.group)).toEqual(['read'])
+  })
+
+  it('are not read by a private window when the extension was not copied there', () => {
+    const root = userData()
+    const storage = privateCodeGrantStorage(root)
+    expect(storage.read(extension)).toBeUndefined()
+    expect(new CodeGrantLedger({ storage, now: () => 1 }).holdsAny(extension)).toBe(false)
   })
 })
 
