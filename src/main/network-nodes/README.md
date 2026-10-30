@@ -4,15 +4,17 @@
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
 that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
-[`node-fetch.ts`](node-fetch.ts) is how a node reaches the network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's
-sessions and the tunnel's route.
+[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (ninerealms)`, `THORNODE_NET_0_1`, Connection L1) over
+[`../../payments/clients/thornode.ts`](../../payments/clients/thornode.ts); it answers the browser's own payments and no site.
+[`serve-check.ts`](serve-check.ts) is the check on whom a call serves. [`node-fetch.ts`](node-fetch.ts) is how a node reaches the
+network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and the tunnel's route.
 
 **Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
 
 **What it depends on.** [`../standards/`](../standards/) (the provider type and the environment of a built-in provider),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
-(the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/) and [`../../broker/`](../../broker/)
-(a SOCKS5 provider).
+(the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)
+(the THORNode client) and [`../../broker/`](../../broker/) (a SOCKS5 provider).
 
 **What it must never import.** The verifier host's code, or anything that opens a connection by itself: a node reaches the network
 through `node-fetch.ts` and nothing else.
@@ -41,7 +43,13 @@ installs never labels itself.
 anything was sent (a tunnel the node may not serve) is `unavailable`, and every other failure is `timeout`.
 
 **A call is checked against every party it serves.** The tunnel rules above apply to the integration that asks and to the site or
-app it asks for.
+app it asks for. The THORChain node does it through `serve-check.ts`; a payment of the browser's own has no origin of its own, so
+only the site or app it is made for is looked at.
+
+**The THORChain node answers the browser's own payments.** Its code is `browserOnly`, so a site's ask for it never reaches the node
+(the router denies it, and the broker reads the ask as one for a code nothing defines). A quote sends the pair and the amount; the
+destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
+returns is a claim at Connection L1: the facilitator checks it.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
 answer (`node-conditions.ts`).

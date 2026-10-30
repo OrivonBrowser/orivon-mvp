@@ -2219,6 +2219,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
 
+````
+PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
+  Added:     2026-10-30, S8-05a, branch wip/int-S8-05a
+  Check:     The built-in THORChain node, asked for a quote of BTC.BTC to ETH.ETH, returns the amount, fees, vault and expiry that THORChain's own explorer shows for the same swap at the same moment, and what it sent THORNode is the pair and the amount alone
+  Why here:  The unit tests and the end-to-end spec read a mock that speaks the documented routes; only the real THORNode shows whether the fields the client treats as optional are the ones it leaves out, whether a real answer fits inside the size cap and the time limit, and whether the amounts agree with what the person would see elsewhere
+  Setup:     The ordinary build on a computer with a network, and the test build's seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how), pointed at no mock so the node asks thornode.ninerealms.com. The THORChain explorer open in an ordinary browser, and a way to read what the node sent (the front's log of the request line is enough)
+  Steps:     1. Call quote for BTC.BTC to ETH.ETH with the amount "100000" (0.001 BTC in THORChain's eight decimals). 2. In the explorer enter the same swap and note the expected output, the total fee, the inbound address and the confirmation time. 3. Call quote again with a destination and a refund address of your own and read the memo. 4. Call inboundAddresses and compare the BTC and ETH vaults with the explorer's. 5. Call depositStatus with the hash of an old swap listed in the explorer
+  Expected:  Step 1 answers inside the function's deadline, and its expected output, total fee in basis points and vault agree with the explorer within what a block of movement explains. The request line carries from_asset, to_asset and amount and nothing else. Step 3 returns a memo that begins "=:ETH.ETH:" and carries the destination, and the request line then carries destination and refund_address. Step 4 lists the vaults the explorer shows, with the halts it shows. Step 5 shows the swap finished with the outbound transaction the explorer names
+  Failure:   A quote that fails as invalid while the explorer prices it: a field the client requires is one THORNode omits. A request line with a destination in step 1: ranking would tell THORNode who pays. A vault that differs from the explorer's: the node read a stale answer. A call that takes longer than its deadline: the first connection needs a longer allowance
+  Evidence:  The two answers of steps 1 and 3, the request lines, and a screenshot of the explorer for step 2
+  Status:    open
+````
+
 ### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
 
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
