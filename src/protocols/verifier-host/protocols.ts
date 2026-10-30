@@ -3,7 +3,7 @@
 // and its providers here; nothing else in the host changes.
 
 import { defineProtocol } from '../protocol.js'
-import type { Protocol } from '../protocol.js'
+import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
@@ -28,8 +28,11 @@ import { createFixtureResolver } from './fixture-resolver.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
+import { createGatherAsker } from './gather-asker.js'
+import type { GatherAsker } from './gather-asker.js'
+import { gatherRows } from './integration-source.js'
 import type { ByteBudget } from './record-source.js'
-import { BufferBudget } from './serve/send-body.js'
+import { BufferBudget } from './serve/buffer-budget.js'
 import type { HostConfig, LightClientConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -69,6 +72,8 @@ export interface SharedStores {
   readonly recordBytes: ByteBudget
   /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
   readonly swarmChunks?: SwarmChunkDatabase
+  /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
+  readonly gather: GatherAsker
 }
 
 export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
@@ -282,11 +287,17 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { pro
   return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
+/** `protocol` with the rows of the sources installed integrations brought that run as pages: the names protocol serves them, as it does the rows of a website's own server. */
+export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
+  return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
+}
+
 /** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
   const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
   // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
-  return withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
+  const named = withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
+  return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
 }
 
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }): RunningProtocols {
@@ -298,6 +309,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
     recordBytes: new BufferBudget(),
+    gather: createGatherAsker(deps.post),
     ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)

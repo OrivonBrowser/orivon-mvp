@@ -48,7 +48,7 @@ import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
 import { heldCodeGrants } from './verifier/held-code-grants.js'
-import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
@@ -56,11 +56,12 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { startBuiltins } from './networks/builtins-runner.js'
-import { endpointSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
+import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
@@ -244,7 +245,7 @@ export function boot (runtime: Runtime): void {
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
     })
-    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } })
+    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell)
     // A refusal the person should read, drawn in the window they are using.
@@ -271,6 +272,8 @@ export function boot (runtime: Runtime): void {
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
+    ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
     const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
     const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
@@ -283,6 +286,8 @@ export function boot (runtime: Runtime): void {
       siteKeepsData,
       loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),

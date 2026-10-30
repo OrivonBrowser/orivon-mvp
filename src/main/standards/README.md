@@ -15,8 +15,8 @@ the subsystem that starts them:
 | `integration-provider.ts` | `createIntegrationProvider`: the provider an installed integration that runs in a host of its own answers through. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it |
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component; `hostedChannelsOf` finds the hub for a test build |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
-| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (the reads, and one send of a signed transaction), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core provider of `CRYPTO_ACCESS_0_1`, and the curated connection level of what is shipped |
-| `install-standards.ts` | adds those providers to the service (the crypto-access one as a core provider, listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
+| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), the Ethereum light client (the reads, and one send of a signed transaction), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1` (a page's fetch of a record by its address, over the host's walk of the person's rows), and the curated connection level of what is shipped |
+| `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
 | `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
@@ -46,9 +46,8 @@ and [`../integration-host/`](../integration-host/) for a hosted integration's ch
 chain, and only code that holds the router can learn them. It gives the channel the context the call serves; the channel sends the integration the
 call's depth and deadline and nothing of the parties, so a provider the browser does not ship learns no more than `ProviderContext` carries.
 
-**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
-decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
-it.
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` but the pure decoder file of each coin that `builtin-decoders.ts` registers by id
+(`src/wallet/eth/eth-decoder.ts`, `src/wallet/nostr/nostr-decoder.ts`), or anything that opens a connection.
 
 **Owner stream.** `broker`.
 
@@ -114,4 +113,12 @@ provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module, and 
 that is off, idle or asking answers no call, and a provider bound to a row the registry does not hold stays silent. A provider no row
 stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
 that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.
+
+**A row that keeps failing is left out of the order, and the router says how each call went.** The table is given `skip`, which names a
+provider the lifetime manager has struck out (three strikes inside ten minutes, until a call is let through a minute after the last).
+A skipped row in an ordered group is not asked; in an exclusive group the built-in beside it answers in its place, or, when there is
+none, the code has no provider and the call ends `unavailable`. Because `providersFor` is the table everyone reads, `hasProvider` and the
+consent facts see the same order, so an installed integration that uses a code only a failing row answered shows as needing setup. The
+router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
+and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 

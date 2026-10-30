@@ -38,11 +38,11 @@ export function createGrantsChangeEmitter (): GrantsChangeEmitter {
 /**
  * Tells listeners of a code-grant change by the origin that holds or offers it: a listener keyed on
  * origins never meets a principal string, and a change to an integration's grants reads as a change
- * of the site that offers it.
+ * of the site that offers it. An extension has no site to tell.
  */
 export function forwardCodeGrantChanges (codeGrants: Pick<CodeGrantLedger, 'onChange'>, emitter: Pick<GrantsChangeEmitter, 'emit'>): () => void {
   return codeGrants.onChange((principal) => {
     const parsed = parsePrincipal(principal)
-    if (parsed !== null && parsed.kind !== 'internal') emitter.emit(parsed.origin, 'code')
+    if (parsed?.kind === 'site' || parsed?.kind === 'integration') emitter.emit(parsed.origin, 'code')
   })
 }

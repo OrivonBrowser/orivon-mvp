@@ -150,8 +150,9 @@ risk table by type. An integration reports `working`, `starting`, `needs setup`,
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
-codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
-list and a standard provide none.
+codes they list, a resolver provides `NAMES_0_1`, a score provider `WEB3_SCORE_0_1` and a data
+gatherer that runs a page `DATA_GATHERING_0_1`; an address list, a standard and a data gatherer that
+asks a server provide none.
 
 ### Data gathering
 
@@ -180,13 +181,49 @@ The verifier host builds the order it walks from the registry, the Load from pag
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
 re-reads the order when a mode or a place changes, and for no other change of the registry.
 
-A record type a site can be loaded from (`src/standards/record-types/`) that no row gathers is still listed: `list` sends it
-as an empty group of the type, and the Loading view draws it after the sources as a row that reads 'No source yet' with a
-'Find one' button, which has no grip, no mode and no place in the order. 'Find one' (`findSource`) matches the person's
+A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
+own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
+and its place as a gap, and the Loading view draws the place where it stands as a row that reads 'No source yet' with a 'Find one'
+button. The row has a grip and no mode, moves like any other and is kept in `builtins.json` with the rest of the order; the order
+the walk follows has no row for it, and it cannot be switched. A new profile starts with them right before the first row a
+server is trusted for (Arweave, then Torrent, ahead of HTTPS and HTTP), so a source of such a type that is checked is tried before a
+server that is only trusted; a profile whose stored order has none gains one for each such type after its other rows. The first source of the type that is installed lands right after the placeholder, which is the place the
+row held, and the placeholder is no longer drawn; it stays in the list, so the place is there again if the last source goes.
+'Find one' (`findSource`) matches the person's
 catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
 'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
 question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
-can be added there. Once a source for the type is installed its row is a source of the table and the 'No source yet' row is gone.
+can be added there.
+
+### A data source that runs as a page
+
+A data-gathering integration with an `entry` and no `endpoint` is a page the browser hosts, and it provides the gather group
+of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares. The group is
+browser-only: no site reaches it.
+
+| Call | What the source answers |
+|---|---|
+| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash, a content identifier) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), up to four hops it followed through a mutable pointer, and what it checked of the site's declared files |
+| `read(mountId, path, offset, length)` | One range, at most 1 MiB, of one file, with the size of the file and the path it was served under |
+| `report(mountId)` | What it has checked of the site's declared files so far, asked again after each body |
+
+The verifier host is the party that asks and does not believe the answer. It builds the first step of the pointer chain itself
+from the record, so the source never names where a load started; it keeps only the hops a record of that type allows (a record
+that names its content by hash allows none, because the hash already fixes the identity) and files each as the source's word,
+which the chain never counts as verified; it takes the source's identity as a claim and runs the identity check of the record
+type on it, so a source that says it loaded another site's content is refused with a source fault; and it checks the files
+against the declared tree itself when a site anchors one, so the source's report can lower the result and never raise it.
+Chunks come back checked for bounds, for the path they were served under, and for size and progress between reads.
+
+Main answers the host's calls (`gather-call`) as the verifier, on behalf of the load, to the provider of the row alone. A row is
+asked only while it is an installed data-gathering entry of the record type, not Off (an Ask row the person answered yes to
+for the load is asked), and a mount id belongs to the provider, host generation and profile space it was minted for.
+
+The `partition` every call carries is not the profile space but a key made from it and the profile's salt, so a source can file
+what it caches under one space and tell two spaces apart, and cannot read the name of either. A load with no profile space gets
+a new key each time. A website in a tunnel's profile is not read through such a source unless the whole browser is on that
+tunnel, because the page's own connection is outside the tunnel otherwise; the load fails with a message that says so. The
+`fetch` group of the same code is answered by the browser and never by a source; nothing above depends on it.
 
 ### Built-ins
 
@@ -386,8 +423,8 @@ Orivon `.eth` name about once a day, through the verifier and the route of Orivo
 What a list does, with no question to the person:
 
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
-  Orivon: <reason>'. A revoked active row of an exclusive group hands its place to the built-in beside it. A built-in is
-  never named.
+  Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
+  group hands its place to the built-in beside it. A built-in is never named.
 - **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any

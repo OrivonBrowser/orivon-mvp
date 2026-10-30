@@ -20,7 +20,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { feedCid, feedText } from './catalogue-support.js'
 import type { FixtureEntry } from './catalogue-support.js'
-import { askUseTracked, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUseTracked, leaveBitcoinUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const OFFERING = 'catsite.eth'
@@ -100,6 +100,7 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
     expect(rig.gateway.roots['feed'], 'the feed is served at the identifier the site names').toBe(cid)
     app = await launchPhase(rig, { names: { [OFFERING]: OFFERING, [BEST]: BEST, [OTHER]: OTHER } })
     await stubNativeDialogs(app)
+    await leaveBitcoinUnprovided(app)
     const chrome = findChrome(app)
     const feedFile = join(profileOf(app), 'integrations', 'feeds', `${cid}.json`)
 

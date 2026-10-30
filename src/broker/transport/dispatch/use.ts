@@ -8,6 +8,7 @@ import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroke
 import type { UseCallParams, UseRequestParams } from '../use-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
+import { principalKind } from '../../policy/principal.js'
 import { senderCaller } from '../sender-caller.js'
 
 /** The `use.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
@@ -34,7 +35,7 @@ export async function dispatchUse (
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
-      return await call(broker, origin, payload, ctx, abandoned, cancelled)
+      return await call(broker, origin, payload, ctx, abandoned, cancelled, event.sender.id)
     }
     case 'use.cancel': {
       if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
@@ -69,10 +70,11 @@ function openQuestion (frame: object | null, principal: string): () => void {
  * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
  * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts. An answer is recorded only
  * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
+ * An extension is never asked here: it asked for its codes at install, so a code it holds no group of is `null` for it as for a page the person declined.
  */
 async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
-  if (plan.unasked) {
+  if (plan.unasked && principalKind(origin) !== 'extension') {
     const ask = ctx?.askCodeGrant
     if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
     const release = openQuestion(frame, plan.origin)
@@ -106,14 +108,15 @@ async function call (
   params: UseCallParams,
   ctx: UseCtx | undefined,
   abandoned: AbortSignal,
-  cancelled: AbortSignal | undefined
+  cancelled: AbortSignal | undefined,
+  sender?: number
 ): Promise<unknown> {
   const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
   try {
     const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args], ...(sender === undefined ? {} : { sender })
     }
     let value: unknown
     try {

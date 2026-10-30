@@ -10,6 +10,8 @@ export interface ComponentLaunch {
   readonly base: string
   /** Whether the component's type reaches the network. Whether it holds that reach now is asked at each start of its Worker. */
   readonly egress: boolean
+  /** Whether the person's Background execution switch is on for the integration: the document then also starts the component's background instance, which a component that exports `background.run` runs in. */
+  readonly background: boolean
   /** Where the output of each library the site declares sits, by the id it declares it under; the Worker links those the glue imports. */
   readonly libraries?: Readonly<Record<string, { readonly glue: string, readonly base: string }>>
   /** The functions the component answers for each code it provides, by the names the code's module defines. */
@@ -51,11 +53,11 @@ export function parseComponentLaunch (argv: readonly string[]): ComponentLaunch 
     return undefined
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined
-  const { glue, base, egress, codes, libraries } = parsed as Record<string, unknown>
-  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
+  const { glue, base, egress, background, codes, libraries } = parsed as Record<string, unknown>
+  if (typeof glue !== 'string' || typeof base !== 'string' || typeof egress !== 'boolean' || typeof background !== 'boolean' || typeof codes !== 'object' || codes === null || Array.isArray(codes)) return undefined
   const entries = Object.entries(codes)
   if (entries.length === 0 || entries.length > MAX_CODES || !entries.every(([, names]) => isNames(names))) return undefined
   const linked = libraries === undefined ? undefined : librariesOf(libraries)
   if (libraries !== undefined && linked === undefined) return undefined
-  return { glue, base, egress, ...(linked === undefined ? {} : { libraries: linked }), codes: Object.fromEntries(entries) as Record<string, string[]> }
+  return { glue, base, egress, background, ...(linked === undefined ? {} : { libraries: linked }), codes: Object.fromEntries(entries) as Record<string, string[]> }
 }

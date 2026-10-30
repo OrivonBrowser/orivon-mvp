@@ -143,6 +143,19 @@ export function scoreAnswerKeptMs (): number | undefined {
   return Number.isFinite(kept) && kept >= 100 ? kept : undefined
 }
 
+/**
+ * How long after the browser starts the block lists of the Web3 Score providers are first asked for. An ordinary build waits 20
+ * seconds, so the ask never competes with the first window. A test build asks for none unless a suite sets
+ * `ORIVON_TEST_SCORE_FILTERS_DELAY_MS`, so a launch of a suite that is not about them never goes out to the official provider.
+ */
+export function scoreFilterStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_FILTERS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
 /** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
 export function testBeaconApis (): readonly string[] | undefined {
   return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined
@@ -153,4 +166,13 @@ export function shippedCheckpointAgeDays (): number | undefined {
   if (!SEAM_ENABLED) return undefined
   const days = Number(process.env['ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS'])
   return Number.isFinite(days) && days >= 0 ? days : undefined
+}
+
+/** Test builds only: the Esplora servers the Bitcoin node asks in place of mempool.space and blockstream.info (`ORIVON_TEST_ESPLORA_URL`, comma separated, each a loopback http origin). */
+export function esploraTestUrls (): readonly string[] | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const urls = list(process.env['ORIVON_TEST_ESPLORA_URL'])
+  if (urls === undefined) return undefined
+  if (!urls.every((url) => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url))) throw new Error('ORIVON_TEST_ESPLORA_URL must be loopback http://127.0.0.1:<port> origins, comma separated')
+  return urls
 }

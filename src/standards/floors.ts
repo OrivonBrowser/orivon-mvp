@@ -20,6 +20,9 @@ export const SECTIONS = [
 
 export type Section = typeof SECTIONS[number]
 
+/** The one group a network code defines for seeding, relaying, or providing storage or bandwidth; it is the only group of its section. */
+export const SHARE_GROUP = 'share'
+
 export interface RiskFloor {
   /** The lowest risk (0 to 10) a group of this section may declare. */
   readonly floor: number

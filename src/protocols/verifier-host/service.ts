@@ -16,7 +16,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, TunnelRoute } from './protocol.js'
+import type { EthNetwork, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -34,6 +34,8 @@ import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
+import { PartitionSlots } from '../gateways/partition-slots.js'
+import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { testnetSources } from './testnets.js'
 
@@ -101,6 +103,8 @@ export interface RunningHost {
   ipfsLookup: (allowed: boolean) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
+  /** Main's answer to a call to a source that runs as a page. */
+  gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
 }
 
 /**
@@ -153,6 +157,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
+  const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
   server.once('close', () => { deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
@@ -184,6 +189,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
+      case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
       case 'swarm-forget':
         if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
         return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
@@ -205,6 +211,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     answer,
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    gatherReply: (message) => { stores.gather.reply(message) },
     loadOrder: (next) => {
       order = next
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(next, of.installedRows()) : next)

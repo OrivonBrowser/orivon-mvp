@@ -4,6 +4,7 @@
 import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
+import type { HostedCondition } from '../../integrations/lifetime.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
@@ -11,6 +12,7 @@ import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
+import { ESPLORA_NODE_ID } from '../network-nodes/builtins.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
@@ -29,6 +31,10 @@ export interface HealthSources {
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
   /** Whether the router has a provider for a code (`UseRouter.hasProvider`). */
   readonly hasProvider: (code: string, caller: Principal) => boolean
+  /** How an installed integration's host is doing, when it is not simply working (`IntegrationLifetime.conditionOf`). */
+  readonly hosted?: (principal: Principal) => HostedCondition | undefined
+  /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
+  readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   readonly now?: () => number
@@ -47,7 +53,7 @@ export const IPFS_TURNED_OFF = `Turned off in ${LOAD_ORDER_PLACE.words}`
 type Own =
   | { readonly status: 'working' | 'starting' }
   | { readonly status: 'needs-setup', readonly reason: string }
-  | { readonly status: 'failing', readonly reason: string }
+  | { readonly status: 'failing', readonly reason: string, readonly since?: number, readonly strikes?: number }
 
 const WORKING: Own = { status: 'working' }
 const STARTING: Own = { status: 'starting' }
@@ -123,8 +129,24 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case HELIOS_ID: return lightClientHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
-    default: return WORKING
+    case ESPLORA_NODE_ID: return nodeFailing(entry, sources)
+    default: return hostedHealth(entry, sources)
   }
+}
+
+/** A node of the main process works until three calls inside ten minutes found no server to answer them, and works again once it answers. */
+function nodeFailing (entry: IntegrationEntry, sources: HealthSources): Own {
+  const failure = sources.nodeCondition?.(entry.id)
+  return failure === undefined ? WORKING : { status: 'failing', reason: failure.reason, since: failure.since, strikes: failure.strikes }
+}
+
+/** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works. */
+function hostedHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  const condition = entry.builtIn || entry.principal === undefined ? undefined : sources.hosted?.(entry.principal)
+  if (condition === undefined) return WORKING
+  if (condition.status === 'starting') return STARTING
+  if (condition.status === 'needs-setup') return needsSetup(condition.reason)
+  return { status: 'failing', reason: condition.reason, since: condition.since, strikes: condition.strikes }
 }
 
 /** Whether something can answer `code` now: a row that is on and itself works, else, when no row stands for it, whatever the router has. */
@@ -157,9 +179,9 @@ export function createBuiltinHealth (sources: HealthSources): BuiltinHealth {
       const own = ownHealth(entry, sources)
       if (own.status !== 'failing') failingSince.delete(entry.id)
       if (own.status === 'failing') {
-        const since = failingSince.get(entry.id) ?? now()
+        const since = own.since ?? failingSince.get(entry.id) ?? now()
         failingSince.set(entry.id, since)
-        return { status: 'failing', reason: own.reason, since, strikes: 1 }
+        return { status: 'failing', reason: own.reason, since, strikes: own.strikes ?? 1 }
       }
       if (own.status === 'needs-setup') return own
       if (own.status === 'starting') return own

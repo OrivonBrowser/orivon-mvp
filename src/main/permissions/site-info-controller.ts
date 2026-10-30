@@ -293,7 +293,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
       if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
       const standards = ctx.standards
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards))
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group))
     } catch {
       return []
     }

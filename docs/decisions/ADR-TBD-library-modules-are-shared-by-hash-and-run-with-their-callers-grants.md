@@ -29,6 +29,8 @@ is served that file instead of keeping its own, for a library a page loads.
   exports to the component as that import. Glue that names a socket, a file, the command line, http or a code is refused, so a library
   borrows no power from its caller beyond what is harmless to share. A linked library runs from the site's pinned output and nothing of it
   is shared: the store holds only the module, a browser cannot instantiate a component, and the module's hash does not cover the glue.
+  This is *provisional*: whether a linked library must be shared between sites settles it, and sharing would need each output file
+  kept in the store by its own hash and checked against the site's pin.
 - **A person can see and remove them.** `orivon://integrations`, Libraries, lists each copy with the sites that use it and its
   size; removing one needs two presses and every site that used it loads its own copy again.
 
@@ -63,7 +65,7 @@ the same work, which is what keeps the copy's presence from being observable.
   file; the saving is on disk and on later downloads, not on the first visit.
 - Every pinned load of a site with a declared library hashes that file once per handler, a cost proportional to the module size.
 - A site removed from this computer forgets its use of each copy, and a copy no other site uses is removed with it.
-- A linked library is not shared between sites yet: its store copy is kept and listed but never read by a component. Sharing it needs
+- A linked library is not shared between sites (*provisional*): its store copy is kept and listed but never read by a component. Sharing it needs
   each output file kept by its own hash and checked against the site's pin.
 - The hash is checked when a copy is kept and again before a pinned load is handed it.
 

@@ -12,7 +12,12 @@ it and its size) and the facts the page's `libraries` and `removeLibrary` comman
 **Tied to Electron?** Only `libraries-subsystem.ts`, which reads `userData` and publishes into the subsystem context.
 `library-store.ts` and `library-rows.ts` take their folder and clock as parameters and run under plain vitest.
 
-**What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy) and
+`builtin-sqlite.ts` is the SQLite library Orivon ships: the pinned id, version and hash of the engine's `sqlite3.wasm`, and the
+registry row that says this build ships it. The hash is the one the shim's bundler plugin states in a port's declaration
+(`shimAssets()` in [`src/shim/bundler/`](../../shim/bundler/README.md)), and its test fails when the engine package changes, so a new
+engine release is a decision about every port's declaration and never a silent one.
+
+**What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy), [`src/integrations/`](../../integrations/) (the type of a registry row) and
 [`src/loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts) (`openFile`, how a stored file is read as a
 loader asset).
 
@@ -24,8 +29,8 @@ the code that holds them.
 ## Design notes
 
 **A shared copy saves disk and download, nothing else.** A `WebAssembly.Module` cannot cross processes, so every page
-that uses a library still compiles its own. What two sites share is the file on this computer: the second one to visit
-never fetches or stores the module again.
+that uses a library still compiles its own. What two sites share is the copy this computer keeps for them: the store holds
+one more file than a site's pin does, and each pinned site still holds and fetches its own.
 
 **The store is where a site's file is first learned, not trusted.** A module is kept from the site's own pinned copy, and
 only after its bytes hash to the hash the site declared; a copy found under a hash is served only after the site that

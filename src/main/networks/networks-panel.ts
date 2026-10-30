@@ -24,7 +24,8 @@ export function createNetworksPanel (
   contentView: View,
   networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
   dirname: string,
-  activeContents: () => WebContents | undefined
+  activeContents: () => WebContents | undefined,
+  openIntegrations: () => void = () => {}
 ): NetworksPanel {
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -35,7 +36,7 @@ export function createNetworksPanel (
     align: 'right',
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() })
   })
 
   return {

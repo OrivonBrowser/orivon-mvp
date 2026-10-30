@@ -2,7 +2,7 @@
 // accepted: the declared entry, the files it may read and the hash they must have. No Electron, so the rules run under plain vitest.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import type { Integration, NetworkNodeIntegration } from '../../contracts/index.js'
+import type { Integration } from '../../contracts/index.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -14,6 +14,7 @@ import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { PageIntegration } from '../integrations/node-hosting.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { LibrarySource } from './component-handler.js'
@@ -61,7 +62,7 @@ function libraryLinks (integrations: Pick<IntegrationsService, 'entries'>, origi
 }
 
 /** What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has none. */
-function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, libraries: Readonly<Record<string, { glue: string, base: string }>>): ComponentLaunch | null {
+function componentLaunch (origin: string, modulePath: string, declaration: Integration, background: boolean, functionsOf: FunctionsOf, libraries: Readonly<Record<string, { glue: string, base: string }>>): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
   for (const code of providesOf(declaration)) {
     const names = functionsOf(code)
@@ -69,7 +70,7 @@ function componentLaunch (origin: string, modulePath: string, declaration: Integ
     codes[code] = names
   }
   if (Object.keys(codes).length === 0) return null
-  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', ...(Object.keys(libraries).length === 0 ? {} : { libraries }), codes }
+  return { glue: `${origin}${gluePathOf(modulePath)}`, base: `${origin}${outputFolderOf(modulePath)}`, egress: REACH_CLASS_BY_TYPE[declaration.type] === 'egress', background, ...(Object.keys(libraries).length === 0 ? {} : { libraries }), codes }
 }
 
 /**
@@ -104,7 +105,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     if (declaration.module === undefined || declaration.hash === undefined) return null
     const modulePath = modulePathOf(parsed.origin, declaration.module)
     const libraries = libraryLinks(integrations, parsed.origin)
-    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, functionsOf, libraries.launch)
+    const launch = modulePath === null ? null : componentLaunch(parsed.origin, modulePath, declaration, common.background, functionsOf, libraries.launch)
     if (launch === null) return null
     const component = { module: declaration.module, hash: declaration.hash, ...(libraries.sources.length === 0 ? {} : { libraries: libraries.sources }) }
     return { ...common, entryUrl: `${parsed.origin}${COMPONENT_DOCUMENT_PATH}`, source: { storage: bundles, bundleHash: grant.bundleHash, component }, component: launch }
@@ -116,11 +117,11 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
 }
 
 /**
- * The spec of the host an install starts to test a page node before anything of the node is written: the declaration as the site
- * offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start of the
- * installed node makes. Null when the origin or the declaration cannot name a host, or the node names no page.
+ * The spec of the host an install starts to test a page (a node, or a data source) before anything of it is written: the declaration
+ * as the site offers it, over the bundle just pinned. It has no network and no reach of its own, and it is not the host a later start
+ * of the installed integration makes. Null when the origin or the declaration cannot name a host, or it names no page.
  */
-export function checkedHostSpec (origin: string, declaration: NetworkNodeIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
+export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => []): HostSpec | null {
   const principal = integrationPrincipal(origin, declaration.id)
   if (principal === null || declaration.entry === undefined) return null
   const path = entryCanonicalPath(origin, declaration.entry)

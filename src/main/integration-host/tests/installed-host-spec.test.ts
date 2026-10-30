@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
@@ -133,6 +136,26 @@ describe('checkedHostSpec', () => {
   })
 })
 
+describe('checkedHostSpec for a data source that runs as a page', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+
+  it('is a host with no network that answers the functions of the gather group, never the fetch group the browser answers itself', () => {
+    expect(checkedHostSpec(ORIGIN, source, BUNDLES, HASH, functionsAnsweredBy(registry))).toMatchObject({
+      principal: integrationPrincipal(ORIGIN, 'source'),
+      kind: 'install-check',
+      egress: false,
+      provides: { DATA_GATHERING_0_1: ['mount', 'read', 'report'] },
+      entryUrl: `${ORIGIN}/source.html`
+    })
+  })
+
+  it('has none for a source that names no page', () => {
+    const { entry: _entry, ...bare } = source
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH)).toBeNull()
+  })
+})
+
 describe('hostProvides', () => {
   const registry = {
     groupsFor: () => ['read', 'broadcast', 'core'],
@@ -180,7 +203,7 @@ describe('installedHostSpec for a component', () => {
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
-      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, background: false, codes: { [CODE]: ['add', 'multiply'] } }
     })
   })
 
@@ -191,6 +214,19 @@ describe('installedHostSpec for a component', () => {
   it('has no host for a module that is not a .wasm file of the origin', () => {
     expect(calcSpec({ ...calc, module: 'logic/calc.js' })).toBeNull()
     expect(calcSpec({ ...calc, module: 'https://elsewhere.example/calc.wasm' })).toBeNull()
+  })
+
+  it('tells the document to run the background instance only when the host runs in the background', () => {
+    const asking: Integration = { ...calc, background: true }
+    const withSwitch = (declaration: Integration, on: boolean): ReturnType<typeof installedHostSpec> => {
+      const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on }] })
+      const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+      return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functions)
+    }
+    expect(withSwitch(asking, true)?.component?.background).toBe(true)
+    expect(withSwitch(asking, true)?.background).toBe(true)
+    expect(withSwitch(asking, false)?.component?.background).toBe(false)
+    expect(withSwitch(calc, true)?.component?.background).toBe(false)
   })
 
   it('never takes the egress path: a component is started without the sockets world', () => {

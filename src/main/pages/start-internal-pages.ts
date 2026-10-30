@@ -12,6 +12,8 @@ import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { librariesFacts } from '../libraries/library-rows.js'
+import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
+import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
@@ -88,6 +90,8 @@ import { knownIcon } from '../history/favicon-host.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
+import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
@@ -131,6 +135,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
+  // The host is published after the pages start, so it is read when a runner is asked about or opened.
+  const runnerDeps = (): RunnerSheetDeps | undefined => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -195,8 +204,26 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     integrations: integrationsDomain({
       service: integrations,
       modules: OFFICIAL_MODULES,
+      runner: {
+        has: (id) => { const deps = runnerDeps(); return deps !== undefined && hasRunner(deps, id) },
+        open: async (id, caller) => {
+          const deps = runnerDeps()
+          const found = services.windows.findTab(caller.contents)
+          if (deps === undefined || found === null) return { ok: false, reason: 'unavailable' }
+          const opened = await openRunnerSheet(deps, found, id)
+          return opened.ok ? { ok: true } : { ok: false, reason: opened.reason, ...(opened.detail === undefined ? {} : { detail: opened.detail }) }
+        }
+      },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      scoreFilters: {
+        isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
+        set: (id, on) => {
+          const next = withFilterSwitch(services.settings.get(FILTER_OFF_SETTING), id, on)
+          return next !== undefined && services.settings.set(FILTER_OFF_SETTING, next).ok
+        },
+        noteOf: (id) => listNote(services.scoreFilters.status(id))
+      },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall
@@ -247,6 +274,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
+      forgetCodeGrants: async () => {
+        if (ctx.broker === undefined) throw new Error('the broker is not published')
+        await ctx.broker.forgetAllSiteCodeGrants()
+      },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
@@ -292,8 +324,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
-  // The Scores list shows the switch of `web3.scoreMix`, whoever changed it.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix') integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
