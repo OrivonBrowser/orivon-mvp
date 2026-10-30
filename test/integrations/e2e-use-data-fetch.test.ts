@@ -123,6 +123,8 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       check(`a source that says it loaded other content serves nothing (${JSON.stringify(lied.steps)})`, lied.steps[0]?.ok === false && lied.steps[0].code === 'unavailable' && store.reads.every((read) => read.id !== LIAR_ID))
 
       const popup = await openSiteInfo(app, chrome)
+      await popup.click('#uses-summary')
+      await popup.waitForSelector('#uses-list .use-row')
       const uses = await readUses(popup)
       await closeSiteInfo(app, popup)
       check(`the Uses page lists the fetch group of the code, on (${JSON.stringify(uses.filter((use) => use.code === CODE))})`, uses.some((use) => use.code === CODE && use.group === 'fetch' && use.on))
