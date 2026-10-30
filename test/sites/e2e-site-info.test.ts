@@ -290,7 +290,7 @@ it(
           const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
           return await orivon.app.requestGrant({ capability: 'fs' })
         })
-        check('[app:declined-capability-is-refused] a Deny is remembered: asking again resolves false with no question', askedAfterDeny === false && await questionGone(running))
+        check('[app:declined-capability-is-refused] a Deny is remembered and keeps what is held: asking again for the fs the site still holds resolves true with no question', askedAfterDeny === true && await questionGone(running))
         await tabView().evaluate(() => { location.href = '/after-deny' })
         check('once answered the page can navigate again', await waitFor(() => running.windows().some((w) => w.url() === `${url}after-deny`), 10_000))
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
