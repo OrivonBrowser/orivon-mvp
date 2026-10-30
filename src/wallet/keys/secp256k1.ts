@@ -6,7 +6,7 @@ export const DIGEST_BYTES = 32
 export interface EcdsaSignature {
   /** r then s, 32 bytes each, with s in the lower half of the group order. */
   readonly compact: Uint8Array
-  /** Which of the two points with this r the key is; 27 or 28 (plus the chain id) in an Ethereum signature. */
+  /** Which of the two points with this r the key is: v = 27 + recovery for a legacy signature, 35 + 2 * chainId + recovery under EIP-155, and the yParity of a typed transaction. */
   readonly recovery: 0 | 1
 }
 

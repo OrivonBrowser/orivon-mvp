@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { keccak_256 } from '@noble/hashes/sha3.js'
@@ -11,9 +11,16 @@ import { keccak256, keccak256Hex } from '../vectors/keccak.mjs'
 const moduleSource = (minimum: number, rows: number, extra = ''): string =>
   `${extra}\nexport const MINIMUM = ${minimum}\nexport function verify () { return { failures: [], rows: ${rows}, summary: 'ok' } }\n`
 
+const made: string[] = []
+
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
 /** A scratch directory standing in for scripts/vectors/. */
 function vectorsDir (files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-vectors-'))
+  made.push(dir)
   for (const [name, body] of Object.entries(files)) {
     mkdirSync(join(dir, name, '..'), { recursive: true })
     writeFileSync(join(dir, name), body)
@@ -121,6 +128,25 @@ describe('what a module may import', () => {
       'helper.mjs': 'import { secp256k1 } from \'@noble/curves/secp256k1\'\nexport const two = 2'
     }, [['key-vectors.mjs', 1]])
     expect(failures.join('\n')).toMatch(/helper\.mjs/)
+  })
+
+  it('fails a .ts or .cjs sibling, which the scan cannot read', async () => {
+    for (const ext of ['ts', 'cjs', 'mts']) {
+      const failures = await failuresOf({
+        'key-vectors.mjs': moduleSource(1, 5, `import { two } from './helper.${ext}'`),
+        [`helper.${ext}`]: 'import { secp256k1 } from \'@noble/curves/secp256k1\'\nexport const two = 2'
+      }, [['key-vectors.mjs', 1]])
+      expect(failures.join('\n'), ext).toMatch(/helper\.\w+.*cannot read/)
+    }
+  })
+
+  it('reads a nested module against its own folder', async () => {
+    const failures = await failuresOf({
+      'key-vectors.mjs': moduleSource(1, 5, 'import { two } from \'./sub/a.mjs\''),
+      'sub/a.mjs': 'import { two } from \'./b.mjs\'\nexport { two }',
+      'sub/b.mjs': 'import { secp256k1 } from \'@noble/curves/secp256k1\'\nexport const two = 2'
+    }, [['key-vectors.mjs', 1]])
+    expect(failures.join('\n')).toMatch(/sub\/b\.mjs/)
   })
 
   it('fails a sibling that does not exist', async () => {
