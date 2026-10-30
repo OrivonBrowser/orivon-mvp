@@ -8,6 +8,7 @@ import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { CallTracker } from './call-tracker.js'
@@ -92,11 +93,18 @@ export interface StandardRouterOptions {
   readonly providers: ProviderTable
   readonly now: () => number
   readonly tracker?: CallTracker | undefined
+  /** Who hears which provider answered and which missed its deadline. Read at each call, because what keeps the record starts after the router. */
+  readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
 }
 
 /** A principal's bucket on one code holds this many calls, and gains `REFILL_PER_SECOND` a second. */
 export const BUCKET_CAPACITY = 64
 export const REFILL_PER_SECOND = 8
+/** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
+export const MIN_BUDGET_TO_STRIKE_MS = 1_000
+/** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
+const CLOCK_SLACK_MS = 5
+
 /** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
 const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
 /**
@@ -139,7 +147,7 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes }: StandardRouterOptions): StandardRouter {
   const buckets = new Map<string, Bucket>()
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
@@ -274,6 +282,8 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if ((running.get(heldKey) ?? 0) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (outcomes?.()?.asked(provider.id) === false) continue
+        const asked = now()
         const controller = new AbortController()
         const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
         parents.set(handed, context)
@@ -287,10 +297,15 @@ export function createStandardRouter ({ registry, providers, now, tracker }: Sta
         } catch (error) {
           if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
           const kind = unreachable(error)
+          // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
+          // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
+          const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
+          if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
         if (!answered(code, found.moduleCode, fn, value)) throw fail('invalid', wordsFor('invalid'))
+        outcomes?.()?.answered(provider.id)
         return value
       }
       throw fail('unavailable', wordsFor('unavailable'))

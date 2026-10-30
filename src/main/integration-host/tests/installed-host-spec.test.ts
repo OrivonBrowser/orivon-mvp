@@ -203,7 +203,7 @@ describe('installedHostSpec for a component', () => {
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },
-      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, codes: { [CODE]: ['add', 'multiply'] } }
+      component: { glue: `${ORIGIN}/logic/calc.p2/calc.js`, base: `${ORIGIN}/logic/calc.p2/`, egress: false, background: false, codes: { [CODE]: ['add', 'multiply'] } }
     })
   })
 
@@ -214,6 +214,19 @@ describe('installedHostSpec for a component', () => {
   it('has no host for a module that is not a .wasm file of the origin', () => {
     expect(calcSpec({ ...calc, module: 'logic/calc.js' })).toBeNull()
     expect(calcSpec({ ...calc, module: 'https://elsewhere.example/calc.wasm' })).toBeNull()
+  })
+
+  it('tells the document to run the background instance only when the host runs in the background', () => {
+    const asking: Integration = { ...calc, background: true }
+    const withSwitch = (declaration: Integration, on: boolean): ReturnType<typeof installedHostSpec> => {
+      const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on }] })
+      const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+      return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functions)
+    }
+    expect(withSwitch(asking, true)?.component?.background).toBe(true)
+    expect(withSwitch(asking, true)?.background).toBe(true)
+    expect(withSwitch(asking, false)?.component?.background).toBe(false)
+    expect(withSwitch(calc, true)?.component?.background).toBe(false)
   })
 
   it('never takes the egress path: a component is started without the sockets world', () => {

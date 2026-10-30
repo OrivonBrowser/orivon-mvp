@@ -800,8 +800,10 @@ PT-P3-06b-1  A real republish at a .eth name is verified only once the provider 
 ````
 
 ### S1-00 Branch bootstrap: practice-test list, one heading per package, hot-file measurements
+none: it adds this list and the hot-file measurements and changes no behaviour.
 
 ### S1-01 Split-first: broker transport validation, broker contracts, broker index, main
+none: it moves code and changes no behaviour; the unit tests and the specs that ran before it prove the moves.
 
 ### S1-02 Split-first: main-world-socket.ts through a one-shot stream-builders slot, decided by
 
@@ -819,10 +821,13 @@ PT-S1-02-1  With real extensions, the stream-builders slot is never visible and 
 ````
 
 ### S1-03 Contracts: orivon.use and standard codes
+none: types and documents only; the type check and the contracts-surface guard prove them.
 
 ### S1-04a Standard code grammar, governance, boundary module format and validation, risk floors
+none: pure functions (grammar, governance, module format, risk floors), every case of them proved by unit tests.
 
 ### S1-04b Principals, call shape, call context, standard registry, conformance runner
+none: pure logic and a runner proved by unit tests; the vectors that need a live service are PT-S1-05-1.
 
 ### S1-05 Official boundary modules as JSON, record types, built-in decoders by id, live registry
 
@@ -843,8 +848,8 @@ PT-S1-05-1  The live vectors of the official modules pass against the real servi
 PT-S1-05-2  A built browser carries the official modules and starts on their pins
   Added:     2026-10-23, S1-05, branch wip/int-S1-05
   Check:     The main process of a real build holds all nine official modules and the live registry starts from them
-  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process (a later step wires it) shows the shipped file holds the JSON, and that start-up accepts every pin
-  Setup:     A checkout where the broker is given the live registry. A real build (npm run build)
+  Why here:  The unit test bundles the registry with the bundler's default settings; only a real npm run build with the registry wired into the main process shows the shipped file holds the JSON, and that start-up accepts every pin
+  Setup:     A real build (npm run build)
   Steps:     1. Run the build. 2. Search out/main for ETH_NET_0_1 and for the description of IPFS_0_1. 3. Launch headless with node scripts/run-headless.mjs and read the main process log
   Expected:  Both strings are found in out/main and no file under out/ is named like an official module. The browser starts with no line saying official modules differ from their pinned hashes
   Failure:   A string is missing: the bundler leaves the JSON out of the main build, and the modules must be loaded another way. The pinned-hash line appears: a module was edited without re-pinning
@@ -857,17 +862,18 @@ PT-S1-05-2  A built browser carries the official modules and starts on their pin
 ````
 PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Only this time ends with the site
   Added:     2026-10-23, S1-06, branch wip/int-S1-06
-  Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time grant survives closing one of two tabs of the site and is gone after both close
-  Why here:  The unit tests drive the ledger and its storage directly; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back, needs the shell, the tab model and a real name
-  Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site. The code-grant prompt (S1-14a) is not built yet: grant through the broker with a throwaway script run by the test harness, once as remembered and once as this-time
-  Steps:     1. Open the site in two tabs. 2. Give WEB3_SCORE_0_1 remembered and BTC_0_1 this-time to the site's principal. 3. Close one tab and read the site's grants. 4. Close the second tab and read them again. 5. Quit and relaunch the same profile, open the site and read them again
-  Expected:  Step 3 lists both grants. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
-  Failure:   BTC_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
+  Check:     A remembered WEB3_SCORE_0_1 grant for a real .eth site is still held after a restart, and an Only-this-time IPFS_0_1 grant survives closing one of two tabs of the site and is gone after both close
+  Why here:  The unit tests drive the ledger and its storage directly, and the e2e specs run on a loopback site; whether the last document of a real site closing reaches endVisit, and whether a real restart reads the file back for a real name, needs the shell, the tab model and a real name
+  Setup:     A test build launched sandboxed with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_SECURE_DNS=on; a real .eth Web3site that calls orivon.use
+  Steps:     1. Open the site in two tabs. 2. Let it call orivon.use(['WEB3_SCORE_0_1']) and answer Allow on this site, then orivon.use(['IPFS_0_1']) and answer Only this time. 3. Close one tab and open the site info Uses page in the other. 4. Close the second tab, open the site again and read its Uses page. 5. Quit and relaunch the same profile, open the site and read the Uses page again
+  Expected:  Step 3 lists both codes, IPFS_0_1 marked Only this time. Step 4 lists WEB3_SCORE_0_1 only. Step 5 lists WEB3_SCORE_0_1 only, and the profile's grants folder holds a codes.json for the site
+  Failure:   IPFS_0_1 listed at step 4: endVisit is not called when the last tab closes. Nothing listed at step 5: the file was not written or was read as corrupt
   Evidence:  The three listings and the contents of the site's codes.json
   Status:    open
 ````
 
 ### S1-07a Broker use capability, internal-caller principal, broker wiring
+none: broker logic proved by unit tests; the page-facing path is PT-S1-07b-1 and the e2e specs in test/integrations/.
 
 ### S1-07b use.* control methods: validation, dispatch, cancel, browser-set deadlines; boundary
 
@@ -875,8 +881,8 @@ PT-S1-06-1  A remembered code grant for a real .eth site survives a restart; Onl
 PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flight and the control bucket
   Added:     2026-10-26, S1-07b, branch wip/int-S1-07b
   Check:     A granted page that calls IPFS_0_1 get in a tight loop never has more than 16 calls in flight, is answered limit past that and past the control bucket, and another tab stays as responsive as before
-  Why here:  The unit tests fake the router and the clock; only a real shell shows the other tab's responsiveness and the real bucket refilling, and the preload and router that carry a page call arrive in later packages
-  Setup:     A test build with the preload, the router and the IPFS provider of the packages that follow this one wired in. A local fixture site granted IPFS_0_1 through __orivonDevGrant, and a second tab on another site that times a trivial orivon.app.manifest call
+  Why here:  The unit tests fake the router and the clock; only a real shell shows the other tab's responsiveness and the real bucket refilling, and the preload and the router that carry a page call are only exercised together in a real shell
+  Setup:     A test build. A local fixture site granted IPFS_0_1 through __orivonDevGrant, and a second tab on another site that times a trivial orivon.app.manifest call
   Steps:     1. In the fixture site, loop 2000 calls to get on one CID without awaiting them, counting the answers by code. 2. While the loop runs, in the second tab time orivon.app.manifest ten times. 3. Cancel the loop's pending calls through use.cancel and call get once more
   Expected:  The first tab sees limit answers once 16 are pending and again when the bucket is spent, never an internal error; at no moment do the provider's logs show more than 16 gets at once; the second tab's timings stay within the same order as before the loop; the last call is answered after the cancels
   Failure:   More than 16 gets at once: the in-flight count is not held. A slow second tab: the loop drew on a shared budget. A hung final call: a cancel did not free its slot
@@ -885,6 +891,7 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 ```
 
 ### S1-08a IPFS node component rebuilt with add and local pin, built in
+none: it builds a component; PT-S1-08b-1 and PT-S1-08b-2 check the rebuilt node wired in, and test/web3/e2e-ipfs-node-live.test.ts runs it by itself.
 
 ### S1-08b Rebuilt IPFS node wired here; ADR-0079 amendment
 
@@ -892,8 +899,8 @@ PT-S1-07b-1  A page looping IPFS_0_1.get as fast as it can is held to 16 in flig
 PT-S1-08b-1  A fixture page adds 1 MiB through IPFS_0_1.add, pins it, and reads it back after a restart with the network off
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
   Check:     With the rebuilt node, bytes a page adds and pins are read back byte for byte after the node restarts with no network, and the node never provides them; a site adds at most 1 MiB per call (the verifier host's MAX_ADD_BYTES)
-  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) arrives in later packages
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a build with the page path wired in (preload, router, IPFS provider); a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
+  Why here:  The live spec starts the node by itself and cannot cut the network or see what the node does on the wire; the page path (IPFS_0_1 through the verifier host) is proved by the e2e spec only against a fixture node
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; a test build; a local fixture site granted IPFS_0_1; the IPFS source on the node row; a way to drop the machine's network (a network namespace or the interface down) and to log the node's connections
   Steps:     1. Open the fixture site and add exactly 1 MiB (MAX_ADD_BYTES) of random bytes through IPFS_0_1 add, then pin the CID it answers and note the CID. 2. Quit Orivon. 3. Drop the network. 4. Start Orivon, open the fixture site, read the CID back through get, and compare the bytes. 5. Open a second site that has no grant on that CID and ask it for the same CID
   Expected:  The pin answers with 5 blocks (4 leaves and the root); the bytes read back are the 1 MiB; the node's connection log has no inbound connection and no provider record sent at any point; the second site's get is unavailable or not found, never the bytes
   Failure:   Bytes missing after the restart: the pin did not survive (the store dropped it or the pin was never written). The second site reads the bytes: the partition is not isolating pins. Any provide or inbound connection: the node announces
@@ -904,7 +911,7 @@ PT-S1-08b-2  Pinned blocks survive 1.2 GB of other reads
   Added:     2026-10-26, S1-08b, branch wip/int-S1-08b
   Check:     A pinned file (1 MiB per add, the verifier host's MAX_ADD_BYTES) is still read from the store after the node has cached 1.2 GB of other blocks, which is more than the 1 GiB store
   Why here:  Eviction is a property of the whole store under load; a unit test uses a small cap and a fake clock, and a 300 MB run needs the network and minutes
-  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a build with the page path wired in; a list of public CIDs of large files that add up to more than 1.2 GB
+  Setup:     ORIVON_IPFS_NODE_DIR=<the rebuilt dist>; the live spec's setup (ORIVON_IPFS_NODE_LIVE=1) or a test build; a list of public CIDs of large files that add up to more than 1.2 GB
   Steps:     1. Add and pin 1 MiB through the page as in PT-S1-08b-1, or 2 MB through the node's POST /orivon/add as the live spec does. 2. In another partition, read the large files block by block until the node's database file passes 1 GiB and has stopped growing. 3. Cut the network. 4. Read the pinned file back
   Expected:  The database stops near its cap; the pinned file reads back whole with no network; the blocks of the other partition's reads are partly gone
   Failure:   A missing block of the pinned file: eviction took a pinned block. A database far over the cap: the pin budget or the cap is not enforced
@@ -972,7 +979,7 @@ PT-S1-10a-1  A page's own orivon.use prompts while uBlock Origin's main-world co
   Added:     2026-10-26, S1-10a, branch wip/int-S1-10a
   Check:     with the real uBlock Origin installed, a page's own orivon.use(['WEB3_SCORE_0_1']) opens the question about the standard, while the same call made from uBlock Origin's main-world code is refused denied and opens nothing
   Why here:  the e2e spec drives a fixture extension; only the real extension, on a real page, shows that its own scripts, however it injects them, never get a question opened for them
-  Setup:     the real uBlock Origin installed from the store; the preload, the use.* control methods and the question panel of the packages that follow this one wired in; a local fixture site at 127.0.0.1 that calls orivon.use(['WEB3_SCORE_0_1']) from its own script on a button press; a local file orivon-use-probe.js that defines a uBlock Origin scriptlet calling window.orivon.use(['WEB3_SCORE_0_1']) and writing the outcome ('denied' or the code of whatever else it caught) to document.documentElement.dataset.orivonUbo
+  Setup:     the real uBlock Origin installed from the store; a local fixture site at 127.0.0.1 that calls orivon.use(['WEB3_SCORE_0_1']) from its own script on a button press; a local file orivon-use-probe.js that defines a uBlock Origin scriptlet calling window.orivon.use(['WEB3_SCORE_0_1']) and writing the outcome ('denied' or the code of whatever else it caught) to document.documentElement.dataset.orivonUbo
   Steps:     1. Open the fixture site and press the button. 2. Answer Not now. 3. In uBlock Origin's advanced settings set userResourcesLocation to the local orivon-use-probe.js, add 127.0.0.1##+js(orivon-use-probe) to My filters, reload the fixture site and read document.documentElement.dataset.orivonUbo
   Expected:  step 1 opens the question for WEB3_SCORE_0_1 in the tab; step 2 makes the page's call reject denied; step 3 reads denied and no question opens for the scriptlet
   Failure:   a question opening for the scriptlet means the caller filter does not cover orivon.use; no question for the page's call means the page was refused too; allowed in step 3 means uBlock Origin injected the scriptlet as an inline script element, which carries the page's URL and is not told apart from the page's own code until the origin's Content-Security-Policy forbids inline scripts
@@ -987,7 +994,7 @@ PT-S1-10b-1  A real ported app's Worker calling IPFS_0_1.get through orivon.use 
   Added:     2026-10-27, S1-10b, branch wip/int-S1-10b
   Check:     a Worker of a real ported app that runs its logic off the page asks orivon.use(['IPFS_0_1']), calls get on the handle for a CID the app already knows, and receives the same bytes the IPFS gateway serves for that CID, verified against the CID
   Why here:  the e2e spec drives a fixture Worker and the Web3 score code; only a real app's Worker, with its own bundler and its own message traffic around the call, shows that a handle crosses the Worker port intact and that a get with a body of real size comes back whole through it
-  Setup:     the IPFS_0_1 provider and its asker as built by the packages that follow this one; a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
+  Setup:     a ported app from the ports checkout whose Worker can be pointed at a code (any app that forks a module or starts a Worker with the shim's orivon); a profile with the IPFS node running; a CID of a few megabytes pinned on that node
   Steps:     1. Open the app and let its Worker call orivon.use(['IPFS_0_1']). 2. Answer Allow on this site. 3. Have the Worker call get(cid) 50 times in a row and compare the bytes of the first and the last with the file the node holds, and watch the page's memory in the browser's task manager across the 50
   Expected:  step 2 is the only question; every get answers the same bytes as the file, and the page's memory does not climb by a handle's worth per call
   Failure:   a rejection invalid means the handle's arguments or result did not survive the port; denied means the Worker was not counted as the site; memory climbing per call means the page keeps a new handle for every ask
@@ -1002,7 +1009,7 @@ PT-S1-11a-1  A real balance read through the light client
   Check:     the verifier host answers an eth_getBalance for a known address from the live light client, proven, and the figure matches a block explorer
   Why here:  the unit tests and the e2e specs read a fixture chain; only a real sync and a real execution RPC show the latency and that Helios proves the method
   Setup:     a profile with the light client on and no ORIVON_TEST_ETH_RPC; the verifier host started (open any .eth name once); the address of a well-known contract with a stable balance, for example the WETH contract
-  Steps:     Runs after S1-12 wires the page call. 1. From a page in the profile, call orivon.use('ETH_NET_0_1_READONLY') and ask it for eth_getBalance of <address> at 'latest' (the call reaches the verifier host as an eth-rpc request), then again with the block left out. 2. Open the same address on a block explorer at the same block.
+  Steps:     1. From a page in the profile, call orivon.use('ETH_NET_0_1_READONLY') and ask it for eth_getBalance of <address> at 'latest' (the call reaches the verifier host as an eth-rpc request), then again with the block left out. 2. Open the same address on a block explorer at the same block.
   Expected:  within 10 s of the light client being synced the reply is { ok: true, result: <hex wei>, answeredBy: { provider: 'helios', proven: true, block: <number> } } and the figure equals the explorer's at that block; the read with the block left out answers the same way, so the light client accepts a missing block parameter once the host has filled it in as 'latest'
   Failure:   a reply with proven false means the method list in eth-rpc-params.ts is wrong; failure unavailable means the client was not synced (wait for the status chip); a different balance is a serious fault in the light client
   Evidence:  the reply, and the explorer page at the block
@@ -1013,7 +1020,7 @@ PT-S1-11a-2  A tunnel-profile site's read leaves through its tunnel
   Check:     an Ethereum read asked from a website in a tunnel's profile is sent through that tunnel's front and a direct website's is not
   Why here:  a fixture front proves the route is chosen; only a real tunnel profile shows the first-call latency of its own light client and that nothing leaves around it
   Setup:     Nym or a SOCKS5 proxy configured as a tunnel with a profile, a website set to use it, the front's request log visible
-  Steps:     Runs after S1-12 wires the page call. 1. With the tunnel up, ask eth_chainId through orivon.use('ETH_NET_0_1_READONLY') from the tunnel-profile website. 2. Ask again from a direct website. 3. Read the front's log after each.
+  Steps:     1. With the tunnel up, ask eth_chainId through orivon.use('ETH_NET_0_1_READONLY') from the tunnel-profile website. 2. Ask again from a direct website. 3. Read the front's log after each.
   Expected:  step 1 shows requests to the execution RPC and the beacon API in the front's log (the first call waits for the tunnel client to sync); step 2 shows none in it and the reply names the shared client
   Failure:   a request in the direct run that is missing from the shared client's usual hosts, or none in the tunnel run, means the route is wrong; a reply of unavailable after the pace's wait means the tunnel never synced
   Evidence:  the front's log and both replies
@@ -1026,18 +1033,18 @@ PT-S1-11b-1  A real IPFS_0_1.get through the live node, and the limit
   Check:     the verifier host reads a 3 MB public file through the live IPFS node with every block verified, and refuses a 5 MB one with limit
   Why here:  the unit tests read a fixture DAG; only the real node and the IPFS network show the latency and that a real UnixFS file (a balanced DAG of 256 KiB blocks) is read whole
   Setup:     the released IPFS node running (Settings > Web3, read IPFS from the node); the CID of a public 3 MB file and of a 5 MB one, with a trustless-gateway fetch of each to compare sha256 against
-  Steps:     Runs after S1-12 wires the page call. 1. From a page in the profile, call orivon.use('IPFS_0_1') and ask it to get the 3 MB CID with a limit of 4 MiB. 2. Compare the sha256 of the bytes with the gateway's. 3. Call it again with the 5 MB CID.
+  Steps:     1. From a page in the profile, call orivon.use('IPFS_0_1') and ask it to get the 3 MB CID with a limit of 4 MiB. 2. Compare the sha256 of the bytes with the gateway's. 3. Call it again with the 5 MB CID.
   Expected:  step 1 answers { ok: true, bytes } and the sha256 matches; step 3 answers { ok: false, failure: 'limit' } without having read the whole file
   Failure:   unverifiable means a block failed its hash (a source lied, or the reader mis-handled a real DAG); unavailable after the wait means the node found no provider; a 5 MB file read whole means the size is not checked before the body
   Evidence:  the two replies and both sha256 values
   Status:    open
 
-PT-S1-11b-2  The rebuilt node's add, pin and pins (open until the rebuilt node is wired)
+PT-S1-11b-2  The rebuilt node's add, pin and pins through the host
   Added:     2026-10-23, S1-11b, branch wip/int-S1-11b
   Check:     against the rebuilt node, add answers a CID whose bytes read back equal, pin and pins agree, and the released node answers unavailable
   Why here:  the fixture node answers the shapes this host expects (a pin as { cid, blocks, bytes }, the list as { pins: [...] }); only the rebuilt node shows whether it answers those, since it is built after this change
   Setup:     the released node, then the rebuilt node from the build that adds /orivon/add, /orivon/pin and /orivon/pins and advertises add,pin in x-orivon-node-features
-  Steps:     Runs after S1-12 wires the page call. 1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
+  Steps:     1. With the released node: orivon.use('IPFS_0_1') add of <2 MB bytes> from a page. 2. With the rebuilt node: the same, then pin on the CID, pins, and unpin. 3. Read the node's log.
   Expected:  step 1 answers { ok: false, failure: 'unavailable' } and the node logs no /orivon request; step 2 answers the CID, then a pin with blocks and bytes, a list holding it, and an empty list after the unpin
   Failure:   a reply of unavailable with 'something unexpected' means the node's answer shape differs from the one this host reads (fix code in ipfs-keep.ts or the node); unverifiable on the add means the node named other bytes
   Evidence:  the replies and the node's log
@@ -1050,7 +1057,7 @@ PT-S1-12a-1  A build whose official module differs from its pin does not launch
   Added:     2026-10-26, S1-12a, branch wip/int-S1-12a
   Check:     The standards subsystem is critical: an official module edited without re-pinning stops the launch with a message naming the code, and an untouched build launches with ctx.standards published
   Why here:  The unit test runs the subsystem against a fake context; only a real build shows that the bundled main process runs the subsystem before the broker and that a critical failure stops the window from opening
-  Setup:     A real build (npm run build) of a checkout where the broker is given the live registry. A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
+  Setup:     A real build (npm run build). A second copy of the build with one character of the title of src/standards/official/ipfs-0-1.json changed before building
   Steps:     1. Launch the untouched build headless with node scripts/run-headless.mjs and read the main log. 2. Launch the edited build the same way and read the main log and whether a window opened
   Expected:  The untouched build opens its window and the log has no standards line. The edited build opens no window and its log says a critical subsystem named standards failed because official modules differ from their pinned hashes, naming IPFS_0_1
   Failure:   The edited build opens a window: the failure is only logged, so the subsystem is not critical in the build or the check runs lazily. The untouched build refuses to start: a pin in official/index.ts is stale
@@ -1128,8 +1135,6 @@ PT-S1-14a-2  Six rows from three codes stay readable and scroll inside the panel
   Status:    open
 ````
 
-### S1-14b Missing-provider sheet
-
 ### S1-15 Site info 'Uses from your browser' page and summary row
 
 ````
@@ -1161,8 +1166,10 @@ PT-S1-16-1  Opening a .eth name through the real light client shows 'Asking your
 ````
 
 ### S1-17a Standard code coverage guard and catalogue section; dev code-grant hook
+none: a guard and a catalogue section, proved by the guard's own tests and by CI running it.
 
 ### S1-17b Code e2e specs: Web3 Score, IPFS, Swarm, ETH_NET read-only, call shape; their catalogue
+none: it adds e2e specs, and each proves its own path against a fixture; what needs a real service is under the package that built it.
 
 ### S1-18 Code grants carried by the P1 site archive
 
@@ -1195,6 +1202,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
 ````
 
 ### S1-20 Step 1 close-out: gate, adversarial review of the broker and preload diff
+none: it fixes no behaviour of a real network or device; Clear browsing data forgetting code grants is proved by test/integrations/e2e-use-clear-data.test.ts.
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
 
@@ -1980,6 +1988,32 @@ PT-S4-12a-3  A real Tor circuit per identity when the tunnel integration speaks 
 
 ### S4-06 Lifetime manager, Background execution, health strikes, fallback, health surfaces
 
+````
+PT-S4-06-1  Closing the last window ends every host within five seconds and leaves no renderer behind
+  Added:     2026-10-29, S4-06, branch wip/int-S4-06
+  Check:     On Linux, with hosts running (one that asked for Background execution and one started by a call), closing the last window quits the browser, every host's renderer is gone within five seconds, and no zombie or orphaned renderer is left
+  Why here:  The e2e spec reads the main process and the pids it recorded; only the person's own process list, on a desktop session, shows a renderer that is left or a defunct child that no parent collected
+  Setup:     The e2e build or a packaged build on Linux; a profile with an integration given Background execution and one that is not, installed through __orivonDevIntegrationHosting.install; ps, or a system monitor
+  Steps:     1. Start the browser; the background host starts by itself. 2. Start the other host with __orivonDevIntegrationHosting.start. 3. List the browser's processes with ps -ef --forest and note the two hosts' renderers. 4. Close the only window with its close button. 5. List the processes again after five seconds
+  Expected:  Step 5 shows no process of the browser, no renderer of a host, and no process marked defunct
+  Failure:   A renderer or a process of the browser left after five seconds: a host kept the process alive, or the quit did not wait for the hosts. A defunct process: a host's exit was not collected
+  Evidence:  The ps output of steps 3 and 5
+  Status:    open
+````
+
+````
+PT-S4-06-2  A component that exports background.run keeps working between calls, and is started again after it ends
+  Added:     2026-10-29, S4-06, branch wip/int-S4-06
+  Check:     A component built against integration-with-background, installed with Background execution on, starts its run when the browser starts, with no tab of its site open; when the run ends it is started again after one second, then two, then four; the third ending inside ten minutes makes the integration failing in the Available networks popup and stops the run
+  Why here:  The e2e specs run the committed fixture component (test/apps/integrations/component-background/), whose run returns at once, and the supervisor with a fake Worker; only a component whose run really works for a while, ends and fails on a desktop shows the real timing, the Worker's memory and what the person sees
+  Setup:     A component whose run loops for a few seconds and then returns (and one that returns at once, like the committed fixture), published on a site the tester controls with background: true on its declaration, built against the integration-with-background world as the BUILD.md of the component fixture describes; the browser with the Background execution switch on for it
+  Steps:     1. Start the browser and open no tab of the site. 2. Read the host's Workers in the task manager (Shift+Esc) or the main process log. 3. Wait for the run to end and watch the log. 4. Let it end twice more. 5. Open the Available networks popup. 6. Turn Background execution off for the integration in Integrations, without restarting the browser, and read the task manager again
+  Expected:  Step 2 shows one host process and the run working with no tab open. Step 3 shows 'its background run ended' and a start again after about a second; the next waits about two, then four. After step 4 the popup of step 5 has a card 'Failing: stopped 3 times' with 'Open in Integrations', the host is gone from the task manager and nothing starts it again for a minute. After step 6 the host is gone from the task manager with no restart of the browser, no second Worker starts, and the component answers calls as before, starting its host on the call
+  Failure:   The run stops for good after its first ending, or restarts with no wait (a busy loop in the process list), or is never counted so the integration is never failing, or still runs with the switch off
+  Evidence:  The main process log with the endings and their times, the task manager at step 2, a screenshot of the popup at step 5
+  Status:    open
+````
+
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
 
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
@@ -2139,6 +2173,45 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
+````
+PT-S5-07-1  The Nostr key a recovery phrase gives in Orivon is the key an independent NIP-06 client gives from the same phrase, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     The public key (hex and npub) that a page gets from getPublicKey for the Account's first Nostr address equals the one a separate NIP-06 implementation derives from the same recovery phrase at m/44'/1237'/0'/0/0
+  Why here:  The vectors in the unit tests are two published rows run by Orivon's own code and by an independent checker on the machine that runs the tests; only a second program on the real computer, fed the phrase a person would type, shows the whole path from the phrase to the npub agrees on each system
+  Setup:     A test build of this branch with the wallet, a site connection and a window.nostr page on a Windows and a macOS computer, each with a fresh profile and the throwaway phrase "leader monkey parrot ring guide accident before fence cannon height naive bean" imported as the Account (published NIP-06 test phrase, no value on it). A second NIP-06 tool that does not share Orivon's code, for example a browser-based key tool run offline or another Nostr client with its own import. A fixture page that calls window.nostr.getPublicKey() and prints the answer
+  Steps:     1. Open the fixture page in a tab and answer the connection question with a separate address for this site off. 2. Read the key the page prints. 3. In the independent tool, import the same phrase and read the key at account index 0. 4. Compare the two npubs and the two hex keys
+  Expected:  Both tools show 17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917 as the hex key and the npub that encodes it, and the page prints the same pair. The connection question names the Nostr address, not a hex string alone
+  Failure:   A different key from the same phrase: the derivation path or the x-only conversion differs from the standard, and every client that reads a note signed here sees another author. An npub that does not match its hex key: the bech32 encoding is wrong
+  Evidence:  The page's printed pair, the independent tool's pair, and the phrase used
+  Status:    open
+````
+
+````
+PT-S5-07-2  A private message written by a real Nostr client is read in Orivon, and the reverse, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A NIP-44 message that a real client encrypts to Orivon's Nostr key decrypts in Orivon to the same text, and one that Orivon encrypts to that client's key decrypts in the client, with an accented letter and an emoji in the text
+  Why here:  The unit tests check the published NIP-44 vectors and Orivon's own round trips; whether another maintained implementation, with its own handling of padding and of the version byte, accepts what Orivon writes and the reverse, is only seen against a real client
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer. A real Nostr client or library that offers NIP-44 version 2 (not NIP-04) with a key of its own, and a fixture page that calls window.nostr.nip44.encrypt(peer, text) and window.nostr.nip44.decrypt(peer, payload) with the client's public key as peer
+  Steps:     1. In the real client, encrypt "grüße 🌍 from the client" to Orivon's Nostr public key and copy the payload. 2. On the fixture page decrypt that payload with the client's key as peer; the question appears: read it before answering and answer Allow. 3. On the page encrypt "grüße 🌍 from Orivon" to the client's key; read the question, answer Allow, copy the payload. 4. Decrypt that payload in the real client. 5. Cancel the question on one more decrypt call
+  Expected:  Step 2 prints the client's text exactly and the question named a private message from the client's npub without showing its text. Step 3's question shows the text to be encrypted and the recipient's npub. Step 4 prints the Orivon text exactly. Step 5 gives the page an error and no text
+  Failure:   A refusal of the client's payload in step 2: a difference in padding or in the version byte from the standard. A client that cannot read step 3's payload while Orivon can read its own: the same difference on the writing side. A question that shows the hidden text of a message to be read: the facts leak what the person has not chosen to read
+  Evidence:  Both payloads, the texts read at each end, and the two questions
+  Status:    open
+````
+
+````
+PT-S5-07-3  Signing a Nostr event asks every time and shows what the event is, whatever its kind, on Windows and macOS
+  Added:     2026-10-30, S5-07, branch wip/int-S5-07
+  Check:     A page that signs a note (kind 1), a profile (kind 0), a follow list (kind 3) and a deletion (kind 5) is asked before each signature, the question names the kind and its effect with the text or tag counts, and the strongest kinds read as warnings; the signed event a real client verifies is the one that was shown
+  Why here:  The unit tests decode the facts from the payload bytes and check the tone for each kind; how the question reads in the real window, in both systems' fonts and with a long text, and that a real client accepts the signature, is only judged on the finished build
+  Setup:     The build and profile of the first practice test on a Windows and a macOS computer, with the fixture page of the second. A real Nostr client or a relay tool that verifies an event's id and signature. The page signs, one after the other, a note of 2000 characters with a newline, an empty profile object, a follow list of 3 people, and a deletion of one event
+  Steps:     1. Run the four calls one at a time from the page; for each read the question before answering and note its wording and tone. 2. Answer Allow to each and copy the event the page gets. 3. Verify each event in the real client or relay tool. 4. Run the note call again and answer Deny. 5. Open the signing log in the wallet page
+  Expected:  Four separate questions appear, one per call, none skipped after the first Allow. The note is the quietest and names a short note with the start of its text; the profile, the follow list and the deletion each say in a sentence what they change and read louder. Every event verifies (id and signature) in the real tool. Step 4 gives the page an error and no event. The log lists the site, the account, the operation and the time of each call and none of the texts
+  Failure:   A call that signs with no question after the first Allow: the per-call confirmation of the account section was bypassed. A question that shows nothing of the event: the facts were not decoded from the signed bytes. An event the real tool refuses: the id or the serialization differs from NIP-01. A text in the log: the log keeps what it must not
+  Evidence:  The four questions as screenshots, the events as signed, the real tool's verification and the log page
+  Status:    open
+````
+
 ### S5-08a ETH_NET_0_1 broadcast: single-send to one RPC, failover refusal, built-in Helios
 
 ````
@@ -2170,11 +2243,11 @@ PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is see
 
 PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a checkpoint the browser fetches when it starts (the shipped one when the beacon servers cannot be asked), and the time it takes is recorded, on Windows and macOS
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
-  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the shipped checkpoint and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the pinned Helios refuses a network, or the consensus server cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
-  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. The pinned Helios (0.11.1) refuses hoodi and cannot read Sepolia's current bootstrap, and Sepolia's consensus server answers a bootstrap only for a checkpoint finalized in the last minutes; Helios 0.12.0 syncs Hoodi from the shipped checkpoint and Sepolia from a fresh one in about two seconds on a developer machine. Only a run against the real networks says how long the first verified block takes on each system, and whether the Helios release and the checkpoint rule in use settle it
+  Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the checkpoint the host chooses (Sepolia only from one fetched moments before; Hoodi also from the shipped one) and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the server is behind the chain or cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
+  Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. Helios 0.12.0 syncs Hoodi from the shipped checkpoint or a fresh one in about a second and Sepolia from a fresh one in about a second, but Sepolia's consensus server (Lodestar) publishes a finality update once an epoch and bootstraps only the checkpoint finalized last, and Helios refuses a newest block over 60 seconds old, so Sepolia syncs only in the minute after an update. Only a run against the real networks says how long the first verified block takes on each system, and whether that window is what a person meets
   Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. The browser fetches a fresh checkpoint itself; `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` refresh the shipped fallback. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
   Steps:     1. Launch and switch the row on. 2. Ask eth_chainId and a balance on Sepolia and note the time to the first answer. 3. Do the same on Hoodi. 4. Block the test networks' beacon servers and use a build whose shipped checkpoints are over 14 days old
-  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with "invalid network" or "not available" in the reason and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
+  Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with the light client's reason (for Sepolia, "out of sync" or that a server is behind the chain until its server publishes a finality update; "syncCommitteeWitness not available" when the checkpoint is older than an epoch) and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
   Failure:   A hang of more than two minutes with no reason: the sync was not given up. A chain id of another network: the endpoints of two networks are mixed
   Evidence:  The time to the first verified block for each network and system, the reasons seen, and the live test's output
   Status:    open
@@ -2366,6 +2439,19 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 ### S9-02 Library linking in the socketless component runner
 
 ### S9-03 sqlite3.wasm as the first shared library
+
+````
+PT-S9-03-1  The Lounge port loads with the shared sqlite3.wasm after the port is updated to declare it
+  Added:     2026-10-30, S9-03, branch wip/int-S9-03
+  Check:     The Lounge, built from a checkout of orivon-ports whose manifest declares the library the shim's bundler plugin states for sqlite3.wasm, loads and opens its scrollback database in a profile that holds the shared copy and in one that does not, and a second port that declares the same library adds no second file to the libraries folder
+  Why here:  The unit and end-to-end tests prove a fixture site shaped as a port; only the real port, with its server forked as a child and its database kept in the app's files, shows that the declared path is the one the engine fetches and that the copy served by hash is the file the child's engine accepts. The manifest of the port is updated at release, in orivon-ports, so this cannot run before then
+  Setup:     A build of this branch on a fresh profile, the Lounge built from orivon-ports with the manifest update (`sqliteLibraryDeclaration()` added to its integrations) and served the way the ports checkout runs it. A second port that carries the same engine, declared the same way, if one is built by then
+  Steps:     1. With the profile's libraries folder absent, open the Lounge, pin it by visiting it and answering the question, visit it again, and join a channel so the scrollback database is written. 2. Look at the libraries folder: it should hold one .wasm file named by its hash, and orivon://integrations, Libraries, should read "sqlite3 3.53.4-build1 used by 1 Web3site". 3. Quit, start again, open the Lounge, and read the scrollback written in step 1. 4. Remove the copy from Libraries (two presses), open the Lounge again and read the scrollback. 5. Open the second port, if there is one, and read the Libraries row
+  Expected:  The Lounge starts and shows its scrollback in steps 1, 3 and 4; step 2 shows one file and the row; step 4 puts the copy back after the visit (the site brings its own again); step 5 reads "used by 2 Web3sites" and the folder still holds one file
+  Failure:   A Lounge that fails to start with the declaration but starts without it: the served file is not what the child's engine fetched (check the module path in the declaration against where the bundle's directory is served). A second .wasm in the folder: the two ports declare different hashes, so one carries another engine build
+  Evidence:  The folder listing after steps 2, 4 and 5, a screenshot of the Libraries row, the scrollback read in steps 3 and 4
+  Status:    open
+````
 
 ### S9-04 Step 9 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
@@ -3067,5 +3153,48 @@ PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes
   Expected:  The page wrote the file's exact bytes and `arw:<transaction id>` for the first call, `unavailable` for the missing file, and `invalid` for the other two. The answer holds `bytes` and `identity` and nothing else a source could be read from. The Uses page lists the code with the fetch group on, and its provider line ends with "last answered by" and the name of the Arweave source. The host log shows one mount and the reads of the file, filed under a key that is not the key of any website that loaded the same transaction, and no request for the IPNS name
   Failure:   The first call answered `unavailable`: the source vouched for no identity, or its ranges did not match (read the host log). A key in the host log equal to the key of a site loaded earlier: the page was served from that site's space. A request for the IPNS name anywhere: a mutable address was looked up
   Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
+  Status:    open
+````
+### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
+
+````
+PT-FX-47-1  Helios 0.12.0 proves a .eth name and starts a Hoodi and a Sepolia light client in the verifier host, on Windows and macOS
+  Added:     2026-10-30, FX-47, branch wip/int-FX-47
+  Check:     In a test build with a fresh profile, a .eth name loads as verified by the light client, and with Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a read of Hoodi is answered by Hoodi's light client with chain id 560048 and a read of Sepolia is answered with chain id 11155111 or says why its client is not up to date, while the verified read of the name goes on working
+  Why here:  The light client is WebAssembly run in the verifier host, a utility process: whether version 0.12.0 initialises there and keeps its timers, its clock and its requests inside the host's wrappers depends on the system's Electron build, and the unit tests run the WebAssembly in Node on Linux only. The live tests (ORIVON_LIVE_ETH=1) cover the servers, not the host
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection that reaches the networks, run through the headless launcher; a name that resolves to a Web3site on mainnet (vitalik.eth works), the light client on and Orivon's own servers chosen in Settings > Web3. Test-network reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network named, as PT-S5-08b-3 does
+  Steps:     1. Open the .eth name and wait for the shield. 2. Switch the test networks row on and ask eth_chainId on Hoodi. 3. Switch the row off and on, ask eth_chainId on Sepolia, and if it is unavailable repeat the off and on and the ask every 30 seconds for up to 7 minutes. 4. Open the name again
+  Expected:  Step 1: the name loads with the verified shield. Step 2: 0x88bb0 within a minute. Step 3: 0xaa36a7 when the start falls in the window after a finality update, otherwise unavailable with the light client's reason, never an answer of another chain. Step 4: the name loads verified as before
+  Failure:   The name unverified or "cannot verify" after the bump: a wrapper no longer holds on that system. "invalid network" on Hoodi: the old light client is still in the build. A crash of the verifier host, or its restart in a loop, when a test network starts
+  Evidence:  The shield after steps 1 and 4, the answers of steps 2 and 3 with the time each took, and the verifier host's lines in the main log
+  Status:    open
+````
+### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
+
+````
+PT-FX-43-1  The place a person gives a record type nobody gathers survives a restart, and a source added through the real flow takes it
+  Added:     2026-10-30, FX-43, branch wip/int-FX-43
+  Check:     The Arweave "No source yet" row dragged above the public gateways is still there after the browser is quit and opened again, and the data gathering integration added for Arweave records through "Find one" lands on that row's place, not at the end of the list
+  Why here:  The end-to-end spec installs the row through the registry's own install call and reads the page it draws; only a real catalogue entry, the real install question and a real restart show that the place is written to the profile and that the install flow lands the row where the registry puts it
+  Setup:     The branch's build on a fresh profile. A catalogue the profile holds whose feed lists, for Arweave records, a data gathering integration offered by a real Web3site, so that "Find a source for Arweave records" has one entry to add
+  Steps:     1. Open orivon://integrations/loading and read the table. 2. Drag the Arweave "No source yet" row by its grip above the "Public gateways" row. 3. Quit the browser and open it again; open Loading. 4. Press "Find one" on the Arweave row, choose the entry, Continue, and answer the install question with "Add to browser". 5. Read the table
+  Expected:  Step 1 draws the Arweave row and the Torrent row, in that order, between "Public gateways" and HTTPS. Step 3 draws the Arweave row between "Swarm" and "Public gateways". Step 5 draws the added source in that place with its On | Ask | Off control, no Arweave "No source yet" row, and the Torrent row still between "Public gateways" and HTTPS
+  Failure:   Either row after HTTP in step 1: the rows were added at the end of the order of a new profile. The Arweave row back between the gateways and HTTPS after step 3: the place was not kept. The added source after the gateways or at the end of the list in step 5: it did not take the place of the row
+  Evidence:  A screenshot of the table after steps 1, 3 and 5
+  Status:    open
+````
+
+### FX-54 A localhost connect pattern is rated and warned about as what it reaches: this device
+
+````
+PT-FX-54-1  A site that asks to connect to localhost gets the question of a site that asks for 127.0.0.1, on Windows and macOS
+  Added:     2026-10-30, FX-54, branch wip/int-FX-54
+  Check:     The first-visit question of a Web3site whose manifest declares `tcp.connect: ["localhost:5432"]` carries the same warning, the same risk colour and the same "your own device" explanation as the question of a site that declares `tcp.connect: ["127.0.0.1:5432"]`, and a site that declares `localhost.example.com:5432` carries none of it
+  Why here:  The unit tests compare the words and the risk number of the two patterns; only the real question shows that the warning row, its colour and its explanation are drawn for both in each system's window, and that a person reading it would take the name for the device it is
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and three fixture sites served from loopback or by name, identical but for the pattern in their manifest's `tcp.connect`: `localhost:5432`, `127.0.0.1:5432` and `localhost.example.com:5432`
+  Steps:     1. Open the first fixture site and read the question without answering. 2. Close the question, open the second site and read it. 3. Close it, open the third and read it. 4. On the first site, answer Allow and open Site settings
+  Expected:  Steps 1 and 2 show a warned row reading "Connect to localhost" and "Connect to 127.0.0.1", each with the explanation that the host "is your own device" and "is not part of the public internet", at the same risk colour. Step 3 shows a plain row "Connect to localhost.example.com" with no warning. Step 4 lists the grant as a warned row reading "Connect to localhost"
+  Failure:   A plain, unwarned "Connect to localhost" in step 1: the name is rated as a public host again. A warning on step 3: the match on the name `localhost` is too loose and catches a name that only contains it
+  Evidence:  A screenshot of each question on each system, and of the Site settings row of step 4
   Status:    open
 ````

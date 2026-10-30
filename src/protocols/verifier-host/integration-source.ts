@@ -19,7 +19,7 @@ import type { GatherAsker } from './gather-asker.js'
 import { partitionStoreKey } from './partition-key.js'
 import { inertContentType, servedContentType } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
-import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import {
   GATHER_RECORD_TYPES, MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID,
   clipMessage

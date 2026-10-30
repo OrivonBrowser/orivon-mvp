@@ -2,14 +2,14 @@
 // The table is the registry's data-gathering rows, so this view gives it those rows (the page's snapshot) and sends every change
 // to the registry through the integrations domain. Two settings its notes depend on (`LoadingSettings`) are followed from main,
 // since they are changed from Settings and from the toolbar's Available networks too.
-import { loadTableOf } from '../../../../protocols/resolution/load-order.js'
+import { listIndexFor, loadSlotsOf, loadTableOf } from '../../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow } from '../../../../protocols/resolution/load-order.js'
 import { internalBridge } from '../../shared/bridge.js'
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { h, replaceChildren } from '../../shared/dom.js'
 import { loadOrderRowsOf, renderLoadOrder } from '../../shared/load-order-view.js'
 import type { LoadOrderState } from '../../shared/load-order-view.js'
-import { noSourceTypes, refusalWords } from '../model.js'
+import { loadSources, refusalWords } from '../model.js'
 import type { IntegrationRow, PageContext, Reply } from '../types.js'
 import type { PageView } from '../types.js'
 import { command } from './command.js'
@@ -77,18 +77,19 @@ const NOT_THERE = 'That integration is no longer here.'
 export function registryTable (ctx: PageContext, settings: Pick<LoadingSettings, 'value'>): LoadOrderState {
   const sourceOf = (id: string): IntegrationRow | undefined => loadTableOf(ctx.snapshot.rows).find((each) => each.row.id === id)?.source
   return {
-    rows: () => loadOrderRowsOf(ctx.snapshot.rows),
+    rows: () => loadOrderRowsOf(loadSources(ctx.snapshot)),
     value: (key) => settings.value(key),
     setMode: async (id: string, mode: LoadMode) => {
       const source = sourceOf(id)
       return source === undefined ? NOT_THERE : await ask(ctx, 'setState', { id: source.id, key: source.key, state: mode })
     },
+    // The place counts the rows as the table draws them; the registry's list also holds the places of record types a source gathers now, which are not drawn.
     move: async (id: string, toIndex: number) => {
-      const source = sourceOf(id)
-      return source === undefined ? NOT_THERE : await ask(ctx, 'moveInList', { id: source.id, key: source.key, toIndex })
+      const sources = loadSources(ctx.snapshot)
+      const source = loadSlotsOf(sources).find((each) => each.row.id === id)?.source
+      return source === undefined ? NOT_THERE : await ask(ctx, 'moveInList', { id: source.id, key: source.key, toIndex: listIndexFor(sources, source, toIndex) })
     },
     arrange: async (rows: readonly LoadRow[]) => await ask(ctx, 'arrangeLoading', { rows }),
-    unsourced: () => noSourceTypes(ctx.snapshot),
     // The sheet opens in this tab and the table redraws when a source it adds arrives, so nothing waits here.
     ...(ctx.canFindSource ? { findSource: (recordType: string) => { command(ctx, 'findSource', { recordType }) } } : {})
   }

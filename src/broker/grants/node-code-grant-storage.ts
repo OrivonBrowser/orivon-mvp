@@ -104,8 +104,9 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
       let entries: string[]
       try {
         entries = readdirSync(join(userDataPath, 'grants'))
-      } catch {
-        return []
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+        throw error
       }
       const principals: Principal[] = []
       for (const entry of entries) {

@@ -9,6 +9,7 @@ import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
+import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
@@ -67,7 +68,10 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
     const hosted = createHostedProviders(ctx, standards)
-    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor })
+    // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
+    const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
+    standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
+    const table = createRegistryProviders({ integrations: ctx.integrations, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code), hosted: hosted.providerFor, skip: (principal) => lifetime()?.skipped(principal) === true })
     for (const [row, provider] of Object.entries(BUILTIN_ROW_PROVIDERS)) table.bind(row, provider)
     standards.providers.govern(table)
     exposeRoutingForTests({

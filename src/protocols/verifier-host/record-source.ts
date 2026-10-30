@@ -20,7 +20,7 @@ import { declaredLength, joinChunks } from './record-body.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig } from './protocol.js'
 import type { HostDeps } from './service.js'
-import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import { checkUrl, namesItsAddress } from './url-fence.js'
 
 /** How the host reaches a web server: the routes of a CCIP-Read request, which the same fence guards. */
