@@ -2292,6 +2292,30 @@ PT-S5-08b-3  The test networks setting starts off, switches Sepolia and Hoodi on
 
 ### S5-09a BTC_NET_0_1 over Esplora: durable client, built-in 'mempool.space' node, routed
 
+````
+PT-S5-09a-1  A real mempool.space read through Nym with 'Use tunnel to run network nodes' on: the explorer sees the tunnel's exit
+  Added:     2026-10-29, S5-09a, branch wip/int-S5-09a
+  Check:     With the whole browser on Nym and 'Use tunnel to run network nodes' on, BTC_NET_0_1 reads from the real mempool.space and the explorer sees the tunnel's exit, never this computer's address, under a sign-in of the node's own (local-node:esplora)
+  Why here:  The unit tests drive the route over a loopback SOCKS5 fixture and a self-signed certificate; only the real mempool.space certificate chain, the real mixnet exit and the real latency of a TLS handshake over Nym show whether the read finishes inside the function's deadline and which address the explorer logs
+  Setup:     The ordinary build, Nym enabled with Send everything through the tunnel and Use tunnel to run network nodes on, a profile with a site allowed BTC_NET_0_1_READONLY (a page that calls getBlockHeight and getUTXOs for a known address), and a way to learn the address a server sees (an address-echo service reached with the same tunnel for comparison)
+  Steps:     1. Open the site and call getBlockHeight; time it. 2. Call getUTXOs for an address with coins. 3. Read the address an echo service sees from the tunnel and compare with this computer's. 4. Turn off 'Use tunnel to run network nodes' and call getBlockHeight again. 5. Stop Nym and call getBlockHeight with the setting on
+  Expected:  Steps 1 and 2 answer inside the deadline (10 s and 20 s) with the real height and coins. In step 3 the exit differs from this computer's address, and the explorer-side log, if there is one, shows the exit. In step 4 the read still answers, now from this computer's address (the row says Connection L1 either way). In step 5 the call is unavailable and nothing reaches mempool.space from this computer
+  Failure:   A read that takes longer than its deadline through Nym: the node needs a longer deadline for the first connection. A read in step 5 that succeeds: the node fell back to a direct socket. This computer's address seen in step 3: the node left around the tunnel
+  Evidence:  The timings of steps 1 and 2, the two addresses of step 3, and the result of steps 4 and 5
+  Status:    open
+
+PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
+  Added:     2026-10-29, S5-09a, branch wip/int-S5-09a
+  Check:     With mempool.space unreachable, a read of BTC_NET_0_1 is answered by blockstream.info, and a broadcast is not sent to blockstream.info
+  Why here:  The unit tests and the specs fail the first server with a loopback fixture; only a real block (a firewall rule, a hosts-file entry) shows how long a connection that never completes holds a read, and whether the fallback still answers inside the function's deadline
+  Setup:     The ordinary build on a machine where mempool.space can be blocked (a hosts-file entry pointing it at 127.0.0.1 and a local port with nothing listening, then one with a listener that never answers), a site allowed BTC_NET_0_1
+  Steps:     1. Block mempool.space with a refused connection and call getBlockHeight. 2. Block it with a listener that accepts and never answers and call getBlockHeight; time it. 3. With the same block, call broadcastTransaction with a signed transaction for coins you own on testnet through a copy that points at blockstream.info, and read blockstream.info's mempool afterwards. 4. Unblock and repeat step 1
+  Expected:  Step 1 answers from blockstream.info at once. Step 2 answers after about half of the call's time (the first server gets half of the 10 s of getBlockHeight) and still inside the deadline. Step 3 answers timeout, because a broadcast that may have left is never reported as unsent, and the transaction is not in blockstream.info's mempool. Step 4 answers from mempool.space
+  Failure:   A silent first server that uses the whole deadline so the fallback is never asked: the first attempt must be shorter than the call's deadline. A transaction found on blockstream.info after step 3: a broadcast was failed over
+  Evidence:  The timings, the hosts-file entries and the mempool check of step 3
+  Status:    open
+````
+
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
 
 ### S5-10 Three-part confirmation sheet: shell frame, decoder facts strip, guarded

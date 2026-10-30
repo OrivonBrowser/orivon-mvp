@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUse, askUseTracked, readRows, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUse, askUseTracked, leaveBitcoinUnprovided, readRows, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const NO_PROVIDER = 'No provider yet. You can choose one after allowing.'
@@ -27,6 +27,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  await leaveBitcoinUnprovided(app)
   elsewhere = await startAppServer()
   servers.push(elsewhere)
 }, 120_000)
