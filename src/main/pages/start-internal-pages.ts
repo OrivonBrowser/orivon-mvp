@@ -257,6 +257,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
       forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
+      forgetCodeGrants: async () => {
+        if (ctx.broker === undefined) throw new Error('the broker is not published')
+        await ctx.broker.forgetAllSiteCodeGrants()
+      },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
