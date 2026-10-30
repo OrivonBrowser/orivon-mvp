@@ -46,15 +46,17 @@ import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
-import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
-import { DEFAULT_LOAD_ORDER, parseLoadOrder } from '../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { startBuiltins } from './networks/builtins-runner.js'
+import { loadOrderOf, watchLoadOrder } from './integrations/builtins/loading.js'
+import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
@@ -263,8 +265,11 @@ export function boot (runtime: Runtime): void {
     applyThemeSetting(shell.settings, nativeTheme)
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
-    // The Web3 Score provider an earlier build kept in the settings file moves into the registry, which lists the providers from here.
-    if (ctx.integrations !== undefined) shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
+    // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
+    if (ctx.integrations !== undefined) {
+      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
+      migrateLoadOrder({ service: ctx.integrations, settings: shell.settings })
+    }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
@@ -277,7 +282,7 @@ export function boot (runtime: Runtime): void {
       windows: () => shell.windows.all(),
       servedFromCache: isOriginPinnedSync,
       siteKeepsData,
-      loadOrder: () => parseLoadOrder(shell.settings.get('web3.loadOrder')) ?? DEFAULT_LOAD_ORDER,
+      loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
@@ -286,9 +291,9 @@ export function boot (runtime: Runtime): void {
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     if (ctx.broker !== undefined) configureUncheckedSource({ broker: ctx.broker, tabsOn: (origin) => shell.windows.liveTabsOn(origin), callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)) })
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
+    if (ctx.integrations !== undefined) watchLoadOrder(ctx.integrations, loadOrderChanged)
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.loadOrder') loadOrderSettingChanged()
-      else if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
+      if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
       else if (key === 'web3.lightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
