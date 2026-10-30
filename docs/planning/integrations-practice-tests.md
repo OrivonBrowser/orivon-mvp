@@ -2385,6 +2385,45 @@ PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
 
 ### S5-10 Three-part confirmation sheet: shell frame, decoder facts strip, guarded
 
+````
+PT-S5-10-1  The confirmation sheet reads right at 1280x800 and at 800 wide, calm, high and severe
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     The sheet shows the asker, its score, the verb, the operation's score, the risk word, the facts and the two buttons without overlap, cut-off text or a missing part, in light and dark, over a page that is visibly dimmed
+  Why here:  The visual states record a window of 1280x800 only, and a reader has to judge whether the stripe, the chips and the payload box say what their colours claim; the narrow window needs a person's eye for wrapping and for the footer staying in view
+  Setup:     The e2e build. A page served from a local port with a heading and a card. The test hook __orivonDevAskConfirmation asks a low-risk signature, a high-risk send with a long Memo row holding a line break and the words "Low risk", and a severe unlimited approval whose asker is not rated
+  Steps:     1. Open the page and ask the low-risk sheet. 2. Screenshot at 1280x800, then resize the window to 800 wide and screenshot. 3. Reject, and repeat for the high-risk sheet, then the severe one, in light and in dark. 4. In the high-risk sheet read the Memo row
+  Expected:  The page is dimmed under a translucent wash that stops at the address bar and the tab strip. The sheet is centred, no wider than the tab area less 48 pixels, the stripe and the risk word match the risk, the Memo sits in the box captioned "From the request" on one line, the words "Low risk" in it are plain text next to the real risk word, and the buttons stay visible without scrolling the page
+  Failure:   A part cut off or wrapped over another at 800 wide: the width or the height rule of the placement is wrong. A Memo row drawn like a shell row: the payload style is not applied. The wash covering the toolbar: the cover is not limited to the tab area
+  Evidence:  The six screenshots at 1280x800 and the three at 800 wide, named by risk and scheme
+  Status:    open
+````
+
+````
+PT-S5-10-2  The covered page takes no input, including middle click, wheel and keys, and gets its input back
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     While a sheet is up, a page behind it hears no click, middle click, wheel turn, key or context menu from the person's real pointer and keyboard, and hears them again the moment the sheet ends
+  Why here:  A debugger's input is injected into the page and never meets the view stack the wash lies in, so only the display's own pointer and keyboard prove it; the e2e spec covers one page in one window, and a person should try a page that grabs the pointer or the keyboard (a game, a canvas, a text field with focus)
+  Setup:     The e2e build under a real or virtual display. A page that counts mousedown, click, auxclick, wheel and keydown, a page with a focused text field, and a page that requests pointer lock
+  Steps:     1. Ask a sheet over each page. 2. With the pointer over the dimmed page press left, middle and right, turn the wheel, press letters and Tab. 3. Try to type into the focused field. 4. Reject the sheet and repeat the input. 5. Open a second window and ask a sheet there
+  Expected:  Steps 2 and 3 change nothing in any page and open no context menu. Step 4 reaches the page. The sheet in step 5 dims only its own window. Keys typed while the sheet is up restart its guard and do not press its buttons
+  Failure:   A count that rises, a menu that opens or a letter that lands in the field: the input block or the wash is missing for that path. Input that does not return after step 4: the block was not released
+  Evidence:  The page's counters before and after each step, and a screenshot with the context menu attempt
+  Status:    open
+````
+
+````
+PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     At high and severe risk the sheet signs only on two deliberate presses, and a double-click, a held Enter and a click followed by Enter do not
+  Why here:  The unit tests pin the times; whether the guard and the gap feel right to a person, and whether the button text shows the pair clearly, needs a person with a real mouse and keyboard
+  Setup:     The e2e build. The test hook asks a high-risk and a low-risk sheet
+  Steps:     1. Ask the high-risk sheet and press Sign at once, then again at half a second, then wait. 2. Double-click Sign. 3. Hold Enter with Sign focused. 4. Click Sign and press Enter at once. 5. Click Sign, wait a second, and click it again. 6. Ask the low-risk sheet, wait and press Sign once
+  Expected:  Step 1 does nothing at once; a press after the guard reads "Press again to sign" and goes back to "Sign (press twice)" after one and a half seconds. Steps 2 to 4 leave the sheet unsigned. Step 5 signs and the sheet shows "Waiting for your account...". Step 6 signs on one press
+  Failure:   A signature in steps 2 to 4: the minimum gap or the repeat rule is not applied. A pair that never completes at a calm pace: the gap is too long
+  Evidence:  A screen recording of steps 1 to 5 and the answers the hook recorded
+  Status:    open
+````
+
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
 ### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the

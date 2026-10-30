@@ -41,6 +41,10 @@ const cover: OverlayDef = {
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false }, keep: 'warm',
   attach: () => ({ request: () => undefined })
 }
+const wash: OverlayDef = {
+  name: 'wash', placement: { kind: 'pane', scope: 'tab-area' }, surface: 'clear', focus: 'never', layer: 'cover', blocksInput: true,
+  closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false }, keep: 'warm', attach: () => ({ request: () => undefined })
+}
 const bar: OverlayDef = {
   name: 'bar', placement: { kind: 'area', at: 'top-right', width: 300 }, surface: 'panel', focus: 'never', layer: 'bar',
   closeOn: CLOSE_LIKE_BAR, keep: 'warm', attach: () => ({ request: () => undefined })
@@ -53,7 +57,7 @@ const popup: OverlayDef = {
 function setup (): ReturnType<typeof createOverlayHost> {
   const win = { getContentBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }), isFocused: () => true }
   return createOverlayHost({
-    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, bar, popup],
+    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, wash, bar, popup],
     context: () => ({ window: { chrome: { webContents: { id: 5 } } }, services: { windows: { all: () => [{ window: win }] } } }) as never,
     area: () => AREA, paneArea: () => PANE.current, activeContents: () => undefined
   })
@@ -86,6 +90,30 @@ describe('createOverlayHost: a cover', () => {
     host.relayout()
     expect(host.isOpen('cover')).toBe(true)
     expect(viewOf('cover')?.bounds).toEqual({ x: 0, y: 76, width: 1200, height: 724 })
+  })
+
+  it('that blocks input fills the whole tab area, both panes of a split window, and follows it when the window is laid out again', () => {
+    const host = setup()
+    host.show('wash')
+    expect(viewOf('wash')?.bounds).toEqual(AREA)
+    expect(viewOf('wash')?.spec.square).toBe(true)
+    viewOf('wash')?.spec.port.size(90)
+    expect(viewOf('wash')?.bounds).toEqual(AREA)
+  })
+
+  it('that blocks input is stacked above another cover however the two were shown', async () => {
+    const host = setup()
+    host.show('wash')
+    host.show('cover')
+    await ready()
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['cover', 'wash'])
+
+    attachOrder.length = 0
+    host.show('cover')
+    host.restack()
+    expect(attachOrder.slice(-2)).toEqual(['cover', 'wash'])
   })
 
   it('lies under a bar shown after it, and under one shown before it once it joins', async () => {
