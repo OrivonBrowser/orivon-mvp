@@ -8,14 +8,13 @@ import type { DdocReport, ServedFrom } from '../resolution/providers.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { NameOwnerAnswer } from './name-owner-protocol.js'
 
+export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './name-owner-protocol.js'
-
-/** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
-export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
 
 /** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
@@ -453,8 +452,7 @@ export type ToHost =
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
-  /** The answer to `checkpoint-wanted` `id`: a finalized block root for that network's light client to start from, absent when the shell has none to give. */
-  | { readonly type: 'checkpoint-given', readonly id: number, readonly root?: string }
+  | CheckpointGiven
 
 /**
  * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page.
@@ -475,8 +473,7 @@ export type FromHost =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
   | { readonly type: 'status', readonly status: LightClientState }
-  /** A newer finalized checkpoint the light client verified, for the shell to store. */
-  | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
+  | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted
@@ -497,5 +494,4 @@ export type FromHost =
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
-  /** A test network's light client is starting, or starting again: main answers with `checkpoint-given` of the same `id`, and only while the person has test networks on. */
-  | { readonly type: 'checkpoint-wanted', readonly id: number, readonly network: EthTestNetwork }
+  | CheckpointWanted
