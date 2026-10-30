@@ -202,4 +202,22 @@ the read is in flight from its start to the end of its body (or its cancel, or i
 The totals go to main as `node-traffic` at most once a second, with a last report when the reads stop, so a popup that shows them
 costs nothing while nobody looks. Nothing here decides anything: the figures are only what the Available networks popup says.
 
+**A server an installed integration names is asked for blocks, and nothing it says is believed** ([`endpoint-sources.ts`](endpoint-sources.ts), [`endpoint-fence.ts`](endpoint-fence.ts)).
+A data-gathering declaration for IPFS or Swarm that names an `https:` endpoint brings one row of the load order. Main lists each as an `EndpointSource` in
+`HostConfig.endpointSources` (the row's registry id, its record type, the endpoint, the name the declaration gave it), and `startIpfs` and `startSwarm`, on the
+direct route and in a tunnel's set alike, add one source for each beside the built-in rows: the same `createIpfsGatherer` or `createSwarmGatherer`, with the
+endpoint as its only gateway or Bee API and no IPNS name service. Every block is checked against its CID and every chunk against its address by the gatherer, as
+the built-in rows' are, so the server is trusted for whether it has the content and for nothing else; a block it alters ends the page in the error that names
+it. The row sits in the one ordered list the walk reads. A CID or a Swarm reference names its root, so a row mounts without asking its server and the first On
+row of the type serves the name: a row below it is reached when the rows above are Off, or cannot mount, as when an IPNS key is not served by an earlier source,
+and then a server that never answers costs its share of the mount's time (`subDeadlineMs`) as any other row's does and no more. The endpoint is a stranger's server, so it passes the fence a CCIP-Read URL passes (`url-fence.ts`)
+before every request: `https:` on the default port, every address public unicast, no host that only means something on a local network, no protocol host of this
+browser, no redirect, and no URL of another origin than the declared one. Where no proxy applies the request is dialled at the address the fence checked; under
+a proxy or the tunnel the name is resolved by the one that is in the way, and in the tunnel's set not on this computer at all. A server on this computer is allowed
+only when `loopbackAllowed` says so, as for a record's server. The endpoint must be the origin and nothing more (`endpointOrigin`): a path, a query or a
+credential makes the host skip the row, as does a row id that is a built-in row's, a repeated row, or more than `MAX_ENDPOINT_SOURCES` rows. The host builds its
+protocols when it starts, so main puts it to sleep when the set of endpoint sources changes (not when a row only changes mode or place, which is the
+`load-order` message), and its next request starts it with the new set. A principal's code read (`ipfs-get`, `swarm-get`) has no yes of the person's, so `codeOrderOf` keeps
+it off these servers as it keeps it off the gateways: an IPFS endpoint source is Off for code while the node is the person's IPFS source, and a Swarm one always is,
+because Swarm is read from the node Orivon runs.
 **A server the person runs on this computer or their home network is reached by [`local-rpc-fetch.ts`](local-rpc-fetch.ts), and by nothing else.** The Ethereum light client's servers normally leave by the lane's route (Electron's `net`, the tunnel's front, [`outside-fetch.ts`](outside-fetch.ts), or a tunnel profile's [`routed-fetch.ts`](routed-fetch.ts)), and each of those would take a request for a home-network address somewhere it should not go: `net` follows the proxy setting and sends a private address to a tunnel's front, which could reach the exit's own network, and `direct-fetch.ts` refuses every non-public address on purpose. So `HostConfig.lightClient.localEndpoints` names the servers that are local, and the lane's fetch ([`light-client/lane-fetch.ts`](light-client/lane-fetch.ts)) sends those to `HostDeps.localFetch`: Node sockets to `localhost` or a loopback or private address literal, no proxy, no tunnel, no redirect, a cap on the size and idle time of an answer. It keeps its own fence, the reverse of `direct-fetch.ts`'s, and reuses only the request client and the pinned lookup. The host re-checks that each address named local is such a literal, and that every other server is a public address or name, before it starts the client.

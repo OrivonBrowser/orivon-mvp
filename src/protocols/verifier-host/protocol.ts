@@ -18,8 +18,10 @@ export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The longest source or row identifier a message may carry. */
-export const MAX_SOURCE_ID = 128
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
+/** The longest name a source may be given in a mount's provenance. */
+export const MAX_SOURCE_NAME = 120
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -115,6 +117,25 @@ export interface NodeWanted { readonly type: 'node-wanted', readonly node: strin
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
 
+/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
+export const MAX_ENDPOINT_SOURCES = 32
+export const MAX_ENDPOINT_SOURCE_NAME = 80
+
+/**
+ * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
+ * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
+ * (`endpoint-sources.ts`).
+ */
+export interface EndpointSource {
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
+  readonly row: string
+  readonly record: 'ipfs' | 'bzz'
+  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
+  readonly endpoint: string
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
+}
+
 export interface HostConfig {
   readonly port: number
   /**
@@ -162,6 +183,8 @@ export interface HostConfig {
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
    */
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
+  /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly endpointSources?: readonly EndpointSource[]
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -252,9 +275,18 @@ export interface CrossCheckReport {
   readonly failed?: string
 }
 
+/** The source that loaded a mount: its row of the load order, whether Orivon ships it, and the name the person reads it by. */
+export interface SiteSource {
+  readonly id: string
+  readonly builtIn: boolean
+  readonly name: string
+}
+
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
+  /** The source that served the bytes; left out for a mount no row of the load order loaded. */
+  readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */
   readonly root?: ContentRoot | ContentIdentity
   readonly pointers: readonly PointerStep[]

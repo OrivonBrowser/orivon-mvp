@@ -1696,9 +1696,35 @@ PT-S3-01a-1  A profile written before the registry owned the load order keeps it
 
 ### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
 
+````
+PT-S3-01b-1  A second IPFS source takes over when the first stalls within the first-load deadline
+  Added:     2026-10-29, S3-01b, branch wip/int-S3-01b
+  Check:     With the IPFS node's peers blocked and the public gateways stalling on a name's content, a .eth name whose content is on IPFS loads through the row an installed integration brought, within the first-load deadline, the endpoint passing the fence (public address, port 443, a real certificate), and the site info panel names that row as the source, verified; with the row Off the name does not load and the server is asked for nothing
+  Why here:  The e2e spec stalls a fixture gateway on loopback and asks a second one with a made-up certificate the test build is told to trust; only a real node with its peers blocked, real public gateways and a real trustless gateway show that the first source's wait ends at its share of the time, that the real name resolves to public addresses alone, that the address the fence checked is the one dialled with the certificate checked against the name, and that a server that knows nothing of Orivon answers the host's requests
+  Setup:     A fresh profile; the light client and secure DNS on; a site that offers a data-gathering integration for IPFS with the https endpoint of a real trustless gateway, installed from that site; in Loading the new row On below the Public gateways; the IPFS node's peers blocked (firewall rule on its swarm port) so it finds nothing; a .eth name whose contenthash is IPFS content that gateway serves (bisq.eth), with the public gateways made to stall on its blocks (a route to them dropped)
+  Steps:     1. Open orivon://integrations/loading and read the new row's badge, name, note and mode. 2. Open bisq.eth and time it. 3. Wait for the page. 4. Open the site info panel and read Loaded from, Tried first and the Load from choices. 5. Set the new row to Off, open the name in a new tab and read the page
+  Expected:  Step 1 reads IPFS, the integration's name, a note that says Verified, who brought it and which server sees which content you open, and On. Step 3 shows the page within the first-load deadline. Step 4 names the new row as the source, with the words verified, the rows above it under Tried first, and lists it among the Load from choices. Step 5 says no source could load the name and points at Loading; the gateway's log shows no request after the row went Off
+  Failure:   A page that names the fence's refusal: the endpoint resolved to a private address or is not on port 443. A blank tab past the deadline: the rows above held the whole time, so look at the order in Loading and at the host's start. The name loading while the row is Off: the order was not read
+  Evidence:  A screenshot of the Loading row and of the panel, and the gateway's request log for steps 3 and 5
+  Status:    open
+````
+
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
+
+````
+PT-S3-02-1  A site loaded through a third-party source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level
+  Added:     2026-10-29, S3-02, branch wip/int-S3-02
+  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider
+  Why here:  The e2e spec serves the source from a fixture gateway on loopback and the ratings from a fixture bucket; only a real installed source, a real provider's connection rating and a real tab show that the rating found for the source is the one the cap reads, that the explanation and the tooltip draw legibly, and that moving the row up and down in Loading changes what the same name shows
+  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it); both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
+  Steps:     1. Open the name with the IPFS node On and read the shield, its tooltip and the Web3 Score page. 2. Turn the IPFS node and the public gateways Off so the rated source loads it, open the name in a new tab and read the same three. 3. Turn the rated source Off and the unrated one On, open the name in a new tab and read the Web3 Score page. 4. Turn the IPFS node back On and open the name again
+  Expected:  Step 1 reads Level 4 with no explanation of a cap. Step 2 reads Level 2, the tooltip says "capped by its source (<name>)", and the page says "Capped at Level 2: loaded through <name>, which is rated Level 2." beside the judged Level 4. Step 3 reads Level 2 and "which is not rated by any Web3 Score provider". Step 4 reads Level 4 again
+  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the built-in node was taken for an installed source. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
+  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection bucket request in the provider's log
+  Status:    open
+````
 
 ### S3-03 Widened score identifiers in Orivon
 

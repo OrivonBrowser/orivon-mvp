@@ -4,6 +4,7 @@
 
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
@@ -30,6 +31,8 @@ export interface SiteEvidenceInputs {
   readonly choiceOf: (origin: string) => HostLoadChoice
   /** The light client's state in words. */
   readonly summary: () => string
+  /** What every row an installed integration brought is called, so a page's source can be named when one of them loaded it. */
+  readonly installedRows?: () => InstalledRows
 }
 
 export interface SiteEvidence {
@@ -72,7 +75,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const address = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept)
+    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())
   }
   return { profileOf, routeOf, barredOf, siteProvenance, verifierNameEvidence }
 }

@@ -11,6 +11,7 @@ import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -27,6 +28,8 @@ import type { VerifierStore } from './verifier-store.js'
 /** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
+  /** The sources installed integrations brought that load by asking a server, read once for each host built. */
+  readonly installedSources: Pick<InstalledSources, 'forHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
@@ -69,11 +72,13 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const endpointSources = inputs.installedSources.forHost()
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
     ...lightClient,
     loadOrder,
+    ...(endpointSources.length > 0 && { endpointSources }),
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],

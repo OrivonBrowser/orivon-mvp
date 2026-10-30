@@ -25,6 +25,8 @@ import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureResolver } from './fixture-resolver.js'
+import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
+import type { EndpointTransport } from './endpoint-fence.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget } from './serve/send-body.js'
@@ -138,16 +140,22 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     ipnsNameServices: config.ipnsNameServices,
     ...common
   }
-  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways) }
+  const installed = ipfsEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
+  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways, installed) }
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
   const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
   return {
     protocol: ipfsProtocolOf({
       node: nodeRow,
       gateways: createIpfsGatherer(viaGateways)
-    }, common.resolveTxt),
+    }, common.resolveTxt, installed),
     node: nodeRow
   }
+}
+
+/** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
+function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -205,16 +213,17 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   const read: Fetch = async (url, init) => await endpointFetch(url, init)
+  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
   return swarmProtocol({
     fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
     endpoints: config.swarmEndpoints,
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
-    log: (line) => { console.error(`[verifier] ${line}`) },
+    log,
     ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
     ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
     ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
-  })
+  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
 }
 
 /**

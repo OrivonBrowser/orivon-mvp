@@ -163,13 +163,20 @@ describe('LoadChoicesStore', () => {
 })
 
 describe('rowKnownIn', () => {
-  const source = (id: string, order: number) => ({ id, key: 'DATA_GATHERING_0_1', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
+  const source = (id: string, order: number) => ({ id, key: 'ipfs', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
+  const held = [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)]
 
   it('knows the rows of the registry\'s load order, and not a row it does not hold', () => {
-    const known = rowKnownIn({ entries: () => [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)] })
+    const known = rowKnownIn({ entries: () => held, revocationOf: () => undefined })
     expect(known('ipfs-node')).toBe(true)
     expect(known('https')).toBe(true)
     expect(known('swarm-node')).toBe(false)
+  })
+
+  it('does not know a row of a source Orivon turned off', () => {
+    const known = rowKnownIn({ entries: () => held, revocationOf: (entry) => entry.id === 'builtin:load-https' ? 'Turned off.' : undefined })
+    expect(known('ipfs-node')).toBe(true)
+    expect(known('https')).toBe(false)
   })
 
   it('knows any row id the table can spell until the registry is there', () => {
