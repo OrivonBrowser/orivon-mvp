@@ -3170,3 +3170,17 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Status:    open
 ````
 
+### FX-56 A question from an app's forked child is drawn in the app's own tab
+
+````
+PT-FX-56-1  A real installed app whose forked program asks for a standard shows the question in the app's tab, not over the site in front
+  Added:     2026-10-30, FX-56, branch wip/int-FX-56
+  Check:     With an app installed that starts a child program which calls `orivon.use` for a code it has no grant for, and another site's tab in front, no question appears over the other site; the question is waiting in the app's tab, names the app, and answering it there gives the child its handle
+  Why here:  The end-to-end spec forks a small fixture child; only a real installed app shows that the child's ask reaches the same place when the app has several tabs, a pinned tab or its own window, and that the person looking at another site is not interrupted on a real screen with real focus
+  Setup:     The branch's build on a profile with an installed app whose forked program asks `orivon.use` after a delay or on a button (a ported Node server that asks for an Ethereum or IPFS code works), and a second tab on an ordinary website with a text box focused
+  Steps:     1. Open the app in one tab and start what makes the program ask. 2. At once switch to the second tab and type into its text box while the ask happens. 3. Look for a question over the second tab. 4. Switch back to the app's tab and read the question. 5. Close the app's tab while its question is still open and read the program's log
+  Expected:  Steps 2 and 3: nothing is drawn over the second tab and what is typed lands in its text box. Step 4: the question is in the app's tab, names the app, and Allow gives the program its handle. Step 5: the question goes with the tab and the program's ask fails as closed
+  Failure:   A question over the second tab, or typing that stopped landing in the text box: the question was drawn in the tab in front. A question in the app's tab that stays after the tab shows another page: it was watching the hidden page
+  Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
+  Status:    open
+````
