@@ -361,6 +361,7 @@ and the spec replaces the line.
 | `BTC_PRICE_0_1` | `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
 | `DATA_GATHERING_0_1` | `data-gathering-fetch-from-page`, `eth-name-loads-from-installed-page-source` |
+| `ETH_0_1` | `use-null-without-provider` |
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `eth-net-0-1-broadcast-sends-once`, `use-call-shape-checked` |
 | `ETH_PRICE_0_1` | `use-null-without-provider` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
