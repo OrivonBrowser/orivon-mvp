@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeCapabilityGrant } from '../grant-prompt-render.js'
 import { formatOriginForDisplay } from '../grant-prompt-origin.js'
 import { grantKey } from '../broad-grants.js'
+import { liveDoublePress } from '../../shell/question/question-rows.js'
 
 // askAboutUncheckedSource asks through askQuestion, replaced first, as install-consent-prompt.test.ts does: the spec
 // that reaches the panel and the way an answer is read are this suite's job; how the panel draws a spec is the shell's.
@@ -63,11 +64,25 @@ describe('uncheckedSourceQuestion', () => {
     }
   })
 
-  it('makes Load a double press while a broad grant is switched on, and Not now never one', () => {
+  it('makes Load a double press whatever the rows are, and Not now never one', () => {
     const spec = uncheckedSourceQuestion(facts())
-    expect(spec.doublePressWhenRisky).toEqual([LOAD])
-    expect(spec.doublePress).toBeUndefined()
+    expect(spec.doublePress).toEqual([LOAD])
+    expect(spec.doublePressNote).toBe('Press Load from the server twice: it keeps every permission still switched on.')
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+  })
+
+  it('needs the second press when the only grant is a camera or a microphone, which the table calls medium', () => {
+    for (const capability of ['media.camera', 'media.microphone'] as const) {
+      const only = { key: grantKey(capability, []), capability, patterns: [] }
+      const spec = uncheckedSourceQuestion(facts({ grants: [only] }))
+      expect(spec.choices?.[0]?.risk).toBe('medium')
+      expect(liveDoublePress(spec, undefined)).toEqual([LOAD])
+      expect(liveDoublePress(spec, new Set(['0']))).toEqual([LOAD])
+    }
+  })
+
+  it('keeps the second press with every row switched off, so it never depends on which rows are left', () => {
+    expect(liveDoublePress(uncheckedSourceQuestion(facts()), new Set())).toEqual([LOAD])
   })
 
   it('styles a grant as a warning although its own wording does not, because it is broad', () => {

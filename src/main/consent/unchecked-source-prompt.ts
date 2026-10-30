@@ -64,8 +64,9 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
     buttons: ['Not now', 'Load from the server'],
     cancelId: NOT_NOW,
     guarded: [NOT_NOW, LOAD],
-    // Load keeps the grants still switched on, so it needs two presses while one of them is high or severe: every broad grant is.
-    doublePressWhenRisky: [LOAD],
+    // Every row is broad by construction, a camera or a microphone included though the table calls those medium, so Load always takes two presses.
+    doublePress: [LOAD],
+    doublePressNote: 'Press Load from the server twice: it keeps every permission still switched on.',
     focus: NOT_NOW
   }
 }

@@ -211,7 +211,8 @@ named by a digest, so the name a store keeps stays short.
 caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
 no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed,
 and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
-page lands on the safe answer. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
+page lands on the safe answer. Load from the server always takes two presses, whichever rows are on: every row is broad by construction, a camera or a
+microphone included, though the table shows those as medium. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
 `confirmGrants`.
 
 The question may carry a second list, `others`: the groups of standard codes at a broad risk that the site was given while its files were checked
