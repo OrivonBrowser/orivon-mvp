@@ -2278,13 +2278,30 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
   Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
   Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
   Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
-  Expected:  Step 1 lists "Read the Ethereum blockchain: balances, transactions and contract data" under what the extension uses from Orivon, in words a person understands, and no code name. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
+  Expected:  Step 1 lists a row "Uses from your browser" for the Ethereum network (read), with the code and who answers it under its words and a risk chip beside them, in words a person understands. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
   Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
   Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
   Status:    open
 ````
 
 ### S7-02 Extension install as an integration: four risk colours, double press for all sites
+
+````
+PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
+  Added:     2026-10-30, S7-02, branch wip/int-S7-02
+  Check:     Installing uBO Lite from the Chrome Web Store asks one question whose first row reads "Read and change all your data on all websites" in a red "High" chip, whose Web3 Score line reads "Web3 Score: not judged", and whose "Add extension" button needs two presses; the extension then has a row among the integrations.
+  Why here:  The e2e specs install fixture extensions through the store test hook and the vendored store page's install call; whether the real Web Store listing of a real extension reaches the same question, with a title that names the extension as the store does and a manifest read from the real download, needs the real store and the network.
+  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only, and uBlock Origin switched off or removed first so its built-in row does not stand in for the new one.
+  Steps:     1. Open the Chrome Web Store listing of uBO Lite and press the store's own add button.
+             2. Read the question that opens in the tab: its title, its first row and the chip beside it, the line under the rows, and the line above the buttons.
+             3. Press Add extension once and read the button.
+             4. Press Cancel and look for the extension on the extensions page.
+             5. Press the store's add button again, press Add extension twice, and open the integrations page.
+  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the rows reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and has a row among the integrations, switched on, that follows its switch on the extensions page.
+  Failure:   A title that shows a "__MSG_" reference means the store's localized name was not used. An amber chip, or an Add extension that installs on the first press, means the row did not take its risk from the one table. A different question from the one a local file or folder asks means the store path builds its own words.
+  Evidence:  A screenshot of the question before the first press and one after it, the extensions page after step 4, and the integrations page after step 5.
+  Status:    open
+````
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
 

@@ -141,6 +141,8 @@ standard the extension uses from the browser at the risk its group has, and the 
 the extension needs two presses while a high or severe row is on. More than eight standards collapse into an "and N more" row that
 keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
 a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
+`installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
+line shows it only when the bytes installed hash to that value.
 
 **The row an extension has in the registry of integrations is kept in memory and put back at each start.**
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
