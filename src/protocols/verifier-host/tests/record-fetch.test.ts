@@ -47,6 +47,8 @@ interface Holding {
   readonly identity?: (asked: string) => string | null
 }
 
+const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is Holding => 'files' in held
+
 const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
@@ -76,7 +78,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
   const gw = fakeGateways(blocks)
   const chunks = new Map<string, Uint8Array>()
   const swarm = fakeSwarm(chunks)
-  const byRow: Readonly<Record<string, Holding>> = 'files' in held ? { [ROW]: held, [OTHER_ROW]: held } : held
+  const byRow: Readonly<Record<string, Holding>> = isHolding(held) ? { [ROW]: held, [OTHER_ROW]: held } : held
   const mounted = new Map<string, string>()
   let host: RunningHost | undefined
   const answer = (message: Message): unknown => {

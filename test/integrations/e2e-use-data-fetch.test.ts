@@ -47,7 +47,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       [LOADED_ID]: { '/index.html': enc('<!doctype html><meta charset="utf-8"><title>loaded</title><body>loaded</body>'), '/doc.txt': enc('the document'), '/readme': enc('a file with no extension') },
       [LIAR_ID]: { '/doc.txt': enc('never served') }
     })
-    const node = await startFixtureGateway({ docs: { 'note.txt': NOTE, 'deep/inner.txt': 'a file in a folder' } })
+    const node = await startFixtureGateway({ docs: { 'note.txt': NOTE, 'deep/inner.txt': 'a file in a folder' } }, { features: 'add,pin' })
     const rig = await startRig({ v1: await withDeclaredTree(arwSourceSiteFiles({ store: `http://127.0.0.1:${String(store.port)}` })) }, {})
     let page: AppServer | undefined
     try {
