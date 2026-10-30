@@ -2271,6 +2271,32 @@ PT-S5-03-3  A private window never makes, shows or lists an account, whether it 
 
 ### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
 
+````
+PT-S5-04-1  The signer holds no network socket during a signature, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     While the built-in Account signs, the utility process named Orivon account signer holds no socket but the channel to its parent, and no program on the computer sees a connection made by that process
+  Why here:  The unit tests prove that nothing the process imports can open a connection, and an end-to-end test reads the process's file descriptors on Linux; only the operating system's own tools, on each system, show that Electron's utility process does not hold a network socket of its own (a DNS resolver, a crash reporter, a proxy lookup) that no import explains
+  Setup:     A test build of this branch (the test phrase set, the fake keyring on) started headless through scripts/run-headless.mjs, or an ordinary build of a profile that has made Main account on a computer with a working keyring. On Linux: ss and ls. On macOS: lsof. On Windows: TCPView or netstat -ano with the process id, and Process Explorer's handle list. A way to ask the Account to sign: in a test build, the __orivonDevWallet hook through a Playwright evaluate in the main process (its account has accountGetKey, accountOperate and accountCipher); in an ordinary build, any page that asks for an Ethereum signature once the sheet that confirms it exists
+  Steps:     1. Start the browser and list the processes named Orivon account signer. 2. Ask the Account for the public key at m/44'/60'/0'/0/0. 3. Find the process id of the process named Orivon account signer (its command line has --type=utility). 4. List its network sockets with the tool of the system, and its open descriptors or handles. 5. Ask the Account to sign a personal message of ten characters, and list the sockets once while the request is pending (a loop of requests keeps one pending) and once after it answered. 6. Quit the browser and list the processes again
+  Expected:  Step 1: no such process. Step 2: a 33-byte key that starts with 038318 for the Hardhat phrase. Step 4: no TCP, UDP or raw socket of that process, whether listening, connecting or established; the only sockets are the unix domain socket, named pipe or Mach port pair of the channel to the browser, and no handle names a network device. Step 5: the same list, before and after. Step 6: no process is left
+  Failure:   A TCP or UDP socket of the process, even a listening one on loopback or one in TIME_WAIT: something in its import graph or in Electron's utility process opens one, and the import-graph test no longer covers it. A process still there after Step 6: it was not locked and ended on quit, so its seeds outlive the browser
+  Evidence:  The output of the socket and handle tools for steps 4 and 5, with the process id and its command line
+  Status:    open
+````
+
+````
+PT-S5-04-2  After ten idle minutes the signer is gone, and the next signature starts it again without a question
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     Ten minutes after the last signature the process named Orivon account signer is no longer running; the next request starts a new one, reads the keystore through the keyring, and answers with the same key without a prompt of the browser's
+  Why here:  The unit tests drive the idle timer with a fake clock and a fake process; only a real ten minutes shows that the timer is cleared by a reply and not by a request, that a request pending near the deadline keeps the process, and that the real keyring opens the seal again without asking the person (a keyring that locks itself on idle may ask, which is its own prompt and is noted)
+  Setup:     The setup of the first practice test, with a working keyring and Main account made. A clock or the output of ps with start times
+  Steps:     1. Ask the Account for the public key at m/44'/60'/0'/0/0 and note the key and the signer's process id. 2. Wait nine minutes and ask again; note the process id. 3. Wait ten minutes and one second after that last reply, and list the processes. 4. Ask for the same key. 5. Ask for the key every five minutes for twenty-five minutes. 6. Lock the keyring from its own settings and ask once more
+  Expected:  Step 2: the same process id, so the idle time counts from the last reply. Step 3: no process. Step 4: the same key, a new process id, a delay of tens of milliseconds, and no question or window of the browser. Step 5: one process id throughout. Step 6: the keyring's own unlock prompt may appear, and a refusal is an answer of unavailable and not a crash; nothing is written to the keystore
+  Failure:   The process still there at Step 3: the timer is restarted by something other than a reply, or a request counted as activity after it ended. A question of the browser at Step 4: the lock was taken for a missing account. A different key at Step 4: the keystore was read as another account
+  Evidence:  The process lists with their start times, the keys, and the elapsed time of Step 4
+  Status:    open
+````
+
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
 ````

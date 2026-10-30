@@ -36,7 +36,9 @@ and of every package they reach, name no network module (the test above; the mai
 scan of `src/` alone would never see what `node_modules` pulls in). The process removes the globals and `require` doors
 a later change could use. And the operating system shows no socket of the process but the unix one of its parent channel
 (`/proc/<pid>/fd`). The runtime part is a second line, not the first: `process.binding` and the like are removed so a
-dependency that tries is stopped, not so a hostile one is.
+dependency that tries is stopped, not so a hostile one is. The build hoists the `require` of every package above the
+entry's own code, so the packages load before the seal runs and only the import graph vouches for them; and an `import()`
+of a built-in from an ES module does not pass through `require`, so the seal does not catch it either.
 
 **The signer starts on first need and forgets on its own.** Nothing is forked at launch. The supervisor ends the process
 after ten idle minutes, so the seeds are gone with it; the next signature reads the keystore again through the keyring
