@@ -29,6 +29,7 @@ import { reconcileGrants } from './granted-reconcile.js'
 import type { ExtensionPrefsStore } from './extension-prefs.js'
 import { readBaseManifestText, restoreBaseManifest, writeBaseManifest } from './effective-manifest-runner.js'
 import { refusePrivateInstall } from './install-private.js'
+import type { ExtensionCodeGrants } from './extension-code-grants.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
 
@@ -58,6 +59,8 @@ export interface InstallContext {
   readonly pinInstalled?: () => boolean
   /** Closes every side panel the extension has open, so none writes storage back; an uninstall runs it before `clearExtensionStorage`. */
   readonly closeSidePanels?: (id: string) => Promise<void>
+  /** The standards the extension asks for in `orivon.codes`: worded in the install question, granted with it, forgotten with the extension. Unset, none is granted. */
+  readonly codeGrants?: ExtensionCodeGrants
 }
 
 export type InstallOutcome =
@@ -149,7 +152,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource)
+  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource, ctx.codeGrants?.wordsFor(facts.requestedCodes))
   const allowed = pending.preApproved === true || await ctx.prompt(description, where)
   if (!allowed) return { installed: false, reason: 'declined by the person' }
 
@@ -342,6 +345,8 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   }
   if (asideDir !== undefined) rmSync(asideDir, { recursive: true, force: true })
 
+  // What the question named is what the extension now holds; a version that asks for fewer codes holds fewer.
+  ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
   return { installed: true, entry }
 }
 

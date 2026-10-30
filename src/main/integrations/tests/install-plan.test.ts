@@ -192,6 +192,26 @@ describe('the refusals on an item', () => {
     expect(await refusals({ skipRunnableGate: true })).toEqual(['cycle'])
   })
 
+  describe('of a data-gathering integration', () => {
+    const gatherer = (over: Record<string, unknown> = {}): Integration => ({ type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], ...over }) as Integration
+    const codes = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
+
+    it('lets one that runs as a page be installed, since the install runs its page and puts the module\'s vectors to it', async () => {
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
+    it('refuses one that is a page and names none, and not one that asks a server', async () => {
+      expect(await codes(gatherer({ hosting: 'page' }))).toEqual(['no-page'])
+      expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
+    })
+
+    it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
+      const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
+      expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
+      expect(plan.items[0]?.refusals[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
+    })
+  })
+
   it('refuses a score provider that asks for scores, and not the provider beside it', async () => {
     const asking = withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')
     const plan = await planOf([asking, { ...score, id: 'plain' }])

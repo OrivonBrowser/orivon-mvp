@@ -49,6 +49,32 @@ export interface PageRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
   readonly turnedOff?: string
+  /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
+  readonly blockList?: PageBlockList
+}
+
+export interface PageBlockList {
+  readonly on: boolean
+  /** "1,203 rules", "none published"; absent before the provider was asked. */
+  readonly note?: string
+}
+
+/** What the domain knows of the block lists of the Web3 Score providers. */
+export interface BlockListFacts {
+  readonly isOn: (id: string) => boolean
+  readonly noteOf: (id: string) => string | undefined
+}
+
+/** `list` with the block list of each Web3 Score provider's row. */
+export function withBlockLists (list: PageList, facts: BlockListFacts): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => {
+      if (row.type !== 'web3-score') return row
+      const note = facts.noteOf(row.id)
+      return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
+    })
+  }
 }
 
 export interface PageGroup {

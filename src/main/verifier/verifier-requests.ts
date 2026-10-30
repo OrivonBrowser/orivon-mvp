@@ -4,8 +4,8 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import { TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
@@ -57,6 +57,8 @@ export interface VerifierRequests {
   /** Has the host delete the Swarm chunk rows kept under these partition keys. It starts nothing: a host that is not listening rejects. */
   verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['swarm-get']>
+  /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page). */
+  verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: EthNetwork) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-records']>
 }
@@ -158,6 +160,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-get', reference, ...(path !== undefined && { path }), partition, maxBytes, ...route }, deadlineMs, signal)
   }
 
+  async function verifierRecordFetch (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['record-fetch']> {
+    const { supervisor, partition, route } = await forCode(principal, origin)
+    return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, deadlineMs, signal)
+  }
+
   async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal): Promise<HostReplies['ipfs-add']> {
     // Recorded before the ask goes out: one that times out here can still land in the node.
     inputs.noteKept(principal)
@@ -198,5 +205,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch }
 }

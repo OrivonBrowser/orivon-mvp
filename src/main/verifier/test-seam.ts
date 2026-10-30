@@ -143,6 +143,19 @@ export function scoreAnswerKeptMs (): number | undefined {
   return Number.isFinite(kept) && kept >= 100 ? kept : undefined
 }
 
+/**
+ * How long after the browser starts the block lists of the Web3 Score providers are first asked for. An ordinary build waits 20
+ * seconds, so the ask never competes with the first window. A test build asks for none unless a suite sets
+ * `ORIVON_TEST_SCORE_FILTERS_DELAY_MS`, so a launch of a suite that is not about them never goes out to the official provider.
+ */
+export function scoreFilterStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_FILTERS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
 /** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
 export function testBeaconApis (): readonly string[] | undefined {
   return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined

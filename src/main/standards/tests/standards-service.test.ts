@@ -3,7 +3,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../live-registry.js'
 import type { CodeProvider } from '../standard-router.js'
-import { createStandardsService } from '../standards-service.js'
+import { MAX_SERVED_ORIGINS, createServedNotes, createStandardsService } from '../standards-service.js'
 import { topLevel } from '../../../standards/call-context.js'
 
 const never = new AbortController().signal
@@ -90,5 +90,17 @@ describe('the standards service', () => {
     expect(service.registry.install({ ...module, code: 'BTC_NET_0_1@bisq.eth' } as StandardModule, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
     service.providers.add(provider('btc', 5, ['BTC_NET_0_1@bisq.eth']))
     expect(service.useRouter.hasProvider('BTC_NET_0_1@bisq.eth', 'https://other.example')).toBe(true)
+  })
+})
+
+describe('the notes of which source served a site', () => {
+  it('keeps the last name for a site\'s group, and forgets the site that asked longest ago past the cap', () => {
+    const notes = createServedNotes()
+    notes.note('https://a.example', 'CODE', 'fetch', 'first')
+    notes.note('https://a.example', 'CODE', 'fetch', 'second')
+    expect(notes.of('https://a.example', 'CODE', 'fetch')).toBe('second')
+    for (let at = 0; at < MAX_SERVED_ORIGINS; at++) notes.note(`https://s${String(at)}.example`, 'CODE', 'fetch', 'x')
+    expect(notes.of('https://a.example', 'CODE', 'fetch')).toBeUndefined()
+    expect(notes.of('https://s0.example', 'CODE', 'fetch')).toBe('x')
   })
 })

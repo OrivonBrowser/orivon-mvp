@@ -1,5 +1,5 @@
 // The extensions a private session starts with: each one the opening profile runs and allows in private windows, with a copy of
-// its own files, choices and data. Plain Node, so it outlives the engine. The copy is asynchronous and a few files at a time:
+// its own files, choices, data and the standards it asked for. Plain Node, so it outlives the engine. The copy is asynchronous and a few files at a time:
 // an extension can hold tens of megabytes, and the window that asked for a private one must stay responsive while it runs.
 // Windows may hold a file open in the profile's process, so every file is copied on its own and a failure is logged, never
 // raised (a private window must open whatever happens here).
@@ -8,6 +8,8 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { originHash } from '../../broker/grants/origin-hash.js'
+import { extensionPrincipal } from '../../broker/policy/principal.js'
 import { normalizePrefs, parsePrefsFile, serializePrefs } from '../extensions/extension-prefs.js'
 import type { ExtensionPrefs } from '../extensions/extension-prefs.js'
 import { parseRegistry, serializeRegistry } from '../extensions/registry.js'
@@ -195,6 +197,7 @@ export async function copyPrivateExtensions (from: string, into: string, options
         continue
       }
       await copyData(from, into, entry.id, copy, log)
+      await copyCodeGrants(from, into, entry.id, copy, log)
       entries.push({ ...entry, path: join(into, 'extensions', inside) })
       choices.set(entry.id, privateCopyOfPrefs(chosen))
       copied.push(entry.id)
@@ -208,6 +211,28 @@ export async function copyPrivateExtensions (from: string, into: string, options
     log(`[private] the extensions could not be copied: ${describe(error)}`)
   }
   return copied
+}
+
+/**
+ * The standards the extension asked for at install, which the private session reads and never writes (`privateCodeGrantStorage`).
+ * A file that cannot be copied leaves the extension holding none of them there: it still runs, and a code it holds no group of
+ * is null for it.
+ */
+async function copyCodeGrants (from: string, into: string, id: string, copy: CopyFile, log: (message: string) => void): Promise<void> {
+  const principal = extensionPrincipal(id)
+  if (principal === null) return
+  const relative = join('grants', originHash(principal), 'codes.json')
+  try {
+    if (!(await lstat(join(from, relative))).isFile()) return
+  } catch {
+    return
+  }
+  try {
+    await copy(join(from, relative), join(into, relative))
+  } catch (error) {
+    await rm(join(into, relative), { force: true }).catch(() => {})
+    log(`[private] the standards ${id} holds could not be copied, so it holds none of them in this private window: ${describe(error)}`)
+  }
 }
 
 async function copyData (from: string, into: string, id: string, copy: CopyFile, log: (message: string) => void): Promise<void> {

@@ -63,6 +63,14 @@ lists. A change to either rule is a change to both. The renewal starts as the ho
 ([`host-config.ts`](host-config.ts)'s `buildHostConfig`, which `verifier-subsystem.ts` calls with the state it owns), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.
 
+**A source that runs as a page is asked for the host, by name** ([`gather-answerer.ts`](gather-answerer.ts)). The host posts `gather-call` (the row, the party it is for, the key of the profile space, the deadline and
+one of `mount`, `read` and `report`), and `createGatherAnswerer` answers it through `StandardRouter.callInternal` as `internal:verifier`, on behalf of that party, to the provider of that row alone. The party is `load of <name>` for a load, or `fetch for <host>` for a page's fetch of a record (`verifierRecordFetch`, answered by the core provider `builtin-providers/data-fetch.ts`): the router meters the calls of each party in a bucket of its own, so one page cannot spend what another's fetch needs. It answers only
+while `gatherSourceFacts` (`../integrations/builtins/loading.ts`) still finds the row as an installed data-gathering entry that runs as a page, for the record type asked, and the person has not set it Off; an Ask row the person said yes
+to for this load is on the list. A mount id is the source's own choice, so it is remembered with the provider, the host generation and the key it was minted under (at most `MAX_BOUND_MOUNTS`, the oldest forgotten first), and a
+read or report under any other of the three is `denied` with nobody asked; a source that hands one id to a mount in two spaces is refused for the second. A router failure maps through `GATHER_FAILURES` and anything else
+reaches the host as `unavailable`, with none of its words. The router's budget for the code is sized to a load (`BURST_BY_CODE` in `standards/standard-router.ts`): a site of 150 files and a file of 80 MiB in ranges of 1 MiB both
+fit before it refills.
+
 **A checkpoint the beacon server answers 404 to is given up at once, not when it ages out.** The light client fails with
 "could not fetch bootstrap ... status: 404" when the consensus server serves no bootstrap for the root it was given, and
 retries the same root for ever. The host classifies that failure where it happens (`helios-errors.ts`'s
@@ -225,7 +233,7 @@ seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-dat
 started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
-generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`,
+generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`, `verifierRecordFetch`,
 `verifierIpfsAdd`, `verifierIpfsPin` and `verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
 `code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`,
 `socks5` or `direct`, so a site the person moves into a profile with storage of its own finds none of what the same principal kept
