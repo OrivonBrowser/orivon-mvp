@@ -207,6 +207,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
+      // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
+      findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
       ...detailDeps(ctx)
     }),

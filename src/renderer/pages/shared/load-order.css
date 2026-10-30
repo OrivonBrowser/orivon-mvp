@@ -17,9 +17,9 @@
   background: var(--wsurface);
 }
 
-.lo-row {
+.lo-row, .lo-empty {
   display: grid;
-  grid-template-columns: 24px 56px minmax(0, 170px) minmax(0, 1fr) auto;
+  grid-template-columns: 24px 68px minmax(0, 170px) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   box-sizing: border-box;
@@ -28,7 +28,7 @@
   border-top: 1px solid var(--wborder);
 }
 .lo-row:first-child { border-top: none; border-radius: 7px 7px 0 0; }
-.lo-row:last-of-type { border-radius: 0 0 7px 7px; }
+.lo-row:last-of-type, .lo-empty:last-of-type { border-radius: 0 0 7px 7px; }
 .lo-row:hover { background: var(--whover); }
 .lo-row .drag-grip { grid-column: 1; width: 24px; height: 28px; }
 .lo-row .drag-grip svg { width: 16px; height: 16px; }
@@ -49,6 +49,10 @@
 .lo-seg { grid-column: 5; justify-self: end; }
 .lo-seg > button { min-width: 48px; font-size: 13px; }
 
+/* A record type no source gathers: a quiet row after the sources, with no grip, no mode and no place in the order. */
+.lo-empty .lo-source { grid-column: 3 / 5; font-weight: 400; color: var(--wink-dim); }
+.lo-empty .lo-find { grid-column: 5; justify-self: end; }
+
 /* An Off row is dimmed; its grip and its control stay as clear as any. */
 .lo-row.off .lo-badge, .lo-row.off .lo-source, .lo-row.off .lo-note { opacity: 0.6; }
 
@@ -66,7 +70,9 @@
 .lo-restore { justify-self: start; padding-left: 0; }
 
 @media (max-width: 640px) {
-  .lo-row { grid-template-columns: 24px auto minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .lo-row, .lo-empty { grid-template-columns: 24px auto minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .lo-empty .lo-source { grid-column: 3; }
+  .lo-empty .lo-find { grid-column: 4; grid-row: 1; }
   .lo-badge { grid-column: 2; grid-row: 1; }
   .lo-source { grid-column: 3; grid-row: 1; }
   .lo-row.no-badge .lo-source { grid-column: 2 / 4; }

@@ -9,9 +9,10 @@ import type { OrivonInternal } from '../../shared/bridge.js'
 import { h, replaceChildren } from '../../shared/dom.js'
 import { loadOrderRowsOf, renderLoadOrder } from '../../shared/load-order-view.js'
 import type { LoadOrderState } from '../../shared/load-order-view.js'
-import { refusalWords } from '../model.js'
+import { noSourceTypes, refusalWords } from '../model.js'
 import type { IntegrationRow, PageContext, Reply } from '../types.js'
 import type { PageView } from '../types.js'
+import { command } from './command.js'
 
 /** The settings the table's notes depend on: the Swarm node's switch and the lookup service's. */
 const KEYS: readonly string[] = ['web3.swarmNode', 'web3.ipfsLookupService']
@@ -86,7 +87,10 @@ export function registryTable (ctx: PageContext, settings: Pick<LoadingSettings,
       const source = sourceOf(id)
       return source === undefined ? NOT_THERE : await ask(ctx, 'moveInList', { id: source.id, key: source.key, toIndex })
     },
-    arrange: async (rows: readonly LoadRow[]) => await ask(ctx, 'arrangeLoading', { rows })
+    arrange: async (rows: readonly LoadRow[]) => await ask(ctx, 'arrangeLoading', { rows }),
+    unsourced: () => noSourceTypes(ctx.snapshot),
+    // The sheet opens in this tab and the table redraws when a source it adds arrives, so nothing waits here.
+    ...(ctx.canFindSource ? { findSource: (recordType: string) => { command(ctx, 'findSource', { recordType }) } } : {})
   }
 }
 
