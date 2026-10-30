@@ -315,10 +315,11 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
-| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
+| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
+| `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
@@ -336,7 +337,7 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
 provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
 IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
-providers no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
+providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 

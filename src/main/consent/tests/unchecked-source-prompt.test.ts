@@ -36,6 +36,18 @@ describe('uncheckedSourceQuestion', () => {
     expect(spec.guarded).toEqual([NOT_NOW, LOAD])
   })
 
+  it('names the Ethereum node instead of a server when the node chose what the name points to', () => {
+    const spec = uncheckedSourceQuestion(facts({ node: 'dRPC' }))
+    expect(spec.title).toBe('pick.eth now loads what dRPC says')
+    expect(spec.message).toBe('dRPC is an Ethereum node you use, and it does not prove its answers, so Orivon cannot tell that what it says pick.eth points to is what its owner chose. pick.eth holds permissions you gave it while its files were checked.')
+    expect(spec.message).not.toContain('pick.example.org')
+    expect(spec.buttons).toEqual(['Not now', 'Load what the node says'])
+    expect(spec.choicesNote).toBe('Switch off what it should not keep when it loads what the node says.')
+    expect(spec.guarded).toEqual([NOT_NOW, LOAD])
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.doublePressWhenRisky).toEqual([LOAD])
+  })
+
   it('has two buttons, Not now first, and every way out answers Not now, which is where the focus starts', () => {
     const spec = uncheckedSourceQuestion(facts())
     expect(spec.buttons).toEqual(['Not now', 'Load from the server'])

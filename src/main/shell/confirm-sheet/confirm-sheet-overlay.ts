@@ -1,0 +1,198 @@
+// The sheet a signature is confirmed in: one overlay page, drawn from a spec main holds under a random id. The page
+// names a button; the words, the risk, the buttons' guard and the pair of presses are read here, never taken from
+// the page. `ask-confirmation.ts` is what callers use.
+import { randomBytes } from 'node:crypto'
+import type { OverlayDef, OverlayHandler, OverlayWindow } from '../../overlays/overlay-types.js'
+import { slotClosed } from '../../overlays/tab-slots.js'
+import type { ShellWindow } from '../window-registry.js'
+import { DOUBLE_PRESS_MS } from '../question/question-spec.js'
+import { coverIsUp } from './confirm-cover-overlay.js'
+import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
+import { needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
+
+export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
+
+/** The sheet's width, the room it keeps to the sides of the pane it is over, and how tall it may grow. */
+const SHEET_WIDTH = 800
+const SHEET_MARGIN = 24
+const SHEET_HEIGHT = { initial: 420, min: 260, max: 600 } as const
+
+interface Held {
+  readonly id: string
+  readonly window: ShellWindow
+  readonly spec: ConfirmSpec
+  readonly settle: (answer: ConfirmAnswer) => void
+  /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
+  phase: ConfirmPhase
+  failure: string | undefined
+}
+
+/** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
+const held = new Map<string, Held>()
+
+/** Holds a spec until it is answered or ends; returns its id. */
+export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void): string {
+  const id = randomBytes(12).toString('hex')
+  held.set(id, { id, window, spec, settle, phase: 'ask', failure: undefined })
+  return id
+}
+
+export function releaseConfirmation (id: string): void {
+  held.delete(id)
+}
+
+/** What is held under `id`, for the tests that answer it the way the sheet's handler does. */
+export function heldConfirmation (id: unknown): Held | undefined {
+  return typeof id === 'string' ? held.get(id) : undefined
+}
+
+/** Moves a held sheet to a later phase and tells the page if it is on screen. */
+export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string): void {
+  const entry = held.get(id)
+  if (entry === undefined) return
+  entry.phase = phase
+  entry.failure = failure
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+}
+
+/** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
+const sheets = new WeakMap<ShellWindow, { rearm: () => void }>()
+
+/** A key was pressed in the integration's body: the guard starts over, as for a key pressed in the sheet itself. */
+export function bodyKeyPressed (window: ShellWindow): void {
+  sheets.get(window)?.rearm()
+}
+
+const idOf = (value: unknown): string | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { id } = value as { id?: unknown }
+  return typeof id === 'string' ? id : undefined
+}
+
+/** `{ type: 'drawn', id }` and nothing else. */
+function drawnId (command: unknown): string | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  return record['type'] === 'drawn' && Object.keys(record).length === 2 ? idOf(record) : undefined
+}
+
+type Press = { id: string, button: 'confirm' | 'reject' }
+
+/** `{ type: 'press', id, button }` with a known button and nothing else. */
+function asPress (command: unknown): Press | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  const { type, id, button } = record
+  if (type !== 'press' || Object.keys(record).length !== 3 || typeof id !== 'string') return undefined
+  return button === 'confirm' || button === 'reject' ? { id, button } : undefined
+}
+
+/** `{ type: 'close', id }` and nothing else: the Close of the sheet that says the Account could not sign. */
+function closeId (command: unknown): string | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  return record['type'] === 'close' && Object.keys(record).length === 2 ? idOf(record) : undefined
+}
+
+/** The window events after which the person's pointer may be somewhere the sheet was not: the guard starts over. */
+const WINDOW_EVENTS = ['focus', 'restore', 'show', 'leave-full-screen'] as const
+
+export function createConfirmSheet (now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
+  return ({ window, close, send }) => {
+    let shownId: string | null = null
+    let gate: ConfirmGate | null = null
+    let unwatch: () => void = () => {}
+
+    const rearm = (): void => {
+      if (gate === null) return
+      gate.rearm()
+      send({ type: 'arm' })
+    }
+    sheets.set(window, { rearm })
+
+    /** The window coming back (focus, restore, leaving fullscreen) moves nothing, but the pointer may be anywhere. */
+    function watchWindow (): void {
+      unwatch()
+      const base = window.window as { on?: (event: string, listener: () => void) => unknown, removeListener?: (event: string, listener: () => void) => unknown }
+      if (typeof base.on !== 'function') return
+      for (const event of WINDOW_EVENTS) base.on(event, rearm)
+      unwatch = () => { for (const event of WINDOW_EVENTS) base.removeListener?.(event, rearm) }
+    }
+
+    return {
+      key: (key) => gate?.key(key) ?? false,
+
+      show: (payload): ConfirmView | undefined => {
+        const entry = held.get(idOf(payload) ?? '')
+        if (entry === undefined || entry.window !== window) { shownId = null; gate = null; return undefined }
+        shownId = entry.id
+        gate = createConfirmGate({ now, doublePress: needsTwoPresses(entry.spec) })
+        gate.show()
+        watchWindow()
+        return viewOf(entry.id, entry.spec, entry.phase, entry.failure)
+      },
+
+      request: (command) => {
+        const drawn = drawnId(command)
+        if (drawn !== undefined) {
+          if (drawn === shownId) gate?.drawn()
+          return true
+        }
+        const closing = closeId(command)
+        if (closing !== undefined) {
+          if (closing === shownId && held.get(closing)?.phase === 'failed') close()
+          return undefined
+        }
+        const press = asPress(command)
+        const entry = press === undefined || press.id !== shownId ? undefined : held.get(press.id)
+        if (press === undefined || entry === undefined || gate === null || entry.phase !== 'ask') return undefined
+        // Nothing answers before the wash behind the sheet has drawn: the page under it must be dimmed and inert first.
+        if (!coverIsUp(window)) return undefined
+        if (press.button === 'reject') {
+          if (gate.reject() !== 'answer') return undefined
+          entry.settle('reject')
+          close()
+          return undefined
+        }
+        const outcome = gate.confirm()
+        if (outcome === 'first') send({ type: 'again', ms: DOUBLE_PRESS_MS })
+        if (outcome !== 'answer') return undefined
+        // The sheet stays up and says it waits for the Account; whoever asked closes it when the Account has answered.
+        setConfirmationPhase(entry.id, 'waiting')
+        entry.settle('confirm')
+        return undefined
+      },
+
+      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over.
+      moved: rearm,
+
+      closed: (reason) => {
+        shownId = null
+        gate = null
+        unwatch()
+        unwatch = () => {}
+        slotClosed(window, CONFIRM_SHEET_OVERLAY, reason)
+      },
+
+      disposed: () => {
+        unwatch()
+        sheets.delete(window)
+        for (const entry of [...held.values()]) if (entry.window === window) entry.settle('cancelled')
+      }
+    }
+  }
+}
+
+export const confirmSheetOverlay: OverlayDef = {
+  name: CONFIRM_SHEET_OVERLAY,
+  placement: { kind: 'area', at: 'center', width: SHEET_WIDTH, margin: SHEET_MARGIN },
+  surface: 'panel',
+  // Focus goes to the sheet so a key typed at the page cannot answer it.
+  focus: 'take',
+  layer: 'bar',
+  // A click elsewhere leaves the sheet open and a tab switch hides it; the ask ends when the tab does.
+  closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
+  keep: 'warm',
+  height: SHEET_HEIGHT,
+  attach: createConfirmSheet()
+}

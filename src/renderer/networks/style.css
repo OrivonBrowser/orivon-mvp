@@ -123,3 +123,16 @@ button:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }
   font-weight: 600;
 }
 .open-integrations:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+.open-integrations[hidden], .stop-actions[hidden] { display: none; }
+.stop-actions { margin-top: 8px; display: flex; gap: 8px; }
+.review-integration, .remove-integration {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--wborder);
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-integration { color: var(--waccent); }
+.remove-integration { color: var(--wbad); }
+.review-integration:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+.remove-integration:hover { background: color-mix(in srgb, var(--wbad) 10%, transparent); }

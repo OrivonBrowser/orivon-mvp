@@ -97,7 +97,6 @@ export interface WindowForms {
   /** The settings or the vault changed: every tab's watcher is told what it may do now. */
   configChanged: () => void
   loginState: (tabId: string | null) => LoginState
-  logins: (tabId: string) => Login[]
   /** Whether the chooser would open under a focused box of this tab now: the one rule `focus` applies. */
   chooserWanted: (tabId: string) => boolean
   dismissChooser: (tabId: string) => void
@@ -338,12 +337,6 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
         offer,
         signUp: fill && tab.signUp
       }
-    },
-
-    logins (tabId) {
-      const origin = tabs.get(tabId)?.origin
-      if (origin === null || origin === undefined || !ready()) return []
-      return [...deps.vault.list(origin)].sort((a, b) => b.used - a.used || b.created - a.created)
     },
 
     chooserWanted: (tabId) => {

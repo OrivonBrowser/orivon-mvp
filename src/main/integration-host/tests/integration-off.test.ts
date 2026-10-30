@@ -213,6 +213,32 @@ describe('the channel of a node an install is testing', () => {
   })
 })
 
+describe('an integration with no row at all, such as the one a site runs for itself', () => {
+  it('keeps its host through every change of the registry and of the grants, and answers its use and its code calls', async () => {
+    const w = world((rows) => { rows.length = 0 })
+    expect((await w.start()).ok).toBe(true)
+    w.forks.ports[0]?.arrive({ type: 'ready', provides: [NET] })
+    expect(await callCode(w, 1)).toMatchObject({ id: 1, ok: true })
+
+    // Rows of other integrations come, are switched off and go, and the grants change: each of those settles the switch.
+    w.rows.push(row(OTHER_NODE, 'on'))
+    w.off.settle()
+    w.rows[0] = row(OTHER_NODE, 'off')
+    w.off.settle()
+    w.rows.length = 0
+    w.off.settle()
+    await later()
+    expect(w.pool.live()).toEqual([NODE])
+    expect(w.forks.hosts[0]?.closes.count).toBe(0)
+    expect(w.forks.fork).toHaveBeenCalledTimes(1)
+    expect(w.resumed).not.toHaveBeenCalledWith(NODE)
+    expect(await callCode(w, 2)).toMatchObject({ id: 2, ok: true })
+    w.forks.ports[0]?.arrive({ type: 'use', id: 3, codes: [NET] })
+    await later()
+    expect(answerTo(w.forks, 3)).toMatchObject({ id: 3, ok: true })
+  })
+})
+
 async function readyWorld (): Promise<World> {
   const w = world()
   await w.start()

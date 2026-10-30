@@ -331,8 +331,12 @@ a declaration the site has changed since is refused with that reason.
 **One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
 site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
 
-**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
-removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+**Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
+defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
+If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
+and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
+cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
@@ -411,6 +415,24 @@ Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
 only, and offers no add, no remove and no change to the private-windows switch.
 
+## Running for the site alone
+
+A declaration with `onTheFly` is not added to the browser: it is the site's own copy, run for that site only
+([ADR-TBD](../decisions/ADR-TBD-on-the-fly-integrations.md)).
+
+- **When it is offered.** After the person allows a site a code and the browser has no provider for it (per code, per key, a row in
+  any state counting), the missing-provider sheet lists the site's own integration first and selected, with where it runs and the
+  site's score. The same declaration checks as an install apply (`checkDeclaration`), except the private-window refusal.
+- **What is kept.** The choice (origin, declaration id, declaration hash) in `integrations/on-the-fly.json`, in memory in a private
+  window. A site whose declaration changes is checked and chosen again.
+- **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
+  code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
+  told what a browser without the integration tells them.
+- **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<64 hex>`), serving the verified
+  files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
+  A call from a page that loaded other files is answered as unavailable.
+- **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
@@ -429,6 +451,12 @@ What a list does, with no question to the person:
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
   question is drawn. Removing it is allowed.
+- **A turned-off standard keeps its grants,** so that a newer list can turn it back on as it was. Another declaration of the
+  same code is therefore refused while the row is installed ('An integration that defined <code> is installed and turned off
+  by Orivon ...'), whatever the list names: a module that took its place would answer every grant given on the code without a
+  question. The same holds for a code the row's grants also cover: a higher or lower minor of it (at MAJOR 1 or above) and its
+  profiles, and a row whose definition is not in the live registry is held the same way, whatever the list names. Removing
+  the row forgets the grants, and a new MAJOR, or a new MINOR at MAJOR 0, is a new definition.
 - **A newer list that no longer names it** lets the row be switched on and the integration added again.
 
 A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given

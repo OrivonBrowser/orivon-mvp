@@ -34,6 +34,7 @@ describe('the heading a row is listed under', () => {
     expect(groupOf(site({ entry: 'socks5', profile: 'socks5' }))).toBe('socks5')
     expect(groupOf(site({ entry: 'off', profile: 'direct' }))).toBe('direct')
     expect(groupOf(site({ entry: undefined, profile: undefined, apartIn: ['socks5'] }))).toBe('socks5')
+    expect(groupOf(site({ entry: 'integration', profile: 'integration' }))).toBe('integration')
     expect(groupOf(site({ kind: 'app' }))).toBe('apps')
   })
 })

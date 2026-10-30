@@ -27,6 +27,8 @@ import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
 import { fetchBundle } from './fetch/bundle.js'
+import { librariesForKept } from './library-modules.js'
+import type { LibrarySource } from './library-modules.js'
 import type { Fetch, StagedAsset } from './fetch/bundle.js'
 import { installAndNotify } from './cache/install.js'
 import { parseDdocDeclaration } from './ddoc-declaration.js'
@@ -101,11 +103,16 @@ export interface CreateLoaderOptions {
    * The content address an origin's bundle is served from, for an origin
    * fetched from IPFS (a `.eth` name), and undefined for every other. Looked
    * up once per load: every request of that load is then pinned to its
-   * root, and the pin records it. Throws when it cannot be verified.
+   * root, and the pin records it; `latest` asks the name itself, never what is kept for page loads. Throws when it cannot be verified.
    */
-  readonly contentAddress?: (origin: string) => Promise<ContentAddress | undefined>
+  readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentAddress | undefined>
   /** Whether `origin`'s update checks are paused (an installed app whose traffic is routed): `load()` then answers `'up-to-date'` without asking anyone. A first visit is unaffected. */
   readonly updatesPaused?: (origin: string) => boolean
+  /**
+   * The shared copies of library modules (`library-modules.ts`): a module a kept site declares is linked to the held copy when it
+   * is pinned and is not asked of the site again when its files are downloaded. Absent in a private session, which holds none.
+   */
+  readonly libraries?: LibrarySource
 }
 
 /**
@@ -245,10 +252,10 @@ export interface Loader extends AppUpdateApi, FirstVisitApi {
 
 export function createLoader (options: CreateLoaderOptions): Loader {
   /** An origin's content address, or `undefined` for one not served from IPFS; a rejection when it cannot be verified. */
-  async function contentOf (origin: string | null): Promise<ContentAddress | undefined | LoadRejected> {
+  async function contentOf (origin: string | null, latest = false): Promise<ContentAddress | undefined | LoadRejected> {
     if (origin === null || options.contentAddress === undefined) return undefined
     try {
-      return await options.contentAddress(origin)
+      return await options.contentAddress(origin, latest)
     } catch (error) {
       return { outcome: 'rejected', reason: `${origin}'s content could not be verified: ${error instanceof Error ? error.message : String(error)}` }
     }
@@ -256,7 +263,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
 
   const names = createNameUpdates(
     options,
-    contentOf,
+    async (origin) => await contentOf(origin, true),
     async (canonicalOrigin, manifest, tree, entries, declaration, content, context) => await decideAndRoute(options, canonicalOrigin, manifest, tree, entries, declaration, content, context)
   )
 
@@ -285,7 +292,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
     }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators)
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators, await librariesForKept(options.libraries, options.storage, origin))
     if ('notModified' in fetched) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
@@ -304,7 +311,7 @@ export function createLoader (options: CreateLoaderOptions): Loader {
   async function checkInFull (hintedUrl: string, context: LoadContext): Promise<LoadResult> {
     const content = await contentOf(originFromUrl(hintedUrl))
     if (content !== undefined && 'outcome' in content) return content
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage)
+    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, originFromUrl(hintedUrl)))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(options, fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
   }

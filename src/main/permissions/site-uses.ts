@@ -4,6 +4,7 @@
 
 import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
 import type { Integration } from '../../contracts/index.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { registryIdOf } from '../integrations/cycle-check.js'
@@ -46,6 +47,8 @@ export interface BringsRow {
   readonly typeWords: string
   /** False in a private window: the row is listed and cannot be added there. */
   readonly addable: boolean
+  /** Present when the site lets the person run it for that site alone with no install: the first code it provides, which the row names. */
+  readonly onTheFly?: { readonly code: string }
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
@@ -53,9 +56,11 @@ export type UseFactsOf = (code: string, group: string) => { readonly title: stri
 
 /** The tunnel choice `chosenRowsFor` needs: the same fields as `SiteTunnel`, which this file does not import. */
 export interface TunnelChoice {
-  readonly via: 'nym' | 'socks5' | null
+  readonly via: 'nym' | 'socks5' | 'integration' | null
   readonly following: boolean
   readonly fixed?: 'temporary' | 'opened'
+  /** The tunnel integration that is active, whose name the Uses page reads when the site goes through it. */
+  readonly integration?: { readonly name: string }
 }
 
 const NO_PROVIDER = 'No provider yet'
@@ -123,7 +128,7 @@ export function switchedOffUses (): SwitchedOffUses {
 /** The choices of the browser for this site that the Uses page lists beside its switches. `held` is a private window kept to Nym. */
 export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean): readonly ExclusiveRow[] {
   if (tunnel === undefined) return []
-  const name = tunnel.via === null ? 'None' : TUNNEL_NAMES[tunnel.via]
+  const name = tunnel.via === null ? 'None' : tunnel.via === 'integration' ? tunnel.integration?.name ?? 'The tunnel you installed' : TUNNEL_NAMES[tunnel.via]
   const note = held ? ' (this private window)' : tunnel.fixed !== undefined ? ' (set by the app that opened it)' : tunnel.following ? ' (browser default)' : ''
   return [{ id: 'tunnel', label: 'Tunnel', value: `${name}${note}`, page: 'tunnels' }]
 }
@@ -139,7 +144,8 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
   for (const declaration of declared ?? []) {
     if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
     seen.add(declaration.id)
-    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable })
+    const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
+    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(code === undefined ? {} : { onTheFly: { code } }) })
   }
   return rows
 }

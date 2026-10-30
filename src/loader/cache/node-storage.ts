@@ -18,7 +18,7 @@ import type { PinRecord } from '../../broker/policy/pin.js'
 import { ddocToJson } from '../ddoc-declaration.js'
 import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
-import { beginArea, clearArea, openStagedFile, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
+import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
 import { listOriginsWithRecord } from './list-records.js'
 import { parsePending } from '../pending-consent.js'
 
@@ -339,6 +339,15 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       await mkdir(dirname(resolved), { recursive: true })
       await rename(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
+    },
+    stageCopy: async (origin, area, from) => await stageCopyOf(stagingFolder(appsDir, origin), area, from),
+    linkAsset: async (origin, path, from, identity) => {
+      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
+      return await replaceByLink(stagingFolder(appsDir, origin), resolved, from, async () => {
+        const current = await openFile(resolved)
+        await current?.close()
+        return current?.identity === identity
+      })
     },
     clearStaging: async (origin, area) => { await clearArea(stagingFolder(appsDir, origin), area) },
     sweepStaging: async (origin) => { await sweepAreas(stagingFolder(appsDir, origin)) },

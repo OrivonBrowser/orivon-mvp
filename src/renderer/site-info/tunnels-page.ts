@@ -1,5 +1,5 @@
 import type { ProxyAddressResult, TunnelResult } from '../../main/ipc/site-info-ipc.js'
-import type { SiteInfo, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BuiltInTunnelKind, SiteInfo, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { resultOf } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { renderTunnelsPage } from './tunnel-view.js'
@@ -12,7 +12,7 @@ import { ADDRESS_NOT_SAVED, ADDRESS_PROBLEM, tunnelListModel } from './tunnels-m
 export interface TunnelsBridge {
   readonly setTunnel: (kind: SiteTunnelKind | null) => Promise<TunnelResult | null>
   readonly setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
-  readonly testTunnel: (kind: SiteTunnelKind) => Promise<unknown>
+  readonly testTunnel: (kind: BuiltInTunnelKind) => Promise<unknown>
   readonly openTunnelSettings: (everywhere: boolean) => Promise<void>
 }
 
@@ -37,7 +37,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
   let notice: { readonly profile: SiteTunnelProfile, readonly choice: SiteTunnelKind | null } | null = null
   let failed = false
   let editor: Editor | null = null
-  let test: { kind: SiteTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
+  let test: { kind: BuiltInTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
   /** Where the keyboard goes after the next drawing. */
   let focus: string | null = null
 
@@ -93,7 +93,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
     void saveAddress(text)
   }
 
-  async function runTest (kind: SiteTunnelKind): Promise<void> {
+  async function runTest (kind: BuiltInTunnelKind): Promise<void> {
     test = { kind, busy: true, result: null }
     deps.redraw()
     const reply = await deps.bridge.testTunnel(kind)

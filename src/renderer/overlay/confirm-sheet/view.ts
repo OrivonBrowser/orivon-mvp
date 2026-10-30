@@ -1,0 +1,62 @@
+// What the confirmation sheet accepts from main, checked once at the edge so the drawing code can rely on the shape.
+// Anything else closes the sheet rather than drawing a half-formed confirmation.
+import type { ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const RISKS: readonly unknown[] = ['low', 'medium', 'high', 'severe']
+const LEVELS: readonly unknown[] = [1, 2, 3, 4]
+const PHASES: readonly unknown[] = ['ask', 'waiting', 'failed']
+const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string'
+
+function isAsker (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (value['kind'] === 'internal') return typeof value['label'] === 'string'
+  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider'])
+}
+
+function isOperationScore (value: unknown): boolean {
+  return value === 'not rated' || (isRecord(value) && LEVELS.includes(value['level']) && optionalString(value['provider']))
+}
+
+function isFacts (value: unknown): boolean {
+  if (!isRecord(value) || typeof value['headline'] !== 'string') return false
+  const { rows, chips } = value
+  return Array.isArray(rows) && rows.every((row) => isRecord(row) && typeof row['label'] === 'string' && typeof row['value'] === 'string' && (row['payload'] === undefined || typeof row['payload'] === 'boolean')) &&
+    Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string')
+}
+
+function isBody (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
+}
+
+export function isConfirmView (value: unknown): value is ConfirmView {
+  if (!isRecord(value)) return false
+  return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
+    typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
+    typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
+    typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
+    PHASES.includes(value['phase']) && optionalString(value['failure'])
+}
+
+/** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
+export function operationScoreText (score: ConfirmView['operationScore']): string {
+  if (score === 'not rated') return 'Operation not rated'
+  return score.provider === undefined ? `Operation L${String(score.level)}` : `Operation L${String(score.level)} (${score.provider})`
+}
+
+/** The asker's score beside the origin: `L4`, `L4 · Attila`, `Not rated`. */
+export function askerScoreText (level: number | null, provider: string | undefined): string {
+  if (level === null) return 'Not rated'
+  return provider === undefined ? `L${String(level)}` : `L${String(level)} · ${provider}`
+}
+
+/** What the accepting button says: the label, then (for a pair of presses) that it takes two. */
+export function confirmButtonText (view: Pick<ConfirmView, 'confirmLabel' | 'doublePress'>): string {
+  return view.doublePress ? `${view.confirmLabel} (press twice)` : view.confirmLabel
+}
+
+/** What it says after the first press of the pair. */
+export function againButtonText (view: Pick<ConfirmView, 'confirmLabel'>): string {
+  return `Press again to ${view.confirmLabel.toLowerCase()}`
+}

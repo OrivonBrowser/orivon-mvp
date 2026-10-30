@@ -182,6 +182,9 @@ details > summary { cursor: pointer; }
 .tunnel-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--wborder); border-radius: 8px; background: var(--wsurface); }
 .tunnel-list-text p { margin: 2px 0 0; }
 .tunnel-list-origin { overflow-wrap: anywhere; }
+.route-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--waccent-wash); }
+.route-confirm p { margin: 0; overflow-wrap: anywhere; }
+.route-confirm-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .route-test { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 
 .clear-data { display: grid; gap: 10px; width: 100%; max-width: 480px; }

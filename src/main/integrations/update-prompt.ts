@@ -1,0 +1,79 @@
+// The question an update asks, as data: one for each offering site, covering every integration of it that asks for more or is
+// another type now. It lists only what is new, under the name of the integration it belongs to, and ends in one of two
+// buttons: the old version stays, or the integrations move to the new one. Escape, a closed tab and 'Keep the old version'
+// change nothing. Built on the install's rows (`./install-prompt.ts`), so a row reads and is answered the same way.
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import type { SofteningAnswer } from '../consent/score-softening.js'
+import { titlesOf } from './code-grant-plan.js'
+import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, scoreFact } from './install-prompt.js'
+import type { PromptAnswer, PromptContent, PromptItem } from './install-prompt.js'
+import type { StandardsRead } from './planned-uses.js'
+import type { UpdatePlan } from './update-plan.js'
+
+/** The buttons, by index. */
+export const KEEP_OLD = CANCEL
+export const UPDATE = ADD_TO_BROWSER
+
+/** One integration the update asks about: the rows that are new, and what else changed in words. */
+export interface UpdatePromptItem extends PromptItem {
+  readonly facts: readonly string[]
+}
+
+export interface UpdateModel {
+  readonly origin: string
+  readonly score: SofteningAnswer
+  readonly items: readonly UpdatePromptItem[]
+  /** Something in it asks for more. False for an update the person is asked about only because a new integration needs the new files. */
+  readonly asks: boolean
+}
+
+/** The integrations of the plan the question is about, as the prompt reads them. */
+export function promptItemsOf (standards: StandardsRead, update: UpdatePlan): readonly UpdatePromptItem[] {
+  return update.items.flatMap((item): UpdatePromptItem[] => {
+    if (item.next === undefined) return []
+    const listed = update.asks ? item.kind === 'widened' || item.kind === 'type-changed' : true
+    if (!listed) return []
+    return [{
+      id: item.id,
+      name: item.next.declaration.name,
+      type: item.next.declaration.type,
+      grants: item.grants,
+      uses: item.uses,
+      titles: titlesOf(standards, item.uses),
+      conformance: undefined,
+      facts: item.facts
+    }]
+  })
+}
+
+/** Whether the question for `items` shows every row. */
+export const updateFits = (items: readonly UpdatePromptItem[]): boolean => fits(items)
+
+export function describeUpdate (model: UpdateModel): PromptContent {
+  const display = formatOriginForDisplay(model.origin)
+  const base = describeInstall({ origin: model.origin, score: model.score, items: model.items }, model.items)
+  const single = model.items.length === 1 ? model.items[0] : undefined
+  const lines = model.items.flatMap((item) => item.facts.map((fact) => single === undefined ? `${item.name}: ${fact}` : fact))
+  const asks = model.asks ? ' that asks for more' : ''
+  const softened = (base.question.facts ?? []).filter((fact) => fact !== scoreFact(model.score) && !fact.startsWith('Checked:') && !fact.startsWith('Uses from your browser:'))
+  return {
+    ...base,
+    question: {
+      ...base.question,
+      title: single === undefined ? `Update ${String(model.items.length)} integrations from ${display}?` : `Update ${single.name}?`,
+      message: single === undefined ? `${display} has a new version of these integrations${asks}.` : `${single.name} from ${display} has a new version${asks}.`,
+      ...(lines.length === 0 ? {} : { detail: lines.join('\n') }),
+      facts: [scoreFact(model.score), ...softened],
+      buttons: ['Keep the old version', 'Update'],
+      cancelId: KEEP_OLD,
+      guarded: [UPDATE],
+      doublePressWhenRisky: [UPDATE]
+    }
+  }
+}
+
+/** What the person agreed to: nothing at all unless 'Update' was pressed. */
+export const readUpdateAnswer = (content: PromptContent, result: Parameters<typeof readInstallAnswer>[1]): PromptAnswer => readInstallAnswer(content, result)
+
+/** Whether the person pressed 'Keep the old version', as opposed to a way out of the panel that answers nothing. */
+export const keptOld = (result: { readonly clicked?: true, readonly response: number }): boolean => result.clicked === true && result.response === KEEP_OLD
