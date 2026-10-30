@@ -71,6 +71,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
   'NAMES_0_1.resolve': 'sends',
+  // Browser-only: no integration can use it, so these only keep the table whole.
+  'PASSWORD_0_1.listForSite': 'free',
+  'PASSWORD_0_1.reveal': 'free',
+  'PASSWORD_0_1.save': 'writes',
+  'PASSWORD_0_1.remove': 'writes',
   'SWARM_0_1.get': 'sends',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }
@@ -82,6 +87,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
+  'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
 }
 
