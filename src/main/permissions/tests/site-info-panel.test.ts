@@ -24,7 +24,7 @@ const KEY_BUTTON = { x: 190, y: 40, width: 30, height: 30 }
 
 function siteInfoSpec (): PopoverSpec {
   specs.length = 0
-  createSiteInfoPanel(WINDOW as never, {} as never, {} as never, '', () => undefined, () => {}, () => {}, () => {}, () => {}, {} as never, () => {}, () => {}, () => {}, '')
+  createSiteInfoPanel(WINDOW as never, {} as never, {} as never, '', () => undefined, () => {}, () => {}, () => {}, () => {}, {} as never, () => {}, () => {}, () => {}, () => {}, '')
   return specs[0] as PopoverSpec
 }
 
