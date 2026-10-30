@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import type { NetworkNodeIntegration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -118,5 +118,28 @@ describe('a page node started for the tests of an install', () => {
     expect(await hosting.start({ origin: ORIGIN, declaration: bare, bundleHash: HASH })).toMatchObject({ ok: false })
     const none = createNodeHosting({ host: () => undefined, hub: () => undefined, storage: () => STORAGE, registry })
     expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toMatchObject({ ok: false })
+  })
+})
+
+describe('a data source that runs as a page, started for the tests of an install', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const sourcePrincipal = integrationPrincipal(ORIGIN, 'source') as Principal
+
+  it('is started the same way: expected before the fork, from the declared entry, with no network', async () => {
+    const { hosting, events } = rig()
+    expect((await hosting.start({ origin: ORIGIN, declaration: source, bundleHash: HASH })).ok).toBe(true)
+    expect(events).toEqual([
+      `expect ${sourcePrincipal} DATA_GATHERING_0_1 | `,
+      `start install-check ${ORIGIN}/source.html egress=false`,
+      `channel ${sourcePrincipal}`
+    ])
+  })
+
+  it('reaches mount through the channel with the deadline the module gives it, and hands the vector the code the page reported', async () => {
+    const { hosting, calls } = rig({ answer: async () => { throw fail('invalid', 'not a transaction id') } })
+    const started = await hosting.start({ origin: ORIGIN, declaration: source, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    await expect(started.invokeFor('DATA_GATHERING_0_1')('mount', ['arw', 'not a transaction id', 'k'])).rejects.toMatchObject({ code: 'invalid' })
+    expect(calls[0]).toMatchObject({ code: 'DATA_GATHERING_0_1', fn: 'mount', depth: 1, deadlineAt: 1_000 + 30_000 })
   })
 })

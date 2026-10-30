@@ -34,6 +34,7 @@ export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
  */
 const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
   library: ['component'],
+  'data-gathering': ['page'],
   'name-resolution': ['page', 'component'],
   'network-node': ['page'],
   'web3-score': ['data'],
@@ -75,9 +76,11 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
   })
 }
 
-/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. */
+/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
-  return declaration.type === 'network-node' && effectiveHosting(declaration) === 'page' && declaration.entry === undefined ? noPage(declaration.name) : null
+  if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
+  const runs = declaration.type === 'network-node' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  return runs ? noPage(declaration.name) : null
 }
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
