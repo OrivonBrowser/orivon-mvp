@@ -280,6 +280,18 @@ it('reads the built-in Bitcoin node\'s page with the level Orivon gives it', asy
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('reads the built-in THORChain node\'s page with the level Orivon gives it', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openEntry(app, chrome, 'builtin:thornode')
+    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (ninerealms)')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('reads the answer to Allow in private windows in a private window and changes nothing there', async () => {
   const home: { dir: string } = { dir: '' }
   const { app, chrome } = await launch({ args: ['--orivon-private'], seedProfile: (dir: string) => { home.dir = dir; seedDesk(dir, {}, [DESK_ID]) } })
