@@ -72,6 +72,7 @@ describe('what the host document is told of libraries', () => {
     glue: 'https://calc.example/logic/calc.p2/calc.js',
     base: 'https://calc.example/logic/calc.p2/',
     egress: false,
+    background: false,
     libraries: { 'lib.hash@0.1.0': { glue: 'https://calc.example/libs/hash.p2/hash.js', base: 'https://calc.example/libs/hash.p2/' } },
     codes: { 'CALC_0_1@calc.example': ['add'] }
   }
