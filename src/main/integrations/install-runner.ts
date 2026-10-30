@@ -29,6 +29,8 @@ import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
+import { offerRestart } from './restart-offer.js'
+import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
 import type { Turns } from './turns.js'
 
@@ -40,6 +42,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
+  readonly restartOffer?: RestartOffer
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
   /** How well connected the content a node runs from is, by the hash it will be pinned under; absent, the question says "Not rated". Never asked for an integration that is not a node. */
@@ -57,7 +61,7 @@ export interface InstallRunRequest extends InstallPlanRequest {
 
 export type InstallRunResult =
   /** Every integration asked about is added. `bundleHash` is set when the site's files were pinned for them. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
   /** The person did not press 'Add to browser'. Nothing was written. */
   | { readonly outcome: 'cancelled' }
   /** Nothing was asked or written, for these reasons. */
@@ -273,23 +277,30 @@ async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<
   }
 }
 
-async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<InstallRunResult> {
+/** What one turn of an install produced; `items` is what was written, so the restart question can be asked once the turn is released. */
+interface Done {
+  readonly result: InstallRunResult
+  readonly items: readonly PlanItem[]
+}
+
+async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
+  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items })
   const planned = await buildInstallPlan(deps, request)
-  if (!planned.ok) return refused(planned.refusal)
+  if (!planned.ok) return done(refused(planned.refusal))
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
-  if (blocked.length > 0) return refused(...blocked)
+  if (blocked.length > 0) return done(refused(...blocked))
   const fresh = newItems(deps, plan)
-  if (fresh.refusals.length > 0) return refused(...fresh.refusals)
+  if (fresh.refusals.length > 0) return done(refused(...fresh.refusals))
   const { items } = fresh
   const fetched = await fetchFiles(deps, plan, items, request)
-  if ('refusal' in fetched) return refused(fetched.refusal)
+  if ('refusal' in fetched) return done(refused(fetched.refusal))
   const { bundle } = fetched
   const pin = bundle === undefined ? undefined : pinEarly(deps, plan, bundle)
   let handedOver = false
   try {
     const checked = await checkAll(deps, plan, items, bundle, pin)
-    if ('refusal' in checked) return refused(checked.refusal)
+    if ('refusal' in checked) return done(refused(checked.refusal))
     const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
     const shown: PromptItem[] = items.map((item) => ({
       id: item.id,
@@ -303,21 +314,21 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     }))
     if (!fits(shown)) {
       const alone = shown.find((item) => !fits([item]))
-      return refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name))
+      return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
     const answer = readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
-    if (!answer.accepted || request.signal?.aborted === true) return { outcome: 'cancelled' }
+    if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = true
     try {
       const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
-      return result
+      return done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
-      return refused(notSaved())
+      return done(refused(notSaved()))
     }
   } finally {
     if (bundle !== undefined && !handedOver) {
@@ -325,6 +336,13 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
       await bundle.discard()
     }
   }
+}
+
+/** The result of an install that wrote, with the namespaces that open after a restart when the person was told. Asked after the write: what the answer is never undoes it. */
+async function withRestartOffer (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[], result: Extract<InstallRunResult, { outcome: 'installed' }>): Promise<InstallRunResult> {
+  if (deps.restartOffer === undefined) return result
+  const restartFor = await offerRestart(deps.restartOffer, deps.ask, items, request.caller, request.signal)
+  return restartFor.length === 0 ? result : { ...result, restartFor }
 }
 
 async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise<void> {
@@ -339,5 +357,10 @@ async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise
 
 /** `turns` is shared with the removals of the same profile, so an install and a removal never overlap. */
 export function createInstallRunner (deps: InstallRunDeps, turns: Turns = createTurns()): InstallRunner {
-  return { install: async (request) => await turns(async () => await installOnce(deps, request)) }
+  return {
+    install: async (request) => {
+      const finished = await turns(async () => await installOnce(deps, request))
+      return finished.result.outcome === 'installed' ? await withRestartOffer(deps, request, finished.items, finished.result) : finished.result
+    }
+  }
 }

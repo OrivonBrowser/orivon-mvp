@@ -9,7 +9,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 |---|---|
 | `stored-file.ts` | reads a JSON file of the stores as untrusted text; a file that cannot be used is copied beside itself as `<name>.corrupt` when a store may write over it (the readers that only look never copy), and one over the size limit is left alone |
 | `entry-codec.ts` | how a built-in's choices and an installed row are written and read back; an installed row is rebuilt from its pinned declaration and must hash to the hash it carries |
-| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start |
+| `registry-store.ts` | `integrations/builtins.json` and `integrations/installed.json`; `readInstalledNamespacesBeforeReady` for the verifier's start, which drops each row that is off, revoked, reserved or not routable |
 | `grant-store.ts` | `integrations/grants.json`, the record of what the person accepted, by principal |
 | `registry-assembly.ts` | puts the files and the built-ins this build ships together at start-up, and repairs what a hand-edited file would break |
 | `integrations-service.ts` | `IntegrationsService`: the rows, `providersFor`, `onChange`, `seedBuiltIns`, `change`, `install`, `uninstall`, `setPrivateWindows` and the grant store |
@@ -33,6 +33,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page node it has to test (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
 | `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page node passes the tests of its codes through a host of its own |
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown (the score, the tests that passed, how well connected a node's content is), and the answer read back (nothing is added unless Add to browser was pressed) |
+| `restart-offer.ts` | the question after an install that added a resolver for a namespace this run does not route (Later, Restart now), and the restart when it is pressed |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
