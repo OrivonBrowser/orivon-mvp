@@ -187,11 +187,45 @@ describe('the handler an app runs on before its files are pinned', () => {
       expect(await handle('/app.js').then(async (response) => await response.text())).toBe(HELD_PAGE)
     })
 
+    /** What the shell saw start: the address of each load a tab began, claimed once. */
+    function loads (...started: string[]): (url: string) => boolean {
+      const left = [...started]
+      return (url) => {
+        const found = left.indexOf(url)
+        if (found === -1) return false
+        left.splice(found, 1)
+        return true
+      }
+    }
+
     it('marks the request for the page the person opened, and not the files the page asks for', async () => {
       const { fetchVerified, seen } = verifier()
-      const { handle } = await handlerOver({}, { fetchVerified, seen })
+      const { handle } = await handlerOver({ takePageLoad: loads(`${ORIGIN}/`) }, { fetchVerified, seen })
       await handle('/', { headers: { 'sec-fetch-mode': 'navigate' } })
       await handle('/app.js', { headers: { 'sec-fetch-mode': 'no-cors' } })
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET, undefined])
+    })
+
+    it('does not mark a request the page made itself, whatever headers it gave it', async () => {
+      const { fetchVerified, seen } = verifier()
+      const { handle } = await handlerOver({ takePageLoad: loads() }, { fetchVerified, seen })
+      await handle('/', { headers: { 'upgrade-insecure-requests': '1', accept: 'text/html', [NAVIGATION_HEADER]: NAVIGATION_SECRET } })
+      await handle('/app.js', { headers: { 'sec-fetch-mode': 'navigate' } })
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([undefined, undefined])
+    })
+
+    it('marks no request when it is not told which loads the shell saw', async () => {
+      const { fetchVerified, seen } = verifier()
+      const { handle } = await handlerOver({}, { fetchVerified, seen })
+      await handle('/', { headers: { 'sec-fetch-mode': 'navigate', 'upgrade-insecure-requests': '1', accept: 'text/html' } })
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([undefined])
+    })
+
+    it('marks a load once, so a second request for the same address is a file', async () => {
+      const { fetchVerified, seen } = verifier()
+      const { handle } = await handlerOver({ takePageLoad: loads(`${ORIGIN}/`) }, { fetchVerified, seen })
+      await handle('/')
+      await handle('/')
       expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET, undefined])
     })
   })

@@ -750,6 +750,12 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(reply.text).not.toContain('load-through')
   })
 
+  it('says a frame inside a page is not a page load, though the page is held all the same', async () => {
+    notices.length = 0
+    for (const dest of ['iframe', 'frame']) expect((await getHeld({ ...HOLD, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': dest })).status, dest).toBe(503)
+    expect(notices.map((notice) => notice.navigation)).toEqual([false, false])
+  })
+
   it('says a file asked for is not a page load', async () => {
     notices.length = 0
     await getHeld({ ...HOLD, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' })

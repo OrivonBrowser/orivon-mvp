@@ -75,9 +75,12 @@ function isNavigation (req: IncomingMessage): boolean {
   return req.headers['sec-fetch-mode'] === 'navigate' && (dest === 'document' || dest === 'iframe' || dest === 'frame')
 }
 
-/** A page the person asked to open: a navigation the browser marked, or the request an app's loader makes for it and marks itself. */
+/**
+ * A page the person asked to open: a navigation of a tab's document the browser marked, or the request an app's loader makes for
+ * it and marks itself. A frame of the page is not one: a page puts its own site in a frame as often as it likes.
+ */
 function asksForPage (req: IncomingMessage): boolean {
-  return isNavigation(req) || req.headers[NAVIGATION_HEADER] === '1'
+  return (isNavigation(req) && req.headers['sec-fetch-dest'] === 'document') || req.headers[NAVIGATION_HEADER] === '1'
 }
 
 /** The path of an origin-form request target. `//x/y` would read as an authority, so it is refused, not reinterpreted. */

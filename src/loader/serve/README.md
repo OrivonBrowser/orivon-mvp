@@ -1,7 +1,7 @@
 # `src/loader/serve/`: answering a request against the pinned bundle
 
 **What lives here.** `serve.ts` (`createAppRequestHandler`, `fetchThirdParty`,
-`verifiedManifestFor`), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
+`verifiedManifestFor`), `page-loads.ts` (the main-frame loads a tab started, kept for the one request each makes, which is how `live-serve.ts` marks a page load for the verifier), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
 path to a pinned asset), `verify.ts` (re-verifies the whole tree), `range.ts` (Range header
 parsing), `content-type.ts` (Content-Type from the file extension), `csp.ts` (builds the CSP
 header), `pin-coverage.ts` (per-session pin coverage counters) and `library-route.ts` (a declared library module of a pinned site
