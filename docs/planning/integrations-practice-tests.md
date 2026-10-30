@@ -503,21 +503,6 @@ PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Status:    open
 ````
 
-### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
-
-````
-PT-P2-12-1  Drag feel in Integrations > Loading
-  Added:     2026-10-26, P2-12, branch wip/int-P2-12
-  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
-  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
-  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
-  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
-  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
-  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
-  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
-  Status:    open
-````
-
 ### P2-13 Serve https and http records under the name
 
 ````
@@ -2956,6 +2941,23 @@ PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
   Expected:  The widget sits in the box at step 1. At steps 2 and 3 it follows the box, a frame behind at most, with no flicker; half of it shows at the top edge and none of it shows once the box has gone, and it is back in the box at the top. At step 4 the popover is drawn over the widget. At step 5 the widget is cut at the right edge of the page and never outside it
   Failure:   A widget that stays where it was while the page scrolls: the page's scroll report did not reach the browser, or the host's check did not run. A widget drawn over the address bar: the cut was taken from the wrong area. A popover drawn under the widget: the widget was put above it
   Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
+  Status:    open
+````
+### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
+
+````
+PT-P2-12-1  Drag feel in Integrations > Loading
+  Added:     2026-10-26, P2-12, branch wip/int-P2-12
+  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
+  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
+  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
+  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
+
 ### FX-39 A component integration's relayed call brings the provider's answer back, and the consent words name a component host in plain words
 
 ````
