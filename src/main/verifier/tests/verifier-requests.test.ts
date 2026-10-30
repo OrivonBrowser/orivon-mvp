@@ -140,6 +140,20 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'swarm-get', reference: 'ab'.repeat(32), partition: 'code:app.example', maxBytes: 500 }, 8_000, undefined)
   })
 
+  it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
+    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? { route: 'nym' } : {})
+    await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), '/doc.txt', 1000, 9_000, 'https://tunnelled.eth')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'record-fetch', recordType: 'arw', value: 'A'.repeat(43), path: '/doc.txt', partition: 'code:app.example', party: 'fetch for tunnelled.eth', maxBytes: 1000, route: 'nym' }, 9_000, undefined)
+    await requests.verifierRecordFetch('app.example', 'magnet', 'ab'.repeat(20), undefined, 500, 8_000, 'https://Mixed.Example:8443/path?q=1')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'record-fetch', recordType: 'magnet', value: 'ab'.repeat(20), partition: 'code:app.example', party: 'fetch for mixed.example', maxBytes: 500 }, 8_000, undefined)
+  })
+
+  it('fetches for an anonymous page when the caller has no origin, and names no page the browser itself is', async () => {
+    const { request, requests } = up()
+    await requests.verifierRecordFetch('app.example', 'ipfs', 'bafy', undefined, 500, 8_000)
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ party: 'fetch for a-page' }), 8_000, undefined)
+  })
+
   it('lists and lets go of pins in the partition of the profile it is told, whatever profile the site runs in now, and on no route', async () => {
     const generationOf = (principal: string): number => principal === 'https://retired.example' ? 2 : 0
     const gate = new ListeningGate(10_000)
@@ -190,8 +204,9 @@ describe('the reads and keeps for a principal\'s code', () => {
     await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 7_000, origin)
     await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000, origin)
     await requests.verifierIpfsPins('app.example', 6_000, origin)
+    await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(5).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(6).fill('code:nym:app.example'))
   })
 })
 

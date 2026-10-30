@@ -55,7 +55,8 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsAdd: vi.fn(async () => unavailable),
     verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
-    verifierSwarmGet: vi.fn(async () => unavailable)
+    verifierSwarmGet: vi.fn(async () => unavailable),
+    verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
   const connection = connectionScoresOf()
@@ -75,6 +76,9 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('CRYPTO_ACCESS_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('CRYPTO_ACCESS_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('CRYPTO_ACCESS_0_1', SITE)).toBe(true)
+    expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
+    expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
@@ -127,6 +131,21 @@ describe('installing the standards', () => {
     const website = setup(undefined, routesOf([], [SITE]))
     expect(await website.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
     expect(website.verifier.verifierEthRpc).toHaveBeenCalledOnce()
+  })
+
+  it('fetches content by its address as the site that asked, never lets a page call the group a source answers, and refuses a record that is not content', async () => {
+    const APP = 'https://app.example'
+    const TXID = 'A'.repeat(43)
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const { standards, verifier } = setup()
+    expect(await standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt']), never)).toEqual({ bytes: new Uint8Array([9]), identity: `arw:${TXID}` })
+    expect(verifier.verifierRecordFetch).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 4 * 1024 * 1024, expect.any(Number), SITE, expect.any(AbortSignal))
+    expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'mount', ['arw', TXID, 'key']), never))).toBe('denied')
+    expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['https', 'https://example.com/']), never))).toBe('invalid')
+    expect(verifier.verifierRecordFetch).toHaveBeenCalledOnce()
+    const routed = setup(undefined, routesOf([APP], [APP]))
+    expect(await code(routed.standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], APP), never))).toBe('unavailable')
+    expect(routed.verifier.verifierRecordFetch).not.toHaveBeenCalled()
   })
 
   it('looks a .eth name up as the site that asked, and lists no cryptocurrency code before an integration brings one', async () => {

@@ -67,6 +67,9 @@ describe('isFromHost code-wait', () => {
   it.each([
     ['a code the host does not wait on', { code: 'IPFS_0_1' }],
     ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a fetch for a host with a capital or a slash', { onBehalfOf: 'fetch for Evil.example/x' }],
+    ['a fetch for no host', { onBehalfOf: 'fetch for ' }],
+    ['a fetch for a host past 253 characters', { onBehalfOf: `fetch for ${'a'.repeat(254)}` }],
     ['a load of a name with a space', { onBehalfOf: 'load of a b.eth' }],
     ['a load of nothing', { onBehalfOf: 'load of ' }],
     ['a load of a name with a bidi override', { onBehalfOf: 'load of a\u202eb.eth' }],
@@ -126,6 +129,10 @@ describe('isFromHost gather-call', () => {
     ['an id that is not a count', { id: -1 }]
   ])('refuses %s', (_what, fields) => {
     expect(isFromHost(ask(read, fields))).toBe(false)
+  })
+
+  it('accepts the calls made for a page\'s fetch, whose party names the page\'s host', () => {
+    for (const call of [mount, read, { fn: 'report', mountId: 'm1' }]) expect(isFromHost(ask(call, { onBehalfOf: 'fetch for app.example' }))).toBe(true)
   })
 
   it('accepts the cancel of a call, and refuses one without an id', () => {
@@ -423,6 +430,22 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
       expect(isHostReplyValue(kind, failed)).toBe(true)
     }
     for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
+  })
+
+  it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
+    const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
+    expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
+    expect(isHostReplyValue('record-fetch', { ...fetched, contentType: 'text/plain' })).toBe(true)
+    expect(isHostReplyValue('record-fetch', failed)).toBe(true)
+  })
+
+  it('refuses a fetch\'s answer without its identity, with a content type a page must not be told, or with bytes past the limit', () => {
+    const fetched = { ok: true, bytes: new Uint8Array(4), identity: `cid:${cid}` }
+    expect(isHostReplyValue('record-fetch', { ok: true, bytes: new Uint8Array(4) })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, identity: 'has a space' })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, identity: 'x'.repeat(129) })).toBe(false)
+    for (const contentType of ['', 'text/\nplain', 'a'.repeat(129), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, contentType }), String(contentType)).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, bytes: new Uint8Array(4 * 1024 * 1024 + 1) })).toBe(false)
   })
 
   it('refuses bytes past the limit, bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {

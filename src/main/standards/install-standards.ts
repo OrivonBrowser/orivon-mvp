@@ -13,6 +13,7 @@ import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
+import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from './builtin-providers/names.js'
@@ -54,6 +55,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx)), { core: true })
+  // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
+  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   rateBuiltins(standards.connectionLevels)
   standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
 
