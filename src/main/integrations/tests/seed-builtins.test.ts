@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { move, remove, removeIntegration, setState } from '../../../integrations/registry-edit.js'
+import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols/resolution/load-order.js'
-import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { UBLOCK_EXTENSION_ID, UBLOCK_ID } from '../builtins/extensions.js'
+import { loadOrderOf } from '../builtins/loading.js'
 import { HELIOS_ID, IPFS_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
@@ -53,6 +54,8 @@ describe('seeding the built-ins', () => {
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
     expect(entry(service, ENS_ID)).toMatchObject({ type: 'name-resolution', key: '.eth', provides: ['NAMES_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
+    // The light client answers the whole code, its broadcast group included, as well as the read profile.
+    expect(entry(service, HELIOS_ID)).toMatchObject({ type: 'network-node', key: 'ETH_NET_0_1_READONLY', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'] })
     expect(heard).toBe(1)
     seedBuiltins(service, env)
     expect(heard).toBe(1)
@@ -119,31 +122,24 @@ describe('the rows that mirror a setting', () => {
     expect(stateOf(service, NYM_ID)).toBe('idle')
   })
 
-  it('put the loading rows in the mode and place of the load order, and follow it', () => {
+  it('start the loading rows in the recommended order and modes, and no setting moves them', () => {
     const service = open(profile())
-    const env = envOf()
-    seedBuiltins(service, env)
-    const gatewaysFirst: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }, { id: 'ipfs-node', mode: 'off' }, { id: 'swarm-node', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
-    const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(gatewaysFirst) }, [])
+    seedBuiltins(service, envOf())
+    expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
+    expect(entriesOfType(service.entries(), 'data-gathering').map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5])
+    const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) }, [])
     mirrorBuiltins(service, sources)
-    expect(order(service, 'data-gathering', 'ipfs')).toEqual(['builtin:load-ipfs-gateways', 'builtin:load-ipfs-node'])
-    expect([stateOf(service, 'builtin:load-ipfs-gateways'), stateOf(service, 'builtin:load-ipfs-node'), stateOf(service, 'builtin:load-swarm-node')]).toEqual(['on', 'off', 'ask'])
-    sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')))
-    expect(order(service, 'data-gathering', 'ipfs')).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'])
-    expect([stateOf(service, 'builtin:load-http'), stateOf(service, 'builtin:load-ipfs-gateways')]).toEqual(['on', 'ask'])
+    sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off')))
+    expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
   })
 
-  it('read the default load order when the setting holds nothing usable, and tell nobody when nothing changes', () => {
+  it('tell nobody when a change of the tunnel changes none of the rows', () => {
     const service = open(profile())
-    const env = envOf()
-    seedBuiltins(service, env)
+    seedBuiltins(service, envOf())
     let heard = 0
     service.onChange(() => { heard += 1 })
-    const sources = sourcesOf({ 'web3.loadOrder': 'not an order', 'network.route.kind': 'nym' }, [])
+    const sources = sourcesOf({ 'network.route.kind': 'nym' }, [])
     mirrorBuiltins(service, sources)
-    expect(stateOf(service, 'builtin:load-ipfs-gateways')).toBe('ask')
-    expect(stateOf(service, 'builtin:load-http')).toBe('off')
-    expect(heard).toBeGreaterThan(0)
     const settled = heard
     sources.set('network.route.kind', 'nym')
     expect(heard).toBe(settled)
@@ -231,7 +227,7 @@ describe('the mirrors and the registry', () => {
     expect(first()).toBe('https://site.example#mine')
     const sources = sourcesOf({}, [])
     mirrorBuiltins(service, sources)
-    sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')))
+    sources.set('network.route.kind', 'socks5')
     expect(first()).toBe('https://site.example#mine')
     expect(order(service, 'data-gathering', 'ipfs').slice(1)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'])
   })

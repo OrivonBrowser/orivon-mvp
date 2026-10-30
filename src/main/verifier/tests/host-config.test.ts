@@ -70,6 +70,7 @@ describe('buildHostConfig', () => {
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
+    namespaces: () => ['.fixturens'],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
@@ -96,6 +97,11 @@ describe('buildHostConfig', () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     await buildHostConfig(inputs('node'))
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
+  })
+
+  it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
+    expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
+    expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
   })
 
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {

@@ -1,7 +1,7 @@
 // What a page gets from ETH_NET_0_1 through orivon.use, from a real page in the real shell, against a fixture JSON-RPC endpoint
-// standing in for the light client: the read profile's handle answers the reads of the module and holds no way to send, a call
-// that reverts with an offchain lookup follows the fixture's gateway (or, asked not to, answers the lookup), and the one
-// function a granted broadcast group names reaches the endpoint as no method at all.
+// standing in for the light client: the read profile's handle answers the reads of the module and holds no way to send, and a call
+// that reverts with an offchain lookup follows the fixture's gateway (or, asked not to, answers the lookup). What the broadcast
+// group does is e2e-eth-net-broadcast.test.ts's.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-eth-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -42,7 +42,7 @@ afterAll(async () => {
 
 const callOf = (data: string): { fn: string, args: unknown[] } => ({ fn: 'call', args: [{ to: CONTRACT, data: { $hex: data.slice(2) } }] })
 
-it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the module and holds no way to send, a call follows an offchain lookup to its gateway, and a granted broadcast reaches the endpoint as no method', async () => {
+it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the module and holds no way to send, and a call follows an offchain lookup to its gateway', async () => {
   const { site, view } = await (async () => {
     const opened = await openSite(app, chrome, 'eth-readonly')
     servers.push(opened.site)
@@ -107,14 +107,7 @@ it('[app:eth-net-readonly-allowlist] the read profile answers the reads of the m
   // The read profile has no function that sends, however the page names it.
   expect([send, sendByMethod, request]).toEqual([{ ok: false, code: 'absent' }, { ok: false, code: 'absent' }, { ok: false, code: 'absent' }])
 
-  // A site that was let broadcast has the function, and the provider has no case for it: it is unavailable, and no send reached the endpoint.
-  const sender = await openSite(app, chrome, 'eth-broadcast', [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }])
-  servers.push(sender.site)
-  const broadcast = await runCode(sender.site, sender.view, 'ETH_NET_0_1', [{ fn: 'sendRawTransaction', args: [bytesOf('00')] }, { fn: 'chainId' }])
-  expect(broadcast.functions).toContain('sendRawTransaction')
-  expect(broadcast.steps).toEqual([{ ok: false, code: 'unavailable' }, { ok: true, value: 1 }])
-
-  // Nothing but the methods the module's reads need ever reached the endpoint.
+  // Nothing but the methods the module's reads need ever reached the endpoint, and no send.
   const methods = fixture.calls.map((request) => request.method)
   expect(methods.length).toBeGreaterThan(0)
   expect(methods.filter((method) => !METHODS.has(method))).toEqual([])

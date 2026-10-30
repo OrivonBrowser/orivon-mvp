@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ETH_READ_METHODS, ethRpcRefusal, isProvenMethod } from '../eth-rpc-params.js'
+import { ETH_READ_METHODS, ETH_WRITE_METHODS, MAX_CALL_DATA_BYTES, ethRpcRefusal, isProvenMethod } from '../eth-rpc-params.js'
 
 const ADDRESS = '0x00000000000000000000000000000000000000a1'
 const HASH = `0x${'ab'.repeat(32)}`
@@ -13,8 +13,24 @@ describe('the Ethereum reads a page may ask', () => {
     ])
   })
 
-  it.each(['eth_sendRawTransaction', 'eth_sendTransaction', 'eth_accounts', 'personal_sign', 'eth_subscribe', 'debug_traceCall', 'toString', '__proto__', ''])('refuses %s', (method) => {
+  it.each(['eth_sendTransaction', 'eth_accounts', 'personal_sign', 'eth_subscribe', 'debug_traceCall', 'toString', '__proto__', ''])('refuses %s', (method) => {
     expect(ethRpcRefusal(method, [])).toMatch(/not an Ethereum read/)
+  })
+
+  it('lists the one write apart from the reads, and it is not proven', () => {
+    expect(ETH_WRITE_METHODS).toEqual(['eth_sendRawTransaction'])
+    expect(ETH_READ_METHODS).not.toContain('eth_sendRawTransaction')
+    expect(isProvenMethod('eth_sendRawTransaction')).toBe(false)
+  })
+
+  it('accepts a raw transaction of at least a byte and at most 128 KiB, and nothing else for that method', () => {
+    expect(MAX_CALL_DATA_BYTES).toBe(128 * 1024)
+    expect(ethRpcRefusal('eth_sendRawTransaction', ['0x02f8'])).toBeUndefined()
+    expect(ethRpcRefusal('eth_sendRawTransaction', [`0x${'ab'.repeat(MAX_CALL_DATA_BYTES)}`])).toBeUndefined()
+    expect(ethRpcRefusal('eth_sendRawTransaction', [`0x${'ab'.repeat(MAX_CALL_DATA_BYTES + 1)}`])).toMatch(/the raw transaction is not valid/)
+    for (const bad of ['0x', '', '0x0', '0xzz', '02f8', 12, null, { raw: '0x02' }]) expect(ethRpcRefusal('eth_sendRawTransaction', [bad])).toMatch(/the raw transaction is not valid/)
+    expect(ethRpcRefusal('eth_sendRawTransaction', [])).toMatch(/takes 1 to 1 parameters/)
+    expect(ethRpcRefusal('eth_sendRawTransaction', ['0x02f8', 'latest'])).toMatch(/takes 1 to 1 parameters/)
   })
 
   it('accepts a well formed request of each shape', () => {

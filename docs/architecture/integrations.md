@@ -153,6 +153,33 @@ the integrations already there, built-ins included. A node and a crypto integrat
 codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
 list and a standard provide none.
 
+### Data gathering
+
+The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
+are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
+`bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
+table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+is the registry's order. The order inside one record type is the relative order of its rows.
+
+| Edit | What it does to the list |
+|---|---|
+| Switch a row (`setState`) | Puts the row in the mode: On, Ask or Off. The owner record has no Ask |
+| Move a row (`moveInList`) | Takes a place among all the rows, whatever their record types |
+| Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
+| A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
+
+The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
+browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
+
+A profile whose `settings.json` still holds the earlier setting `web3.loadOrder`, or `web3.ipfsSource` before it, has it
+written into the registry at the start; the key is dropped once the registry kept the result, and a private window never
+writes it. A private window reads the order from its copy of `builtins.json`, and changes it for that window alone.
+
+The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
+rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
+re-reads the order when a mode or a place changes, and for no other change of the registry.
+
 ### Built-ins
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
@@ -165,7 +192,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, which Settings alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -176,7 +203,7 @@ provider, answers after the rows. An integration that named a row for a code in 
 alone while it is on.
 
 **Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
-read their switch in Settings first ('Turned off in Settings'), then what the node says ('still syncing' for a light
+read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for a light
 client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
 answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
 offers to find one for the code.
@@ -195,6 +222,7 @@ the others of the same site still are.
 |---|---|
 | Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
 | Runnable | A type or a hosting this version of Orivon cannot run yet |
+| Namespace | A `name-resolution` namespace that is reserved, or that Orivon cannot route (section Name resolution) |
 | Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
 | Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
 | Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
@@ -215,7 +243,7 @@ verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sendin
 
 After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
 person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
-store of their own (`integrations/bundles/<originHash>/`), and are pinned only once the person agrees. The checks:
+store of their own (`integrations/bundles/<originHash>/`). They are pinned once the person agrees, except that a page node's bundle is pinned for its tests before the question and released on any refusal or cancel (unless another integration of the site runs from it). The checks:
 
 | Type | What is checked before the question |
 |---|---|
@@ -223,10 +251,26 @@ store of their own (`integrations/bundles/<originHash>/`), and are pinned only o
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+| Network node | A node that runs as a page names its page (an entry), and it is started as a host of its own over the files already pinned for it, so its tests run against what would be added. One that runs as a component is refused as a type this version cannot run yet |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
 the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
 least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+A node is held to the vectors of the groups it declares, not to those of the whole module. A code on a profile
+(`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
+router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
+is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
+ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
+host refuses the node rather than add it unchecked.
+
+A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
+
+The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
+content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
 
 The question has one row for each grant of the integration itself and each group of each code it uses. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
@@ -270,6 +314,45 @@ Three places lead to the one install above, and none adds anything itself.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 
+## Name resolution
+
+A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers `NAMES_0_1` for the names
+under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
+(`--host-resolver-rules`), so a namespace opens from the start after its resolver was added and not before.
+
+**What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
+`.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
+`.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
+a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
+namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
+checks run for an install.
+
+**At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
+(`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
+`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
+or whose namespace is reserved or not routable is left out on its own, never the list. What is left is learned once into the
+address table (`ProtocolAddresses.learnNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
+developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
+command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
+the table, so a learned namespace is treated as `.eth` is. A second `learnNamespaces` is refused: a namespace added while the
+browser runs is not routed, whatever else happens. A private window starts with the copies of the integrations allowed in it
+already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
+
+**In the verifier host.** `HostConfig.namespaces` carries the list main learned, the host reads each entry again, and every
+protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
+host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
+here'.
+
+**After an install.** A resolver added for a namespace this run does not route draws a second question after the rows are
+written: 'Restart Orivon to open .sol names.' with Later and Restart now. The rows are kept whatever the answer. Restart now
+starts the browser again with the switches it started with (the profile, the data directory) and without the addresses and files
+it was started with, and closes this run the way a quit does, so the stores flush. A private window adds no integrations and so
+asks nothing.
+
+**After a removal.** The row, the record and the grants go at once. The namespace stays mapped to the verifier until the next
+start, and a name under it answers 'Nothing here'.
+
 ## The page
 
 `orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
@@ -307,7 +390,8 @@ A private window fetches nothing. It starts on the newer of the build's list and
 beside the integrations allowed there.
 
 `RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
-top-level domain, the special-use names and `.orivon` as a namespace, and any code only Orivon may define. They are built on
+top-level domain, the special-use names, the names networks use inside themselves and `.orivon` as a namespace, and any code only
+Orivon may define. They are built on
 `RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
 
 ## Hosting shapes

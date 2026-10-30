@@ -38,7 +38,7 @@ function settingsOf (values: Record<string, unknown>): MirrorSources['settings']
   }
 }
 const noExtensions: MirrorSources['extensions'] = { list: () => [], onChange: () => () => {} }
-const DEFAULTS = { 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo', 'web3.loadOrder': undefined, 'network.route.kind': 'nym' }
+const DEFAULTS = { 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo', 'network.route.kind': 'nym' }
 
 describe('the search rows Orivon ships', () => {
   it('are one for each engine, the Web3 ones first, all of the type search under one key', () => {

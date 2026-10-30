@@ -2,6 +2,8 @@
 // the Nym tunnel and Electron's process metrics. The decisions are networks-source.ts's and networks-view.ts's.
 
 import { app } from 'electron'
+import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
+import { loadOrderOf, useIpfsSource } from '../integrations/builtins/loading.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
@@ -28,6 +30,11 @@ function readMetrics (): readonly ProcessMetric[] {
 
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   return createNetworksSource({
+    loadOrder: {
+      rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
+      useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source)).ok ?? false,
+      onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
+    },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff, process: verifierProcessInfo, onChange: onVerifierChange },
     ipfs: ipfsNode,

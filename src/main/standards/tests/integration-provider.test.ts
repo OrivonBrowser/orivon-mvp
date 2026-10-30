@@ -165,4 +165,13 @@ describe('an Ethereum node that is a page', () => {
     expect(s.fallback.calls).toBe(0)
     expect(s.strikes).toEqual([])
   })
+
+  it('ends the walk with timeout when a send fails, so no provider after the node is handed the transaction', async () => {
+    const s = ethSetup()
+    const asked = s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'sendRawTransaction', args: [new Uint8Array([2, 1])] }, never)
+    const seen = asked.catch((error: unknown) => error)
+    await answerNext(s, { ok: false, code: 'unavailable' })
+    await expect(seen).resolves.toMatchObject({ code: 'timeout' })
+    expect(s.fallback.calls).toBe(0)
+  })
 })

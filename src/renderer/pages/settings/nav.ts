@@ -2,7 +2,7 @@
 // muted groups it falls under. Kept here, apart from main.ts's rendering and
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
-import { accessibilityIcon, appearanceIcon, appsIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { accessibilityIcon, appearanceIcon, appsIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, puzzleIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
 import type { Section } from './model.js'
 
 export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
@@ -21,6 +21,7 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   passwords: keyIcon,
   addresses: mapPinIcon,
   apps: appsIcon,
+  integrations: puzzleIcon,
   web3: webIcon,
   performance: gaugeIcon,
   shortcuts: keyboardIcon,
@@ -48,6 +49,7 @@ const NAV_GROUP: Readonly<Record<string, string>> = {
   passwords: 'Privacy and accounts',
   addresses: 'Privacy and accounts',
   apps: 'Privacy and accounts',
+  integrations: 'Privacy and accounts',
   web3: 'Privacy and accounts',
   performance: 'Advanced',
   shortcuts: 'Advanced',

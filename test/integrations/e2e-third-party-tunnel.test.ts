@@ -1,12 +1,13 @@
 // A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/named-relay-tunnel/)
 // that the person installed and made the active one; the routes file names one website and one `.eth` name as `integration`. Each
 // arrives only through the tunnel's own sockets (the tunnel records the name it was asked for), a decoy on the name's own address is
-// never reached, a website with no pick keeps its own way, and when the tunnel is removed the sites that picked it go through
-// the built-in tunnel at once, with their pick and their profile where they were. The person chooses the tunnel where they choose
-// the others: Settings > Tunnels lists it as the default tunnel's third option (after a question about what Orivon's own requests then
-// depend on), the site-info tunnel page lists it beside Nym and the proxy and sends one site through it, and after the removal both
-// say which tunnel went and where sites go now. With the whole browser on the installed tunnel, a site with no pick and the gateway a
-// `.eth` name is read from leave through it alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
+// never reached, a website with no pick keeps its own way, a tab set to direct keeps the tunnel such a website picked while it sends
+// the others direct, and when the tunnel is removed the sites that picked it go through the built-in tunnel at once, with their pick
+// and their profile where they were. The person chooses the tunnel where they choose the others: Settings > Tunnels lists it as the
+// default tunnel's third option (after a question about what Orivon's own requests then depend on), the site-info tunnel page lists
+// it beside Nym and the proxy and sends one site through it, and after the removal both say which tunnel went and where sites go now.
+// With the whole browser on the installed tunnel, a site with no pick and the gateway a `.eth` name is read from leave through it
+// alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,7 +27,7 @@ import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -228,6 +229,31 @@ it('[third-party-tunnel] once the installed tunnel is the active one, the websit
   expect(real.requests.filter((request) => request.endsWith('?format=raw')).length, 'and the gateway behind the tunnel was asked').toBeGreaterThan(0)
   expect(rig.gateway.requests.some((request) => request.includes(real.roots['tunnelled']!)), 'while the gateway on the name\'s own address was never asked for it').toBe(false)
 }, 6 * QA_TEST_TIMEOUT_MS)
+
+/** Gives the active tab the choice through the test seam, or takes it away with null, and checks the seam found the tab. */
+const giveChoice = async (choice: string | null): Promise<void> => {
+  const tabId = (await activeTabInfo(chrome)).activeId as string
+  const done = await app.evaluate((_electron, [id, value]) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string | null) => boolean } }).__orivonDevTabTunnel?.set(id as string, value as string | null), [tabId, choice])
+  expect(done, 'the test seam found the tab').toBe(true)
+}
+
+it('[third-party-tunnel] a tab set to direct keeps the installed tunnel a website picked, and sends a website with no pick direct', async () => {
+  await giveChoice('direct')
+  try {
+    const nymBefore = nymLines().length
+    const webUrl = `${urlOf(WEB, decoyWeb.port)}in-a-direct-tab`
+    await open(webUrl, 'through-integration')
+    expect(await sessionName(webUrl), 'the picked website stays in the profile of the installed tunnel').toBe('third-party-tunnel-profile-memory')
+    expect(decoyWeb.hits(), 'it never went direct').toBe(0)
+    expect(nymLines().length, 'nor through the built-in tunnel').toBe(nymBefore)
+
+    const plainUrl = `${urlOf(PLAIN, plain.port)}in-a-direct-tab`
+    await open(plainUrl, 'plain-direct')
+    expect(await sessionName(plainUrl), 'a website with no pick goes direct in that tab').toBe('direct-profile-memory')
+  } finally {
+    await giveChoice(null)
+  }
+}, 4 * QA_TEST_TIMEOUT_MS)
 
 it('[third-party-tunnel] Settings > Tunnels lists the installed tunnel as the default tunnel\'s third option, and says what Orivon\'s own requests depend on before it is chosen', async () => {
   const settings = await openSettings(app, chrome, 'tunnels')
