@@ -32,6 +32,8 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
     nymOff?: boolean
     noProxy?: boolean
     routeState?: string
+    /** The last fall back from a removed tunnel integration. */
+    fellBack?: { name: string, builtIn: 'nym' | 'socks5' }
   }
   const asked: string[] = []
   function routesFor (options: Options = {}): SubsystemContext['routes'] {
@@ -46,6 +48,7 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
       },
       activeTunnel: () => options.integration === true ? { principal: 'integration:https://relay.example#tunnel', name: 'Relay' } : undefined,
       store: { entries: () => [] },
+      routeSwitch: { fallback: () => options.fellBack },
       defaultKind: () => options.defaultKind ?? 'nym',
       targetOf: (kind: 'nym' | 'socks5' | 'integration') => kind === 'integration' ? (options.integration === true ? { host: '127.0.0.1', port: 9060 } : undefined) : kind === 'socks5' && options.noProxy === true ? undefined : { host: '127.0.0.1', port: 9050 },
       nym: { state: () => options.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'ready' } }
@@ -115,6 +118,15 @@ describe('createSiteInfoController -- the tunnel of a tab', () => {
       expect(info).toMatchObject({ tunnelKind: 'socks5', tunnel: { via: 'socks5', tabChoice: 'integration' } })
       expect(info?.tunnel?.integration).toBeUndefined()
       expect(controllerFor(routesFor(), tabs('integration')).tabInfoFor('t1')?.nym, 'Nym carries it, so what Nym is doing is told').toEqual({ state: 'ready' })
+    })
+
+    it('tells a tab that chose it that it was removed, naming the built-in tunnel that carries the tab now, not the one recorded at the removal', () => {
+      const info = controllerFor(routesFor({ defaultKind: 'socks5', fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs('integration')).tabInfoFor('t1')
+      expect(info?.tunnel).toMatchObject({ via: 'socks5', removed: { name: 'Relay', builtIn: 'socks5' } })
+      const following = controllerFor(routesFor({ fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs(undefined)).tabInfoFor('t1')
+      expect(following?.tunnel?.removed, 'a tab that never chose it is not told').toBeUndefined()
+      const active = controllerFor(routesFor({ integration: true, fellBack: { name: 'Relay', builtIn: 'nym' } }), tabs('integration')).tabInfoFor('t1')
+      expect(active?.tunnel?.removed, 'an active one has replaced the removed').toBeUndefined()
     })
   })
 

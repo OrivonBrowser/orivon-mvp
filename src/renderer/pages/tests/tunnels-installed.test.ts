@@ -73,14 +73,6 @@ describe('the default tunnel of Settings, Tunnels', () => {
     expect(await choice().intercept?.('integration', state), 'and nothing to ask about').toBe(false)
   })
 
-  it('says under the browser-wide switch, before it is pressed, what the installed default makes Orivon\'s own requests depend on', async () => {
-    const { state } = await loaded({ kind: 'integration', status: { thirdParty: TOR } })
-    const line = row('route-everywhere').below?.(state)
-    expect(line?.textContent).toBe(ownRequestsWords('Tor'))
-    const other = await loaded({ kind: 'nym', status: { thirdParty: TOR } })
-    expect(row('route-everywhere').below?.(other.state)).toBeNull()
-  })
-
   it('lets the browser-wide switch be turned on with the installed tunnel as the default and no proxy address set', async () => {
     const { state } = await loaded({ kind: 'integration', proxy: '' })
     const everywhere = row('route-everywhere').control as Extract<Control, { type: 'toggle' }>
@@ -118,6 +110,14 @@ describe('the notice under the default tunnel', () => {
     expect(textOf(installedTunnelNote((await loaded({ rows: [site], status: { removed } })).state))).toBe('Tor was removed, so sites use Nym again.')
     expect(installedTunnelNote((await loaded({ kind: 'nym', status: { removed } })).state), 'nothing chose it any more').toBeNull()
     expect(installedTunnelNote((await loaded({ kind: 'integration' })).state), 'and nothing went away').toBeNull()
+  })
+
+  it('says under the browser-wide switch, before it is pressed, what the installed default makes Orivon\'s own requests depend on', async () => {
+    stubDocument()
+    const { state } = await loaded({ kind: 'integration', status: { thirdParty: TOR } })
+    expect(textOf(row('route-everywhere').below?.(state))).toBe(ownRequestsWords('Tor'))
+    expect(row('route-everywhere').below?.((await loaded({ kind: 'nym', status: { thirdParty: TOR } })).state), 'the default is not the installed one').toBeNull()
+    expect(row('route-everywhere').below?.((await loaded({ kind: 'integration', status: { thirdParty: null } })).state), 'and none is installed').toBeNull()
   })
 
   it('is not shown while a tunnel is active again', async () => {

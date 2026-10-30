@@ -226,9 +226,10 @@ describe('the tunnel integration the person made active', () => {
     expect(row(tunnelListModel(withTunnel({ integration: TOR, via: 'integration', following: false }, { route: 'down' }), noView), 'integration')?.state.down).toBe(true)
   })
 
-  it('has no Test, whatever is saved for the proxy, and says in words when it cannot be chosen', () => {
-    const model = tunnelListModel(withTunnel({ integration: TOR, blocked: { integration: 'no-proxy' } }), noView)
-    expect(row(model, 'integration')).toMatchObject({ canTest: false, disabled: true, state: { text: 'This tunnel is not available.', down: true } })
+  it('has no Test, and a proxy with no address does not hold its row up', () => {
+    const model = tunnelListModel(withTunnel({ integration: TOR, blocked: { socks5: 'no-proxy' } }), noView)
+    expect(row(model, 'integration')).toMatchObject({ canTest: false, disabled: false, state: { text: '', down: false } })
+    expect(row(model, 'socks5')?.pressOpensEditor, 'the proxy asks for its address instead').toBe(true)
   })
 
   it('names it in the hint under the list when the whole browser goes through it, and in the line of a page opened by a site that uses it', () => {

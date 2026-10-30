@@ -1,7 +1,7 @@
 // The tunnel popover's two answers about a tab: what it shows (`tabInfoFor`) and the tunnel the tab takes (`setTabTunnel`).
 // Split from the site-info controller, which hands in the facts about the settings and the sites that only it reads.
 
-import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
+import { profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { choiceForSwitch } from '../route/tab-tunnel.js'
 import type { SubsystemContext } from '../registry.js'
@@ -38,9 +38,9 @@ export function createTabTunnelController (facts: TabControllerFacts): TabTunnel
     return { ...(routes.targetOf('socks5') === undefined ? { socks5: 'no-proxy' as const } : {}), ...(nymSwitchedOff(routes) ? { nym: 'nym-off' as const } : {}) }
   }
 
-  /** `kind` as the person is told of it: the tunnel integration reads as the built-in tunnel that carries it while none is active. */
+  /** `kind` as the person is told of it: the tunnel integration reads as the built-in tunnel that carries it while none is active; the hub reads that one live. */
   function shown (routes: Routes, kind: TunnelKind): TunnelKind {
-    return kind === 'integration' ? builtInCarrier(routes) : kind
+    return kind === 'integration' ? routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' : kind
   }
 
   return {
