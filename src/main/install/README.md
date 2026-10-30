@@ -21,7 +21,7 @@ cover away when the new page is ready, and anything else takes it away at once, 
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
-installed integrations back into the live registry at each start. `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+installed integrations back into the live registry at each start. Its removal lets go of what an integration kept in the IPFS node through `forgetCodeFiles` of [`../verifier/`](../verifier/README.md). `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
 drive it through.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
