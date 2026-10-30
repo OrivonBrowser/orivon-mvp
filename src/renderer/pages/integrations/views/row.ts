@@ -25,6 +25,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   link.dataset['focus'] = `${rowKey(row)}:name`
   return h('div', { className: 'row-main' }, link,
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: row.builtIn ? 'Built in' : (row.site ?? '') }),
+    row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     blockListCell(row, ctx))
 }
 

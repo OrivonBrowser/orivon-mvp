@@ -1,0 +1,80 @@
+/* The confirmation sheet: the shell's frame (who asks, the operation's score), the facts strip with its risk stripe, the
+   body, and the two buttons that answer. Whatever came out of the payload sits in a dashed box in a monospace face,
+   a style no row of the shell's own has. */
+
+body[data-overlay='confirm-sheet'] { --wlevel1: #b91c1c; --wlevel2: #ea580c; --wlevel3: #ca8a04; --wlevel4: #15803d; }
+body[data-overlay='confirm-sheet'] .cs { display: flex; flex-direction: column; max-height: 600px; padding: 0; outline: none; }
+body[data-overlay='confirm-sheet'] .cs > * { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-facts, body[data-overlay='confirm-sheet'] .cs-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+
+body[data-overlay='confirm-sheet'] .cs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 18px 12px; }
+body[data-overlay='confirm-sheet'] .cs-head-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+body[data-overlay='confirm-sheet'] .cs-head p { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-asker { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wborder); color: var(--wink); font-size: 11px; font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-origin { font-size: 15px; font-weight: 700; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-internal { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wink); white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield[data-level='1'] { color: var(--wlevel1); }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield[data-level='2'] { color: var(--wlevel2); }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield[data-level='3'] { color: var(--wlevel3); }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield[data-level='4'] { color: var(--wlevel4); }
+body[data-overlay='confirm-sheet'] .cs-asks { font-size: 13.5px; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-onbehalf { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-op { flex: none; font-size: 12.5px; font-weight: 600; color: var(--wink-dim); white-space: nowrap; }
+
+/* The facts strip: a 4px stripe in the risk colour, the headline, the risk in words, the rows. */
+body[data-overlay='confirm-sheet'] .cs-facts { display: flex; margin: 0 18px; border-radius: 8px; background: var(--wsurface); overflow: hidden; }
+body[data-overlay='confirm-sheet'] .cs-stripe { flex: none; width: 4px; background: var(--wrisk-low-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-stripe { background: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='high'] .cs-stripe { background: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='severe'] .cs-stripe { background: var(--wrisk-severe-bg); }
+body[data-overlay='confirm-sheet'] .cs-facts-main { flex: 1; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+body[data-overlay='confirm-sheet'] .cs-headline-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+body[data-overlay='confirm-sheet'] .cs-headline { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-risk { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
+body[data-overlay='confirm-sheet'] .cs-risk .icon { width: 13px; height: 13px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-risk { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='high'] .cs-risk { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='severe'] .cs-risk { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+
+body[data-overlay='confirm-sheet'] .cs-rows { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-rows dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-rows dd { margin: 0; overflow-wrap: anywhere; }
+
+/* What came out of the signed bytes: a dashed box, a monospace face and a caption, so it never reads as a row of the shell's. */
+body[data-overlay='confirm-sheet'] .cs-payload { padding: 8px 10px; border: 1px dashed var(--wink-off); border-radius: 6px; background: color-mix(in srgb, var(--wsurface) 70%, transparent); }
+body[data-overlay='confirm-sheet'] .cs-payload-caption { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-payload-rows { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim); }
+
+body[data-overlay='confirm-sheet'] .cs-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-chip .icon { width: 13px; height: 13px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-chip.danger { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+body[data-overlay='confirm-sheet'] .cs-chip.caution { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+
+body[data-overlay='confirm-sheet'] .cs-body { margin: 12px 18px 0; min-height: 0; }
+body[data-overlay='confirm-sheet'] .cs-body-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-details { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-size: 12.5px; }
+body[data-overlay='confirm-sheet'] .cs-details dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-details dd { margin: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-body-slot { min-height: 160px; border-radius: 6px; background: var(--wsurface); }
+
+body[data-overlay='confirm-sheet'] .cs-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px 16px; }
+body[data-overlay='confirm-sheet'] .cs-note { margin: 0; font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-foot .btn-row { margin: 0; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-waiting { justify-content: flex-start; gap: 10px; color: var(--wink-dim); font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-spinner { width: 14px; height: 14px; border: 2px solid var(--wborder); border-top-color: var(--waccent-text); border-radius: 50%; animation: cs-spin 0.9s linear infinite; }
+body[data-overlay='confirm-sheet'] .cs-failed { align-items: flex-start; }
+body[data-overlay='confirm-sheet'] .cs-failure { margin: 0; font-size: 13px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
+
+/* The first half second: the buttons look not ready, so a press that does nothing is not a surprise. */
+body[data-overlay='confirm-sheet'] .arming .cs-reject, body[data-overlay='confirm-sheet'] .arming .cs-confirm { opacity: 0.6; }
+body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(--wwarn-mark, #c2410c); outline-offset: 2px; }
+
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body[data-overlay='confirm-sheet'] .cs-spinner { animation: none; }
+}

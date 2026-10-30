@@ -15,6 +15,15 @@ const noView = { pending: undefined }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5') => model.rows.find((one) => one.kind.id === id)
 const notes = (info: SiteInfo): string[] => tunnelListModel(info, noView).notes.map((note) => note.text)
 
+describe('the tunnels page of a tab that chose an installed tunnel no longer active', () => {
+  it('names the built-in tunnel that carries it, says what went away, and never claims the installed one', () => {
+    const lines = notes(tab({ via: 'nym', following: false, tabChoice: 'integration', removed: { name: 'Tor', builtIn: 'nym' } }, { route: 'ok', nym: { state: 'off' } }))
+    expect(lines.join(' ')).toContain('goes through Nym')
+    expect(lines.join(' ')).not.toContain('the tunnel you installed')
+    expect(lines).toContain('Tor was removed, so sites use Nym again.')
+  })
+})
+
 describe('the tunnels page of a tab', () => {
   it('lists Nym and the proxy, both off with no line, for a tab whose sites go direct', () => {
     const model = tunnelListModel(tab(), noView)
@@ -106,5 +115,19 @@ describe('the words about a tab', () => {
   it('are nothing for a tab with no choice whose switches are fixed', () => {
     expect(tabNotes(tunnel, false, true)).toEqual([])
     expect(tabNotes({ ...tunnel, tabChoice: 'nym' }, false, true)).toHaveLength(2)
+  })
+})
+
+describe('the tunnels page of a tab, with a tunnel integration the person made active', () => {
+  const relay = { name: 'Relay', origin: 'relay.example' }
+
+  it('lists it as a third row, lit for a tab that chose it, in the words of a tab', () => {
+    const model = tunnelListModel(tab({ via: 'integration', following: false, tabChoice: 'integration', integration: relay }, { route: 'ok' }), noView)
+    expect(model.rows.map((one) => [one.kind.id, one.on])).toEqual([['nym', false], ['socks5', false], ['integration', true]])
+    expect(model.rows.find((one) => one.kind.id === 'integration')?.state.text).toBe('This tab\'s traffic goes through your tunnel.')
+  })
+
+  it('names it in the note under the list', () => {
+    expect(notes(tab({ via: 'integration', following: false, tabChoice: 'integration', integration: relay }, { route: 'ok' }))).toContain('Every site you open in this tab goes through Relay, until the tab is closed.')
   })
 })

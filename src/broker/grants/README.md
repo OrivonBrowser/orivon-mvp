@@ -82,7 +82,7 @@ stay.
   an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
-  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`. Its visit-only rows and Not now answers end with
+  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
   `dropPrincipal`, which nothing calls yet: until a caller does they last until the integration is removed or
   the browser restarts. An internal principal is never stored: `grant`
   does nothing for one.

@@ -49,7 +49,7 @@ export interface VerifierRequestInputs {
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
-  verifierContentAddress: (origin: string, partition?: string) => Promise<ContentAddress | undefined>
+  verifierContentAddress: (origin: string, partition?: string, latest?: boolean) => Promise<ContentAddress | undefined>
   verifierEthContentCid: (host: string, partition: string) => Promise<string | undefined>
   /** Each read below takes a `signal` and then the web contents of the page it is made for: when the signal fires the host is told to stop the work, and the request settles with the host's answer once the work has stopped (a failure reply, as a rule), or rejects at its deadline. */
   verifierIpfsGet: (principal: string, cid: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-get']>
@@ -96,15 +96,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * Mounted in `partition` when given, the origin's own otherwise (the one a tab
    * opening it uses). A caller that is not that origin passes a partition of its
    * own, so what it asks never warms a name for anyone else (A256). An origin whose pin names a record is mounted from that record only, and only for the loader's own calls (no `partition`): a caller's lookup never follows the person's pin.
+   * `latest` asks the name itself, not what a mounted site holds: the check of whether an installed app's name moved.
    */
-  async function verifierContentAddress (origin: string, partition?: string): Promise<ContentAddress | undefined> {
+  async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentAddress | undefined> {
     if (!servedByVerifier(origin)) return undefined
     // The route and the tunnel flag are read once the host is up: the host sets the flag when it starts, and the ceiling must match the one the host itself waits for.
     const supervisor = await readySupervisor()
     const routed = routeForProfile(inputs.profileOf(origin))
     const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }) }, ceilingMs))
+    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}) }, ceilingMs))
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RouteService } from '../../route/route-service.js'
-import { nymSourceFor } from '../nym-watch.js'
+import { nymSourceFor, tunnelSourceFor } from '../nym-watch.js'
 
 // The routes are published by a subsystem, so a read or a subscription can come before them. Neither may end
 // as a subscription that nothing will ever call.
@@ -62,5 +62,29 @@ describe('the Nym source of the networks popup', () => {
     expect(fake.count()).toBe(1)
     stopOther()
     expect(fake.count()).toBe(0)
+  })
+})
+
+describe('the tunnel source of the networks popup', () => {
+  it('reads the default tunnel and the active tunnel integration from the routes, and nothing while there are none', () => {
+    const none = tunnelSourceFor({ routes: undefined })
+    expect(none.defaultKind()).toBeUndefined()
+    expect(none.integrationName()).toBeUndefined()
+    const stop = none.onChange(() => {})
+    stop()
+    const routes = { defaultKind: () => 'integration', activeTunnel: () => ({ principal: 'integration:https://tor.example#tunnel', name: 'Tor' }) } as unknown as RouteService
+    expect(tunnelSourceFor({ routes }).defaultKind()).toBe('integration')
+    expect(tunnelSourceFor({ routes }).integrationName()).toBe('Tor')
+  })
+
+  it('passes a change of the active tunnel integration on', () => {
+    const changed = new Set<() => void>()
+    const routes = { onActiveTunnelChange: (listener: () => void) => { changed.add(listener); return () => { changed.delete(listener) } } } as unknown as RouteService
+    const listener = vi.fn()
+    const stop = tunnelSourceFor({ routes }).onChange(listener)
+    for (const fire of [...changed]) fire()
+    expect(listener).toHaveBeenCalledTimes(1)
+    stop()
+    expect(changed.size).toBe(0)
   })
 })

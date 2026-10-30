@@ -32,7 +32,7 @@ export interface NameOwner {
 
 async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal): Promise<NameOwner> {
   signal.throwIfAborted()
-  const block = await provenBlock(entry.provider)
+  const block = await provenBlock(entry.provider, { signal })
   const client = createPublicClient({ transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }) })
   const node: Hex = namehash(name)
   const held = (await client.readContract({ address: ENS_REGISTRY, abi: registryAbi, functionName: 'owner', args: [node] })).toLowerCase()
@@ -51,7 +51,7 @@ async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal):
  */
 export async function readNameOwner (host: string, ethNet: EthNetSelection, signal: AbortSignal = new AbortController().signal): Promise<NameOwner> {
   const name = ensNameFromHost(host)
-  const nodes = ethNet()
+  const nodes = ethNet({ host })
   if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
   const failures: ResolutionError[] = []
   for (const entry of nodes) {

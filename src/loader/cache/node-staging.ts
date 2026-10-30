@@ -3,9 +3,10 @@
 // can never reach another's (README.md's Design notes).
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, link, lstat, mkdir, open, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { StagingWriter } from './storage.js'
+import type { StagedCopy, StagingWriter } from './storage.js'
 
 /** Area and file names are ours alone (`randomUUID`); anything else is refused rather than joined into a path. */
 const NAME = /^[0-9a-f-]{36}$/
@@ -119,5 +120,68 @@ export async function writeAtomically (folder: string, target: string, content: 
   } finally {
     release(folder, area)
     await removeArea(folder, area).catch((error: unknown) => { console.error('[loader] could not remove a temporary file', folder, error) })
+  }
+}
+
+/** Whether `path` is a regular file itself, not a symlink to one: a link to a symlink would carry the symlink, not the bytes. */
+async function isRegularFile (path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Makes `to`, which does not exist, the file at `from`: a hard link, or a copy of its bytes where the filesystem refuses one
+ * (another volume, a filesystem without links). `to` is only ever created here, never opened for writing once it is a link.
+ */
+export async function linkOrCopy (from: string, to: string, makeLink: (from: string, to: string) => Promise<void> = link): Promise<boolean> {
+  if (!await isRegularFile(from)) throw new Error('not a regular file')
+  try {
+    await makeLink(from, to)
+    return true
+  } catch {
+    await copyFile(from, to, constants.COPYFILE_EXCL)
+    return false
+  }
+}
+
+/** A new staged file in `area` that is the file at `from`, linked or copied (`linkOrCopy`). */
+export async function stageCopyOf (folder: string, area: string, from: string, makeLink?: (from: string, to: string) => Promise<void>): Promise<StagedCopy> {
+  if (!isHeld(folder, area)) throw new Error('not a staging area this storage issued')
+  await mkdir(join(folder, area), { recursive: true })
+  const file = randomUUID()
+  const linked = await linkOrCopy(from, join(folder, area, file), makeLink)
+  return { id: `${area}/${file}`, linked }
+}
+
+/**
+ * Renames a hard link to `from` over `target` when `unchanged` still says `target` is the file that was checked, so a reader sees
+ * the old file or the new one and a file an install replaced meanwhile is left as it is. False, with `target` untouched, when no
+ * link can be made: replacing a file with a copy of itself saves nothing.
+ */
+export async function replaceByLink (folder: string, target: string, from: string, unchanged: () => Promise<boolean>): Promise<boolean> {
+  const area = claim(folder)
+  try {
+    await mkdir(join(folder, area), { recursive: true })
+    const temporary = join(folder, area, 'link')
+    if (!await isRegularFile(from)) return false
+    try {
+      await link(from, temporary)
+    } catch {
+      return false
+    }
+    if (!await unchanged()) return false
+    try {
+      await rename(temporary, target)
+    } catch (error) {
+      console.warn('[loader] a pinned file could not be replaced by a link', (error as NodeJS.ErrnoException).code)
+      return false
+    }
+    return true
+  } finally {
+    release(folder, area)
+    await removeArea(folder, area).catch((error: unknown) => { console.error('[loader] could not remove a temporary link', folder, error) })
   }
 }

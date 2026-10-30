@@ -4,6 +4,8 @@
 // bundle keeps the tree it replaces for as long as a record names it (`bundle-retention.ts`), so an update that fails after
 // the pin can put the old files back, and prunes a kept tree once none does.
 import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { originHash } from '../../broker/grants/origin-hash.js'
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { createLoader } from '../../loader/index.js'
@@ -48,6 +50,8 @@ export interface IntegrationBundles {
 export interface IntegrationBundlesOptions {
   /** The profile folder. */
   readonly userData: string
+  /** The folder the bundles are kept in, one folder for each site; the profile's `integrations/bundles/` when absent. A store of another kind (the sites' own integrations, run for a visit) keeps its own. */
+  readonly root?: string
   /** The effects the loader reaches the site through: the ones the browser's own loader uses. */
   readonly fetch: CreateLoaderOptions['fetch']
   readonly resolve: CreateLoaderOptions['resolve']
@@ -80,7 +84,7 @@ function entryOf (bundle: FetchedBundle, declaredPath: string): FetchedBundle['e
 }
 
 export function createIntegrationBundles (options: IntegrationBundlesOptions): IntegrationBundles {
-  const root = bundlesRoot(options.userData)
+  const root = options.root ?? bundlesRoot(options.userData)
   const storage = nodeLoaderStorageIn(root)
   // A loader of its own over the integrations' storage and no hook to serve what it pins: a pinned bundle is read by the
   // hosts of the integrations, and is never served as an app.
@@ -142,7 +146,7 @@ export function createIntegrationBundles (options: IntegrationBundlesOptions): I
       return path === null ? undefined : await storage.readAsset(origin, path)
     },
     release: async (origin) => {
-      await rm(bundleFolder(options.userData, origin), { recursive: true, force: true })
+      await rm(join(root, originHash(origin)), { recursive: true, force: true })
     }
   }
 }

@@ -46,6 +46,15 @@ export async function leaveBitcoinUnprovided (app: ElectronApplication): Promise
   if (done !== true) throw new Error('the Bitcoin node could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
 }
 
+/**
+ * Switches the built-in Chainlink prices off, as the person's own switch does, so a spec about a code nothing provides keeps
+ * `BTC_PRICE_0_1` as that code: the one row answers both prices, and nothing answers from it once it is off.
+ */
+export async function leavePricesUnprovided (app: ElectronApplication): Promise<void> {
+  const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:chainlink-prices', 'ETH_PRICE_0_1') ?? null)
+  if (done !== true) throw new Error('the Chainlink prices could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
+}
+
 /** The page's own `orivon.use(codes)`, started now and settled when the person has answered. */
 export async function askUse (server: AppServer, view: Page, codes: readonly string[]): Promise<UseOutcome> {
   return await pageCall(server, view, async (asked: string[]) => {

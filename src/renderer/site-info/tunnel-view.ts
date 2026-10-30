@@ -1,4 +1,4 @@
-import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { createSwitch } from './switch.js'
 import { backIcon, tunnelIcon } from './icons.js'
 import { TAB_TUNNEL_FAILED } from './tab-words.js'
@@ -15,8 +15,8 @@ export const TUNNEL_PAGE_TITLE = 'Tunnels'
 
 export const SWARM_HINT = 'Swarm content loads only from the Swarm node Orivon runs on this computer, which cannot go through your tunnel, so this address does not open while the tunnel is on for it.'
 
-/** What a profile is called to the person: both tunnels' profiles are "the tunnel profile", whichever tunnel it is. */
-const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', direct: 'direct' }
+/** What a profile is called to the person: every tunnel's profile is "the tunnel profile", whichever tunnel it is. */
+const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', integration: 'tunnel', direct: 'direct' }
 
 /** Shown before a website first moves into a profile: Confirm makes the change, Cancel leaves everything as it was. */
 export function storageNotice (profile: SiteTunnelProfile): string {
@@ -58,7 +58,7 @@ export interface TunnelCallbacks {
   readonly onConfirmAddress: () => void
   readonly onCancelAddress: () => void
   /** Test was pressed on the row of this tunnel. */
-  readonly onTest: (kind: SiteTunnelKind) => void
+  readonly onTest: (kind: BuiltInTunnelKind) => void
   readonly onConfirm: () => void
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
@@ -177,7 +177,14 @@ function renderRow (row: TunnelRowModel, noun: 'site' | 'tab', callbacks: Tunnel
   const state = document.createElement('span')
   state.className = row.state.down ? 'tunnel-state tunnel-state-down' : 'tunnel-state'
   state.textContent = row.state.text
-  text.append(name, state)
+  text.append(name)
+  if (row.from !== null) {
+    const from = document.createElement('span')
+    from.className = 'tunnel-from'
+    from.textContent = row.from
+    text.append(from)
+  }
+  text.append(state)
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
   control.setAttribute('aria-label', `Use ${row.kind.who} for this ${noun}`)
@@ -216,7 +223,10 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
   for (const row of model.rows) {
     section.append(renderRow(row, noun, callbacks))
     if (row.address !== null) section.append(renderAddress(row.address, callbacks))
-    if (row.canTest) section.append(button(`tunnel-test-${row.kind.id}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(row.kind.id) }))
+    if (row.canTest && row.kind.id !== 'integration') {
+      const tested = row.kind.id
+      section.append(button(`tunnel-test-${tested}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(tested) }))
+    }
     if (row.testLine !== null) {
       const answer = paragraph(row.testLine.down ? 'route-line route-line-down' : 'route-line', row.testLine.text)
       answer.id = `tunnel-test-result-${row.kind.id}`

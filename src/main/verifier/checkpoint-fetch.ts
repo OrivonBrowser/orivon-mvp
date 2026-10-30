@@ -184,6 +184,8 @@ export interface FetcherDeps {
   /** One attempt, start to end. */
   readonly run: () => Promise<FetchOutcome>
   readonly now: () => number
+  /** The wait after a first failure and its longest; `FIRST_BACKOFF_MS` and `MAX_BACKOFF_MS` when absent. */
+  readonly backoff?: { readonly firstMs: number, readonly maxMs: number }
 }
 
 /** At most one attempt in flight, and after a failure none until the wait has passed: a person who keeps opening `.eth` names offline asks the servers once per wait, not once per open. */
@@ -236,7 +238,8 @@ export class CheckpointFetcher {
         this.last = undefined
       } else {
         this.failures += 1
-        this.retryAt = this.deps.now() + Math.min(FIRST_BACKOFF_MS * 2 ** (this.failures - 1), MAX_BACKOFF_MS)
+        const { firstMs, maxMs } = this.deps.backoff ?? { firstMs: FIRST_BACKOFF_MS, maxMs: MAX_BACKOFF_MS }
+        this.retryAt = this.deps.now() + Math.min(firstMs * 2 ** (this.failures - 1), maxMs)
         this.last = outcome
       }
       return outcome

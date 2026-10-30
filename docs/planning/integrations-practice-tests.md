@@ -2016,6 +2016,32 @@ PT-S4-06-2  A component that exports background.run keeps working between calls,
 
 ### S4-07 On-the-fly integrations scoped to their origin, ended with the site's last page, also
 
+````
+PT-S4-07-1  A site's own integration answers while any tab of the site is open and its host exits within two seconds of the last one
+  Added:     2026-10-29, S4-07, branch wip/int-S4-07
+  Check:     With the site's own integration chosen, closing one of two tabs of the site leaves the integration answering, and closing the last tab ends its host within two seconds
+  Why here:  The e2e spec asserts the end within eight seconds so a loaded machine does not fail it; the two-second bound is a statement about a person's own computer and a real tab strip, which only a run on an idle machine shows
+  Setup:     The e2e build on Linux with a fresh profile; the fixture site of test/apps/integrations/onthefly-site/ served as a .eth name by the rig of test/web3/app-update-support.ts; ps, or a system monitor
+  Steps:     1. Open the site in two tabs and allow it the price code; choose "Use the site's own Site price feed" in the sheet. 2. Ask the site for a price in both tabs. 3. Close one tab and ask in the other. 4. List the browser's processes with ps -ef --forest and note the host's renderer. 5. Close the last tab of the site and list the processes again after two seconds
+  Expected:  Step 3 still answers with the feed's price. Step 5 shows no renderer of the host, and the profile's integrations folder holds no on-the-fly-bundles folder for the site
+  Failure:   An answer in step 3 that fails: the first tab's close ended the host, so the page count is read per tab and not per site. A renderer left after two seconds in step 5: the host outlives the site; read the log for the page count of the origin
+  Evidence:  The ps output of steps 4 and 5 and the answers of steps 2 and 3
+  Status:    open
+````
+
+````
+PT-S4-07-2  In a real private window a site's own integration answers while the site is open, is gone with the window, and leaves nothing in the profile
+  Added:     2026-10-29, S4-07, branch wip/int-S4-07
+  Check:     A site's own integration is offered in a private window, answers while the site is open there, and after the window closes neither the remembered choice nor the files it ran from nor a session of the host is anywhere in the profile
+  Why here:  The e2e spec starts a whole run as a private session; a person opens a private window from a normal one, with the normal window's profile beside it, and only a real run shows that nothing of the private window reaches that profile's files
+  Setup:     The e2e build on Linux with a fresh profile; the fixture site of test/apps/integrations/onthefly-site/ served as a .eth name; a file listing tool (find, with -newer)
+  Steps:     1. Start the browser and note the time. 2. Open a private window from the menu and open the site there. 3. Allow the price code, choose the site's own feed in the sheet and ask for a price. 4. Close the private window. 5. List every file in the profile modified after step 1 and read integrations/on-the-fly.json if it exists. 6. Open the site in the normal window and ask for the price
+  Expected:  Step 3 shows the site's own feed first and selected in the sheet and the price answers. Step 5 lists no on-the-fly.json, no on-the-fly-bundles folder and no folder or file named for an integration host's session. Step 6 gets null and the sheet again, with the choice not remembered
+  Failure:   An on-the-fly.json with the site in it: the choice was written from the private window, which a later private window or a copy of the profile would read. A host session folder: the host's partition has a persist: prefix
+  Evidence:  The file listing of step 5 and the sheet of step 6
+  Status:    open
+````
+
 ### S4-08a Network nodes from third parties: install gate lifted, conformance at install
 
 ````
@@ -2071,6 +2097,30 @@ PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question show
 ````
 
 ### S4-08b ENS reads through the person's first Ethereum node; CCIP-Read in the node path
+
+````
+PT-S4-08b-1  A real third-party Ethereum node above Helios: the name reads "As <node> said, not proven" with a lower level, and Helios back restores "Proven by Helios"
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real Ethereum node added from a site and moved above the browser's own node, a name with a contenthash opens, its site information reads "As <node> said, not proven" and a lower level, and moving Helios back above the node reads "Proven by Helios" again for the same name without waiting for anything to expire
+  Why here:  The fixture node answers from a static table and follows one scripted lookup. Only a real node shows the time a real first hop costs inside the 45 second mount budget, the revert data a real resolver gives for an offchain name, and that a name already open shows the new order at its next load
+  Setup:     A real Ethereum node added as a page node (for example the page of PT-S4-08a-1 reading a public JSON-RPC endpoint); a name whose contenthash is onchain, and one whose resolver answers by CCIP-Read (a name under an offchain resolver); Helios synced; no site holding broad grants
+  Steps:     1. Open the onchain name and read its site information. 2. Open the offchain name and read it. 3. In Settings > Integrations move the node above Helios, reload both names and read them. 4. Move Helios back above the node, reload both names and read them. 5. Move the node above Helios again and turn the node's endpoint off, then reload a name
+  Expected:  Step 1 and 2 read "Proven by Helios". Step 3 reads "As <node> said, not proven" for both with a lower level, and the offchain name loads with the lookups made by the node. Step 4 reads "Proven by Helios" at once. Step 5 loads the name through Helios after the node's share of the time, and reads "Proven by Helios"
+  Failure:   A name that stays "Proven by Helios" after step 3: the mount made under the old order was served again. A name that reads "not proven" after step 4: the order did not reach the host. A load that fails in step 5: the first node was given all of the time, or its failure was final
+  Evidence:  The site information of each name after each step, and the time step 5 took
+  Status:    open
+
+PT-S4-08b-2  A real Ethereum node placed above Helios fetches the lookups of an offchain name itself, through its own egress, and no lookup goes out from the browser
+  Added:     2026-10-29, S4-08b, branch wip/int-S4-08b
+  Check:     With a real node first, an offchain name (one whose resolver answers by CCIP-Read) opens, and the lookups it needed were fetched by the node page over https on port 443, not by the browser's own verifier
+  Why here:  The fixture node checks a lookup's address against a table and fetches nothing, so no spec shows that a page-hosted node can reach a CCIP gateway under its egress and the module's fence (POST, https, port 443). Only a real node and a real gateway show it
+  Setup:     The real node of PT-S4-08b-1 above Helios; a name under an offchain resolver; the node's network log or a proxy that shows its outgoing requests
+  Steps:     1. Open the offchain name. 2. Read the requests the node page made and the requests the browser's own verifier made
+  Expected:  The node page made the gateway requests (POST, https, port 443) and the name loads; the verifier made none to the gateway
+  Failure:   The name does not load while the node is first: the node's egress or the module's fence refuses the gateway. A gateway request from the verifier: the browser followed the lookup itself
+  Evidence:  The two request logs and the name's site information
+  Status:    open
+````
 
 ### S4-09a Third-party data sources: DATA_GATHERING_0_1 module, gather protocol, install gate
 
@@ -2151,6 +2201,41 @@ PT-S4-12b-1  A real Tor tunnel integration carries a website, and the site's oth
 
 ### S4-12c Third-party tunnel in Settings > Tunnels and site info
 
+````
+PT-S4-12c-1  Settings > Tunnels and the site-info tunnel page read right with a long third-party tunnel name, in both themes
+  Added:     2026-10-29, S4-12c, branch wip/int-S4-12c
+  Check:     A tunnel integration whose name has the full 60 characters is listed in the default tunnel's drop-down, in its confirmation box and in the site-info tunnel page without a word cut, a switch pushed out of its row, or a sideways scrollbar, in the light and in the dark theme
+  Why here:  The visual spec draws one name in each theme at one window size on one operating system; how a real drop-down, a real popup and a real font wrap a name nobody tested, on each system and at the smallest window, is read by eye
+  Setup:     A build on each system with a tunnel integration installed from a site whose declaration names it with the full 60 characters and whose address is long too and made the active tunnel (Settings > Integrations), once in the light and once in the dark theme; the window at its smallest size (500 by 400) and at a large one
+  Steps:     1. Open Settings > Tunnels and open the Default tunnel drop-down. 2. Pick the installed tunnel. 3. Press Cancel, then pick it again and press Use. 4. Open any website on a name and press the tunnel button in the address bar. 5. Press the installed tunnel's switch and Confirm the notice. 6. Remove the integration from Settings > Integrations and look at Settings > Tunnels and the tunnel button again
+  Expected:  Step 1 lists "<name> · from <origin>" as the third option, readable in the list. Step 2 shows a box under the row that names the tunnel and says that Orivon's own requests, with the list that can switch integrations off, depend on it; the long name wraps inside the box and its buttons. Step 3 shows the choice selected after Use and nothing saved after Cancel. Step 4 lists Nym, Your proxy and the installed tunnel with its name wrapped over lines and "from <origin>" under it, every switch inside its row. Step 5 moves the site into the tunnel profile and lights the third switch. Step 6 says "<name> was removed, so sites use Nym again." in both places and lists two tunnels only
+  Failure:   A name running under a switch or out of the popup, a horizontal scrollbar, or a third option that stays after the removal means the layout or the list did not follow; a box that says nothing about Orivon's own requests means the question is missing; direct traffic after step 6 is a security failure
+  Evidence:  A screenshot of each step in each theme and the window size, and the name used
+  Status:    open
+
+PT-S4-12c-2  The Available networks popup and a Web3site's tunnel choice name the installed tunnel, and say Nym again after it goes
+  Added:     2026-10-29, S4-12c, branch wip/int-S4-12c
+  Check:     With a tunnel integration installed and active, the Available networks popup names it where the nodes and the Nym card talk about "your tunnel", and a Web3site's tunnel drop-down lists it; after the integration is removed the same places say Nym, never "your tunnel" or the proxy
+  Why here:  The cards and the drop-down are read from the routes while the integration comes and goes; whether the words follow a removal on a real profile with a real node running, on each system, is read by eye
+  Setup:     A build on each system with a Web3site kept offline, the IPFS node switched on, and a tunnel integration installed from a site (Settings > Integrations) and made the active tunnel; Settings > Tunnels set to send all of Orivon's traffic through the default tunnel and the nodes through it too
+  Steps:     1. Choose the installed tunnel as the default tunnel (Use). 2. Open the Available networks popup and read the IPFS card and the Nym card. 3. Open Settings > Web3sites, open the kept site and read its Tunnel for this site drop-down. 4. Choose the installed tunnel for the site. 5. Set the default tunnel to your proxy (with an address saved) and read the Nym card again. 6. Choose the installed tunnel as the default again, remove the integration from Settings > Integrations, and read the IPFS card, the Nym card and the Web3site's drop-down again
+  Expected:  Step 2: the IPFS card says it is connected through the installed tunnel by its name and the Nym card says Nym is not in use and that the tunnel is the installed one. Step 3: the drop-down lists Off, Nym, Your proxy and the installed tunnel (its name and the site it came from). Step 4: the line under the drop-down says the site's traffic leaves through the installed tunnel. Step 5: the Nym card names the proxy and says the installed tunnel carries the sites that chose it. Step 6: the IPFS card says it is connected through Nym, the Nym card is in use, the drop-down lists three options and shows the site on Nym
+  Failure:   "your tunnel" on the IPFS card after step 6, the proxy named on the Nym card while the installed tunnel is the default, or a third option that stays in the drop-down after the removal; any direct connection after step 6 is a security failure
+  Evidence:  A screenshot of each step and the integration's name
+  Status:    open
+
+PT-S4-12c-3  The tunnel button of a tab lists the installed tunnel and lights it for the tab that took it
+  Added:     2026-10-29, S4-12c, branch wip/int-S4-12c
+  Check:     With a tunnel integration installed and active, the tunnel button on a tab lists it under "This tab" next to Nym and the proxy; the switch sends the tab's sites through it and the tab's own words name it; once the integration is removed the tab reads as the built-in tunnel that carries it
+  Why here:  The tab's list is built from the tab's choice and the routes while the integration comes and goes; whether the list, the lit switch and the note follow a removal on a real profile, on each system, is read by eye
+  Setup:     A build on each system with a tunnel integration installed from a site (Settings > Integrations) and made the active tunnel, and two open tabs
+  Steps:     1. Press the tunnel button on a tab. 2. Turn on the installed tunnel's switch. 3. Open a site in the tab and press the button again. 4. Remove the integration (Settings > Integrations) with the popup closed, and press the button on the same tab.
+  Expected:  Step 1: the list shows Nym, your proxy and the installed tunnel by name and origin. Step 2: only that switch is lit, the note under the list names the installed tunnel and says it holds until the tab is closed. Step 3: the button reads "Set for this tab" and the line under the switch says the tab's traffic goes through your tunnel. Step 4: the list shows two tunnels, and the lit switch is Nym (or the proxy when that is the default tunnel with an address), never none
+  Failure:   A third switch that cannot be turned on, the installed tunnel named in the other tab, no lit switch after the removal, or the tab's traffic reaching a site directly at any step
+  Evidence:  A screenshot of each step
+  Status:    open
+````
+
 ### S4-13a Third-party Name resolution: reserved namespaces, install gate lifted
 
 ````
@@ -2230,6 +2315,45 @@ PT-S5-01-1  Two sites never share an address, whatever the person changes afterw
 
 ### S5-03 Built-in Account keystore sealed by the OS keyring, created at first launch per profile
 
+````
+PT-S5-03-1  The first start with the system keyring creates Main account without a question, and it is still the same account after a restart, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     On a fresh profile of a computer whose keyring works (GNOME Keyring or KWallet on Linux, the Keychain on macOS, the Credential Manager on Windows) the first start makes exactly one account named Main account with twelve words, shows no question and no card, writes the phrase to the profile folder only under the keyring, and the same account is there after a restart
+  Why here:  The tests use a fake keyring that reports a working backend and a locked one; only the real keyring shows whether it opens without a prompt that holds the start, whether the backend it names is the one Orivon reads as real, and that a second start opens the seal the first one made
+  Setup:     A test build of this branch (the test phrase and the fake keyring off) started with the ordinary launcher on each system, with a profile folder that does not exist yet and a keyring that is unlocked. On Linux, a desktop session with GNOME Keyring or KWallet running, and the Settings > Passwords page used once so the keyring is known to answer. A text editor to read the profile folder
+  Steps:     1. Start the browser on the fresh profile and watch the first window until it is drawn. 2. Open the Available networks popup and the Health view of the Integrations page. 3. Read wallet/keystore.json in the profile folder. 4. Quit and start the browser again on the same profile. 5. Read the file again. 6. Lock the keyring (log out of the keyring or lock the Keychain) and start the browser once more
+  Expected:  Step 1: the window draws at its usual speed with no question and no window of the keyring blocking it (a keyring's own unlock prompt may appear on its own first use). Step 2: no card for the Account, and the amber dot is not caused by it. Step 3: one account with a label, a count of twelve words, a createdAt, backedUp false and a long sealed string; none of the twelve words appears in the file. Step 4 and 5: the file is byte for byte the one of step 3. Step 6: the window draws, the file is unchanged and no second account appears
+  Failure:   A question or a window held open at the first start: the keyring was waited for in the start. A readable word of the phrase in the file: it was written without the keyring. A second account after step 4 or 6: a locked or slow keyring was taken for a first start, which would put a new wallet where the person's own is
+  Evidence:  The file before and after each restart, the popup and the Health view, and the time to the first drawn window
+  Status:    open
+````
+
+````
+PT-S5-03-2  On a Linux computer with no keyring there is no wallet, a card says so, and nothing is written, until a phrase is imported and kept in memory
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     With no secret service on the session bus (or with --password-store=basic), the first start makes no account and no wallet folder, the Available networks popup and the Health view show Main account (this computer) with Needs setup: no OS keyring and a button that opens Integrations, the toolbar dot is amber, and the card is still there after a restart
+  Why here:  The end-to-end test starts every browser with --password-store=basic and checks the card; whether the backends a real computer reports with no keyring (basic_text, and unknown before the app is ready) both read as none, and how the card reads beside the other cards in the person's window, is only seen on the computer
+  Setup:     A Linux desktop session with no running secret service (a minimal window manager, or a container with a display), or the browser started with --password-store=basic. A test build of this branch with the test phrase off
+  Steps:     1. Start the browser on a fresh profile. 2. Open the Available networks popup. 3. Press Open in Integrations. 4. Look for a wallet folder in the profile. 5. Quit and start again
+  Expected:  The card names Main account (this computer), says Account, and reads Needs setup: no OS keyring; the button opens the Health view with the same card; the dot is amber; there is no wallet folder; after the restart the card is the same
+  Failure:   A wallet folder or a keystore file: something was written with no keyring. No card: the person has no wallet and no way to know why. A card on a computer with a working keyring: the backend was read before the app was ready
+  Evidence:  The popup and the Health view as screenshots, the profile folder's listing, and the output of the secret-service check used for the setup
+  Status:    open
+````
+
+````
+PT-S5-03-3  A private window never makes, shows or lists an account, whether it is opened from a running window or started as a private process, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-03, branch wip/int-S5-03
+  Check:     From a window that has the built-in account and a working keyring, a new private window has no wallet folder in its own temporary profile, no Account card in its popup or Health view, no account in its list, and no row for the built-in Account unless the person turned on Allow in private windows for it; turning that switch on in a normal window lists the row in the next private window and still makes and shows no account there
+  Why here:  The tests start a private process with the keyring and a test phrase in its environment, which is how a private window is opened from a running one; only a person's own session shows that the real keyring, the real profile and a window opened from the menu do the same, on every system, and how the page reads in a private window
+  Setup:     A test build of this branch (fake keyring and test phrase off) on each system with a profile that has made Main account; the first practice test done first. The Integrations page open in a normal window to reach Allow in private windows
+  Steps:     1. Open a private window from the menu. 2. In it, open the Available networks popup, the Health view and the Accounts list in the Integrations page if present. 3. Look for a wallet folder in the private window's temporary profile while it is open (the folder named in its process arguments). 4. Close it. In a normal window open the page of the built-in Account and turn on Allow in private windows. 5. Open a new private window and repeat 2 and 3. 6. Turn the switch off again
+  Expected:  Step 2 and 3: no card, no account, no wallet folder, no row for the built-in Account. Step 5: the row is listed, with no account, no card and no wallet folder. The normal window's keystore is byte for byte the same throughout. After step 6 the next private window lists no row
+  Failure:   A wallet folder in a private profile: an account or a keystore was made or copied there. A card in a private window on a computer with no keyring: the card was drawn from the keyring and not from the process. The switch on and an account made in the private window: creating there is not refused
+  Evidence:  The private window's popup and Health view, the listing of its temporary profile, and the normal window's keystore before and after
+  Status:    open
+````
+
 ### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
 
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
@@ -2261,6 +2385,19 @@ PT-S5-05-2  What the built-in Ethereum wallet signs is accepted by an independen
 ````
 
 ### S5-06 BTC_0_1 built-in Crypto: JSON module + decoder id, BIP84 default + BIP86 lists, PSBT
+
+````
+PT-S5-06-1  A payment built and signed by the Bitcoin Crypto is accepted by a real testnet broadcast
+  Added:     2026-10-30, S5-06, branch wip/int-S5-06
+  Check:     That a transaction the Bitcoin Crypto builds from a page's coins and signs with the person's own key is valid Bitcoin: a public testnet node accepts its raw hex and the payment arrives
+  Why here:  The unit tests check the transaction against the published BIP-143, BIP-341 and BIP-322 vectors and against this repository's own reading of a PSBT; only a real node applies consensus and relay rules (dust, fee rate, signature and witness encoding) to the bytes, and it needs testnet coins that cannot be made by a test
+  Setup:     A build in which a page can call BTC_0_1 (the wallet serves the code and the Account signs for it) on a fresh profile whose Account is made from a recovery phrase kept only for testnet. The Bitcoin Testnet Native SegWit list (tb1q) chosen for the site, and the Bitcoin Testnet Taproot list (tb1p) for a second run. A faucet sends a few thousand sats to the first address of the list the page is shown; wait for one confirmation. A fixture page that asks for BTC_0_1, lists the coin the faucet made (txid, index, sats and address, read from https://mempool.space/testnet/api/address/<address>/utxo) and calls buildTransaction then signTransaction. Manual testnet funds are needed, so this entry is run by a person
+  Steps:     1. Open the fixture page and allow BTC_0_1 for it. 2. Call getAddresses and note the address. 3. Send it coins from the faucet; when the coin is confirmed, give the page its txid, index, sats and address. 4. Call buildTransaction with one output paying 1500 sats to another testnet address and a fee rate of 2 sat/vB; read feeSats, changeSats and changeAddress. 5. Call signTransaction with the psbt; the confirmation sheet shows the payment, the fee and the change; read them and confirm. 6. POST the txHex of the answer to https://mempool.space/testnet/api/tx. 7. Open the transaction on https://mempool.space/testnet/tx/<txid>. 8. Repeat steps 2 to 7 with the taproot list. 9. Call signMessage with "Hello World" and check the answer with a BIP-322 verifier for the same address
+  Expected:  Step 4 answers a fee near 2 sat/vB of the transaction's size and a change address that is a different address of the same list. Step 5 shows the same amounts as step 4, no warning about the fee, and a note that the payment can be replaced. Step 6 answers the transaction id, with no error from the node. Step 7 shows the payment, the change and the fee equal to the sheet's, spending the faucet's coin. Step 9 verifies
+  Failure:   "non-mandatory-script-verify-flag" or "mandatory-script-verify-flag-failed" in step 6: a signature or witness is encoded wrongly for that input type. "dust" or "min relay fee not met": the amounts the build chose are below what nodes relay. "bad-txns-inputs-missingorspent": the coin the page listed is not the one the faucet made. A sheet that shows "cannot be checked" for the fee in step 5: the previous transaction of the coin could not be read, so the amount was not proven
+  Evidence:  The answers of steps 2, 4 and 5, the screenshot of the sheet, the node's reply to step 6 and the page of step 7
+  Status:    open
+````
 
 ### S5-07 NOSTR_0_1 built-in Crypto: JSON module + decoder id, NIP-06, BIP-340 events, NIP-44 v2
 
@@ -2332,11 +2469,11 @@ PT-S5-08b-1  A transaction signed for Sepolia with the owner's test funds is see
   Evidence:  The log of eth_sendRawTransaction and eth_getTransactionReceipt requests by host for each step, the page's answer in each, and the transaction on a Sepolia block explorer
   Status:    open
 
-PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a checkpoint the browser fetches when it starts (the shipped one when the beacon servers cannot be asked), and the time it takes is recorded, on Windows and macOS
+PT-S5-08b-2  A real Sepolia and a real Hoodi light client reach a verified block from a checkpoint the browser fetches when the host starts and again each time the client starts (the shipped one when the beacon servers cannot be asked), and the time it takes is recorded, on Windows and macOS
   Added:     2026-10-30, S5-08b, branch wip/int-S5-08b
   Check:     With the setting on and a checkpoint at most a few days old, each test network's light client syncs from the checkpoint the host chooses (Sepolia only from one fetched moments before; Hoodi also from the shipped one) and answers a balance and the chain id (11155111 for Sepolia, 560048 for Hoodi) as proven by the light client; when it cannot (the server is behind the chain or cannot bootstrap that checkpoint), the answer is unavailable with a reason that names which
   Why here:  The unit and end-to-end tests cannot sync a test network: no fixture stands for Helios's own verification of a beacon chain. Helios 0.12.0 syncs Hoodi from the shipped checkpoint or a fresh one in about a second and Sepolia from a fresh one in about a second, but Sepolia's consensus server (Lodestar) publishes a finality update once an epoch and bootstraps only the checkpoint finalized last, and Helios refuses a newest block over 60 seconds old, so Sepolia syncs only in the minute after an update. Only a run against the real networks says how long the first verified block takes on each system, and whether that window is what a person meets
-  Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. The browser fetches a fresh checkpoint itself; `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` refresh the shipped fallback. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
+  Setup:     The same builds, on a connection that reaches the test networks' servers (TESTNET_ENDPOINTS), with the setting on. The browser fetches a fresh checkpoint itself (a test build only when run with ORIVON_TEST_ETH_FIXTURES={} and ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS=1); `node scripts/refresh-eth-checkpoint.mjs --network sepolia --write` and `--network hoodi --write` refresh the shipped fallback. The opt-in unit test (ORIVON_LIVE_ETH=1 on src/protocols/verifier-host/light-client/tests/live-testnets.test.ts) records the same timing without the shell
   Steps:     1. Launch and switch the row on. 2. Ask eth_chainId and a balance on Sepolia and note the time to the first answer. 3. Do the same on Hoodi. 4. Block the test networks' beacon servers and use a build whose shipped checkpoints are over 14 days old
   Expected:  Steps 2 and 3: each answers its chain id, proven, within two minutes, or is unavailable with the light client's reason (for Sepolia, "out of sync" or that a server is behind the chain until its server publishes a finality update; "syncCommitteeWitness not available" when the checkpoint is older than an epoch) and the reads of mainnet unaffected. Step 4: the answer is unavailable and the reason names the shipped checkpoint's age and that a fresh one could not be fetched, never a stalled sync
   Failure:   A hang of more than two minutes with no reason: the sync was not given up. A chain id of another network: the endpoints of two networks are mixed
@@ -2383,7 +2520,70 @@ PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
 
 ### S5-09b ETH_PRICE_0_1 / BTC_PRICE_0_1 from Chainlink read through the person's Ethereum node
 
+````
+PT-S5-09b-1  Chainlink price through a synced Helios matches a public quote within 1%
+  Added:     2026-10-30, S5-09b, branch wip/int-S5-09b
+  Check:     With the Ethereum light client synced, ETH_PRICE_0_1 and BTC_PRICE_0_1 answer the dollars of the two real Chainlink feeds, and each is within 1% of a public quote taken at the same minute
+  Why here:  The unit tests and the spec read a fixture endpoint that answers the two feeds from a table; only a synced light client proves a read of the real proxies (the pinned addresses, the real heartbeat and decimals), and only a public quote says the number is right
+  Setup:     The ordinary build with Settings > Web3 > light client on and Synced, a site allowed ETH_PRICE_0_1 and BTC_PRICE_0_1 (a page that calls price('USD') on both), and an exchange's or an aggregator's page for the two pairs open beside it
+  Steps:     1. Call price('USD') on both handles and read the quotes at the same minute. 2. Compare each price with its quote. 3. Compare `at` with the clock. 4. Open the site's Uses page and read which source answered
+  Expected:  Both calls answer inside the 15 s deadline with a decimal string, `sources` 1 and an `at` no more than two hours old (usually minutes). Each price is within 1% of its quote. The Uses page names Chainlink prices, 'through your Ethereum node', at the level of the light client (Connection L2 · Orivon)
+  Failure:   A price off by more than 1%: a wrong proxy address or decimals. An `unavailable` while the light client is synced: the nested read is refused (the principal or the group) or the answer is older than the limit. A different level on the Uses page: the level does not follow the answering node
+  Evidence:  The two answers, the two quotes with their times, and a screenshot of the Uses page
+  Status:    open
+
+PT-S5-09b-2  Cold-Helios price read time (popover shows 'verifying...')
+  Added:     2026-10-30, S5-09b, branch wip/int-S5-09b
+  Check:     The first price asked right after launch, while the light client is still syncing, either answers inside the call's deadline or ends `unavailable` or `timeout`, and the status popover says 'verifying...' while it waits
+  Why here:  A fixture answers at once; only a light client that has to fetch a checkpoint and prove a block shows how long a verified read takes cold, and whether a wallet that asks a price at launch is held up or told
+  Setup:     The ordinary build with a profile whose light client is switched on, nothing cached from an earlier run (a fresh profile folder or the light client's stored state deleted), a site allowed ETH_PRICE_0_1, and a stopwatch
+  Steps:     1. Start the browser and open the site at once. 2. Call price('USD') and start the stopwatch; open the status popover while it waits. 3. Note when the call settles and how. 4. Call it again straight after
+  Expected:  The popover names the wait as the Ethereum node verifying, not as a failure. The first call settles inside 15 s with a price, or with `unavailable` or `timeout` once the deadline passes; the second answers in a second or two. A call that gives up leaves no half answer
+  Failure:   A first call that takes longer than its deadline with no word in the popover: the wait is not shown. A price shown before the light client proved the block: the read was not verified
+  Evidence:  The time of each call, a screenshot of the popover while it waited, and the light client's state at each step
+  Status:    open
+````
+
 ### S5-10 Three-part confirmation sheet: shell frame, decoder facts strip, guarded
+
+````
+PT-S5-10-1  The confirmation sheet reads right at 1280x800 and at 800 wide, calm, high and severe
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     The sheet shows the asker, its score, the verb, the operation's score, the risk word, the facts and the two buttons without overlap, cut-off text or a missing part, in light and dark, over a page that is visibly dimmed
+  Why here:  The visual states record a window of 1280x800 only, and a reader has to judge whether the stripe, the chips and the payload box say what their colours claim; the narrow window needs a person's eye for wrapping and for the footer staying in view
+  Setup:     The e2e build. A page served from a local port with a heading and a card. The test hook __orivonDevAskConfirmation asks a low-risk signature, a high-risk send with a long Memo row holding a line break and the words "Low risk", and a severe unlimited approval whose asker is not rated
+  Steps:     1. Open the page and ask the low-risk sheet. 2. Screenshot at 1280x800, then resize the window to 800 wide and screenshot. 3. Reject, and repeat for the high-risk sheet, then the severe one, in light and in dark. 4. In the high-risk sheet read the Memo row
+  Expected:  The page is dimmed under a translucent wash that stops at the address bar and the tab strip. The sheet is centred, no wider than the tab area less 48 pixels, the stripe and the risk word match the risk, the Memo sits in the box captioned "From the request" on one line, the words "Low risk" in it are plain text next to the real risk word, and the buttons stay visible without scrolling the page
+  Failure:   A part cut off or wrapped over another at 800 wide: the width or the height rule of the placement is wrong. A Memo row drawn like a shell row: the payload style is not applied. The wash covering the toolbar: the cover is not limited to the tab area
+  Evidence:  The six screenshots at 1280x800 and the three at 800 wide, named by risk and scheme
+  Status:    open
+````
+
+````
+PT-S5-10-2  The covered page takes no input, including middle click, wheel and keys, and gets its input back
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     While a sheet is up, a page behind it hears no click, middle click, wheel turn, key or context menu from the person's real pointer and keyboard, and hears them again the moment the sheet ends
+  Why here:  A debugger's input is injected into the page and never meets the view stack the wash lies in, so only the display's own pointer and keyboard prove it; the e2e spec covers one page in one window, and a person should try a page that grabs the pointer or the keyboard (a game, a canvas, a text field with focus)
+  Setup:     The e2e build under a real or virtual display. A page that counts mousedown, click, auxclick, wheel and keydown, a page with a focused text field, and a page that requests pointer lock
+  Steps:     1. Ask a sheet over each page. 2. With the pointer over the dimmed page press left, middle and right, turn the wheel, press letters and Tab. 3. Try to type into the focused field. 4. Reject the sheet and repeat the input. 5. Open a second window and ask a sheet there
+  Expected:  Steps 2 and 3 change nothing in any page and open no context menu. Step 4 reaches the page. The sheet in step 5 dims only its own window. Keys typed while the sheet is up restart its guard and do not press its buttons
+  Failure:   A count that rises, a menu that opens or a letter that lands in the field: the input block or the wash is missing for that path. Input that does not return after step 4: the block was not released
+  Evidence:  The page's counters before and after each step, and a screenshot with the context menu attempt
+  Status:    open
+````
+
+````
+PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
+  Added:     2026-10-29, S5-10, branch wip/int-S5-10
+  Check:     At high and severe risk the sheet signs only on two deliberate presses, and a double-click, a held Enter and a click followed by Enter do not
+  Why here:  The unit tests pin the times; whether the guard and the gap feel right to a person, and whether the button text shows the pair clearly, needs a person with a real mouse and keyboard
+  Setup:     The e2e build. The test hook asks a high-risk and a low-risk sheet
+  Steps:     1. Ask the high-risk sheet and press Sign at once, then again at half a second, then wait. 2. Double-click Sign. 3. Hold Enter with Sign focused. 4. Click Sign and press Enter at once. 5. Click Sign, wait a second, and click it again. 6. Ask the low-risk sheet, wait and press Sign once
+  Expected:  Step 1 does nothing at once; a press after the guard reads "Press again to sign" and goes back to "Sign (press twice)" after one and a half seconds. Steps 2 to 4 leave the sheet unsigned. Step 5 signs and the sheet shows "Waiting for your account...". Step 6 signs on one press
+  Failure:   A signature in steps 2 to 4: the minimum gap or the repeat rule is not applied. A pair that never completes at a calm pace: the gap is too long
+  Evidence:  A screen recording of steps 1 to 5 and the answers the hook recorded
+  Status:    open
+````
 
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
@@ -2406,6 +2606,19 @@ PT-S5-09a-2  The blockstream.info fallback answers when mempool.space is blocked
 ### S5-18 orivon://wallet page part 2: address lists, address groups, connections, signing log
 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
+
+````
+PT-S5-19-1  A real login form fills through the chooser unchanged
+  Added:     2026-10-30, S5-19, branch wip/int-S5-19
+  Check:     That on a real sign-in page a saved login still appears in the chooser under the box and under the password button, names the vault that holds it, and fills the page, now that the browser reads it through its saved-passwords Account instead of straight from the store
+  Why here:  The automated specs fill fixture forms served from loopback; only a real site shows the focus, autofill and navigation behaviour of forms the fixtures do not imitate, and only a person can judge that the chooser reads as before
+  Setup:     A normal window on a profile with a working system keyring; the passwords setting on; one real site with an ordinary username and password form that the person has an account on, and a second site with a sign-up form
+  Steps:     1. Sign in on the real site and press Save on the prompt. 2. Sign out, open the sign-in page again and click the user name box. 3. Read the chooser, then press the user's row. 4. Sign out, open the page again and press the password button in the address bar instead; pick the row. 5. Open a private window on the same page and click the box. 6. Open the sign-up page and read the chooser. 7. Open Settings, Passwords and check the login is listed there, then delete it
+  Expected:  Steps 2 and 4 show one row with the user name, eight dots for the password and a dimmer line reading Saved passwords (this computer); picking it fills both boxes and signs in as before. Step 5 shows no row and no password button. Step 6 leads with the strong password and lists no login of the other site. Step 7 lists exactly the login saved in step 1; after the deletion the chooser shows no row
+  Failure:   A row that fills nothing, or fills the wrong site; a password anywhere in the chooser's text; a row in the private window; a second copy of the login; a chooser that opens late enough to feel slower than before
+  Evidence:  A screenshot of each chooser, the Settings list before and after the deletion, and the console of the chooser page
+  Status:    open
+````
 
 ### S5-20 WEBAUTHN_0_1 passkey spike and practice test
 
@@ -2511,6 +2724,19 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 ### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
 
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
+
+````
+PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
+  Added:     2026-10-30, S8-05a, branch wip/int-S8-05a
+  Check:     The built-in THORChain node, asked for a quote of BTC.BTC to ETH.ETH, returns the amount, fees, vault and expiry that THORChain's own explorer shows for the same swap at the same moment, and what it sent THORNode is the pair and the amount alone
+  Why here:  The unit tests and the end-to-end spec read a mock that speaks the documented routes; only the real THORNode shows whether the fields the client treats as optional are the ones it leaves out, whether a real answer fits inside the size cap and the time limit, and whether the amounts agree with what the person would see elsewhere
+  Setup:     A test build (scripts/build-e2e.mjs) without ORIVON_TEST_THORNODE_URL, so the node asks thornode.ninerealms.com, on a computer with a network, and the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how). The THORChain explorer open in an ordinary browser. To read what the node sent, have the spec's seam log the URL the node's fetch was given, in a throwaway patch
+  Steps:     1. Call quote for BTC.BTC to ETH.ETH with the amount "100000" (0.001 BTC in THORChain's eight decimals). 2. In the explorer enter the same swap and note the expected output, the total fee, the inbound address and the confirmation time. 3. Call quote again with a destination and a refund address of your own and read the memo. 4. Call inboundAddresses and compare the BTC and ETH vaults with the explorer's. 5. Call depositStatus with the hash of an old swap listed in the explorer
+  Expected:  Step 1 answers inside the function's deadline, and its expected output, total fee in basis points and vault agree with the explorer within what a block of movement explains. The logged URL carries from_asset, to_asset and amount and nothing else. Step 3 returns a memo that begins "=:ETH.ETH:" and carries the destination, and the logged URL then carries destination and refund_address. Step 4 lists the vaults the explorer shows, with the halts it shows. Step 5 shows the swap finished with the outbound transaction the explorer names (a hash THORNode has not seen may answer 200 with no stage completed instead of 404)
+  Failure:   A quote that fails as unavailable while the explorer prices it: a field the client requires is one THORNode omits. A URL with a destination in step 1: ranking would tell THORNode who pays. A vault that differs from the explorer's: the node read a stale answer. A call that takes longer than its deadline: the first connection needs a longer allowance
+  Evidence:  The two answers of steps 1 and 3, the logged URLs, and a screenshot of the explorer for step 2
+  Status:    open
+````
 
 ### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
 
@@ -3271,6 +3497,32 @@ PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes
   Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
   Status:    open
 ````
+
+### FX-50 A library module several sites declare is held once: a pin links it to the store and does not fetch it again
+
+````
+PT-FX-50-1  Two Web3sites that declare one library hold its file once on disk, on Windows and macOS
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     After two Web3sites that declare the same library are pinned, each site's pinned module and the shared copy are one file on disk under three names, and both pages load
+  Why here:  The unit tests and the end-to-end specs run on the machine that builds them; whether the system's hard links (NTFS on Windows, APFS on macOS) make one file of the three, and whether renaming a link over a file the page has open succeeds there, differs from Linux
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, with the profile's folder on the system drive. Two Web3sites that declare the same library by the same hash (the fixture sites of test/apps/integrations/library-a and library-b, published to a gateway the build reaches). A way to list a file's names: `fsutil hardlink list <file>` on Windows, `stat -f "%i %l" <file>` on macOS
+  Steps:     1. Launch the build and open the first site; answer the question and let it be kept (Settings, Web3sites lists it). 2. Open the first site again so it is served from its pin. 3. List the names of the shared copy (the .wasm file in the profile's libraries folder). 4. Open the second site, answer, and open it again once kept. 5. List the names of the shared copy again. 6. Delete the first site from Settings, Web3sites, and list the names once more. 7. Remove the copy from orivon://integrations, Libraries (two presses), and open the second site
+  Expected:  Step 3 lists two names (the store's and the first site's pinned file, under apps/<sha256 of the origin>/code/). Step 5 lists three. Step 6 lists two and the second site still loads. Step 7 leaves the second site loading, and the copy returns to the libraries folder after that visit. Both pages read the same hash of the module in their titles
+  Failure:   One name at every step: the system refused the link and the sites kept their own files (read the log for "was not linked"). A page that fails to load after step 2 or 4: the rename over the open file failed on that system; read the log for the link and the error code. A second .wasm in the libraries folder: the two sites declare different hashes
+  Evidence:  The name listings after steps 3, 5 and 6, a screenshot of the Libraries row, and the log lines naming the module
+  Status:    open
+
+PT-FX-50-2  A profile whose libraries folder is on another volume keeps working, with a copy in place of a link
+  Added:     2026-10-30, FX-50, branch wip/int-FX-50
+  Check:     When the libraries folder is on a different volume from the sites' folders, pinning a site that declares a held library still succeeds and loads, the pinned module being a copy of the shared one
+  Why here:  A link between volumes fails only on a machine with two volumes; the unit test simulates the refusal, not the system's error or what the profile looks like after it
+  Setup:     A test build of this branch on a Windows, a macOS and a Linux computer, a second volume or disk image, and a fresh profile in which the libraries folder (inside the profile) has been replaced by a link to a folder on the second volume before the first launch. The fixture sites of test/apps/integrations/library-a and library-b on a gateway the build reaches
+  Steps:     1. Launch and pin the first site, then open it again. 2. Pin the second site and open it again. 3. Compare the files' identities as in the first test (file id or inode) for the shared copy and each site's pinned module
+  Expected:  Both sites load. The three files have three identities, equal bytes (hash tool), and the log has no line saying a download failed or an install could not be written.
+  Failure:   A site that does not appear in Settings, Web3sites: the copy fallback failed and the install was rejected (read the log for "could not be written to local storage"). A pinned module with different bytes: the fallback copied a file other than the held one
+  Evidence:  The identity listings, the hash of each file, and the log
+  Status:    open
+````
 ### FX-47 The wallet reads and sends on Sepolia and Hoodi: Helios 0.12.0
 
 ````
@@ -3278,11 +3530,26 @@ PT-FX-47-1  Helios 0.12.0 proves a .eth name and starts a Hoodi and a Sepolia li
   Added:     2026-10-30, FX-47, branch wip/int-FX-47
   Check:     In a test build with a fresh profile, a .eth name loads as verified by the light client, and with Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a read of Hoodi is answered by Hoodi's light client with chain id 560048 and a read of Sepolia is answered with chain id 11155111 or says why its client is not up to date, while the verified read of the name goes on working
   Why here:  The light client is WebAssembly run in the verifier host, a utility process: whether version 0.12.0 initialises there and keeps its timers, its clock and its requests inside the host's wrappers depends on the system's Electron build, and the unit tests run the WebAssembly in Node on Linux only. The live tests (ORIVON_LIVE_ETH=1) cover the servers, not the host
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection that reaches the networks, run through the headless launcher; a name that resolves to a Web3site on mainnet (vitalik.eth works), the light client on and Orivon's own servers chosen in Settings > Web3. Test-network reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network named, as PT-S5-08b-3 does
-  Steps:     1. Open the .eth name and wait for the shield. 2. Switch the test networks row on and ask eth_chainId on Hoodi. 3. Switch the row off and on, ask eth_chainId on Sepolia, and if it is unavailable repeat the off and on and the ask every 30 seconds for up to 7 minutes. 4. Open the name again
-  Expected:  Step 1: the name loads with the verified shield. Step 2: 0x88bb0 within a minute. Step 3: 0xaa36a7 when the start falls in the window after a finality update, otherwise unavailable with the light client's reason, never an answer of another chain. Step 4: the name loads verified as before
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection that reaches the networks, run through the headless launcher; a name that resolves to a Web3site on mainnet (vitalik.eth works), the light client on and Orivon's own servers chosen in Settings > Web3. Test-network reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network named, as PT-S5-08b-3 does, the build run with ORIVON_TEST_ETH_FIXTURES={} and ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS=1 so that the browser asks the beacon servers
+  Steps:     1. Open the .eth name and wait for the shield. 2. Switch the test networks row on and ask eth_chainId on Hoodi. 3. Ask eth_chainId on Sepolia, and ask again every 30 seconds for up to 7 minutes if it is unavailable. 4. Open the name again
+  Expected:  Step 1: the name loads with the verified shield. Step 2: 0x88bb0 within a minute. Step 3: 0xaa36a7 once Sepolia's server has published a finality update, and until then unavailable with the light client's reason, never an answer of another chain. Step 4: the name loads verified as before
   Failure:   The name unverified or "cannot verify" after the bump: a wrapper no longer holds on that system. "invalid network" on Hoodi: the old light client is still in the build. A crash of the verifier host, or its restart in a loop, when a test network starts
   Evidence:  The shield after steps 1 and 4, the answers of steps 2 and 3 with the time each took, and the verifier host's lines in the main log
+  Status:    open
+````
+
+### FX-51 A test network's light client fetches its checkpoint when it starts or retries
+
+````
+PT-FX-51-1  A Sepolia light client that cannot start tries again from a newly fetched checkpoint and answers within seven minutes, with no switching of the setting, on Windows and macOS
+  Added:     2026-10-30, FX-51, branch wip/int-FX-51
+  Check:     With Settings > Developer > "Ethereum test networks in the wallet (Sepolia, Hoodi)" on, a read of Sepolia that is unavailable becomes a proven answer of chain id 11155111 on a later ask, without the row being switched off and on, and the main log shows a line "fetched a checkpoint for the sepolia light client" for each start that reached the servers, and the root changes when the finalized epoch does
+  Why here:  The checkpoint is asked of the shell across the utility-process port and fetched through Electron's net from the real beacon servers, whose finality cadence (one update an epoch of 6.4 minutes, a bootstrap only for the checkpoint finalized last) no fixture reproduces; the unit tests run the retry with a fake Helios and a fake server on Linux only
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a connection that reaches the Sepolia servers (TESTNET_ENDPOINTS), run through the headless launcher; the row switched on once, then left; test-network reads asked through the test build's `__orivonDevEthFixtures.ethRpc` hook with the network named; the build run with ORIVON_TEST_ETH_FIXTURES={} and ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS=1 (the test build otherwise asks no beacon server)
+  Steps:     1. Ask eth_chainId on Sepolia. 2. If it is unavailable, ask again every 30 seconds for up to 7 minutes, without touching the setting. 3. Read the main log for the lines "fetched a checkpoint for the sepolia light client" and "could not fetch a checkpoint". 4. Cut the connection to ethereum-sepolia-beacon-api.publicnode.com only (the second of Sepolia's two beacon servers), switch the row off and on, and ask again
+  Expected:  Steps 1 and 2: 0xaa36a7 within 7 minutes of the first ask, whatever the moment of the epoch it fell in; every ask before it is unavailable with the light client's reason, never an answer of another chain. Step 3: one line for each start or retry that reached the servers; the root is the same within an epoch and a newer one after it, so at least two roots appear in 7 minutes. Step 4: the log says the checkpoint could not be fetched and why, no server is asked again for a few seconds after, and the client starts from the one in its config, so the answer is unavailable with the light client's reason (the shipped Sepolia checkpoint is not one its server still bootstraps), never a stall
+  Failure:   Unavailable for the whole 7 minutes with the same root in every log line, or no line at all: a retry does not ask for a new checkpoint (the host's port to the shell, or the fetch). A line at every retry in less than five seconds: the servers are asked in a loop. Any line while the row is off
+  Evidence:  The answers of steps 1 and 2 with the time of each, and the verifier lines of the main log with their times
   Status:    open
 ````
 ### FX-43 A record type with no source yet keeps its place in the load order until a source takes it
@@ -3299,7 +3566,6 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Evidence:  A screenshot of the table after steps 1, 3 and 5
   Status:    open
 ````
-
 
 ### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
 
@@ -3366,5 +3632,56 @@ PT-FX-36-1  A page's IPFS read in a tab set to a real tunnel leaves by that tunn
   Expected:  Step 3 shows the file's bytes. The proxy log of step 5 lists the gateway host once for the first tab's read; the second tab has no choice, so its read leaves direct: the firewall rule drops it, its script logs unavailable, and the log lists the gateway host once in all. Step 6 lists the website once, as storage kept in the proxy's profile
   Failure:   Step 3 logs unavailable while the proxy log shows no connection to the gateway: the read was sent direct and the firewall dropped it, so the tab's choice did not reach the verifier request. Step 3 shows the bytes with no proxy log entry for the gateway: a direct path is open on that system, so the rule was not in force; fix the rule and rerun
   Evidence:  The page script's log for both tabs, the proxy's connection log and the firewall's drop log
+  Status:    open
+````
+### FX-58 Removing an integration, an extension or a standard forgets what it left: pins, profile and lower-minor grants
+
+````
+PT-FX-58-1  An integration that pinned files in the real node leaves none after its removal, and added again finds none
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     After an installed integration that pinned files in the IPFS node is removed in the Integrations page, the real node lists no pin for its partition and its pin count falls by the number it pinned; the same integration added again lists no pin and reads none of the blocks it had cached
+  Why here:  The unit test gives the removal a node that answers from a table keyed by the partition name; only the shipped node shows that the unpin of a pin listed under an integration's key lets go of it, and that the renamed partition cannot read the blocks cached under the old name
+  Setup:     The rebuilt IPFS node that advertises add,pin in x-orivon-node-features. A test page on an http origin that resolves to this computer (a host resolver rule) offering one page integration that uses the store group of IPFS_0_1 and, when it starts, adds and pins 20 different random strings, and lists its pins and fetches a known identifier on request. A second integration of another test page that pins 5 strings
+  Steps:     1. Add both integrations (Add to browser), answering the question with the store group on. 2. Let each pin its strings; read the first one's list of pins (20) and the node's own pin count (25). 3. In Orivon's Integrations page, remove the first integration. 4. Read the node's pin count and the second integration's list of pins. 5. Add the first integration again from its page and ask it for its list of pins and to fetch one of the identifiers it pinned in step 2
+  Expected:  Step 4: the node's pin count is 5 and the second integration lists 5. Step 5: the list is empty and the fetch of the old identifier is not answered from the cache (it is fetched from the network again or fails as the network allows)
+  Failure:   A count of 25 after step 3: the removal did not reach the node (the log names "may remain" after the integration's principal). A list of 20 in step 5: the partition was not named anew. The second integration lists fewer than 5: the forget reached a partition that is not the removed integration's
+  Evidence:  The node's pin count before step 3 and after step 4, the first integration's two lists as text, and the log line, if any
+  Status:    open
+
+PT-FX-58-2  Uninstalling an extension that pinned in the real node leaves its pins gone, and the same extension installed again reads none
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     After an extension granted the store group of IPFS_0_1 pins files and is uninstalled, the real node lists no pin for it and its pin count falls by the number pinned; the extension installed again from the same folder gets the same id, is granted the group again and lists no pin
+  Why here:  The unit tests give the uninstall a function that records the principal it was handed; only the shipped node and a real extension id show that the pins kept under the extension's partition are let go of and that the reinstall into the same slot starts in an empty one
+  Setup:     The rebuilt IPFS node as PT-FX-58-1. A test extension in a folder whose manifest asks for the store group in orivon.codes and whose background pins 10 different random strings and lists its pins on a message from its page; the folder is installed from Extensions (Load unpacked) with the install question answered Add
+  Steps:     1. Install the extension and let it pin; read its list of pins (10) and the node's pin count. 2. Uninstall it from the Extensions page. 3. Read the node's pin count. 4. Install the same folder again, answer the question, and ask the extension for its list of pins
+  Expected:  Step 3: the node's pin count has fallen by 10. Step 4: the extension has the same id as in step 1 and lists no pin
+  Failure:   The count unchanged after step 3: the uninstall did not reach the node (the log names "may remain" after the extension's id). A list of 10 in step 4: the partition was not named anew
+  Evidence:  The two ids, the node's pin count after steps 1 and 3, and the extension's lists as text
+  Status:    open
+
+PT-FX-58-3  A standard Orivon turned off cannot be redefined under the same code, and removing it lets the code be defined again
+  Added:     2026-10-30, FX-58, branch wip/int-FX-58
+  Check:     With a standard installed and Orivon's revocation list naming only the hash of its module, a second declaration of the same code with another module is refused with the words that tell the person to remove the first, and after the first is removed the same second declaration is accepted and no site's earlier grant on the code answers
+  Why here:  The unit tests read the plan with a list and rows made for the test; only the real list in force, the real Integrations page and the real install question show that the refusal reaches the person in the page they use and that the removal clears the grants a site was given
+  Setup:     The test build with ORIVON_TEST_REVOCATIONS_URL naming a list the tester serves, a test page offering a standard (code NAME_1_0@host, module A) and a second declaration of the same code on a second path with module B, and a second test page that holds a remembered grant on the code
+  Steps:     1. Add the standard from the first declaration and let the second page use it (a grant on one of its groups). 2. Serve a list that names the hash of module A only and wait for it to be read; open the Integrations page and read the row. 3. Try to add the second declaration. 4. Remove the first row. 5. Add the second declaration, and let the second page use the code again
+  Expected:  Step 2: the row reads as turned off by Orivon. Step 3: the install question is not drawn, and the refusal reads that an integration that defined the code is installed and turned off and to remove it first. Step 5: the install is accepted, and the second page is asked for the group again instead of being answered
+  Failure:   The second declaration is accepted in step 3: the redefinition check did not see the turned-off row. The second page is answered in step 5 without a question: the grants outlived the removal
+  Evidence:  A screenshot of the Integrations row after step 2, the refusal text of step 3, and the question of step 5
+  Status:    open
+````
+
+### FX-56 A question from an app's forked child is drawn in the app's own tab
+
+````
+PT-FX-56-1  A real installed app whose forked program asks for a standard shows the question in the app's tab, not over the site in front
+  Added:     2026-10-30, FX-56, branch wip/int-FX-56
+  Check:     With an app installed that starts a child program which calls `orivon.use` for a code it has no grant for, and another site's tab in front, no question appears over the other site; the question is waiting in the app's tab, names the app, and answering it there gives the child its handle
+  Why here:  The end-to-end spec forks a small fixture child; only a real installed app shows that the child's ask reaches the same place when the app has several tabs, a pinned tab or its own window, and that the person looking at another site is not interrupted on a real screen with real focus
+  Setup:     The branch's build on a profile with an installed app whose forked program asks `orivon.use` after a delay or on a button (a ported Node server that asks for an Ethereum or IPFS code works), and a second tab on an ordinary website with a text box focused
+  Steps:     1. Open the app in one tab and start what makes the program ask. 2. At once switch to the second tab and type into its text box while the ask happens. 3. Look for a question over the second tab. 4. Switch back to the app's tab and read the question. 5. Close the app's tab while its question is still open and read the program's log
+  Expected:  Steps 2 and 3: nothing is drawn over the second tab and what is typed lands in its text box. Step 4: the question is in the app's tab, names the app, and Allow gives the program its handle. Step 5: the question goes with the tab and the program's ask fails as closed
+  Failure:   A question over the second tab, or typing that stopped landing in the text box: the question was drawn in the tab in front. A question in the app's tab that stays after the tab shows another page: it was watching the hidden page
+  Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
   Status:    open
 ````

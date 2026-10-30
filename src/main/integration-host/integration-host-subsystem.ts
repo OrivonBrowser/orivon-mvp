@@ -18,7 +18,7 @@ import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
 import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
-import { hostPartition } from './host-partition.js'
+import { partitionOfKind } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
@@ -54,6 +54,8 @@ export interface IntegrationHost extends HostPool {
   readonly tunnels: IntegrationTunnels
   /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
   functionsFrom: (read: FunctionsOf) => void
+  /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
+  onTheFlyFrom: (read: (principal: Principal) => HostSpec | null) => void
 }
 
 export function createIntegrationHostSubsystem (): Subsystem {
@@ -73,6 +75,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const preload = join(import.meta.dirname, '../preload/integration-host.js')
       const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
       let functionsOf: FunctionsOf = () => []
+      let onTheFlySpec: (principal: Principal) => HostSpec | null = () => null
       const views = new Set<unknown>()
       let manager: LifetimeManager | undefined
       /** The streams a tunnel host carries; a host that is no tunnel's has none. */
@@ -120,6 +123,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
+                kind: spec.kind,
                 source: spec.source,
                 entryUrl: spec.entryUrl,
                 ...(spec.provides === undefined ? {} : { provides: spec.provides }),
@@ -178,9 +182,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
           for (const observe of observers) observe(spec.principal, adapter)
           return adapter
         },
-        clearStorage: async (origin, declarationId) => {
-          const partition = hostPartition(origin, declarationId)
-          if (partition !== null) await clearHostPartition(partition, userData)
+        // A host the pool no longer holds has no kind: both of its declaration's sessions are cleared, the one in memory costing nothing when it was never made.
+        clearStorage: async (origin, declarationId, kind) => {
+          for (const each of kind === undefined ? (['installed', 'on-the-fly'] as const) : [kind]) {
+            const partition = partitionOfKind(each, origin, declarationId)
+            if (partition !== null) await clearHostPartition(partition, userData)
+          }
         },
         log: (message) => { console.warn(message) }
       })
@@ -191,7 +198,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
-        specOf,
+        specOf: (principal) => specOf(principal) ?? onTheFlySpec(principal),
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
@@ -256,14 +263,17 @@ export function createIntegrationHostSubsystem (): Subsystem {
           return await made.acquire(spec.principal, () => testing.get(spec.principal) ?? null)
         },
         // The server goes first, so no connection is accepted for a host that is on its way out. An integration that is removed leaves nothing behind: not its host, its session, or the record of how it answered.
-        end: async (principal) => {
+        // With a kind, only a host of that kind goes, and the record of an installed integration of the same principal stays.
+        end: async (principal, kind) => {
           try {
-            await tunnels.stop(principal)
-            await made.end(principal)
+            if (kind === undefined) await tunnels.stop(principal)
+            await made.end(principal, kind)
           } finally {
-            testing.delete(principal)
-            offSwitch.forget(principal)
-            kept.forget(principal)
+            if (kind === undefined || testing.get(principal)?.kind === kind) testing.delete(principal)
+            if (kind === undefined || specOf(principal) === null) {
+              offSwitch.forget(principal)
+              kept.forget(principal)
+            }
           }
         },
         onFork: (observer) => { observers.push(observer) },
@@ -272,6 +282,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           await kept.launch()
         },
         functionsFrom: (read) => { functionsOf = read },
+        onTheFlyFrom: (read) => { onTheFlySpec = read },
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
           strike: kept.strike, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
