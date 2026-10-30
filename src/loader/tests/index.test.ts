@@ -305,6 +305,46 @@ describe('createLoader: refetch against an existing pin', () => {
       expect(result.outcome).toBe('needs-capability-prompt')
     })
 
+    it('a widening that also declares a refused kind asks about what the person holds and leaves the refused kind out of the question', async () => {
+      const storage = memoryStorage()
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { net: { tcp: { connect: ['api.example.com:443'] } }, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+
+      // The person holds tcp.connect and switched fs off; the new version widens tcp.connect and still declares fs.
+      const wideRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { net: { tcp: { connect: ['*:*'] } }, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: { 'tcp.connect': ['api.example.com:443'] }, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'] }
+
+      const result = await createLoader({ fetch: stubFetch(wideRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-capability-prompt')
+      if (result.outcome !== 'needs-capability-prompt') return
+      expect(Object.keys(result.requestedPatterns)).toEqual(['tcp.connect'])
+    })
+
+    it('a limit that grew on a kind nothing holds and the person refused is no question about authority: the changed code is asked about, not an empty list', async () => {
+      const storage = memoryStorage()
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+      const biggerRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { fs: { quotaBytes: 4096 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'], hasPersistedGrants: true }
+
+      const result = await createLoader({ fetch: stubFetch(biggerRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-reconsent')
+    })
+
     it('a bundle change is still caught even when its only widening is a switched-off kind -- never installs new code unprompted', async () => {
       const storage = memoryStorage()
       const narrowRoutes: Record<string, RouteSpec> = {

@@ -3,6 +3,7 @@ import type { Manifest } from '../../../contracts/index.js'
 import type { FirstManifest, PendingConsent } from '../../../loader/index.js'
 import type { LiveHooks } from '../../../loader/serve/live-serve.js'
 import { createFirstVisit, runFirstVisit } from '../first-visit.js'
+import { addDeclinedCapability } from '../../consent/request-grant.js'
 import { VERIFIED, WEBSITE, leaf, MANIFEST, DECLARED, readOf, bundle, harness, present, depsOf, run, LATE, settled, grantsOf } from './first-visit.test-helpers.js'
 import type { Harness } from './first-visit.test-helpers.js'
 
@@ -114,6 +115,25 @@ describe('an app that was allowed and is not yet pinned', () => {
         await settled(result)
       })
     }
+
+    it('asks about what the person holds and leaves a capability they refused out of the question, the grant and the record', async () => {
+      const before: Manifest = { ...MANIFEST, capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 1024 } } }
+      const after: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { net: { tcp: { connect: ['*:*'] } }, fs: { quotaBytes: 1024 } } }
+      const h = harness({ reads: [{ ...readOf(VERIFIED), manifest: before } as FirstManifest, nextRead(after)], declarations: [DECLARED, { kind: 'declared', declaration: NEXT_TREE }] })
+      const result = await run(h, present, undefined, LATE)
+      // The person switched fs off after allowing the app.
+      await h.broker.revokePersisted(h.origin, 'fs')
+      await addDeclinedCapability(h.broker, h.origin, 'fs')
+
+      await h.hooks()?.adopt?.((await asNext(h, before)) as NonNullable<Awaited<ReturnType<typeof asNext>>>)
+
+      expect(h.capabilityPrompt).toHaveBeenCalledTimes(1)
+      expect(Object.keys(h.capabilityPrompt.mock.calls[0]?.[2] ?? {})).toEqual(['tcp.connect'])
+      expect(await grantsOf(h)).toEqual(['tcp.connect'])
+      expect(await h.broker.declinedCapabilitiesFor(h.origin)).toEqual(['fs'])
+      h.hooks()?.onBadData({ differing: [] })
+      await settled(result)
+    })
 
     it('grants what the person accepted of a widened version, and asks nothing for a version that widens nothing', async () => {
       const wider = moving(nextRead(WIDER))

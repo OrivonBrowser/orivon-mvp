@@ -3170,3 +3170,29 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Status:    open
 ````
 
+
+### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
+
+````
+PT-FX-55-1  An installed Web3site's update that asks for unlimited network access and a secret store needs a second press and shows the risk, on Windows and macOS
+  Added:     2026-10-30, FX-55, branch wip/int-FX-55
+  Check:     The question an update opens, when its new version declares unlimited network access and the secret store beside a host the person already allowed, marks the held row, shows the High risk chip and the line "Press Allow twice", and grants nothing on a single press
+  Why here:  The unit tests read the question's spec; whether the panel draws the chip and the note whole at those systems' fonts, and whether one click or one key press 500 ms after it appears is held back by the guard and the second-press rule in the real panel, is only seen on a real window of each system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. A Web3site installed with version 1.0.0, which declares one https host and was allowed; a version 1.1.0 of it, at the same name, which declares that host, any host (*:*) and secrets, served so that the build's update check finds it
+  Steps:     1. Open the site's address so the build finds 1.1.0; the update question appears. 2. Read it: the title, the rows, the chip beside the message and the line above the buttons. 3. Press Allow once and wait 3 seconds. 4. Press Allow a second time within 1.5 seconds of the first press, repeated from a fresh question. 5. Open the key button's card
+  Expected:  Step 2 shows a row for the allowed host marked "[Already allowed]", a row for unlimited network access and one for the secret store, a High (or Severe) chip, and "Press Allow twice". Step 3 leaves the question open and the site on 1.0.0. Step 4 installs 1.1.0 and the card lists the three capabilities on
+  Failure:   The question closing after one press in step 3: the second-press rule is not armed for this question. No chip or no note: the spec did not carry them. The allowed host row without its mark: the held rows were not read
+  Evidence:  A screenshot of the question in step 2 and of the card after step 4
+  Status:    open
+
+PT-FX-55-2  A capability the person switched off stays off through an update that widens something else, and the card can still turn it on, on Windows and macOS
+  Added:     2026-10-30, FX-55, branch wip/int-FX-55
+  Check:     After the person switches the secret store off in the key's card, an update that widens an unrelated host and still declares the secret store does not list it in the question, does not grant it on Allow, and leaves its switch off in the card, which can still turn it on
+  Why here:  The unit tests use a fake broker and a stub loader; the record of a refusal is read from the profile on disk, and whether it survives the install of the new version and a restart is only seen on a real profile of each system
+  Setup:     The same site as PT-FX-55-1 but with 1.0.0 declaring a host and secrets, both allowed, and 1.1.0 declaring a wider host range and secrets
+  Steps:     1. Open the key's card, switch the secret store off and confirm. 2. Let the build find 1.1.0; read the update question. 3. Press Allow (twice if asked). 4. Open the card. 5. Switch the secret store on, confirm, and reload the page
+  Expected:  Step 2 lists the host row and no row for the secret store. Step 4 shows the secret store switched off and the host widened. Step 5 shows it on, and the page reads its secrets after the reload
+  Failure:   A row for the secret store in step 2, or the switch on in step 4: the update gave back what was refused. The switch refusing to turn on in step 5: the refusal record is not retired by the switch
+  Evidence:  A screenshot of the question in step 2 and of the card after steps 4 and 5
+  Status:    open
+````
