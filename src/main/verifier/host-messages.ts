@@ -259,10 +259,11 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
-/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, and the identity the page supplied. */
+/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
-  typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity'])
+  typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
 
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 function isOnBehalfOfLoad (value: unknown): value is string {

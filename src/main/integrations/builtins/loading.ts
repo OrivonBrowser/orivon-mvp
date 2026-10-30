@@ -91,7 +91,7 @@ export function gatherSourceFacts (entries: readonly IntegrationEntry[], row: st
   const found = loadTableOf(entries).find((each) => each.row.id === row)
   if (found === undefined || found.source.state === 'off' || found.source.principal === undefined) return undefined
   const listed = gatherSourcesOf(entries).find((each) => each.row === row)
-  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record }
+  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record, state: found.source.state === 'on' ? 'on' : 'ask' }
 }
 
 /**

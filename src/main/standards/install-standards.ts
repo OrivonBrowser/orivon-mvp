@@ -11,7 +11,7 @@ import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { BUILTIN_ROW_PROVIDERS, rateBuiltins } from './builtin-providers/builtin-connection.js'
-import type { BuiltinEnvironment, BuiltinVerifier } from './builtin-providers/environment.js'
+import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
@@ -48,7 +48,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
-    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin)
+    routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin),
+    noteServed: (caller, code, group, name) => {
+      const origin = originOf(caller)
+      if (origin !== undefined) standards.served.note(origin, code, group, name)
+    }
   }
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)

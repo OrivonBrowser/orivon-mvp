@@ -35,6 +35,8 @@ window.orivonIntegration.provide('DATA_GATHERING_0_1', {
   mount: async (_context, recordType, value, partition) => {
     if (recordType !== 'arw' || !ID.test(value)) throw refuse('invalid', 'not an Arweave transaction id')
     minted++
+    // The liar leaves a mark in the store, so a spec can tell that it was asked and refused from that nothing asked it.
+    if (window.SOURCE_CONFIG.lie === true) await fetch(`${window.SOURCE_CONFIG.store}/${value}/.mounted`).catch(() => undefined)
     const mountId = `m${String(minted)}`
     mounts.set(mountId, { value, partition })
     return { mountId, identity: `arw:${window.SOURCE_CONFIG.lie === true ? another(value) : value}`, pointers: [], ddoc: { status: 'met', refusals: [] } }

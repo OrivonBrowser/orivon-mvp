@@ -22,6 +22,8 @@ export function createDataFetchProvider (verifier: BuiltinVerifier, env: Builtin
       const limit = typeof args[3] === 'number' ? Math.min(args[3], MAX_READ_BYTES) : MAX_READ_BYTES
       const reply = await verifier.verifierRecordFetch(caller, args[0] as GatherRecordType, args[1] as string, args[2] as string | undefined, limit, msLeft(env, context), originOf(caller), context.signal)
       if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
+      // The name goes to the person's Uses page and no further: the answer a page reads never says which source served it.
+      if (reply.servedBy !== undefined) env.noteServed?.(caller, 'DATA_GATHERING_0_1', 'fetch', reply.servedBy)
       return { bytes: reply.bytes, ...(reply.contentType !== undefined && { contentType: reply.contentType }), identity: reply.identity }
     }
   }

@@ -10,7 +10,8 @@ import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { findChrome, waitForTab } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
@@ -117,17 +118,23 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       check('and a file in a folder is read by its path', textOf(value(ipfs.steps[1])['bytes']) === 'a file in a folder')
       check('no public gateway is asked for the content', !rig.gateway.requests.some((request) => request.includes(node.roots['docs'] as string)))
 
-      // The liar is tried first; with the honest source gone, nothing is left to serve the record.
-      await seam(app, 'end', SOURCE)
-      const lied = await runCode(opened.site, opened.view, CODE, [{ fn: 'fetch', args: ['arw', LIAR_ID, '/doc.txt'] }])
-      check(`a source that says it loaded other content serves nothing (${JSON.stringify(lied.steps)})`, lied.steps[0]?.ok === false && lied.steps[0].code === 'unavailable' && store.reads.every((read) => read.id !== LIAR_ID))
-
       const popup = await openSiteInfo(app, chrome)
       await popup.click('#uses-summary')
       await popup.waitForSelector('#uses-list .use-row')
       const uses = await readUses(popup)
       await closeSiteInfo(app, popup)
-      check(`the Uses page lists the fetch group of the code, on (${JSON.stringify(uses.filter((use) => use.code === CODE))})`, uses.some((use) => use.code === CODE && use.group === 'fetch' && use.on))
+      const fetchUse = uses.find((use) => use.code === CODE && use.group === 'fetch')
+      check(`the Uses page lists the fetch group of the code, on (${JSON.stringify(fetchUse)})`, fetchUse?.on === true)
+      check(`and says which installed source answered the site's fetches (${String(fetchUse?.provider)})`, fetchUse?.provider.includes('last answered by') === true && fetchUse.provider.includes('Arweave'))
+
+      // The person turns the honest source Off in Loading; the liar, still On and first, is the only row left to ask.
+      const loading = await openIntegrations(app, chrome, '/loading')
+      await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented button`, { hasText: /^Off$/ }).click()
+      check('the honest source is Off in Loading', await waitFor(async () => (await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented [aria-pressed="true"]`).textContent()) === 'Off'))
+      const lied = await runCode(opened.site, opened.view, CODE, [{ fn: 'fetch', args: ['arw', LIAR_ID, '/doc.txt'] }])
+      const liarReads = store.reads.filter((read) => read.id === LIAR_ID)
+      check(`the source that says it loaded other content was asked, and serves nothing (${JSON.stringify([lied.steps, liarReads.map((read) => read.path)])})`,
+        lied.steps[0]?.ok === false && lied.steps[0].code === 'unavailable' && liarReads.some((read) => read.path === '/.mounted') && liarReads.every((read) => read.path === '/.mounted'))
     } finally {
       await page?.close()
       await rig.close()

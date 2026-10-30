@@ -436,6 +436,7 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
     expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
     expect(isHostReplyValue('record-fetch', { ...fetched, contentType: 'text/plain' })).toBe(true)
+    expect(isHostReplyValue('record-fetch', { ...fetched, servedBy: 'Arweave example' })).toBe(true)
     expect(isHostReplyValue('record-fetch', failed)).toBe(true)
   })
 
@@ -446,6 +447,7 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('record-fetch', { ...fetched, identity: 'x'.repeat(129) })).toBe(false)
     for (const contentType of ['', 'text/\nplain', 'a'.repeat(129), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, contentType }), String(contentType)).toBe(false)
     expect(isHostReplyValue('record-fetch', { ...fetched, bytes: new Uint8Array(4 * 1024 * 1024 + 1) })).toBe(false)
+    for (const servedBy of ['', 'two\nlines', 'a'.repeat(121), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, servedBy }), String(servedBy)).toBe(false)
   })
 
   it('refuses bytes past the limit, bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {

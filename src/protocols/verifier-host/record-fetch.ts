@@ -8,11 +8,14 @@
 
 import { CID } from 'multiformats/cid'
 import { recordIdentity } from '../../standards/record-identity.js'
+import type { PartitionSlots } from '../gateways/partition-slots.js'
 import type { ResolvedName } from '../registry.js'
+import type { InstalledRows } from '../resolution/load-order.js'
 import { parseArweaveId, parseMagnet } from '../resolution/pointer-text.js'
 import { RecordsNotLoaded } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
+import { sourceOf } from './provenance-limits.js'
 import { codeReadRefusal, pathRefusal, readFailure, readSignal, readSiteFile, refuse } from './code-reads.js'
 import { FETCH_PARTY, MAX_CONTENT_TYPE } from './protocol.js'
 import type { HostReplies, HostRequest } from './protocol.js'
@@ -87,13 +90,27 @@ export function fixedRecordOf (recordType: string, value: string): FixedRecord |
 /** A content type a page may be told is printable ASCII (and `MAX_CONTENT_TYPE` characters at most). */
 const SHOWN_TYPE = /^[\x20-\x7e]+$/
 
-/** The file at the path of the record a page named, read in the principal's own partition and held to `maxBytes`; a failure of the read is the reply. */
-export async function recordFetch (request: RecordFetch, sites: FixedSites, cancelled?: AbortSignal): Promise<HostReplies['record-fetch']> {
+/** The most reads of records one principal's partition has going at once: a page that holds many slow reads leaves the rest of the provider's calls, and a load of a site through the same source, room. */
+export const FETCHES_PER_PARTITION = 2
+
+/**
+ * The file at the path of the record a page named, read in the principal's own partition and held to `maxBytes`; a failure of the read is the reply.
+ * `slots` bounds the reads a partition has going at once, and `installed` names the row that served for the person (never for the page).
+ */
+export async function recordFetch (request: RecordFetch, sites: FixedSites, slots: PartitionSlots, installed: InstalledRows, cancelled?: AbortSignal): Promise<HostReplies['record-fetch']> {
   const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path) ?? (FETCH_PARTY.test(request.party) ? undefined : 'the party of a fetch is not one this host serves')
   if (refusal !== undefined) return refuse(refusal)
   const fixed = fixedRecordOf(request.recordType, request.value)
   if (typeof fixed === 'string') return refuse(fixed)
   const signal = readSignal(cancelled)
+  try {
+    return await slots.run(async () => await readRecord(request, fixed, sites, installed, signal), signal, request.partition)
+  } catch (error) {
+    return readFailure(error, signal)
+  }
+}
+
+async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: FixedSites, installed: InstalledRows, signal: AbortSignal): Promise<HostReplies['record-fetch']> {
   try {
     const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party }, request.partition, request.route)
     // A hop the source followed means the content is not the one the record names (a Swarm reference to a feed, a source that reported a mutable step): the identity the page supplied would not be its.
@@ -103,7 +120,8 @@ export async function recordFetch (request: RecordFetch, sites: FixedSites, canc
     const read = await readSiteFile(site, request.path, request.maxBytes, signal)
     if (!read.ok) return read
     const typed = read.contentType !== undefined && read.contentType.length <= MAX_CONTENT_TYPE && SHOWN_TYPE.test(read.contentType)
-    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity }
+    const served = site.servedFrom.source
+    return { ok: true, bytes: read.bytes, ...(typed && { contentType: read.contentType as string }), identity: fixed.identity, ...(served !== undefined && { servedBy: sourceOf(served, installed).name }) }
   } catch (error) {
     // No row of the person's loads this kind of record: a page is not told whether that is a row left Off or a kind this build cannot load, only that nothing served it.
     if (error instanceof RecordsNotLoaded && error.failure === 'unsupported') return { ok: false, failure: 'unavailable', reason: 'no source the person has turned on loads that record' }

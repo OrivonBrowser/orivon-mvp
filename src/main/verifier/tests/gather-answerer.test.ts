@@ -7,7 +7,7 @@ type Message = Extract<FromHost, { type: 'gather-call' }>
 
 const ROW = 'https://arweave.example#arw-source'
 const PRINCIPAL = 'integration:https://arweave.example#arw-source'
-const SOURCE: GatherSourceFacts = { provider: PRINCIPAL, record: 'arw' }
+const SOURCE: GatherSourceFacts = { provider: PRINCIPAL, record: 'arw', state: 'on' }
 
 interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly signal: AbortSignal | undefined }
 
@@ -54,6 +54,18 @@ describe('answering the verifier host about a source that runs as a page', () =>
     expect(await answerer.answer(mount({ row: 'ipfs-node' }), 1)).toEqual({ ok: false, code: 'denied' })
     expect(await answerer.answer(mount({ row: 'https://other.example#nope' }), 1)).toEqual({ ok: false, code: 'denied' })
     expect(seen).toEqual([])
+  })
+
+  it('asks a row set to Ask for a load the person said yes to, and never for a page\'s fetch', async () => {
+    const { answerer, seen, sources } = harness()
+    sources.set(ROW, { ...SOURCE, state: 'ask' })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
+    const before = seen.length
+    expect(await answerer.answer(mount({ id: 3, onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(before)
+    sources.set(ROW, SOURCE)
+    expect(await answerer.answer(mount({ id: 4, onBehalfOf: 'fetch for app.example' }), 1)).toEqual({ ok: true, value: { mountId: 'm1' } })
   })
 
   it('refuses a mount of a record type other than the one its row loads', async () => {

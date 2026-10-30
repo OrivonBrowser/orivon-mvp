@@ -351,9 +351,12 @@ that tunnel.
   name does, in a profile space of the page's own and never in the space of a site that loaded the same record, with these differences: only a row whose content the
   core could check against the record answers; a row set to Ask is not offered, since a page cannot raise a load question; and
   a yes the person gave a site's own load is not used up. The calls the walk makes to a source that runs as a page are on behalf of
-  `fetch for <host>`, the page's site, so they are metered for that page alone. The answer is the bytes, a content type when the
+  `fetch for <host>`, the page's site, so they are metered for that page alone, and the host reads at most two files at once for a page's space, so a page
+  that holds many slow reads leaves room for a load of a site through the same source. Main refuses a call on that party to a source the person set to Ask,
+  whatever the host says. The answer is the bytes, a content type when the
   source typed a path with no extension, and the identity the page supplied; it names no source, because a page that could tell
-  a built-in source from an installed one would learn which sources the person installed. A failed check, a source that said it loaded
+  a built-in source from an installed one would learn which sources the person installed. The name of the source that answered goes to the site's
+  Uses page alone, which the person reads. A failed check, a source that said it loaded
   other content and a row that could not be reached are all `unavailable`.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are

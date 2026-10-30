@@ -428,7 +428,13 @@ export interface HostReplies {
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
   'name-records': CodeReply<NameRecordsAnswer>
-  'record-fetch': CodeReply<{ readonly bytes: Uint8Array, readonly contentType?: string, readonly identity: string }>
+  'record-fetch': CodeReply<{
+    readonly bytes: Uint8Array
+    readonly contentType?: string
+    readonly identity: string
+    /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
+    readonly servedBy?: string
+  }>
 }
 
 export type ToHost =

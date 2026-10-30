@@ -45,6 +45,8 @@ interface Holding {
   readonly types?: Readonly<Record<string, string>>
   /** What the source reports as the identity of what it loaded; absent: the identity it was asked for. `null`: none. */
   readonly identity?: (asked: string) => string | null
+  /** A source that never answers a read made in the space of the page's principal. */
+  readonly hangs?: boolean
 }
 
 const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is Holding => 'files' in held
@@ -68,6 +70,8 @@ interface World {
   readonly chunks: Map<string, Uint8Array>
   /** Every address the host fetched or resolved. */
   readonly reached: string[]
+  /** Each request the host made, with the store key it named in the header of its partition. */
+  readonly requests: Array<{ readonly url: string, readonly key: string | undefined }>
 }
 
 /** A host whose sources are answered from `held`, the way main answers them (`answers` by row, the first source's for a row it does not list). */
@@ -75,6 +79,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
   const calls: Message[] = []
   const posted: FromHost[] = []
   const reached: string[] = []
+  const requests: Array<{ url: string, key: string | undefined }> = []
   const gw = fakeGateways(blocks)
   const chunks = new Map<string, Uint8Array>()
   const swarm = fakeSwarm(chunks)
@@ -101,6 +106,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
   const deps: HostDeps = {
     fetch: async (url, init) => {
       reached.push(url)
+      requests.push({ url, key: (init?.headers as Record<string, string> | undefined)?.['x-orivon-partition'] })
       const rest = { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }
       return url.startsWith(ENDPOINT) ? await swarm.fetch(url, rest) : await gw.fetch(url, rest)
     },
@@ -109,6 +115,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
       posted.push(message)
       if (message.type !== 'gather-call') return
       calls.push(message)
+      if (message.call.fn === 'read' && byRow[message.row]?.hangs === true && message.partition === partitionStoreKey(SALT, PARTITION)) return
       queueMicrotask(() => { host?.gatherReply({ type: 'gather-reply', id: message.id, ok: true, value: answer(message) }) })
     },
     startLightClient: () => { throw new Error('no light client in this test') },
@@ -120,7 +127,17 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
   }
   host = await startHost(config(over), deps)
   running.push(host)
-  return { host, calls, posted, gw, chunks, reached }
+  return { host, calls, posted, gw, chunks, reached, requests }
+}
+
+async function pageOf (port: number, path: string, headers: Record<string, string>): Promise<{ status: number, body: string }> {
+  return await new Promise((resolve, reject) => {
+    request({ host: '127.0.0.1', port, path, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...headers } }, (res) => {
+      let body = ''
+      res.on('data', (chunk: Buffer) => { body += chunk.toString() })
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
+    }).on('error', reject).end()
+  })
 }
 
 interface Fields { recordType?: 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https', value?: string, path?: string, partition?: string, party?: string, maxBytes?: number, route?: 'nym' | 'socks5' }
@@ -151,7 +168,7 @@ describe('a fetch of IPFS content by its content id', () => {
     expect(inFolder.ok && inFolder.identity).toBe(`cid:${folder.root.toString()}`)
     const alone = await fetchOf(host, { recordType: 'ipfs', value: file.root.toString() })
     expect(alone.ok && text(alone.bytes)).toBe('hello')
-    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType'].includes(key))).toEqual([])
+    for (const reply of [inFolder, alone]) expect(Object.keys(reply).filter((key) => !['ok', 'bytes', 'identity', 'contentType', 'servedBy'].includes(key))).toEqual([])
     // Nothing is looked up that the page chose: no name is resolved, no DNS record asked, only the gateway is read.
     expect(reached.filter((url) => !url.startsWith(`${GATEWAY}/`))).toEqual([])
   })
@@ -170,6 +187,27 @@ describe('a fetch of IPFS content by its content id', () => {
     expect((await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })).ok).toBe(true)
     const name = `${folder.root.toString()}.ipfs.orivon`
     expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
+  })
+
+  it('reads a CID a website loaded through the node again under the page\'s own store key, never the website\'s', async () => {
+    const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
+    const siteKey = partitionStoreKey(NODE.partitionSalt, 'https://fixture.eth')
+    const pageKey = partitionStoreKey(NODE.partitionSalt, PARTITION)
+    const { host, posted, requests } = await started({ ipfsNode: NODE, loadOrder: DEFAULT_LOAD_ORDER, fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } })
+    const page = pageOf(host.port, '/docs/b.txt', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
+    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+    expect(await page).toEqual({ status: 200, body: 'bee' })
+    const nodeRequests = (): typeof requests => requests.filter((made) => made.url.startsWith(`${NODE.endpoint}/`))
+    const forSite = nodeRequests().length
+    expect(forSite).toBeGreaterThan(0)
+    expect(nodeRequests().every((made) => made.key === siteKey)).toBe(true)
+    const reply = await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' })
+    expect(reply.ok && text(reply.bytes)).toBe('bee')
+    const forPage = nodeRequests().slice(forSite)
+    expect(forPage.length).toBeGreaterThan(0)
+    expect(forPage.every((made) => made.key === pageKey)).toBe(true)
+    expect(requests.filter((made) => made.url.startsWith(GATEWAY))).toEqual([])
   })
 
   it('never reads a public gateway when the person\'s node is their IPFS source, whatever the node does', async () => {
@@ -211,6 +249,7 @@ describe('a fetch through a source that runs as a page', () => {
     expect(reply.ok && text(reply.bytes)).toBe('the document')
     expect(reply.ok && reply.identity).toBe(`arw:${TXID}`)
     expect(reply.ok && Object.keys(reply).sort()).toEqual(expect.arrayContaining(['bytes', 'identity', 'ok']))
+    expect(reply.ok && reply.servedBy).toBe('Arweave example')
     expect(calls[0]).toMatchObject({ row: ROW, onBehalfOf: PARTY, call: { fn: 'mount', recordType: 'arw', value: TXID } })
     const key = partitionStoreKey(SALT, PARTITION)
     expect(calls.every((call) => call.partition === key && call.onBehalfOf === PARTY)).toBe(true)
@@ -294,9 +333,39 @@ describe('a fetch through a source that runs as a page', () => {
     expect(reply.ok && text(reply.bytes)).toBe('the document')
   })
 
+  it('hands a torrent source the info-hash and nothing of the link\'s trackers, and takes the identity it reports', async () => {
+    const HASH = 'ab'.repeat(20)
+    const TORRENT: GatherSource = { row: ROW, record: 'magnet', name: 'Torrent example' }
+    const { host, calls } = await started({ gather: { sources: [TORRENT], partitionSalt: SALT } }, { files: { [`btih:${HASH}`]: { '/doc.txt': 'the document' } }, identity: (asked) => asked })
+    const reply = await fetchOf(host, { recordType: 'magnet', value: `magnet:?xt=urn:btih:${HASH.toUpperCase()}&tr=https%3A%2F%2Ft.example&ws=https%3A%2F%2Fw.example`, path: '/doc.txt' })
+    expect(reply.ok && text(reply.bytes)).toBe('the document')
+    expect(reply.ok && reply.identity).toBe(`btih:${HASH}`)
+    expect(calls[0]).toMatchObject({ row: ROW, call: { fn: 'mount', recordType: 'magnet', value: `btih:${HASH}` } })
+    expect(JSON.stringify(calls.map((call) => call.call))).not.toMatch(/t\.example|w\.example|tr=|ws=/)
+    const bare = await fetchOf(host, { recordType: 'magnet', value: HASH, path: '/doc.txt' })
+    expect(bare.ok && bare.identity).toBe(`btih:${HASH}`)
+  })
+
   it('refuses a source\'s file past the limit', async () => {
     const { host } = await started()
     expect(failure(await fetchOf(host, { path: '/doc.txt', maxBytes: 5 }))).toMatchObject({ failure: 'limit' })
+  })
+})
+
+describe('a page that holds many reads', () => {
+  it('holds a few of the source\'s slots and leaves a load of a site through the same row able to go on', async () => {
+    const { host, calls } = await started({ fixtures: { 'arw.eth': { 'content.arw': `ar://${OTHER}` } } }, { files: { [TXID]: { '/doc.txt': 'x' }, [OTHER]: { '/index.html': 'the site' } }, hangs: true })
+    const hang = new AbortController()
+    const held = Array.from({ length: 16 }, async () => await host.answer({ kind: 'record-fetch', recordType: 'arw', value: TXID, path: '/doc.txt', partition: PARTITION, party: PARTY, maxBytes: 1024 }, hang.signal).catch(() => undefined))
+    const reads = (): number => calls.filter((call) => call.call.fn === 'read').length
+    await vi.waitFor(() => { expect(reads()).toBe(2) })
+    // Nothing answers the reads: the page has two of them out and the other fourteen wait for the host to start them.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(reads()).toBe(2)
+    const site = await host.answer({ kind: 'mount', host: 'arw.eth', partition: 'https://arw.eth' })
+    expect(site).toMatchObject({ source: { id: ROW } })
+    hang.abort()
+    await Promise.all(held)
   })
 })
 
@@ -333,16 +402,6 @@ describe('a fetch of a record that is not content', () => {
 describe('the person\'s yes to a load of a site', () => {
   const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
   const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
-
-  async function pageOf (port: number, path: string, headers: Record<string, string>): Promise<{ status: number, body: string }> {
-    return await new Promise((resolve, reject) => {
-      request({ host: '127.0.0.1', port, path, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...headers } }, (res) => {
-        let body = ''
-        res.on('data', (chunk: Buffer) => { body += chunk.toString() })
-        res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
-      }).on('error', reject).end()
-    })
-  }
 
   it('is not used up, or used, by a page\'s fetch of the same content: the gateways stay unread for the page', async () => {
     const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: DEFAULT_LOAD_ORDER, fixtures: { 'fixture.eth': `ipfs://${folder.root.toString()}` } })

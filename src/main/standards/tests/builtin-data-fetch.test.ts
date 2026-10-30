@@ -44,6 +44,14 @@ describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
     expect(registry.checkResult('DATA_GATHERING_0_1', 'fetch', answer).ok).toBe(true)
   })
 
+  it('tells the person\'s Uses page which source served, and the page nothing of it', async () => {
+    const { verifier } = verifierOf(served({ servedBy: 'Arweave example' }))
+    const noted: unknown[][] = []
+    const answer = await createDataFetchProvider(verifier, { ...env, noteServed: (...note) => { noted.push(note) } }).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    expect(noted).toEqual([[SITE, 'DATA_GATHERING_0_1', 'fetch', 'Arweave example']])
+    expect(Object.keys(answer as object).sort()).toEqual(['bytes', 'identity'])
+  })
+
   it('reads up to the most the module allows when the page names no limit, and never past it', async () => {
     const { verifier, fetched } = verifierOf(served())
     const provider = createDataFetchProvider(verifier, env)
