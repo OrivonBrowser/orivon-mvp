@@ -110,6 +110,14 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       ...deps.context(),
       send: (event) => { send(slot.def.name, event) },
       close: () => { closeSlot(slot, 'request') },
+      focusView: () => {
+        const view = slot.view
+        if (slot.open && view !== null && !view.isDestroyed() && !inBackground()) view.focus()
+      },
+      viewBounds: () => {
+        const view = slot.view
+        return view === null || view.isDestroyed() ? null : { bounds: view.getBounds(), zoom: view.zoomFactor() }
+      },
       takeFocus: () => {
         const view = slot.view
         if (!slot.open || view === null || slot.def.focus === 'take' || slot.focusTaken || inBackground()) return
@@ -298,13 +306,18 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   function restack (): void {
     if (disposed) return
     const joined = (layer: OverlayDef['layer']): Slot[] => openOrder.filter((other) => other.def.layer === layer && !other.attachWhenReady)
+    /** Puts the slot's view on top, then lets its handler lift a view of its own that must stay right over it. */
+    const lift = (slot: Slot): void => {
+      slot.view?.attach(deps.contentView)
+      try { slot.handler?.restacked?.() } catch (error) { console.error('[overlay] restacked hook failed', error) }
+    }
     // A cover that blocks input goes last of the covers, so no other tab's cover lies over it.
-    for (const slot of [...joined('cover').filter((other) => other.def.blocksInput !== true), ...joined('cover').filter((other) => other.def.blocksInput === true)]) slot.view?.attach(deps.contentView)
-    for (const slot of joined('bar')) slot.view?.attach(deps.contentView)
+    for (const slot of [...joined('cover').filter((other) => other.def.blocksInput !== true), ...joined('cover').filter((other) => other.def.blocksInput === true)]) lift(slot)
+    for (const slot of joined('bar')) lift(slot)
     for (const panel of adopted) {
       try { panel.restack?.() } catch (error) { console.error('[overlay] restacking an adopted panel failed', error) }
     }
-    for (const slot of joined('popup')) slot.view?.attach(deps.contentView)
+    for (const slot of joined('popup')) lift(slot)
   }
 
   function show (name: string, anchor?: OverlayAnchor, payload?: unknown): void {

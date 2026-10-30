@@ -8,7 +8,8 @@ name away from, and [`webauthn-rp/`](webauthn-rp/), a relying party that registe
 step with WebCrypto. Each carries its own `README.md`. The folders under [`integrations/`](integrations/) are the sites and
 components the Integrations specs serve: among them [`libraries/`](integrations/libraries/), the shared `add` module,
 and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare it, and
-[`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine.
+[`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine, and
+[`panel-fixture/`](integrations/panel-fixture/), an Account whose panel the confirmation sheet draws.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 

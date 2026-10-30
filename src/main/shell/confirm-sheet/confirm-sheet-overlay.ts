@@ -9,6 +9,8 @@ import { DOUBLE_PRESS_MS } from '../question/question-spec.js'
 import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
 import { needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
+import { roomForPanelSheet } from './panel-layout.js'
+import { createPanelPlacement } from './panel-placement.js'
 
 export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
 
@@ -98,7 +100,7 @@ function closeId (command: unknown): string | undefined {
 const WINDOW_EVENTS = ['focus', 'restore', 'show', 'leave-full-screen'] as const
 
 export function createConfirmSheet (now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
-  return ({ window, close, send }) => {
+  return ({ window, close, send, viewBounds, focusView }) => {
     let shownId: string | null = null
     let gate: ConfirmGate | null = null
     let unwatch: () => void = () => {}
@@ -109,6 +111,21 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
       send({ type: 'arm' })
     }
     sheets.set(window, { rearm })
+
+    /** An Account's panel in the body: the sheet only ever lets it reject, and it restarts the guard. */
+    const placement = createPanelPlacement({
+      parent: window.window,
+      viewBounds: () => viewBounds?.() ?? null,
+      roomFor: () => roomForPanelSheet(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
+      rearm,
+      leave: () => { focusView?.() },
+      reject: (id) => {
+        const entry = held.get(id)
+        if (entry === undefined || id !== shownId || entry.phase !== 'ask') return
+        entry.settle('reject')
+        close()
+      }
+    })
 
     /** The window coming back (focus, restore, leaving fullscreen) moves nothing, but the pointer may be anywhere. */
     function watchWindow (): void {
@@ -124,15 +141,17 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
 
       show: (payload): ConfirmView | undefined => {
         const entry = held.get(idOf(payload) ?? '')
-        if (entry === undefined || entry.window !== window) { shownId = null; gate = null; return undefined }
+        if (entry === undefined || entry.window !== window) { shownId = null; gate = null; placement.end(); return undefined }
         shownId = entry.id
         gate = createConfirmGate({ now, doublePress: needsTwoPresses(entry.spec) })
         gate.show()
         watchWindow()
-        return viewOf(entry.id, entry.spec, entry.phase, entry.failure)
+        const planned = placement.begin(entry.id, entry.spec)
+        return viewOf(entry.id, { ...entry.spec, body: planned.body }, entry.phase, entry.failure, planned.panel)
       },
 
       request: (command) => {
+        if (placement.frame(command, shownId)) return undefined
         const drawn = drawnId(command)
         if (drawn !== undefined) {
           if (drawn === shownId) gate?.drawn()
@@ -163,18 +182,22 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         return undefined
       },
 
-      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over.
-      moved: rearm,
+      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over, and the panel follows.
+      moved: () => { rearm(); placement.moved() },
+
+      restacked: placement.restacked,
 
       closed: (reason) => {
         shownId = null
         gate = null
+        placement.end()
         unwatch()
         unwatch = () => {}
         slotClosed(window, CONFIRM_SHEET_OVERLAY, reason)
       },
 
       disposed: () => {
+        placement.end()
         unwatch()
         sheets.delete(window)
         for (const entry of [...held.values()]) if (entry.window === window) entry.settle('cancelled')

@@ -38,6 +38,13 @@ height reports for it and repositions it on every layout instead of closing it (
 handler's optional `moved` runs after each reposition, so a feature that lays something over the dock follows it.
 A dock has square corners. The side panel is the one dock.
 
+**A handler that lays a view of its own over its overlay is told when the overlay is put back on top, and where it is.** Whenever
+an overlay of the window is shown or joins, `restack` attaches every open view again in layer order and calls each handler's
+optional `restacked` right after its own view, so a view the handler attached (an Account's panel in the confirmation sheet)
+stays right over it and under whatever the overlay after it draws. `OverlayWindow.viewBounds` gives the handler its own view's
+bounds and its page's zoom factor as the window holds them, so a placement is worked out from what main owns and not from a
+page's report, and `OverlayWindow.focusView` gives the keyboard back to the overlay's own page.
+
 **A pane is the page area, and a cover lies under everything else.** `{ kind: 'pane' }` takes the pane of the tab in
 front (`paneArea()`, else the whole tab area) exactly: the host ignores the page's height reports and repositions it
 on every layout, and its corners are square, like a dock. `layer: 'cover'` puts a view under every bar, adopted panel
