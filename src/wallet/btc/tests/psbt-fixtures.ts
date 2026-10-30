@@ -59,6 +59,8 @@ export interface SpendInput {
   readonly claimed?: { script: Uint8Array, amount: bigint }
   /** Leave the witnessUtxo out. */
   readonly noWitnessUtxo?: boolean
+  /** The key the derivation entry names, when it should not be the one at `path`. */
+  readonly namedKey?: Uint8Array
 }
 
 export interface SpendOutput {
@@ -84,7 +86,7 @@ export function buildPsbt (inputs: readonly SpendInput[], outputs: readonly Spen
     const txid = spend.txid ?? made.txid
     previous.push(spend.proof === true ? made : null)
     const witnessUtxo = spend.claimed ?? { script: spend.script, amount: spend.amount }
-    const derivation = spend.path === undefined ? {} : derivationFor(spend.path, spend.kind ?? 'p2wpkh', spend.fingerprint ?? 0)
+    const derivation = spend.path === undefined ? {} : derivationFor(spend.path, spend.kind ?? 'p2wpkh', spend.fingerprint ?? 0, spend.namedKey)
     tx.addInput({
       txid, index: spend.index ?? 0, sequence: spend.sequence ?? 0xfffffffd,
       ...(spend.noWitnessUtxo === true ? {} : { witnessUtxo }),
@@ -100,8 +102,8 @@ export function buildPsbt (inputs: readonly SpendInput[], outputs: readonly Spen
   return { bytes: tx.toPSBT(0), tx, previous }
 }
 
-function derivationFor (path: string, kind: Kind, fingerprint: number): Record<string, unknown> {
-  const publicKey = publicKeyAt(path)
+function derivationFor (path: string, kind: Kind, fingerprint: number, named?: Uint8Array): Record<string, unknown> {
+  const publicKey = named ?? publicKeyAt(path)
   const segments = pathSegments(path) ?? []
   if (kind === 'p2wpkh') return { bip32Derivation: [[publicKey, { fingerprint, path: segments }]] }
   const internal = xOnlyOf(publicKey) ?? new Uint8Array()
