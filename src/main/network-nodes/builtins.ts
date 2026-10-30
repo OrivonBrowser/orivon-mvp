@@ -40,7 +40,7 @@ const ESPLORA: NetworkNode = {
   row: { builtIn: true, id: ESPLORA_NODE_ID, type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 },
   // A public server answers, and nothing checks what it says.
   rating: { level: 1 },
-  create: (env) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora, ...(env.report === undefined ? {} : { report: env.report(ESPLORA_NODE_ID) }) })
+  create: ({ report, ...env }) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora, ...(report === undefined ? {} : { report: report(ESPLORA_NODE_ID) }) })
 }
 
 export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA]
