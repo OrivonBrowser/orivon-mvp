@@ -1,7 +1,8 @@
 // The chooser: the accounts saved for the page's site, and for a sign-up form a strong password to use. It is
-// Orivon's own HTML and lists usernames, never a password. A login is named by an id that must belong to the
-// active tab's origin when the command runs, and the password is read in main and sent to the page's box only
-// while the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
+// Orivon's own HTML and lists usernames and the name of the vault Account that holds each, never a password. A
+// login is named by the Account and the id the chooser itself listed, and only such a pair is ever filled; the
+// password is read in main from that Account for the active tab's origin and sent to the page's box only while
+// the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
 // password button, which takes the keyboard, and the one under a focused box, which never does.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
@@ -9,11 +10,12 @@ import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/over
 import { fillGenerated, fillLogin } from './fill-login.js'
 import { formsFor } from './forms-registry.js'
 import { generatePassword } from './generate-password.js'
+import type { SiteLogin } from './password-code.js'
 import { suggestKey } from './suggest-keys.js'
 import { FILL_OVERLAY, SUGGEST_OVERLAY } from './window-forms.js'
 
-/** One row of the chooser: an id to name the login by and the username to show. Never a password. */
-export interface ChooserRow { id: string, username: string }
+/** One row of the chooser: the Account and id to name the login by, the username to show and the name of the Account. Never a password. */
+export interface ChooserRow { accountId: string, account: string, id: string, username: string }
 export interface ChooserView { logins: ChooserRow[], generated: string | null, mode: 'button' | 'field' }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -21,7 +23,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** A click on the popup under a box this soon after it appeared is not a choice: a page can open it under the cursor. */
 export const EARLY_CLICK_MS = 500
 
-type Choice = { kind: 'login', id: string } | { kind: 'generate' }
+type Choice = { kind: 'login', accountId: string, id: string } | { kind: 'generate' }
 
 function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): OverlayHandler {
   const { window, services, close, send } = win
@@ -33,6 +35,14 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   let shownAt = 0
   const activeTab = (): string | null => window.tabs.getState().activeTabId
 
+  /** The logins every vault Account holds for the page in front. A private window and a store that cannot keep logins ask no vault at all. */
+  async function loginsFor (tab: string): Promise<readonly SiteLogin[]> {
+    if (services.isPrivate || services.passwords.state() !== 'ready') return []
+    const contents = window.tabs.liveWebContents(tab)
+    const origin = contents === undefined ? null : originFromUrl(contents.mainFrame.url)
+    return origin === null ? [] : await services.passwordCode.listForSite(origin)
+  }
+
   /** The one place a choice becomes a fill; false when the page, the tab or the store no longer allows it. */
   async function choose (choice: Choice): Promise<boolean> {
     if (tabId === null || activeTab() !== tabId) return false
@@ -40,7 +50,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     if (services.isPrivate || services.passwords.state() !== 'ready') return false
     const contents = window.tabs.liveWebContents(tabId)
     if (contents === undefined) return false
-    if (choice.kind === 'login') return await fillLogin(contents, services.passwords, choice.id)
+    if (choice.kind === 'login') return await fillLogin(contents, services.passwordCode, choice.accountId, choice.id)
     const origin = originFromUrl(contents.mainFrame.url)
     return generated !== null && origin !== null && fillGenerated(contents, origin, generated)
   }
@@ -75,19 +85,21 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   }
 
   return {
-    show: () => {
+    show: async () => {
       const id = activeTab()
       if (id === null) { close(); return undefined }
       const state = forms.loginState(id)
-      const logins = forms.logins(id)
+      const logins = await loginsFor(id)
+      // The person may have gone to another tab while the vaults answered.
+      if (activeTab() !== id) { close(); return undefined }
       generated = state.signUp ? generatePassword() : null
       if (logins.length === 0 && generated === null) { close(); return undefined }
       tabId = id
       selected = -1
       shownAt = Date.now()
-      choices = [...(generated === null ? [] : [{ kind: 'generate' } as const]), ...logins.map((login): Choice => ({ kind: 'login', id: login.id }))]
+      choices = [...(generated === null ? [] : [{ kind: 'generate' } as const]), ...logins.map((login): Choice => ({ kind: 'login', accountId: login.accountId, id: login.id }))]
       if (mode === 'field') forms.setKeys({ tabId: id, handle: keys })
-      const view: ChooserView = { logins: logins.map(({ id: loginId, username }) => ({ id: loginId, username })), generated, mode }
+      const view: ChooserView = { logins: logins.map(({ accountId, account, id: loginId, username }) => ({ accountId, account, id: loginId, username })), generated, mode }
       return view
     },
     request: async (command) => {
@@ -95,8 +107,11 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
       if (mode === 'field' && Date.now() - shownAt < EARLY_CLICK_MS && (command['type'] === 'fill' || command['type'] === 'generate')) return { ok: false }
       switch (command['type']) {
         case 'fill': {
-          const id = command['id']
-          return typeof id === 'string' ? { ok: await pick({ kind: 'login', id }) } : undefined
+          const { accountId, id } = command
+          if (typeof accountId !== 'string' || typeof id !== 'string') return undefined
+          // Only a login this chooser listed is filled: the page of the overlay can send any pair.
+          const listed = choices.find((choice) => choice.kind === 'login' && choice.accountId === accountId && choice.id === id)
+          return { ok: listed !== undefined && await pick(listed) }
         }
         case 'generate':
           return generated === null ? undefined : { ok: await pick({ kind: 'generate' }) }
