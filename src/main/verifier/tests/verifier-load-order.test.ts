@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import type { EndpointSource } from '../../../protocols/verifier-host/protocol.js'
 
 const FRESH_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 60 * 60 * 1000
 
@@ -103,14 +104,15 @@ describe('the verifier subsystem and the load order', () => {
   })
 
   describe('a change of the load order', () => {
-    async function launchOrdered (initial: typeof DEFAULT_LOAD_ORDER) {
+    async function launchOrdered (initial: typeof DEFAULT_LOAD_ORDER, firstEndpoints: readonly EndpointSource[] = []) {
       let order = initial
+      let endpoints = firstEndpoints
       const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, loadOrder: () => order })
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => [], servedFromCache: () => false, loadOrder: () => order, endpointSources: () => endpoints })
       void launched.request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
-      return { ...launched, set: (next: typeof order) => { order = next } }
+      return { ...launched, set: (next: typeof order) => { order = next }, setEndpoints: (next: readonly EndpointSource[]) => { endpoints = next } }
     }
     const sentOrders = (): unknown[] => (forks()[0]?.sent as Array<{ type: string }>).filter((message) => message.type === 'load-order')
 
@@ -148,6 +150,37 @@ describe('the verifier subsystem and the load order', () => {
       loadOrderChanged()
       expect(forks()[0]?.killed).toBe(false)
       expect(sentOrders()).toEqual([{ type: 'load-order', order: withIpfsSource(changed, 'gateways') }])
+    })
+
+    describe('and a source that loads by asking a server', () => {
+      const MIRROR: EndpointSource = { row: 'https://source.example#mirror', record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
+      const withMirror = [...DEFAULT_LOAD_ORDER.slice(0, 4), { id: MIRROR.row, mode: 'on' as const }, ...DEFAULT_LOAD_ORDER.slice(4)]
+
+      it('is in the config the host starts with', async () => {
+        await launchOrdered(withMirror, [MIRROR])
+        expect(started(0)?.config).toMatchObject({ endpointSources: [MIRROR] })
+      })
+
+      it('puts the host to sleep when one is added, because the host builds its protocols when it starts', async () => {
+        const { loadOrderChanged, set, setEndpoints } = await launchOrdered(DEFAULT_LOAD_ORDER)
+        expect(started(0)?.config).not.toHaveProperty('endpointSources')
+        set(withMirror)
+        setEndpoints([MIRROR])
+        loadOrderChanged()
+        expect(forks()[0]?.killed).toBe(true)
+        expect(sentOrders()).toEqual([])
+      })
+
+      it('puts the host to sleep when one is taken away or points elsewhere, and not when it only changes mode', async () => {
+        const { loadOrderChanged, set, setEndpoints } = await launchOrdered(withMirror, [MIRROR])
+        set(withMirror.map((row) => row.id === MIRROR.row ? { ...row, mode: 'ask' as const } : row))
+        loadOrderChanged()
+        expect(forks()[0]?.killed).toBe(false)
+        expect(sentOrders()).toHaveLength(1)
+        setEndpoints([{ ...MIRROR, endpoint: 'https://other.example' }])
+        loadOrderChanged()
+        expect(forks()[0]?.killed).toBe(true)
+      })
     })
 
     it('does not restart the host when the node row only goes between On and Ask', async () => {

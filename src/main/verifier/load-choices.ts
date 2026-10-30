@@ -5,16 +5,17 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isRowId, loadTableOf } from '../../protocols/resolution/load-order.js'
+import { isRowId } from '../../protocols/resolution/load-order.js'
 import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
+import { isLoadableRow } from './installed-sources.js'
 
-/** Whether a row is one of the registry's load order now; until the registry is there, any row id the table can spell is. */
-export const rowKnownIn = (registry: { readonly entries: () => readonly TableSource[] } | undefined) => (row: string): boolean =>
-  registry === undefined ? isRowId(row) : loadTableOf(registry.entries()).some((each) => each.row.id === row)
+/** Whether a row is one of the registry's load order now, and not one Orivon turned off; until the registry is there, any row id the table can spell is. */
+export const rowKnownIn = <T extends TableSource>(registry: { readonly entries: () => readonly T[], readonly revocationOf: (entry: T) => string | undefined } | undefined) => (row: string): boolean =>
+  registry === undefined ? isRowId(row) : isLoadableRow(registry.entries(), registry.revocationOf, row)
 
 /** The most origins remembered; past it the one written longest ago is forgotten. */
 export const MAX_CHOICE_ORIGINS = 5000

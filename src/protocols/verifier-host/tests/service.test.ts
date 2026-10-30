@@ -612,6 +612,12 @@ describe('the scheme a row\'s content is shown under', () => {
     expect(schemeOfRow('owner')).toBeUndefined()
     expect(schemeOfRow('nothing')).toBeUndefined()
   })
+
+  it('is the type an installed row loads, which its id says nothing of', () => {
+    expect(schemeOfRow('https://integrations.example#mirror', 'ipfs')).toBe('ipfs')
+    expect(schemeOfRow('https://integrations.example#bee', 'bzz')).toBe('bzz')
+    expect(schemeOfRow('https://integrations.example#unknown')).toBeUndefined()
+  })
 })
 
 describe('what a name with nothing to load says', () => {

@@ -1696,6 +1696,19 @@ PT-S3-01a-1  A profile written before the registry owned the load order keeps it
 
 ### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
 
+````
+PT-S3-01b-1  A second IPFS source takes over when the first stalls within the first-load deadline
+  Added:     2026-10-29, S3-01b, branch wip/int-S3-01b
+  Check:     With the IPFS node's peers blocked and the public gateways stalling on a name's content, a .eth name whose content is on IPFS loads through the row an installed integration brought, within the first-load deadline, the endpoint passing the fence (public address, port 443, a real certificate), and the site info panel names that row as the source, verified; with the row Off the name does not load and the server is asked for nothing
+  Why here:  The e2e spec stalls a fixture gateway on loopback and asks a second one with a made-up certificate the test build is told to trust; only a real node with its peers blocked, real public gateways and a real trustless gateway show that the first source's wait ends at its share of the time, that the real name resolves to public addresses alone, that the address the fence checked is the one dialled with the certificate checked against the name, and that a server that knows nothing of Orivon answers the host's requests
+  Setup:     A fresh profile; the light client and secure DNS on; a site that offers a data-gathering integration for IPFS with the https endpoint of a real trustless gateway, installed from that site; in Loading the new row On below the Public gateways; the IPFS node's peers blocked (firewall rule on its swarm port) so it finds nothing; a .eth name whose contenthash is IPFS content that gateway serves (bisq.eth), with the public gateways made to stall on its blocks (a route to them dropped)
+  Steps:     1. Open orivon://integrations/loading and read the new row's badge, name, note and mode. 2. Open bisq.eth and time it. 3. Wait for the page. 4. Open the site info panel and read Loaded from, Tried first and the Load from choices. 5. Set the new row to Off, open the name in a new tab and read the page
+  Expected:  Step 1 reads IPFS, the integration's name, a note that says Verified, who brought it and which server sees which content you open, and On. Step 3 shows the page within the first-load deadline. Step 4 names the new row as the source, with the words verified, the rows above it under Tried first, and lists it among the Load from choices. Step 5 says no source could load the name and points at Loading; the gateway's log shows no request after the row went Off
+  Failure:   A page that names the fence's refusal: the endpoint resolved to a private address or is not on port 443. A blank tab past the deadline: the rows above held the whole time, so look at the order in Loading and at the host's start. The name loading while the row is Off: the order was not read
+  Evidence:  A screenshot of the Loading row and of the panel, and the gateway's request log for steps 3 and 5
+  Status:    open
+````
+
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants

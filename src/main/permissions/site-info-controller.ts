@@ -24,8 +24,7 @@ import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoiceAccess } from './load-choice-access.js'
 import { placementOf } from '../browsing/site-home.js'
 import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
@@ -98,18 +97,6 @@ export interface SiteTrustSources {
   readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
-}
-
-/** The person's choices of where each site loads from, and the order they fall back to. */
-export interface LoadChoiceAccess {
-  readonly get: (origin: string) => LoadChoice
-  /** False when the row is not one of the table. */
-  readonly setFrom: (origin: string, row: string | undefined) => boolean
-  readonly setCrossCheck: (origin: string, on: boolean) => boolean
-  /** The order the verifier loads by now. */
-  readonly order: () => readonly LoadRow[]
-  /** Resolves once the service workers a change of the site's choice took off are gone. */
-  readonly workersDropped?: (origin: string) => Promise<void>
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -374,7 +361,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
       const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name)
+      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)

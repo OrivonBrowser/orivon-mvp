@@ -6,7 +6,7 @@ import { h } from './dom.js'
 import { installListDrag } from './drag-list.js'
 import { gripIcon } from './icons.js'
 import {
-  BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, loadTableOf, moveRow, nudgeRow, rowWordsOf
+  BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, badgeOfType, loadTableOf, moveRow, nudgeRow, rowWordsOf
 } from '../../../protocols/resolution/load-order.js'
 import type { LoadMode, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 
@@ -18,6 +18,8 @@ export interface LoadOrderRow extends LoadRow {
   readonly kind?: string
   /** The site that brought an installed row. */
   readonly site?: string
+  /** The server an installed row asks for its records, when its declaration names one. */
+  readonly endpoint?: string
   readonly builtIn: boolean
 }
 
@@ -35,13 +37,14 @@ export interface LoadOrderState {
 }
 
 /** The rows of the table from what the Integrations page holds of the registry. */
-export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string })[]): LoadOrderRow[] {
+export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string })[]): LoadOrderRow[] {
   return loadTableOf(sources).map(({ row, source }) => ({
     ...row,
     name: source.name,
     builtIn: source.builtIn,
     ...(source.builtIn ? {} : { kind: source.key }),
-    ...(source.site === undefined ? {} : { site: source.site })
+    ...(source.site === undefined ? {} : { site: source.site }),
+    ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint })
   }))
 }
 
@@ -62,8 +65,15 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
 const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
 const ALL_MODES: readonly LoadMode[] = ['on', 'ask', 'off']
 
-/** What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. */
-const installedNote = (row: LoadOrderRow): string => row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
+/**
+ * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. A row that asks a
+ * server for IPFS or Swarm content says so, since every block it gets is checked and the server learns which content is opened.
+ */
+export function installedNote (row: LoadOrderRow): string {
+  const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
+  const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
+  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${brought}; ${server} sees which content you open` : brought
+}
 
 /** What the IPFS node's row says about who learns what it fetches: its peers always, the two lookup services while the setting below asks them. */
 export function ipfsNodeNote (lookupOn: boolean): string {
@@ -174,7 +184,7 @@ function createView (): LoadOrderView {
     if (held !== undefined) return held
     const words = rowWordsOf(row.id)
     const builtin = BUILTIN_ROWS.find((each) => each.id === row.id)
-    const badge = row.id === 'owner' ? null : words?.badge ?? (row.kind ?? '').toUpperCase()
+    const badge = row.id === 'owner' ? null : words?.badge ?? badgeOfType(row.kind ?? '')
     const note = words === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
     const name = words?.name ?? row.name
     const grip = h('button', { className: 'drag-grip', type: 'button', ariaLabel: `Move ${name}`, title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
