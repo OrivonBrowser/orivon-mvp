@@ -19,6 +19,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { runCommand } from '../support/auth-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { activeTabId, userDataOf } from '../support/web3site-data-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
@@ -145,6 +146,25 @@ async function closeTabOnly (chrome: Page, id: string): Promise<void> {
   expect(await waitFor(async () => !(await tabIds(chrome)).includes(id), 15_000)).toBe(true)
 }
 
+/**
+ * Switches one built-in row of another integration off and on again through the Integrations page's own requests: two changes of the
+ * registry, each of which settles the kill switch. Resolves with the row it changed, or undefined when no built-in row could be switched.
+ */
+async function changeRegistry (page: Page): Promise<string | undefined> {
+  return await page.evaluate(async () => {
+    type Row = { id: string, key: string, type: string, builtIn: boolean, state: string, turnedOff?: string }
+    const ask = async (command: object): Promise<{ ok?: boolean, rows?: Row[] }> =>
+      await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<{ ok?: boolean, rows?: Row[] }> } }).orivonInternal.request('integrations', command)
+    for (const row of (await ask({ type: 'list' })).rows ?? []) {
+      if (!row.builtIn || row.state !== 'on' || row.turnedOff !== undefined || row.type === 'data-gathering') continue
+      if ((await ask({ type: 'setState', id: row.id, key: row.key, state: 'off' })).ok !== true) continue
+      const back = (await ask({ type: 'setState', id: row.id, key: row.key, state: 'on' })).ok === true
+      return `${row.id}/${row.key}${back ? '' : ' (not back on)'}`
+    }
+    return undefined
+  })
+}
+
 const optionDetails = async (panel: Page): Promise<string[]> => await panel.locator('.q .q-option-detail').allTextContents()
 
 async function clearData (settings: Page, options: { siteData: boolean, siteSettings: boolean }): Promise<void> {
@@ -211,6 +231,21 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       const hosts = await hostsOf(running)
       check(`one host runs for it, a view that is no window, at the feed's page, in a session kept in memory (${JSON.stringify(hosts)})`,
         (await liveOf(running)).join() === PRINCIPAL && hosts.length === 1 && hosts[0]?.type === 'offscreen' && hosts[0].url === `${ORIGIN}/price.html` && hosts[0].storagePath === null)
+
+      // 3b. The kill switch puts a host to sleep when every row of its integration is off, and settles on each change of the registry. The feed has no row at
+      // all, so a change to another integration's rows leaves its host where it is (the same process, never restarted) and its calls answered.
+      const pidBefore = (await hostsOf(running))[0]?.pid
+      const integrationsPage = await openIntegrations(running, chrome, '/health')
+      const integrationsTab = await activeTabId(chrome)
+      const changed = await changeRegistry(integrationsPage)
+      check(`two changes of the registry are made through another integration's row (${String(changed)})`, changed !== undefined && !changed.includes('not back on'))
+      await closeTabOnly(chrome, integrationsTab)
+      await new Promise<void>((resolve) => { setTimeout(resolve, PAST_RESTART_MS) })
+      const afterChange = await hostsOf(running)
+      check(`the feed's host is still the same process after them (${String(pidBefore)} -> ${JSON.stringify(afterChange.map((each) => each.pid))})`,
+        (await liveOf(running)).join() === PRINCIPAL && afterChange.length === 1 && pidBefore !== undefined && afterChange[0]?.pid === pidBefore)
+      const afterPrice = await askPrice(running, URL_OF_SITE)
+      check(`and it still answers the site (${JSON.stringify(afterPrice?.price)})`, afterPrice?.price?.value?.price === '65000.00' && (await liveOf(running)).join() === PRINCIPAL)
 
       // 4. Another site is told nothing of it while the feed runs: the same null, the same sheet, and no handle to call.
       const third = await openSite(running, chrome, `${THIRD}/`, { inNewTab: true })
