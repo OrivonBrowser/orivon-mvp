@@ -15,6 +15,13 @@ describe('topLevel', () => {
     expect(topLevel(SITE, 0, 100, 'the load of bisq.eth').onBehalfOf).toBe('the load of bisq.eth')
   })
 
+  it('carries the web contents of the page that asked, down a chain, when told', () => {
+    expect(topLevel(SITE, 0, 100, undefined, 7).sender).toBe(7)
+    const result = nested(topLevel(SITE, 0, 10_000, undefined, 7), NODE, 0)
+    expect(result.ok && result.context.sender).toBe(7)
+    expect('sender' in topLevel(SITE, 0, 100)).toBe(false)
+  })
+
   it('never allows more than the longest a call may take', () => {
     expect(topLevel(SITE, 0, 10 * USE_LIMITS.maxCallMs).deadlineAt).toBe(USE_LIMITS.maxCallMs)
   })

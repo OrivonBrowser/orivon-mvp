@@ -47,6 +47,8 @@ could only matter for a name whose record changed in them.
 record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from a failed offchain
 gateway or resolver (`unavailable`).
 
+**[`owner.ts`](owner.ts) reads who controls a name at the one block the light client has verified.** The registry's `owner(namehash)`, and, when that is the NameWrapper, the wrapper's `ownerOf(uint256)`, since a wrapped name keeps the wrapper as its registry owner when it is sold; the nodes are tried in the person's order as the name's records are, and a node that does not answer passes the name on while an answer about the name, or a failed proof, ends it. A name nobody owns is `not-found`, never an empty owner.
+
 **The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
 Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so
 the records of a name are consistent with each other and the site info can name the one block. A key the resolver does not

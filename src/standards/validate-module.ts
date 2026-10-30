@@ -6,7 +6,7 @@
 
 import { USE_LIMITS } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
-import { SECTIONS } from './floors.js'
+import { SECTIONS, SHARE_GROUP } from './floors.js'
 import {
   FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, type StandardModule
 } from './module-format.js'
@@ -45,6 +45,7 @@ export function validateModule (input: unknown): ModuleValidation {
   checkFlag(module.coreAnswered, 'coreAnswered', errors)
 
   const groups = checkGroups(module.groups, errors)
+  checkSharing(module, groups, errors)
   const argCounts = new Map<string, ArgCount>()
   checkFunctions(module, groups, argCounts, errors)
   if (module.profiles !== undefined) checkProfiles(module.profiles, groups, errors)
@@ -80,6 +81,18 @@ function checkGroups (value: unknown, errors: string[]): Map<string, Json> {
     groups.set(id, group)
   }
   return groups
+}
+
+/** The convention for sharing: `share` is the one group of the resource-sharing section, in a network node's module, and only the browser calls it. */
+function checkSharing (module: Json, groups: ReadonlyMap<string, Json>, errors: string[]): void {
+  for (const [id, group] of groups) {
+    const sharing = group.section === 'resource-sharing'
+    if (!sharing && id !== SHARE_GROUP) continue
+    const path = `groups.${id}`
+    if (sharing !== (id === SHARE_GROUP)) errors.push(`${path}.section: the group "${SHARE_GROUP}" is the resource-sharing section, and no other group is`)
+    if (module.kind !== 'network-node') errors.push(`${path}: only a module of kind "network-node" defines a group that shares resources`)
+    if (module.browserOnly !== true && group.browserOnly !== true) errors.push(`${path}.browserOnly: a group that shares resources is browser-only, because a site never asks for it`)
+  }
 }
 
 function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCounts: Map<string, ArgCount>, errors: string[]): void {

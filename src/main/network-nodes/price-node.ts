@@ -43,9 +43,10 @@ export function createPriceProvider (deps: PriceNodeDeps): CodeProvider {
     if (deps.routedApp(origin)) throw unavailable()
   }
 
-  async function priceOf (feed: UsdFeed, parties: { readonly caller: Principal, readonly onBehalfOf?: string }, signal: AbortSignal, context: { readonly depth: number, readonly deadlineAt: number }): Promise<unknown> {
-    // The nested read serves whoever the chain began with, so the Ethereum node sees the load it is part of and meters it as that load's.
-    const serves: CallContext = { caller: parties.caller, onBehalfOf: parties.onBehalfOf ?? parties.caller, depth: context.depth, deadlineAt: context.deadlineAt }
+  async function priceOf (feed: UsdFeed, parties: { readonly caller: Principal, readonly onBehalfOf?: string, readonly sender?: number }, signal: AbortSignal, context: { readonly depth: number, readonly deadlineAt: number }): Promise<unknown> {
+    // The nested read serves whoever the chain began with, so the Ethereum node sees the load it is part of and meters it as that load's, and the tab that
+    // asked, so it follows a tunnel of that tab's own.
+    const serves: CallContext = { caller: parties.caller, onBehalfOf: parties.onBehalfOf ?? parties.caller, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
     const transaction = { to: feed.proxy, data: encodeLatestRoundData() }
     const reply = await deps.callInternal('internal:browser', READ_CODE, 'call', [transaction, 'latest', { ccipRead: false }], { parent: serves, signal })
     const data = (reply as { readonly data?: unknown } | null)?.data

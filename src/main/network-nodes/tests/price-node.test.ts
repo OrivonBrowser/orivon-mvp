@@ -164,20 +164,20 @@ describe('the price node as a built-in', () => {
   const hex = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString('hex')}`
 
   /** The standards with the browser's own Ethereum provider over a host that answers the one feed read, recording how it was asked; the installed node reads the real clock, so the round it answers by default is twenty seconds old now. */
-  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n, BigInt(Math.floor(Date.now() / 1000) - 20))), profileOf: (origin: string) => string = () => 'direct') {
+  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n, BigInt(Math.floor(Date.now() / 1000) - 20))), profileOf: (origin: string) => string = () => 'direct', sender?: number) {
     const subsystem = createSubsystemContext({} as unknown as App)
     const standards = createStandardsService()
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: profileOf } } as unknown as RouteService)
-    const asked: Array<{ origin: string, method: string, params: readonly unknown[], ccipRead: boolean | undefined, tracked: Array<{ caller: string, onBehalfOf: string | undefined, code: string }> }> = []
+    const asked: Array<{ origin: string, method: string, params: readonly unknown[], ccipRead: boolean | undefined, sender: number | undefined, tracked: Array<{ caller: string, onBehalfOf: string | undefined, code: string }> }> = []
     const verifier = {
-      verifierEthRpc: async (origin: string, method: string, params: readonly unknown[], _deadlineMs: number, ccipRead?: boolean) => {
-        asked.push({ origin, method, params, ccipRead, tracked: standards.tracker.list().map((call) => ({ caller: call.caller, onBehalfOf: call.onBehalfOf, code: call.code })) })
+      verifierEthRpc: async (origin: string, method: string, params: readonly unknown[], _deadlineMs: number, ccipRead?: boolean, _signal?: AbortSignal, _unused?: undefined, sender?: number) => {
+        asked.push({ origin, method, params, ccipRead, sender, tracked: standards.tracker.list().map((call) => ({ caller: call.caller, onBehalfOf: call.onBehalfOf, code: call.code })) })
         return { ok: true as const, result: answer(method, params), answeredBy: { provider: 'helios' as const, proven: true } }
       }
     } as unknown as BuiltinVerifier
     installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier, nodes: { fetchFor: () => async () => new Response(''), mayServeTunnelSite: () => true, esplora: ['https://explorer.test'] } })
-    const ask = async (codeName: string, ...args: unknown[]): Promise<unknown> => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 15_000), code: codeName, fn: 'price', args }, new AbortController().signal)
+    const ask = async (codeName: string, ...args: unknown[]): Promise<unknown> => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 15_000, undefined, sender), code: codeName, fn: 'price', args }, new AbortController().signal)
     return { standards, asked, ask }
   }
 
@@ -208,6 +208,12 @@ describe('the price node as a built-in', () => {
     const { ask, asked } = installed(undefined, (origin) => origin === SITE ? 'nym' : 'direct')
     expect(await ask('ETH_PRICE_0_1', 'USD')).toMatchObject({ sources: 1 })
     expect(asked.map((read) => read.origin)).toEqual([SITE])
+  })
+
+  it('reads for the tab that asked, so a tab on a tunnel of its own keeps its price read on that tunnel', async () => {
+    const { ask, asked } = installed(undefined, undefined, 41)
+    expect(await ask('ETH_PRICE_0_1', 'USD')).toMatchObject({ sources: 1 })
+    expect(asked.map((read) => read.sender)).toEqual([41])
   })
 
   it('wears the connection level of the Ethereum node that answers the read, since no one rates it on its own', () => {

@@ -10,6 +10,7 @@ import { createChildHostPool } from './child-host.js'
 import { createPageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
 import { createChildHostRegistry } from './registry.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 
 export const childrenSubsystem: Subsystem = {
   name: 'children',
@@ -20,7 +21,7 @@ export const childrenSubsystem: Subsystem = {
     }
 
     const tracker = createPageTracker()
-    watchPages(app, tracker)
+    watchPages(app, tracker, isIntegrationHost)
 
     const pool = createChildHostPool(getBroker, async (origin, hostSession) => {
       // The host confines WebRTC itself (child-host.ts), so only its proxy is the route's to set.

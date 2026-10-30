@@ -12,7 +12,7 @@ import type { IntegrationGroup, IntegrationRow, PageContext } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
 
-const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', failing: 'danger', off: 'idle' } as const
+const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
 function nameCell (row: IntegrationRow, ctx: PageContext): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })

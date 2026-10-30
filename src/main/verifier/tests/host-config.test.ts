@@ -21,7 +21,7 @@ vi.mock('../host-proxy.js', () => ({
   recordHttpDirectFor: vi.fn(async () => false),
   tunnelProfileFronts: async () => ({})
 }))
-vi.mock('../test-seam.js', () => ({ ethTestSeam: vi.fn(() => undefined) }))
+vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, gateways: undefined, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
 

@@ -163,7 +163,7 @@ export function createHostCallSeam (deps: {
 /**
  * Stands in for the conformance of an integration the install tests through no host of its own: answers each vector that expects
  * a refusal with that refusal, and reaches nothing for a vector that expects an answer, which a run with no network leaves out
- * anyway. A node that runs as a page is not tested with it; its vectors go through its own host.
+ * anyway. A network node, whatever it runs as, is not tested with it; its vectors go through its own host.
  */
 export function conformanceStandIn (view: Pick<StandardRegistryView, 'lookup'>): (integration: Integration, code: string) => ConformanceInvoke | undefined {
   return (_integration, code) => {

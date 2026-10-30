@@ -276,6 +276,31 @@ describe('the answer', () => {
   })
 })
 
+describe('the line about sharing resources', () => {
+  const node: PromptItem = {
+    ...score,
+    name: 'Seed node',
+    type: 'network-node',
+    grants: [
+      { id: 'network-node', risk: 5, words: 'Connects to the network on its own', optional: false },
+      { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: false }
+    ]
+  }
+  const content = describeInstall(model([node]))
+
+  it('is a fixed line of its own, in its own words and at the risk of its group, with no switch', () => {
+    expect(content.question.choices).toEqual([
+      { id: 'r0', icon: 'code-network', message: 'Network node: connects to the network on its own', risk: 'medium', fixed: true, tag: 'Required' },
+      { id: 'r1', icon: 'code-network', message: 'Shares your bandwidth and storage with the network', risk: 'medium', fixed: true, tag: 'Required' }
+    ])
+  })
+
+  it('is part of what is granted, since nothing is left to switch', () => {
+    const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))
+    expect(answer.accepted && answer.items[0]?.grants).toMatchObject([{ id: 'network-node', on: true }, { id: 'share', on: true }])
+  })
+})
+
 describe('what fits in one question', () => {
   const many: PromptItem = { ...score, grants: [], uses: Array.from({ length: 5 }, (_, n) => ({ ...ipfsStore, code: `COIN${String(n)}_0_1`.replace(/\d/, (digit) => 'ABCDE'[Number(digit)] ?? 'X') })) }
 

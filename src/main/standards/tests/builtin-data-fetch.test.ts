@@ -39,7 +39,7 @@ describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
   it('asks the host for the file in the caller\'s own space, as the site that asked, and answers the bytes, the type and the identity', async () => {
     const { verifier, fetched } = verifierOf(served({ contentType: 'text/plain' }))
     const answer = await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt', 500], ctx)
-    expect(fetched).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 500, 20_000, SITE, ctx.signal)
+    expect(fetched).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 500, 20_000, SITE, ctx.signal, undefined)
     expect(answer).toEqual({ bytes: new Uint8Array([1, 2, 3]), contentType: 'text/plain', identity: `arw:${TXID}` })
     expect(registry.checkResult('DATA_GATHERING_0_1', 'fetch', answer).ok).toBe(true)
   })
