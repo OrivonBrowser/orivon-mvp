@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
@@ -160,10 +160,18 @@ function isCrossCheckReport (value: unknown): value is CrossCheckReport {
     (value['failed'] === undefined || (typeof value['failed'] === 'string' && value['failed'].length <= MAX_SOURCE_MESSAGE))
 }
 
+/** The source of a mount: the row that loaded it, whether it is one of the rows Orivon ships (a row only an installed integration can bring is never built in), and the name the person reads. */
+function isSiteSource (value: unknown): boolean {
+  return isRecord(value) && isShortString(value['id'], MAX_SOURCE_ID) && typeof value['builtIn'] === 'boolean' &&
+    value['builtIn'] === (BUILTIN_ROW_IDS as readonly string[]).includes(value['id']) &&
+    isShortString(value['name'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(value['name'])
+}
+
 function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
     typeof value['resolver'] === 'string' &&
+    (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&
     isDdocReport(value['ddoc']) &&
@@ -292,6 +300,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
+    case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     default: return false
   }

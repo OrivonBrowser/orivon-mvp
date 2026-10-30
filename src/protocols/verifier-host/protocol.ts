@@ -18,8 +18,10 @@ export const MAX_ON_BEHALF_OF = 300
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
-/** The longest source or row identifier a message may carry. */
-export const MAX_SOURCE_ID = 128
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
+/** The longest name a source may be given in a mount's provenance. */
+export const MAX_SOURCE_NAME = 120
 /** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
 export const MAX_SOURCE_MESSAGE = 1024
 
@@ -46,6 +48,8 @@ export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most pins one listing holds. */
 export const MAX_PINS = 1000
+/** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
+export const MAX_FORGET_SITES = 256
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
 export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
@@ -113,6 +117,25 @@ export interface NodeWanted { readonly type: 'node-wanted', readonly node: strin
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
 
+/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
+export const MAX_ENDPOINT_SOURCES = 32
+export const MAX_ENDPOINT_SOURCE_NAME = 80
+
+/**
+ * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
+ * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
+ * (`endpoint-sources.ts`).
+ */
+export interface EndpointSource {
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
+  readonly row: string
+  readonly record: 'ipfs' | 'bzz'
+  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
+  readonly endpoint: string
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
+}
+
 export interface HostConfig {
   readonly port: number
   /**
@@ -160,6 +183,8 @@ export interface HostConfig {
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
    */
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
+  /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly endpointSources?: readonly EndpointSource[]
   /** w3name-style services asked for an IPNS record after the gateways. */
   readonly ipnsNameServices: readonly string[]
   readonly dnsOverHttps: readonly string[]
@@ -250,9 +275,18 @@ export interface CrossCheckReport {
   readonly failed?: string
 }
 
+/** The source that loaded a mount: its row of the load order, whether Orivon ships it, and the name the person reads it by. */
+export interface SiteSource {
+  readonly id: string
+  readonly builtIn: boolean
+  readonly name: string
+}
+
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
+  /** The source that served the bytes; left out for a mount no row of the load order loaded. */
+  readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */
   readonly root?: ContentRoot | ContentIdentity
   readonly pointers: readonly PointerStep[]
@@ -354,6 +388,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
+  /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
+  | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
@@ -369,6 +405,8 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  /** `removed`: the chunk rows deleted. */
+  'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
 }
 

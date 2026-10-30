@@ -23,10 +23,14 @@ classifier, all reused rather than copied; `@a16z/helios`.
 is the one file here that writes the profile, and only its own `swarm-chunks-*` files. For the threads that hash those chunks,
 `node:worker_threads` and `node:os`: [`chunk-check-pool.ts`](chunk-check-pool.ts) and [`chunk-check-worker.ts`](chunk-check-worker.ts).
 
+**What it prints.** Main pipes the host's output into its own log, so a bug report holds it: at most 60 lines a minute, a line it
+prints again and again once with a count ([`../../main/diagnostics/README.md`](../../main/diagnostics/README.md)). `ORIVON_VERIFIER_LOG=1`
+writes every line, as `ORIVON_<NAME>_LOG` does for the other hosts.
+
 **What it must never import.** [`src/main/`](../../main/) beyond type-only imports: main starts it
 and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
-[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: four leaf files here
-(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`) are imported by main, and the first two by the
+[`../../main/verifier/`](../../main/verifier/) is its other side. The one exception runs the other way: five leaf files here
+(`light-client/endpoint-mask.ts`, `light-client/server-address.ts`, `local-rpc-fetch.ts`, `swarm-chunk-files.ts`, `swarm-chunk-sites.ts`) are imported by main, and the first two by the
 Settings page, because each holds a rule main and the host must apply alike.
 
 **A local node is asked for as each mount that reads from it begins.** [`node-link.ts`](node-link.ts) serves any
@@ -155,6 +159,15 @@ data or all history replaces the salt, puts the host to sleep and deletes the fi
 the host deletes every `swarm-chunks-*` file ([`swarm-chunk-files.ts`](swarm-chunk-files.ts)) whose id is not its own salt's as it
 starts, before it opens anything, so a file main could not delete (Windows keeps an open file) goes at the next start.
 
+**Forgetting a partition's chunks.** The request `swarm-forget` names partition keys, not partitions: [`swarm-chunk-sites.ts`](swarm-chunk-sites.ts)'s
+`chunkStoreKeys(salt, partition)` gives the key of a partition's rows on the direct route and on each tunnel (the namespace
+[`swarm-chunk-memory.ts`](swarm-chunk-memory.ts) keeps them under), so main can queue a deletion on disk without writing a site's name in it. At most 256
+keys go in one request. `SwarmChunkDatabase.forget` deletes the rows of those keys (and their rows in the table that ages them, and the feed updates followed under them) in one transaction, drops what
+still waits to be written for them, and takes their bytes off the count the cap is held against. It makes no file that does not exist, and a file that is
+damaged or of another layout is made again, which deletes the rows as well. Unlike the rest of the store it throws when rows may remain (a locked or
+unopenable file), because the person asked for them gone and main keeps the keys queued until the host answers. The chunks already in the host's memory stay
+until the process sleeps: the page of a deleted site, if it is reopened before then, is answered from that memory and nothing is written back to disk for it (the partition of a page is its origin, which Delete does not rename). A principal's code partition is renamed, so nothing asks for its chunks.
+
 **Every request leaves through [`egress.ts`](egress.ts), over Electron's `net`, except a CCIP-Read
 request or a record's file when no proxy is configured, and the DNS-tamper fallback below.** A configured proxy
 applies to everything else. A CCIP-Read URL, which a name's resolver contract chooses, is checked
@@ -189,4 +202,22 @@ the read is in flight from its start to the end of its body (or its cancel, or i
 The totals go to main as `node-traffic` at most once a second, with a last report when the reads stop, so a popup that shows them
 costs nothing while nobody looks. Nothing here decides anything: the figures are only what the Available networks popup says.
 
+**A server an installed integration names is asked for blocks, and nothing it says is believed** ([`endpoint-sources.ts`](endpoint-sources.ts), [`endpoint-fence.ts`](endpoint-fence.ts)).
+A data-gathering declaration for IPFS or Swarm that names an `https:` endpoint brings one row of the load order. Main lists each as an `EndpointSource` in
+`HostConfig.endpointSources` (the row's registry id, its record type, the endpoint, the name the declaration gave it), and `startIpfs` and `startSwarm`, on the
+direct route and in a tunnel's set alike, add one source for each beside the built-in rows: the same `createIpfsGatherer` or `createSwarmGatherer`, with the
+endpoint as its only gateway or Bee API and no IPNS name service. Every block is checked against its CID and every chunk against its address by the gatherer, as
+the built-in rows' are, so the server is trusted for whether it has the content and for nothing else; a block it alters ends the page in the error that names
+it. The row sits in the one ordered list the walk reads. A CID or a Swarm reference names its root, so a row mounts without asking its server and the first On
+row of the type serves the name: a row below it is reached when the rows above are Off, or cannot mount, as when an IPNS key is not served by an earlier source,
+and then a server that never answers costs its share of the mount's time (`subDeadlineMs`) as any other row's does and no more. The endpoint is a stranger's server, so it passes the fence a CCIP-Read URL passes (`url-fence.ts`)
+before every request: `https:` on the default port, every address public unicast, no host that only means something on a local network, no protocol host of this
+browser, no redirect, and no URL of another origin than the declared one. Where no proxy applies the request is dialled at the address the fence checked; under
+a proxy or the tunnel the name is resolved by the one that is in the way, and in the tunnel's set not on this computer at all. A server on this computer is allowed
+only when `loopbackAllowed` says so, as for a record's server. The endpoint must be the origin and nothing more (`endpointOrigin`): a path, a query or a
+credential makes the host skip the row, as does a row id that is a built-in row's, a repeated row, or more than `MAX_ENDPOINT_SOURCES` rows. The host builds its
+protocols when it starts, so main puts it to sleep when the set of endpoint sources changes (not when a row only changes mode or place, which is the
+`load-order` message), and its next request starts it with the new set. A principal's code read (`ipfs-get`, `swarm-get`) has no yes of the person's, so `codeOrderOf` keeps
+it off these servers as it keeps it off the gateways: an IPFS endpoint source is Off for code while the node is the person's IPFS source, and a Swarm one always is,
+because Swarm is read from the node Orivon runs.
 **A server the person runs on this computer or their home network is reached by [`local-rpc-fetch.ts`](local-rpc-fetch.ts), and by nothing else.** The Ethereum light client's servers normally leave by the lane's route (Electron's `net`, the tunnel's front, [`outside-fetch.ts`](outside-fetch.ts), or a tunnel profile's [`routed-fetch.ts`](routed-fetch.ts)), and each of those would take a request for a home-network address somewhere it should not go: `net` follows the proxy setting and sends a private address to a tunnel's front, which could reach the exit's own network, and `direct-fetch.ts` refuses every non-public address on purpose. So `HostConfig.lightClient.localEndpoints` names the servers that are local, and the lane's fetch ([`light-client/lane-fetch.ts`](light-client/lane-fetch.ts)) sends those to `HostDeps.localFetch`: Node sockets to `localhost` or a loopback or private address literal, no proxy, no tunnel, no redirect, a cap on the size and idle time of an answer. It keeps its own fence, the reverse of `direct-fetch.ts`'s, and reuses only the request client and the pinned lookup. The host re-checks that each address named local is such a literal, and that every other server is a public address or name, before it starts the client.

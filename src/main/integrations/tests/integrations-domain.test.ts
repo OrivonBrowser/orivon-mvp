@@ -49,9 +49,9 @@ const withMine = (): IntegrationsService => {
 describe('the integrations domain: what it lists', () => {
   it('says whether this is a private window and which controls the build has', async () => {
     const ask = domainOver(open())
-    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false })
-    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {} })
-    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true })
+    expect(await ask({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false })
+    const equipped = domainOver(open(), { installFrom: async () => ({ ok: true }), findOne: () => {}, findSource: () => {} })
+    expect(await equipped({ type: 'context' })).toEqual({ isPrivate: false, canAddFromSite: true, canFindOne: true, canFindSource: true })
   })
 
   it('offers no add from a site in a private window, whatever the build has', async () => {
@@ -282,6 +282,26 @@ describe('the integrations domain: adding from a site', () => {
     expect(await domainOver(open(), { findOne })({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: true })
     expect(findOne).toHaveBeenCalledWith('XMR_0_1', caller)
     expect(await domainOver(open())({ type: 'findOne', code: 'XMR_0_1' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('asks the build to find a source for a record type a site can be loaded from, when it can', async () => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: true })
+    expect(findSource).toHaveBeenCalledWith('arw', caller)
+    expect(await domainOver(open())({ type: 'findSource', recordType: 'arw' })).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it.each([
+    ['a record type that is not one a site loads from', { recordType: 'ddoc' }],
+    ['a made-up record type', { recordType: 'nothing' }],
+    ['a name off the prototype', { recordType: 'constructor' }],
+    ['no record type', {}],
+    ['a record type that is not text', { recordType: 7 }],
+    ['an empty record type', { recordType: '' }]
+  ])('refuses to find a source for %s, and asks the build nothing', async (_, body) => {
+    const findSource = vi.fn()
+    expect(await domainOver(open(), { findSource })({ type: 'findSource', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(findSource).not.toHaveBeenCalled()
   })
 })
 

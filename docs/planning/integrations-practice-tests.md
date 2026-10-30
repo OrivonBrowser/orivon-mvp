@@ -1696,9 +1696,35 @@ PT-S3-01a-1  A profile written before the registry owned the load order keeps it
 
 ### S3-01b Endpoint sources: data-kind data-gathering integrations served through the verifier host
 
+````
+PT-S3-01b-1  A second IPFS source takes over when the first stalls within the first-load deadline
+  Added:     2026-10-29, S3-01b, branch wip/int-S3-01b
+  Check:     With the IPFS node's peers blocked and the public gateways stalling on a name's content, a .eth name whose content is on IPFS loads through the row an installed integration brought, within the first-load deadline, the endpoint passing the fence (public address, port 443, a real certificate), and the site info panel names that row as the source, verified; with the row Off the name does not load and the server is asked for nothing
+  Why here:  The e2e spec stalls a fixture gateway on loopback and asks a second one with a made-up certificate the test build is told to trust; only a real node with its peers blocked, real public gateways and a real trustless gateway show that the first source's wait ends at its share of the time, that the real name resolves to public addresses alone, that the address the fence checked is the one dialled with the certificate checked against the name, and that a server that knows nothing of Orivon answers the host's requests
+  Setup:     A fresh profile; the light client and secure DNS on; a site that offers a data-gathering integration for IPFS with the https endpoint of a real trustless gateway, installed from that site; in Loading the new row On below the Public gateways; the IPFS node's peers blocked (firewall rule on its swarm port) so it finds nothing; a .eth name whose contenthash is IPFS content that gateway serves (bisq.eth), with the public gateways made to stall on its blocks (a route to them dropped)
+  Steps:     1. Open orivon://integrations/loading and read the new row's badge, name, note and mode. 2. Open bisq.eth and time it. 3. Wait for the page. 4. Open the site info panel and read Loaded from, Tried first and the Load from choices. 5. Set the new row to Off, open the name in a new tab and read the page
+  Expected:  Step 1 reads IPFS, the integration's name, a note that says Verified, who brought it and which server sees which content you open, and On. Step 3 shows the page within the first-load deadline. Step 4 names the new row as the source, with the words verified, the rows above it under Tried first, and lists it among the Load from choices. Step 5 says no source could load the name and points at Loading; the gateway's log shows no request after the row went Off
+  Failure:   A page that names the fence's refusal: the endpoint resolved to a private address or is not on port 443. A blank tab past the deadline: the rows above held the whole time, so look at the order in Loading and at the host's start. The name loading while the row is Off: the order was not read
+  Evidence:  A screenshot of the Loading row and of the panel, and the gateway's request log for steps 3 and 5
+  Status:    open
+````
+
 ### S3-01c 'No source yet [Find one]' rows for record types nobody gathers
 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
+
+````
+PT-S3-02-1  A site loaded through a third-party source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level
+  Added:     2026-10-29, S3-02, branch wip/int-S3-02
+  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider
+  Why here:  The e2e spec serves the source from a fixture gateway on loopback and the ratings from a fixture bucket; only a real installed source, a real provider's connection rating and a real tab show that the rating found for the source is the one the cap reads, that the explanation and the tooltip draw legibly, and that moving the row up and down in Loading changes what the same name shows
+  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it); both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
+  Steps:     1. Open the name with the IPFS node On and read the shield, its tooltip and the Web3 Score page. 2. Turn the IPFS node and the public gateways Off so the rated source loads it, open the name in a new tab and read the same three. 3. Turn the rated source Off and the unrated one On, open the name in a new tab and read the Web3 Score page. 4. Turn the IPFS node back On and open the name again
+  Expected:  Step 1 reads Level 4 with no explanation of a cap. Step 2 reads Level 2, the tooltip says "capped by its source (<name>)", and the page says "Capped at Level 2: loaded through <name>, which is rated Level 2." beside the judged Level 4. Step 3 reads Level 2 and "which is not rated by any Web3 Score provider". Step 4 reads Level 4 again
+  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the built-in node was taken for an installed source. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
+  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection bucket request in the provider's log
+  Status:    open
+````
 
 ### S3-03 Widened score identifiers in Orivon
 
@@ -2920,3 +2946,29 @@ PT-FX-47-1  Helios 0.12.0 proves a .eth name and starts a Hoodi and a Sepolia li
   Evidence:  The shield after steps 1 and 4, the answers of steps 2 and 3 with the time each took, and the verifier host's lines in the main log
   Status:    open
 ````
+### FX-37 A Web3site's Delete forgets the Swarm chunks the verifier host kept for it
+
+````
+PT-FX-37-1  Delete of a site read from Swarm leaves none of its chunks in the verifier's file and keeps another site's
+  Added:     2026-10-29, FX-37, branch wip/int-FX-37
+  Check:     After Delete of a Swarm site while the verifier host runs, the rows of the chunk file fall by exactly the chunks that site had fetched, and a second Swarm site read the same way keeps all of its own
+  Why here:  The end-to-end spec reads two small fixture sites on a fresh profile; only a profile with real Swarm content, a real node and a file that has been in use for days shows the delete at a realistic size, with the host's file open beside the browser's other work
+  Setup:     A test build of this branch, a fresh profile, and two Swarm sites of about 50 chunks each at different references (the fixture Swarm gateway of test/apps/swarm-gateway will do), opened by their bzz:// address. A tool that reads SQLite (the sqlite3 command) and a copy of the profile's verifier/swarm-chunks-*.db taken with the browser closed or the host idle
+  Steps:     1. Open each site once and wait a minute. 2. Close both tabs, and read the number of rows of the table chunk in a copy of the file (n). 3. In Settings, Web3sites, open the first site's row and press Delete twice, within ten minutes of step 1 so the host still runs. 4. Read the log for a line naming the chunk store, then take a copy of the file again and read the rows of chunk and of age. 5. Open the second site and check from the log that its chunks were read from the file
+  Expected:  The row count falls by the number of chunks the first site had fetched (read it from a run that fetched only that site) and chunk and age hold the same number of rows. The second site opens with its chunks read from the file, none fetched again
+  Failure:   The count is unchanged after the host ran: the request did not reach the host, or its key is not the one the page's chunks are stored under; the log names a failure to delete the Swarm chunks. The second site fetches its chunks again: a key reached more than the first site
+  Evidence:  The two row counts of chunk and of age, the log lines from step 4 and step 5
+  Status:    open
+
+PT-FX-37-2  Delete while the verifier host sleeps leaves the rows until the host next starts, then deletes them, and a site that was never read from Swarm starts nothing
+  Added:     2026-10-29, FX-37, branch wip/int-FX-37
+  Check:     A Delete made more than ten minutes after the last verified page leaves the chunk file as it was and starts no host; the next verified page the person opens starts the host, and within seconds the rows of the deleted site are gone
+  Why here:  The unit tests give the delivery a host that listens or does not at the test's choice; only the real sleep of the host and its real start show that the queue on disk survives the host's exit, is read by the next process and is handed over as it listens
+  Setup:     As PT-FX-37-1 with a third page, an ordinary web page that never touched Swarm, in the same profile
+  Steps:     1. Open the first Swarm site, wait a minute, close its tab, and leave the browser idle for eleven minutes (the host sleeps; the status page says it does). 2. In Settings, Web3sites, Delete the third page, and read whether the host started. 3. Delete the first Swarm site and read it again, then copy the file and count the rows of chunk. 4. Quit and start the browser again. 5. Open any ipfs:// address, wait ten seconds, copy the file and count the rows of chunk
+  Expected:  The host stays asleep through steps 2 and 3, and the count in step 3 is unchanged. After step 5 the count has fallen by the first site's chunks. verifier/code-partitions.json holds no site's name at any step
+  Failure:   The host started at step 2 or 3: Delete woke it. The count is unchanged after step 5: the queue was lost at the quit or never handed over. The file names a site: the keys were written in clear
+  Evidence:  The status page after step 1 and step 3, the three row counts and the contents of the file's "chunks" list (keys only)
+  Status:    open
+````
+

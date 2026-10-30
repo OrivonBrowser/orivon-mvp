@@ -69,6 +69,7 @@ describe('buildHostConfig', () => {
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
+    installedSources: { forHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
@@ -160,6 +161,14 @@ describe('buildHostConfig', () => {
     const withMode = (mode: 'ask' | 'off'): HostConfigInputs => ({ ...inputs('node'), loadOrder: () => setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', mode) })
     expect((await buildHostConfig(withMode('ask'))).ipfsNode).toBeDefined()
     expect((await buildHostConfig(withMode('off'))).ipfsNode).toBeUndefined()
+  })
+
+  it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).endpointSources).toBeUndefined()
+    const sources = [{ row: 'https://source.example#mirror', record: 'ipfs' as const, endpoint: 'https://gateway.example', name: 'Example mirror' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources).toEqual(sources)
+    vi.mocked(ethTestSeam).mockReturnValue(seam())
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources } })).endpointSources, 'a test build serves them too').toEqual(sources)
   })
 
   it('gives no node when the person reads IPFS from gateways', async () => {

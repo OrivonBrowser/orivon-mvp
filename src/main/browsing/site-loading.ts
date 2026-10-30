@@ -2,8 +2,8 @@
 // compared, and the rows that could load it. Pure; the controller reads the store, the order and the evidence and hands them here.
 
 import type { RecordType, SourceChecks } from '../../protocols/resolution/records.js'
-import { BUILTIN_ROWS } from '../../protocols/resolution/load-order.js'
-import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import { rowTypeOf } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 
@@ -24,6 +24,8 @@ export interface SiteLoading {
   readonly crossCheck: boolean
   /** One entry for each row, in the order the walk tries them. */
   readonly candidates: readonly LoadingCandidate[]
+  /** What the rows an installed integration brought are called and load, for those among the candidates and the choice; absent when none is. */
+  readonly installed?: InstalledRows
 }
 
 /**
@@ -36,7 +38,7 @@ function checksOf (record: RecordType, treeRooted: boolean): SourceChecks {
   return record === 'http' ? 'unprotected' : 'unchecked'
 }
 
-export function buildSiteLoading (choice: LoadChoice, order: readonly LoadRow[], evidence: NameEvidence): SiteLoading {
+export function buildSiteLoading (choice: LoadChoice, order: readonly LoadRow[], evidence: NameEvidence, installed: InstalledRows = {}): SiteLoading {
   const treeRooted = evidence.content !== undefined && 'tree' in evidence.content
   const modeOf = (row: string): string | undefined => order.find((listed) => listed.id === row)?.mode
   const seen = new Set<string>()
@@ -49,10 +51,11 @@ export function buildSiteLoading (choice: LoadChoice, order: readonly LoadRow[],
   // The walk lists only the rows it would try: an Ask or Off row that could load a record of the name is still a row to choose for this site.
   const types = new Set<RecordType>([...(evidence.candidates ?? []).map((candidate) => candidate.record), ...(evidence.recordTypes ?? [])])
   for (const { id } of order) {
-    const type = BUILTIN_ROWS.find((builtin) => builtin.id === id)?.type
+    const type = rowTypeOf(id, installed)
     if (id === 'owner' || type === undefined || seen.has(id) || !types.has(type)) continue
     seen.add(id)
     candidates.push({ row: id, record: type, checks: checksOf(type, treeRooted), off: modeOf(id) === 'off' })
   }
-  return { choice: choice.from ?? null, crossCheck: choice.crossCheck, candidates }
+  const named = Object.fromEntries([...candidates.map((candidate) => candidate.row), ...(choice.from === undefined ? [] : [choice.from])].flatMap((row) => Object.hasOwn(installed, row) ? [[row, installed[row]!]] : []))
+  return { choice: choice.from ?? null, crossCheck: choice.crossCheck, candidates, ...(Object.keys(named).length > 0 && { installed: named }) }
 }

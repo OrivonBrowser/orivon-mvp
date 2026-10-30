@@ -7,10 +7,15 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
+import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
-import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { BUILTIN_ROW_IDS, CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
+import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
+import { checkReport } from '../../standards/record-identity.js'
+import type { ReportCheck } from '../../standards/record-identity.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { ago } from './status-view.js'
 
@@ -32,6 +37,10 @@ export interface CrossCheckWords {
 export interface LoadedFrom {
   /** The row of the load order that served the page. */
   readonly row: string
+  /** Whether Orivon ships that row. A page's level is capped by a source that is not, which the web3 score page says. */
+  readonly builtIn: boolean
+  /** The source by the name the person reads it under. */
+  readonly name: string
   /** The source and what stands behind its bytes: "Orivon's IPFS node · verified". */
   readonly text: string
   /** `ok`: every byte was checked. `warn`: nothing vouches for the bytes. `danger`: they travelled in the clear. */
@@ -145,26 +154,60 @@ function unprovenNode (provenance: SiteProvenance): string | undefined {
   return first?.step === 'contenthash' && first.provenance.via === 'chain' && !first.provenance.answeredBy.proven ? first.provenance.answeredBy.provider : undefined
 }
 
-/** A CID, a DDOC hash tree that was checked, or only the web server the record named. A root-less mount, and one whose source reported only an identity (`arw:`, `btmh:`, `btih:`), is not content evidence of anything else. */
+/**
+ * Why the identity the source reported is not one the record allows, checked here as the host checked it, since a report is the source's word
+ * and the host is a process that parses what sources send (`../../standards/record-identity.ts`); undefined when it is.
+ */
+function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
+  const first = provenance.pointers[0]
+  if (first?.step !== 'contenthash') return undefined
+  const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer, provenance: first.provenance })
+  return type === undefined ? undefined : checkReport(type, first, provenance.root, provenance.pointers)
+}
+
+function refusedReport (provenance: SiteProvenance): string | undefined {
+  const check = reportCheck(provenance)
+  return check === undefined || check.ok ? undefined : check.reason
+}
+
+/**
+ * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`) a source reported and the record allows, or only the web server the
+ * record named. A report the record does not allow is no evidence of anything.
+ */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
   const root = provenance.root
-  if (root === undefined || 'identity' in root) return serverEvidence(provenance)
-  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
+  if (root === undefined) return serverEvidence(provenance)
+  if (refusedReport(provenance) !== undefined) return undefined
   const unprovenBy = unprovenNode(provenance)
+  const unproven = unprovenBy === undefined ? {} : { unprovenBy }
+  const check = 'identity' in root ? reportCheck(provenance) : undefined
+  if ('identity' in root && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
+  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...unproven }
+  if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) }
-    : { source: 'live' as const, cid: root.cid, pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }) }
+    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...unproven }
+    : { source: 'live' as const, cid: root.cid, pointersVerified, ...unproven }
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
-/** A source by the name the Settings table gives its row, and for a web server also the host its record gave. */
-function rowLabel (row: string, host?: string): string {
-  const name = rowNameOf(row)
+/**
+ * Whether the load behind `provenance` was one Orivon checked: its bytes were checked against hashes the name gave (a web server's files were not), and the
+ * first pointer was not a node's word that it cannot prove. What a grant given during the load is recorded as, so that broad grants given while it was
+ * checked are asked about again on the first load that is not.
+ */
+export function loadedUnder (provenance: SiteProvenance): GivenUnder {
+  const checks = provenance.servedFrom?.checks
+  return checks === 'unchecked' || checks === 'unprotected' || unprovenNode(provenance) !== undefined ? 'unchecked' : 'checked'
+}
+
+/** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */
+function rowLabel (row: string, installed: InstalledRows, host?: string): string {
+  const name = rowNameOf(row, installed)
   return (row === 'https' || row === 'http') && host !== undefined ? `${name} (${host})` : name
 }
 
-function failureLine (failure: SourceFailure): string {
-  const label = rowLabel(failure.source)
+function failureLine (failure: SourceFailure, installed: InstalledRows): string {
+  const label = rowLabel(failure.source, installed)
   return failure.sourceFault ? `${label} sent data that failed its check` : `${label} could not load it: ${failure.message}`
 }
 
@@ -187,10 +230,10 @@ function recordWords (provenance: SiteProvenance, record: RecordType | undefined
 const SHOWN_PATH = 60
 
 /** What the cross-check found, in words: a difference names the second source and the first path, and what could not be compared says why. */
-function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords | undefined {
+function crossCheckWords (report: CrossCheckReport | undefined, installed: InstalledRows): CrossCheckWords | undefined {
   if (report === undefined) return undefined
   if (report.with === undefined) return { text: 'No second source to compare with', tone: 'muted' }
-  const source = rowNameOf(report.with)
+  const source = rowNameOf(report.with, installed)
   const [first, ...more] = report.differed
   if (first !== undefined) {
     const path = first.path.length > SHOWN_PATH ? `${first.path.slice(0, SHOWN_PATH - 1)}…` : first.path
@@ -201,21 +244,23 @@ function crossCheckWords (report: CrossCheckReport | undefined): CrossCheckWords
 }
 
 /** Where a page came from, built from the row that served it; undefined when the mount names none. */
-function loadedFromOf (provenance: SiteProvenance): LoadedFrom | undefined {
+function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): LoadedFrom | undefined {
   const served = provenance.servedFrom
   if (served?.source === undefined || served.checks === undefined) return undefined
   const checks = provenance.ddoc.status === 'failed' ? { ...CHECK_WORDS[served.checks], tone: 'danger' as const } : CHECK_WORDS[served.checks]
-  const label = rowLabel(served.source, serverOf(provenance)?.host)
+  const label = rowLabel(served.source, installed, serverOf(provenance)?.host)
   const because = served.reason === undefined ? '' : `, because ${served.reason}`
   const failures = served.failed ?? []
-  const crossChecked = crossCheckWords(provenance.crossCheck)
+  const crossChecked = crossCheckWords(provenance.crossCheck, installed)
   return {
     row: served.source,
+    builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(served.source),
+    name: label,
     text: `${label} · ${checks.words}${because}`,
     tone: checks.tone,
     record: recordWords(provenance, served.record),
-    failed: failures.map(failureLine),
-    faulty: failures.filter((failure) => failure.sourceFault).map(failureLine),
+    failed: failures.map((failure) => failureLine(failure, installed)),
+    faulty: failures.filter((failure) => failure.sourceFault).map((failure) => failureLine(failure, installed)),
     ...(served.reason !== undefined && { choice: 'chosen' as const }),
     ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
@@ -252,8 +297,8 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
-export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false): NameEvidence {
-  const loaded = loadedFromOf(provenance)
+export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}): NameEvidence {
+  const loaded = loadedFromOf(provenance, installed)
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
     ...(provenance.root === undefined ? [] : [{ term: 'Content', value: shortId(rootId(provenance.root)) }]),
@@ -261,6 +306,8 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
     { term: 'Checked', value: ago(now - provenance.mountedAt) },
     ...(kept ? [{ term: 'Now', value: 'It could not be checked again just now, so this is the last check.' }] : [])
   ]
+  const reportRefused = refusedReport(provenance)
+  if (reportRefused !== undefined) rows.push({ term: 'Report refused', value: `${loaded?.name ?? 'The source'}: ${reportRefused}` })
   const refused = provenance.ddoc.refusals
   if (refused.length > 0) {
     const sources = [...new Set(refused.map((r) => sourceName(r.source, endpointNames)))].join(', ')
@@ -313,10 +360,11 @@ export function chooseNameEvidence (
   now: number,
   address: boolean,
   endpointNames: EndpointNames = {},
-  keptLive = false
+  keptLive = false,
+  installed: InstalledRows = {}
 ): NameEvidence {
   if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address)
-  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive)
+  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }
 }
