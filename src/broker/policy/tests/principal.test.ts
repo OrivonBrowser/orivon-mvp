@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { callerKeyFromSenderFrame, isReservedPrincipalKey } from '../origin.js'
 import { INTERNAL_PRINCIPALS, extensionPrincipal, integrationNetKey, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
 
 describe('parsePrincipal', () => {
@@ -92,17 +93,33 @@ describe('principalKind and siteOriginOf', () => {
 
 describe('INTERNAL_PRINCIPALS', () => {
   it('names the main-process callers that skip code grants, each a well-formed internal principal', () => {
-    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier'])
+    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords'])
     for (const principal of INTERNAL_PRINCIPALS) expect(principalKind(principal)).toBe('internal')
   })
 
   it('recognises exactly the listed ones', () => {
     expect(isInternalPrincipal('internal:browser')).toBe(true)
     expect(isInternalPrincipal('internal:verifier')).toBe(true)
+    expect(isInternalPrincipal('internal:passwords')).toBe(true)
     expect(isInternalPrincipal('internal:wallet')).toBe(false)
     expect(isInternalPrincipal('https://bisq.eth')).toBe(false)
     expect(isInternalPrincipal('integration:https://bisq.eth#verifier')).toBe(false)
     expect(isInternalPrincipal('internal:browser ')).toBe(false)
+    expect(isInternalPrincipal('internal:passwords ')).toBe(false)
+    expect(isInternalPrincipal('internal:Passwords')).toBe(false)
+  })
+
+  it('never speaks for the password code from a sender frame, a payload or an integration door', () => {
+    const key = 'internal:passwords'
+    expect(isReservedPrincipalKey(key)).toBe(true)
+    expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
+    expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()
+    expect(callerKeyFromSenderFrame({ url: key, origin: 'file://' })).toBeNull()
+    expect(callerKeyFromSenderFrame({ url: 'https://x.example/', origin: key })).toBeNull()
+    expect(integrationPrincipal(key, 'passwords')).toBeNull()
+    expect(integrationPrincipal('https://x.example', key)).toBeNull()
+    expect(parsePrincipal(`integration:${key}#passwords`)).toBeNull()
+    expect(parsePrincipal(`${key}#x`)).toBeNull()
   })
 })
 

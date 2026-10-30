@@ -6,7 +6,8 @@ import type { RegistryEdit } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { LOOPBACK, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const quiet = (): void => {}
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: quiet })
@@ -395,5 +396,40 @@ describe('a private session', () => {
     expect(session.change((entries) => setPrivateWindows(entries, 'https://site.example#mynode', false))).toEqual({ ok: false, reason: 'private-session' })
     expect(session.entries()).toBe(before)
     expect(session.privateSession).toBe(true)
+  })
+})
+
+describe('an integration that waits for the person to accept its publisher', () => {
+  it('reads as off, in every group and to every listener, whatever the person left it as, and is back as they left it once they accept', () => {
+    const { service } = profileWithNode()
+    const principal = integrationPrincipal(ORIGIN, DECLARED.id) as string
+    expect(order(service, 'network-node', 'IPFS_0_1')).toEqual(['builtin:ipfs-node', `${ORIGIN}#mynode`])
+    let heard = 0
+    service.onChange(() => { heard += 1 })
+    service.grants.put(grantFor(DECLARED, ORIGIN, { stopped: { reason: 'new-publisher', at: 1 } }))
+    expect(heard).toBe(1)
+    expect(order(service, 'network-node', 'IPFS_0_1')).toEqual(['builtin:ipfs-node'])
+    expect(service.entries().find((entry) => entry.principal === principal)?.state).toBe('off')
+    service.grants.put(grantFor(DECLARED, ORIGIN))
+    expect(heard).toBe(2)
+    expect(order(service, 'network-node', 'IPFS_0_1')).toEqual(['builtin:ipfs-node', `${ORIGIN}#mynode`])
+  })
+
+  it('keeps the person\'s own state on disk and answers the same rows while no record waits', () => {
+    const { userData, service } = profileWithNode()
+    const before = service.entries()
+    service.grants.put(grantFor(DECLARED, ORIGIN, { stopped: { reason: 'new-publisher', at: 1 } }))
+    expect(JSON.stringify(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8'))).not.toContain('"state":"off"')
+    service.grants.put(grantFor(DECLARED, ORIGIN))
+    expect(service.entries()).toEqual(before)
+  })
+
+  it('does not announce a record that changed for another reason', () => {
+    const { service } = profileWithNode()
+    service.grants.put(grantFor(DECLARED, ORIGIN))
+    let heard = 0
+    service.onChange(() => { heard += 1 })
+    service.grants.put(grantFor(DECLARED, ORIGIN, { grantedAt: 77 }))
+    expect(heard).toBe(0)
   })
 })

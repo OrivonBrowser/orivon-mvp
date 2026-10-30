@@ -45,7 +45,7 @@ import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
-import { softeningFromContext, softeningLookupFromContext } from '../consent/score-softening.js'
+import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
@@ -118,7 +118,9 @@ export const appInstallSubsystem: Subsystem = {
     forEachWebsiteSession((target) => { webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, GRANTED_ORIGIN_CSP_FILTER, () => true, grantedOriginCsp) })
     // A site whose high-risk rows are shown softened reads so on every one of these
     // (../consent/score-softening.ts): a developer override, or what its Web3 Score allows.
-    // reconsentPrompt/rollbackChoicePrompt take no level at all: neither is about a grant's breadth.
+    // reconsentPrompt/rollbackChoicePrompt take no level at all: neither is about a grant's breadth. capabilityPrompt reads
+    // the shield for a provider's warning only: the files it asks about have not been judged, so a Level 4 earned by the
+    // files pinned now softens nothing there (../consent/update-outcomes-prompt.ts).
     // The extensions disclosure (docs/planning/extensions-exploration.md), the same
     // shape ../consent/request-grant-subsystem.ts wires in.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
@@ -131,7 +133,7 @@ export const appInstallSubsystem: Subsystem = {
     const rateConnections = async (codes: readonly string[]): Promise<void> => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) }
     const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()), codeFacts, rateConnections)
     const reconsentPrompt = createReconsentPrompt()
-    const capabilityPrompt = createCapabilityPrompt(softeningFromContext(ctx, scoreLevelOverrideFor))
+    const capabilityPrompt = createCapabilityPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), scoreLevelOverrideFor)
     const rollbackChoicePrompt = createRollbackChoicePrompt()
     const outcomeDeps: UpdateOutcomeDeps = { broker, loader, consent, reconsentPrompt, capabilityPrompt, rollbackChoicePrompt }
     // An installed app whose name moved is offered, never installed unasked (ADR-0056).
@@ -160,7 +162,8 @@ export const appInstallSubsystem: Subsystem = {
         if ((await loader.pinFor(origin))?.content === undefined) return
         // The tab the person sees, so the question can be answered where it appears.
         const tab = ctx.openTabs?.on(origin)[0]
-        await installFromHint(installDeps, origin, origin, tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)), true)
+        const checked = await installFromHint(installDeps, origin, origin, tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)), true)
+        if (checked.outcome === 'rejected') console.warn(`[app-updates] the check of the open app ${origin} failed: ${checked.reason}`)
       },
       intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS
     })

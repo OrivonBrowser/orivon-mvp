@@ -39,6 +39,11 @@ export interface ComponentStart {
   readonly egress: boolean
   /** The libraries the site declares, by the id it declares them under (`lib.<name>@<semver>`); the component links those its glue imports. */
   readonly libraries?: Readonly<Record<string, ComponentLibrary>>
+  /**
+   * Set for a Worker that serves a run before any grant exists: its glue may name sockets and each one it opens is refused, so the
+   * component can be started and tested without reaching anything. A Worker with `egress` has the browser's sockets instead.
+   */
+  readonly offline?: boolean
 }
 
 export interface ComponentCall {

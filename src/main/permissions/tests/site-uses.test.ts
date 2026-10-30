@@ -122,6 +122,15 @@ describe('bringsRows', () => {
     ])
   })
 
+  it('names the first code of a declaration the site lets run for itself, and only of such a declaration', () => {
+    const price = { type: 'network-node', id: 'price', name: 'Price feed', codes: ['BTC_PRICE_0_1', 'BTC_NET_0_1'], entry: 'node.html', onTheFly: true } as const
+    const plain = { ...price, id: 'plain', name: 'Plain node', onTheFly: false } as const
+    expect(bringsRows(ORIGIN, [price, plain], new Set(), false)).toEqual([
+      { id: 'price', name: 'Price feed', typeWords: 'network node', addable: false, onTheFly: { code: 'BTC_PRICE_0_1' } },
+      { id: 'plain', name: 'Plain node', typeWords: 'network node', addable: false }
+    ])
+  })
+
   it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])

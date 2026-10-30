@@ -524,3 +524,21 @@ describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
     for (const bad of [{}, { removed: -1 }, { removed: 1.5 }, { removed: '3' }, null, 3, { ok: true }]) expect(isHostReplyValue('swarm-forget', bad), JSON.stringify(bad)).toBe(false)
   })
 })
+
+describe('isFromHost checkpoint-wanted', () => {
+  const wanted = { type: 'checkpoint-wanted', id: 3, network: 'sepolia' }
+
+  it.each(['sepolia', 'hoodi'])('accepts a question for %s', (network) => {
+    expect(isFromHost({ ...wanted, network })).toBe(true)
+  })
+
+  it.each([
+    ['mainnet, whose client is never given a checkpoint this way', { network: 'mainnet' }],
+    ['a network that is not one', { network: 'goerli' }],
+    ['no network', { network: undefined }],
+    ['an id that is not a count', { id: -1 }],
+    ['an id that is not a number', { id: '3' }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost({ ...wanted, ...fields })).toBe(false)
+  })
+})

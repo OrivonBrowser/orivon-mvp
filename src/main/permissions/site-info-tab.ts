@@ -4,9 +4,8 @@
 
 import { tabWebsitesTunnel } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
-import { shownAsBuiltIn } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
-import type { SiteTunnel } from './site-info.js'
+import type { SiteTunnel, ThirdPartyTunnelView, TunnelRemoved } from './site-info.js'
 
 /** What the popover calls the subject of a tab's tunnel, where it names a site's origin for a website. */
 export const THIS_TAB = 'This tab'
@@ -31,6 +30,10 @@ export interface TabTunnelFacts {
   readonly unreadableKind?: TunnelKind
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
+  /** The tunnel integration that is active, which a tab can take as a third tunnel; absent while none is. */
+  readonly integration?: ThirdPartyTunnelView
+  /** The tab chose the tunnel integration and none is active now: what it went through is gone. */
+  readonly removed?: TunnelRemoved
 }
 
 /**
@@ -42,19 +45,24 @@ export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean
   return tabWebsitesTunnel(choice, everywhere ? defaultKind : undefined, unreadableKind) ?? null
 }
 
-/** The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first. */
-export function tabTunnel (facts: TabTunnelFacts): SiteTunnel {
+/**
+ * The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first.
+ * `shown` is how a tunnel is named for the person: the tunnel integration reads as the built-in tunnel that carries it while none is active.
+ */
+export function tabTunnel (facts: TabTunnelFacts, shown: (kind: TunnelKind) => TunnelKind = (kind) => kind): SiteTunnel {
   const via = tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind)
   return {
-    via: via === null ? null : shownAsBuiltIn(via),
+    via: via === null ? null : shown(via),
     following: facts.choice === undefined,
     subject: 'tab',
     blocked: facts.blocked,
     notices: {},
     swarm: false,
     unreadable: facts.unreadable,
-    defaultKind: shownAsBuiltIn(facts.defaultKind),
+    defaultKind: shown(facts.defaultKind),
     proxy: facts.proxy,
+    ...(facts.integration === undefined ? {} : { integration: facts.integration }),
+    ...(facts.removed === undefined ? {} : { removed: facts.removed }),
     ...(facts.choice === undefined ? {} : { tabChoice: facts.choice })
   }
 }

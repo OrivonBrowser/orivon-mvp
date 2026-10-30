@@ -113,8 +113,8 @@ export type SiteInfoCommand =
   | { type: 'setCrossCheck'; on: boolean }
   /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
   | { type: 'openLoadOrder' }
-  /** The tunnel of a website or an installed app: Nym, the person's proxy, or none (null). Answers whether it was done, with the popup's info as it is after. */
-  | { type: 'setTunnel'; kind: 'nym' | 'socks5' | null }
+  /** The tunnel of a website or an installed app: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
+  | { type: 'setTunnel'; kind: 'nym' | 'socks5' | 'integration' | null }
   /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */
   | { type: 'setProxyAddress'; text: string }
   /** Whether a tunnel answers, as Settings' Test asks it: it names no address, main tests the one saved. Answers nothing in a window held to Nym. */
@@ -307,7 +307,7 @@ export function registerSiteInfoIpc (
         return
       }
       case 'setTunnel': {
-        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5') return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
+        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
         // A page whose tunnel is its session's (opened through an app's tunnel, or adopted into its session) does not choose here, whatever a popup asks.
         const before = withRoute(await controller.siteInfoFor(origin))
         const ok = before.tunnel?.fixed === undefined && await controller.setTunnel(origin, command.kind)

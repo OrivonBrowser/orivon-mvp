@@ -28,7 +28,9 @@ export interface ProvidedCallContext {
 export interface ComponentHostDeps {
   /** Starts a Worker that runs the runtime of integration-component.ts. */
   readonly createWorker: () => ComponentWorker
-  readonly start: Omit<ComponentStart, 'type' | 'role' | 'egress'>
+  readonly start: Omit<ComponentStart, 'type' | 'role' | 'egress' | 'offline'>
+  /** The Worker serves a run before any grant exists: it is told so, and the document, holding no network for it, refuses every socket it opens. */
+  readonly offline?: boolean
   /**
    * Whether the component's type holds its network now, asked of the browser at each Worker start and never remembered, so a Worker
    * started after the grant was taken back has no sockets. Absent, no Worker has any.
@@ -166,7 +168,7 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
       const holds = deps.net !== undefined && deps.egress !== undefined && await deps.egress().catch(() => false)
       if (!made.alive) return
       if (holds) made.net = deps.net?.()
-      worker.postMessage({ type: 'integration-component', role, ...deps.start, egress: holds })
+      worker.postMessage({ type: 'integration-component', role, ...deps.start, egress: holds, ...(deps.offline === true && !holds ? { offline: true } : {}) })
     }
     begin().catch((error: unknown) => { gone(String((error as Error)?.message ?? error), undefined) })
     return made

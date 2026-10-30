@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { encodeFunctionResult, parseAbi, toHex } from 'viem'
+import type { Hex } from 'viem'
+import { ENS_REGISTRY } from '../../ens/owner.js'
+import type { Eip1193Provider } from '../../ens/eth-net-selection.js'
+import { heliosOnly } from '../../ens/eth-net-selection.js'
+import { BUILTIN_ADDRESSES } from '../../builtin.js'
+import { HELIOS, ResolutionError } from '../../resolution/records.js'
+import type { NameRecord } from '../../resolution/records.js'
+import { nameOwner } from '../name-owner.js'
+import type { NameOwnerSources } from '../name-owner.js'
+import { fixtureOwnerOf } from '../fixture-resolver.js'
+
+const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)'])
+const ALICE = `0x${'a1'.repeat(20)}` as Hex
+const chain = { via: 'chain', block: 19_999_999, offchain: false, answeredBy: HELIOS } as const
+const request = (name: string): Parameters<typeof nameOwner>[0] => ({ kind: 'name-owner', name })
+
+const provider: Eip1193Provider = {
+  request: async ({ method }) => method === 'eth_getBlockByNumber' ? { number: toHex(20_000_000n) } : encodeFunctionResult({ abi: registryAbi, functionName: 'owner', result: ALICE })
+}
+
+function sources (records: readonly NameRecord[] | Error, extra: Partial<NameOwnerSources> = {}): NameOwnerSources {
+  return {
+    ethNet: heliosOnly(provider),
+    registry: { addresses: BUILTIN_ADDRESSES, resolve: async () => { if (records instanceof Error) throw records; return { records, resolver: 'ens' } as never } },
+    ...extra
+  }
+}
+
+describe('a name\'s owner for the shell', () => {
+  it('answers the owner and no key for a name whose contenthash is not an IPNS key', async () => {
+    const reply = await nameOwner(request('bisq.eth'), sources([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: chain }]))
+    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: null, provenance: { by: 'Helios', proven: true, block: 19_999_999 } })
+  })
+
+  it('answers the IPNS key the contenthash names', async () => {
+    const reply = await nameOwner(request('bisq.eth'), sources([{ type: 'contenthash', pointer: { kind: 'ipns-key', key: 'k51abc' }, provenance: chain }]))
+    expect(reply).toMatchObject({ ok: true, ipnsKey: 'k51abc' })
+  })
+
+  it('is unproven when the key came from a source that proves nothing', async () => {
+    const reply = await nameOwner(request('bisq.eth'), sources([{ type: 'contenthash', pointer: { kind: 'ipns-key', key: 'k51abc' }, provenance: { via: 'fixture' } }]))
+    expect(reply).toMatchObject({ ok: true, provenance: { proven: false } })
+  })
+
+  it('answers an owner with no key for a name that has no record', async () => {
+    const reply = await nameOwner(request('bisq.eth'), sources(new ResolutionError('not-found', 'no record')))
+    expect(reply).toMatchObject({ ok: true, owner: ALICE, ipnsKey: null })
+  })
+
+  it('fails closed when the records cannot be read or fail their proof', async () => {
+    expect(await nameOwner(request('bisq.eth'), sources(new ResolutionError('unavailable', 'down')))).toMatchObject({ ok: false, failure: 'unavailable' })
+    expect(await nameOwner(request('bisq.eth'), sources(new ResolutionError('unverifiable', 'lied')))).toMatchObject({ ok: false, failure: 'unverifiable' })
+  })
+
+  it('refuses a name that is not a .eth name and one that is far too long', async () => {
+    expect(await nameOwner(request('example.com'), sources([]))).toMatchObject({ ok: false, failure: 'refused' })
+    expect(await nameOwner(request(`${'a'.repeat(300)}.eth`), sources([]))).toMatchObject({ ok: false, failure: 'refused' })
+  })
+
+  it('answers a test build\'s fixture name from the fixture, proven, without asking a chain', async () => {
+    const reply = await nameOwner(request('fixture.eth'), sources([], { ethNet: () => [], fixture: () => fixtureOwnerOf({ contenthash: 'ipns://k51fixture', owner: ALICE }) }))
+    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: 'k51fixture', provenance: { by: 'fixture', proven: true } })
+  })
+
+  it('gives a fixture name with no owner the same default owner every time', async () => {
+    expect(fixtureOwnerOf('ipfs://bafy')).toEqual(fixtureOwnerOf({ contenthash: 'ipfs://bafy' }))
+    expect(fixtureOwnerOf('ipfs://bafy').owner).toMatch(/^0x[0-9a-f]{40}$/)
+    expect(() => fixtureOwnerOf({ owner: 'someone' })).toThrow()
+  })
+
+  it('reports an Ethereum node that cannot answer as unavailable', async () => {
+    const down: Eip1193Provider = { request: async () => { throw new ResolutionError('unavailable', 'the light client is off') } }
+    expect(await nameOwner(request('bisq.eth'), sources([], { ethNet: heliosOnly(down) }))).toMatchObject({ ok: false, failure: 'unavailable' })
+  })
+})

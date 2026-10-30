@@ -19,7 +19,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `egress-grant.ts` | `holdsEgress`: whether an installed integration may use the browser's sockets now (its type reaches the network, a row of it is on and its record holds the grant of that type), read at every call |
-| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`, and the SQLite library from [`../libraries/`](../libraries/README.md)); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
+| `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`, the SQLite library from [`../libraries/`](../libraries/README.md) and the built-in Account from [`../wallet/`](../wallet/README.md)); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
 | `migrate-load-order.ts` | brings the load order an older settings file held (`web3.loadOrder`, and `web3.ipfsSource` before it) into the registry's data-gathering rows at each start, and says when the key may leave the file |
@@ -28,17 +28,21 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
-| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide; whether a declaration closes a cycle |
-| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover; the check that a score provider answers in its format |
+| `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide, and that a code whose definer Orivon turned off is not defined again while that row is installed; whether a declaration closes a cycle |
+| `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover (a node against the standards its own site defines in the same install as well as the browser's); the check that a score provider answers in its format |
 | `component-checks.ts` | What an install proves of a component before anything is written: the module is the declared file, the glue beside it is jco's output that suspends the imports the host answers asynchronously, publishes every core module it compiles, and names no socket a type of this class is given |
-| `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a page it has to test, a page node or a data source that runs as a page (start it over the files just pinned, call it through its channel, end it). Electron-free; `../integration-host/node-hosting.ts` implements it |
-| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page node or page data source passes the tests of its codes through a host of its own |
+| `node-hosting.ts` | `NodeHosting`: what the install asks of the host of a node or data source it has to test, a page or a component (start it over the files just pinned, call it through its channel, end it), and the standards its codes are read from. Electron-free; `../integration-host/node-hosting.ts` implements it |
+| `item-checks.ts` | the checks of one declaration before the question: its provider answers, its feed parses, its search address works, its standard's module is the file declared and valid, its decoder passes its vectors, its page or component node, or page data source, passes the tests of its codes through a host of its own |
 | `install-prompt.ts` | the one question of an install: a row for each grant and each use, the facts shown (the score, the tests that passed, how well connected a node's content is), and the answer read back (nothing is added unless Add to browser was pressed) |
 | `restart-offer.ts` | the question after an install that added a resolver for a namespace this run does not route (Later, Restart now), and the restart when it is pressed |
 | `library-items.ts` | the two things a library declaration needs of an install: that the module it names is in the bundle, hashes to the declared hash and is WebAssembly (`checkLibrary`), and keeping it in the shared store once the bundle is pinned (`keepLibraries`). A library asks no question: it holds no grant and runs with its caller's |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
 | `integration-bundles.ts`, `bundle-folder.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is |
-| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, rows, record and the defined standard, and the bundle with the site's last integration |
+| `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, the grants on the code a standard defined, rows, record and the defined standard, then what its code kept in the IPFS node, and the bundle with the site's last integration |
+| `update-plan.ts`, `update-prompt.ts` | what the version a site's name leads to would do to the integrations installed from it (measured against the declaration the person accepted, with the install's refusals run again), and the question 'Update <name>?' that lists only what is new under the name it belongs to |
+| `update-apply.ts`, `update-kept.ts` | moves every installed integration of a site to the accepted version at once (check on the new files, stop the hosts, standards, bundle, grants, records, rows last), and remembers 'Keep the old version' for that version of that site (`integrations/update-kept.json`) |
+| `integration-updates.ts`, `publisher-reader.ts` | the standing look at the sites integrations came from: the publisher against the baseline recorded at the add (stop, `review`), then the offered version; `check`, `review`, `beforeInstall`; and the read of who publishes a site through the verifier |
+| `code-grant-plan.ts`, `item-run-checks.ts` | what the code-grant ledger is told about an integration's uses, and the checks each integration passes on its files before it is added or updated; both shared by the install and the update |
 | `restore-standards.ts` | at each start, reads the standards of the installed integrations again from their bundle into the live registry |
 | `install-entry-points.ts` | where an install starts: the typed address of 'Add from a site...' read as a site's origin, the one integration the popover adds, both refused first in a private window; the integrations a site added, which its Delete names and removes |
 | `revocation-feed.ts`, `revocation-store.ts`, `bundled-revocations.ts` | the daily fetch of the revocation list through the function it is handed, the profile's copy of the newest list (`integrations/revocations.json`) and the time of the last answer, and the list the build carries (`resources/integrations/revocations.json`) |
@@ -51,8 +55,12 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `catalogue-sheet-source.ts` | the candidates a sheet lists for a need (a code, or a record type), and what choosing one does (the install question of that site) |
 | `find-source-sheet.ts` | the sheet a 'Find one' on a 'no source yet' row of Loading opens: the sources the catalogues list for a record type as a pick-one list with 'Not now' last, or a notice when none is listed or the window is private |
 | `catalogue-subsystem.ts`, `catalogue-test-hook.ts` | starts the feeds and the service, publishes `ctx.catalogue`, and the dev-only hook `__orivonDevCatalogue` the end-to-end specs read the cache and a card's 'Find one' through |
+| `on-the-fly.ts` | `createOnTheFly`: the integrations a site marks `onTheFly` and runs for itself alone. What the sheet may offer (`offersFor`, only while the site has a page open and `checkDeclaration` passes), the remembered choice, the provider derived from it (`providersFor`, which hands a provider out only to the site's principal and its own on-the-fly integrations), the host's source and its checks before it starts (`prepare`), the end of a host with the site's last page, and what Delete and Clear data forget. No Electron |
+| `on-the-fly-choices.ts` | `createOnTheFlyChoices`: the remembered choices, by (origin, declaration id, declaration hash), in `integrations/on-the-fly.json`, or in memory only when the path is `null` (a private session) |
+| `on-the-fly-sheet-source.ts` | The entry the missing-provider sheet lists first and selected, "Use the site's own <name>", and what choosing it does |
+| `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
 
-**Tied to Electron?** Only `integrations-subsystem.ts` and `catalogue-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
+**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts` and `on-the-fly-subsystem.ts`, which publish into the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
 The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
@@ -64,7 +72,7 @@ The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integr
 [`src/standards/official/`](../../standards/official/) (the modules a row is registered for), [`src/standards/record-types/`](../../standards/record-types/) (the record types Loading lists even when no source gathers one) and
 [`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) with [`record-type-words.ts`](../../protocols/resolution/record-type-words.ts) beside it (the name of a record type), and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
-[`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them. The install plan reads the types of
+[`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them; the built-in Account's row and its health type from [`../wallet/`](../wallet/) (`builtins.ts`, `wallet-health.ts`), and nothing else of it. The install plan reads the types of
 [`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
 and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
@@ -173,7 +181,7 @@ read whose argument picks the party it reaches: a name lookup can be read at the
 reaches peers the argument chooses) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
 unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
-so a new official function is judged when it is added. The Ethereum read group counts as `free` on one condition: the calls an
+so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
 integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
 until that channel exists).
 
@@ -194,12 +202,17 @@ released. An answer that is not 'Add to browser' writes nothing and leaves no fi
 refused ('declared differently'), and so is a second bundle for a site whose installed integrations run from one.
 
 **Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
-failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. A standard that
-the integration defined leaves the live registry, and the bundle goes with the site's last non-built-in integration. Installs and removals share
-one queue, so a removal cannot run between the checks and the writes of an install.
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
+IPFS node is let go of after the row is unlisted and the grants are gone and before anything awaits again: until then a host can start on demand and pin, and
+with the row gone none can. A node that cannot be asked is logged and does not stop the removal: the partitions are named anew either way, so the same
+integration added again finds none of what it pinned. A standard that the integration
+defined takes the grants on its code with it, on any principal and on every profile and lower minor of the code, before its row goes, so a disk that
+refuses leaves the integration listed to be removed again; then it leaves the live registry, and the bundle goes with the site's last non-built-in
+integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
 
 **What an install does not yet cover.** A standard defined in the same install is not in the registry while the plan and the conformance of the
-code it defines are judged. The code grants other principals hold on a standard that is removed and then defined again differently are not dropped.
+code it defines are judged. The code grants other principals hold on a standard that is removed go with it, but a standard that Orivon turned off keeps them, so that a newer list can turn it
+back on: a new declaration of a code those grants cover (the same code, a lower or higher minor at MAJOR 1 or above, a profile) is refused ('revoked-code') while that row is installed and its definition is not in the live registry, and removing the row forgets the grants.
 
 **An entry point only chooses which site to ask.** `installFrom` and `addOne` read the address or the id they are given, refuse a private
 window before anything else, and hand the install a request; the plan, the checks, the one question and the writes are the
@@ -221,3 +234,16 @@ schedule of a second when `ORIVON_TEST_REVOCATIONS_URL` names one, and nothing w
 fetch it did not set up. The variable is one of the markers `check:dev-grant-absent` looks for in an ordinary build.
 
 **A catalogue feed is read ahead of any need, by content identifier, and matched here.** `catalogue-feeds.ts` fetches the file a catalogue row names a while after start and when the rows change, keeps it as `integrations/feeds/<cid>.json`, and a need is answered from those files, so nothing is asked of a publisher when a site needs something. A feed at an IPNS key, a web address or an ENS name is refused where a site offers the catalogue (`provider-checks.ts`) and again where the row is read, because each can say something else tomorrow. A private session keeps nothing on disk and has no rows. The sheet names a catalogue by the registry row's name, never the feed's own word for itself, so a feed cannot pass for another catalogue. `ctx.catalogue.findOne(code)` opens the same sheet for a code alone; a Health card's 'Find one' calls it. An entry at `ipfs://<cid>` is matched and not offered, because adding a site reads a manifest at an https origin. Design: [`catalogue-feed.md`](../../../docs/architecture/catalogue-feed.md).
+
+**A stopped integration is off in the service, like a revoked one.** While an integration's record holds `stopped` (its site's
+publisher changed, or none was recorded), `IntegrationsService.entries()` reads its rows as off, so the router, the registry's providers, the launch
+of Background execution and the install of its host all skip it with no check of their own, and `builtin-health.ts` reports it as
+needing the person's OK. Review clears the stop only with a proven read of the publisher taken at that moment, and the person's answer.
+The baseline it is compared with is `publisher` in the record, written by `install-runner.ts` from `publisher-reader.ts` and by nothing else.
+
+**An update moves the site's integrations together, and measures against what was accepted.** `update-plan.ts` compares each installed
+integration's snapshot with the offered declaration (`integrationWideningFrom`), never with the site's pin. The question is asked outside
+the queue of installs and removals; the press is applied inside it, after the plan is read again and found to be the same version
+(`integration-updates.ts`). An install that needs files the installed integrations run another version of asks the same update first.
+`update-apply.ts` fetches and checks the new files before anything stops or is written, and pins the bundle before the records move.
+In this build an update that moves an integration which runs as a page is refused whole: its tests run through a host over the pinned bundle, and an update pins the new files only after its checks pass.

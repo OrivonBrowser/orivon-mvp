@@ -21,7 +21,7 @@ class FakeWorker implements ComponentWorker {
 
 const settled = async (): Promise<void> => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve() }
 
-function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, network: { egress?: () => Promise<boolean>, net?: () => NetSession } = {}): {
+function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, network: { egress?: () => Promise<boolean>, net?: () => NetSession, offline?: boolean } = {}): {
   workers: FakeWorker[]
   host: ReturnType<typeof createComponentHost>
   context: (overrides?: Partial<ProvidedCallContext>) => ProvidedCallContext
@@ -363,6 +363,22 @@ describe('a component that holds the network', () => {
     host.call('C', 'add', [1, 1], context()).catch(() => undefined)
     await settled()
     expect(workers[0]!.posted[0]).toMatchObject({ egress: false })
+  })
+
+  it('tells a Worker of a run before any grant exists that it is offline, and a Worker that holds the network that it is not', async () => {
+    const offline = rig(undefined, { offline: true })
+    offline.host.call('C', 'add', [1, 1], offline.context()).catch(() => undefined)
+    await settled()
+    expect(offline.workers[0]!.posted[0]).toMatchObject({ type: 'integration-component', egress: false, offline: true })
+    const granted = rig(undefined, { offline: true, egress: async () => true, net: () => fakeSession() })
+    granted.host.call('C', 'add', [1, 1], granted.context()).catch(() => undefined)
+    await settled()
+    expect(granted.workers[0]!.posted[0]).toMatchObject({ egress: true })
+    expect(granted.workers[0]!.posted[0]).not.toHaveProperty('offline')
+    const ordinary = rig()
+    ordinary.host.call('C', 'add', [1, 1], ordinary.context()).catch(() => undefined)
+    await settled()
+    expect(ordinary.workers[0]!.posted[0]).not.toHaveProperty('offline')
   })
 
   it('starts socketless when the question cannot be answered', async () => {

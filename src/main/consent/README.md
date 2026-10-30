@@ -7,7 +7,7 @@
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
 (`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
 group, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
-turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; `code-grant-facts.ts`
+turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; a question from an app's forked child is drawn in the site's own tab (`hidden-page-caller.ts`, wired by `hidden-page-wiring.ts`); `code-grant-facts.ts`
 reads the module, provider and connection level each row names from the standards, and `connectionsRefresherOf` asks the score providers about those providers first, so every question that draws the connection line (this one, the first visit's, and the restore of an archive's code grants in `../web3site-data/import-site.ts`) draws a settled level; the Uses page of the site-info popover names a provider and draws no level. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `missing-provider-sheet.ts` is what follows an Allow
 for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
 (Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer; `missing-provider-wiring.ts` builds that sheet over the facts of the running browser, for `code-grant-subsystem.ts` and for a card's 'Find one'. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
@@ -15,7 +15,7 @@ shows a high one as medium; `score-softening.ts` answers, per site, whether that
 Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
-become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
+become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
 a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
@@ -44,7 +44,7 @@ an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-le
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only) and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor` and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -72,6 +72,18 @@ and, when the caller asks for it, the badge the question panel draws beside the 
 `shownGrantRisk` is the risk a row is drawn with, and the chip and the double press of a question read it. Nothing in the broker reads it. The wording still decides which row carries
 the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
 
+**An update that asks for more is asked about what the person holds or has not refused, and a refusal stays refused.**
+`../../loader/update-route.ts` hands `update-outcomes.ts` the declared set without a kind the person switched off or denied
+and holds nothing of; the question lists those kinds (the ones already allowed in full marked, so the new row stands out), an
+Allow grants those and retires the refusal of those, and every other refusal stands. `app.requestGrant` writes the refusal of a
+pressed Deny into the same record (`request-grant.ts`; Escape, a withdrawn question and a page that left write nothing), so a
+page that loops on it meets a closed door; the site-info switch turns the capability on again and retires the refusal. A Deny of
+more than is held keeps what is held: the held patterns still resolve true with no question, the wider ones false, and turning
+the capability off then on gives the whole declared set. The update
+question carries the risk chip and asks for a second press on Allow when a row is high or severe, as `app.requestGrant`'s does.
+It is about files nobody has judged, so a Level 4 the shield shows for the files pinned now softens nothing there and draws no
+badge; a provider's warning about the site still leads it, and only a developer's override of the site's level softens.
+
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
 only; the list it renders is computed in none of the wording files.** The extensions disclosure
 (`docs/planning/extensions-exploration.md`) needs `ctx.extensions` and a manifest read off disk
@@ -95,6 +107,14 @@ that names none (an update found in the background) asks in the tab in front.
 `../../broker/transport/ipc.ts` and `../install/manifest-hint.ts` build the closures independently, at
 the two places an Electron sender frame actually exists, rather than sharing one Electron-typed
 helper across a boundary neither side should depend on.
+
+**An app's forked child asks in the site's own tab, and in none when the site has none.** A child runs in a hidden page of its own (`../children/child-host.ts`), so the
+`contents()` of its caller is no tab and `askQuestion` would draw the question in the tab in front, which may be another site's, with the
+keyboard taken. `hidden-page-caller.ts`'s `inSiteTab` replaces such a caller with a caller for a live tab of the site the child runs for (the one in front first,
+`ctx.openTabs`), built by `hidden-page-wiring.ts`, before the question is watched: `code-grant-request.ts` does it for `orivon.use` and
+`request-grant-subsystem.ts` for `app.requestGrant`. The question is then drawn in that tab, waits for it when another tab is in front, and ends with that
+tab's page, as a page's own question does. With no tab of the site open nothing is drawn: `orivon.use` rejects `closed` and `app.requestGrant` resolves false. Only a child host is
+replaced: another page that is not a tab keeps asking in the tab in front, as a caller that names none does.
 
 **The tab's page is held while its question is open, and the question can be withdrawn.** A page
 that navigated away, redirected itself or opened a window while the question about it was up would
@@ -243,5 +263,5 @@ asked for each such code, in turn: Cancel (or a way out) ends the rest, Continue
 describes is not asked about (there is no module title to name, and the allow recorded nothing for it).
 A private window (a private session) lists no Explore entry, because nothing found there could be added; with nothing else to choose between,
 the sheet is a notice that says `Integrations cannot be added in a private window.` Other ways out arrive as `SheetEntrySource`s, which the
-sheet lists above Explore (the catalogue's candidates, in [`../integrations/catalogue-sheet-source.ts`](../integrations/catalogue-sheet-source.ts), a site's own copy): a source that throws offers nothing, an entry's `choose` is told the asking tab's origin (`SheetChoice`), an entry cannot take the
+sheet lists above Explore (the catalogue's candidates, in [`../integrations/catalogue-sheet-source.ts`](../integrations/catalogue-sheet-source.ts), and a site's own copy, in [`../integrations/on-the-fly-sheet-source.ts`](../integrations/on-the-fly-sheet-source.ts), which is listed first and `preselected`, so Not now is not the choice the sheet opens on; a private window lists it too): a source that throws offers nothing, an entry's `choose` is told the asking tab's origin (`SheetChoice`), an entry cannot take the
 place of Explore or Not now, and the list always leaves room for both. `open` is the same sheet for a code alone, asked in the tab in front.

@@ -207,7 +207,9 @@ through `uses` are made on the integration's own behalf, never for a call anothe
 `wasi:sockets` inside the Worker, and each call becomes a `component-net` message that `integration-component-net.ts` answers in
 the host document over the browser's sockets for the integration. The Worker is given a binding only when it was started
 `egress`, a flag the document sets from what the browser says at that start (`integration-component-host.ts`'s `egress`), so a
-Worker started after a take-back is socketless and its glue naming sockets is refused. A read is one request for at most 64 KiB
+Worker started after a take-back is socketless and its glue naming sockets is refused. A Worker for a run before any grant exists
+(an install testing a network node) is started `offline` instead: its glue may name sockets so the component can be started and
+tried, and the document, holding no network for it, answers every request `denied`. A read is one request for at most 64 KiB
 and a write one request of at most 64 KiB: bytes travel as messages between the Worker and its document, never on the host's
 channel of calls, and the document tells the browser a byte was consumed only when a read hands it over, so the broker's credit
 window still bounds what is buffered. The Worker is untrusted, so the document checks every request, names a socket by a number

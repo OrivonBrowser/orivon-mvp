@@ -1,0 +1,309 @@
+// The built-in wallet's recovery phrases, sealed by the OS keyring and kept in <userData>/wallet/keystore.json.
+// Electron-free: the keyring comes in as a SafeStorageLike. README.md's Design notes say why each rule below holds.
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { canonicalPhrase, newPhrase } from '../../wallet/keys/mnemonic.js'
+import type { EntropyBits } from '../../wallet/keys/mnemonic.js'
+import { hasRealKeyring } from '../keyring/seed-store.js'
+import type { SafeStorageLike } from '../keyring/seed-store.js'
+
+export const KEYSTORE_FILE = 'keystore.json'
+/** What an unusable keystore is renamed to, followed by a time and random digits: a copy of a keystore is a reason this is not a first start. */
+export const ASIDE_PREFIX = `${KEYSTORE_FILE}.unreadable-`
+export const MAX_ACCOUNTS = 64
+const FILE_VERSION = 1
+const MAX_FILE_BYTES = 1024 * 1024
+const MAX_LABEL = 100
+const WORD_COUNTS: readonly number[] = [12, 15, 18, 21, 24]
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
+
+/** What the file keeps of one account. `sealed` is the phrase under the keyring, base64. */
+interface StoredAccount {
+  readonly id: string
+  readonly label: string
+  readonly createdAt: number
+  readonly words: number
+  readonly backedUp: boolean
+  readonly sealed: string
+}
+
+/** An account as this process holds it: sealed on disk, or, with no `sealed`, a phrase that lives in memory until the process ends. */
+type Held = Omit<StoredAccount, 'sealed'> & { readonly sealed?: string, readonly phrase?: string }
+
+/** What a caller may know of an account: never the seal and never the phrase. */
+export interface KeystoreAccountInfo {
+  readonly id: string
+  readonly label: string
+  readonly createdAt: number
+  readonly words: number
+  readonly backedUp: boolean
+  /** The keyring would not open it the last time it was asked. */
+  readonly locked: boolean
+  /** Kept in the file; false for an account that lives in memory until the process ends. */
+  readonly persisted: boolean
+}
+
+/** What opening found: nothing yet, a keystore, a keystore that was unusable and is now beside itself, or one it could not read and left alone. */
+export type KeystoreOpening = 'private' | 'first-start' | 'existing' | 'set-aside' | 'unreadable'
+
+export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'invalid-phrase' | 'invalid-label' | 'not-saved'
+export type CreateResult = { readonly ok: true, readonly account: KeystoreAccountInfo } | { readonly ok: false, readonly reason: KeystoreRefusal }
+export type PhraseResult = { readonly ok: true, readonly phrase: string } | { readonly ok: false, readonly reason: 'private-session' | 'unknown-account' | 'locked' }
+
+export interface KeystoreOptions {
+  /** `<userData>/wallet`. */
+  readonly dir: string
+  readonly storage: SafeStorageLike
+  /** A private runtime creates and imports nothing and copies no key material into its directory: it refuses every change. Signing there from the opening profile's keystore is the signer package's, so until then it reads no file and reveals nothing. */
+  readonly privateSession: boolean
+  readonly platform?: NodeJS.Platform
+  readonly log?: (message: string) => void
+  readonly now?: () => number
+  readonly newId?: () => string
+  readonly newPhrase?: (bits: EntropyBits) => string
+}
+
+function isStored (value: unknown): value is StoredAccount {
+  if (typeof value !== 'object' || value === null) return false
+  const account = value as Record<string, unknown>
+  return typeof account['id'] === 'string' && account['id'] !== '' && account['id'].length <= 64 &&
+    typeof account['label'] === 'string' && account['label'].length <= MAX_LABEL &&
+    typeof account['createdAt'] === 'number' && Number.isFinite(account['createdAt']) &&
+    typeof account['words'] === 'number' && WORD_COUNTS.includes(account['words']) &&
+    typeof account['backedUp'] === 'boolean' &&
+    typeof account['sealed'] === 'string' && account['sealed'] !== ''
+}
+
+/** The accounts of a keystore file's text, or undefined when the text is not a keystore of this version. */
+function parseKeystore (text: string): StoredAccount[] | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  const { version, accounts } = parsed as { version?: unknown, accounts?: unknown }
+  if (version !== FILE_VERSION || !Array.isArray(accounts) || accounts.length > MAX_ACCOUNTS) return undefined
+  const stored: StoredAccount[] = []
+  for (const account of accounts) {
+    if (!isStored(account)) return undefined
+    stored.push({ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed })
+  }
+  return new Set(stored.map((account) => account.id)).size === stored.length ? stored : undefined
+}
+
+const validLabel = (label: unknown): label is string => typeof label === 'string' && label.trim() !== '' && label.length <= MAX_LABEL && !CONTROL_CHARACTERS.test(label)
+
+export class Keystore {
+  readonly #options: KeystoreOptions
+  readonly #path: string
+  readonly #listeners = new Set<() => void>()
+  readonly #locked = new Set<string>()
+  #opening: Promise<KeystoreOpening> | undefined
+  #held: readonly Held[] = []
+  /** Every change to the file or to the accounts goes through this chain, one after another. */
+  #queue: Promise<unknown> = Promise.resolve()
+
+  constructor (options: KeystoreOptions) {
+    this.#options = options
+    this.#path = join(options.dir, KEYSTORE_FILE)
+  }
+
+  /** Reads the file once. Idempotent. */
+  async open (): Promise<KeystoreOpening> {
+    this.#opening ??= Promise.resolve(this.#read())
+    return await this.#opening
+  }
+
+  list (): readonly KeystoreAccountInfo[] {
+    return this.#held.map((account) => ({
+      id: account.id,
+      label: account.label,
+      createdAt: account.createdAt,
+      words: account.words,
+      backedUp: account.backedUp,
+      locked: this.#locked.has(account.id),
+      persisted: account.sealed !== undefined
+    }))
+  }
+
+  onChange (listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
+  }
+
+  /** Whether a real OS keyring is behind the storage now. Asked after the app is ready: before it Electron names no backend. */
+  async hasKeyring (): Promise<boolean> {
+    if (this.#options.privateSession) return false
+    try {
+      return await this.#options.storage.isAsyncEncryptionAvailable() && hasRealKeyring(this.#options.storage, this.#options.platform)
+    } catch (error) {
+      this.#log(`[wallet] the keyring could not be asked: ${String(error)}`)
+      return false
+    }
+  }
+
+  async create (input: { readonly label: string, readonly bits?: EntropyBits }): Promise<CreateResult> {
+    return await this.#serialized(async () => {
+      if (this.#options.privateSession) return refused('private-session')
+      if (!validLabel(input.label)) return refused('invalid-label')
+      const state = await this.open()
+      if (state === 'unreadable') return refused('unreadable-file')
+      if (this.#held.length >= MAX_ACCOUNTS) return refused('too-many')
+      if (!await this.hasKeyring()) return refused('no-keyring')
+      return await this.#add((this.#options.newPhrase ?? newPhrase)(input.bits ?? 128), input.label, true)
+    })
+  }
+
+  /** Keeps `phrase`. With no keyring, an unreadable file, or `memoryOnly`, the account lives in memory until the process ends and `persisted` says false. */
+  async importPhrase (input: { readonly phrase: string, readonly label: string, readonly memoryOnly?: boolean }): Promise<CreateResult> {
+    return await this.#serialized(async () => {
+      if (this.#options.privateSession) return refused('private-session')
+      const phrase = canonicalPhrase(input.phrase)
+      if (phrase === null) return refused('invalid-phrase')
+      if (!validLabel(input.label)) return refused('invalid-label')
+      const state = await this.open()
+      if (this.#held.length >= MAX_ACCOUNTS) return refused('too-many')
+      const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
+      return await this.#add(phrase, input.label, persist)
+    })
+  }
+
+  /** The phrase of an account, opened with the keyring. A seal the keyring will not open marks the account locked and changes nothing on disk. */
+  async phraseOf (id: string): Promise<PhraseResult> {
+    if (this.#options.privateSession) return { ok: false, reason: 'private-session' }
+    await this.open()
+    const account = this.#held.find((each) => each.id === id)
+    if (account === undefined) return { ok: false, reason: 'unknown-account' }
+    if (account.sealed === undefined) return { ok: true, phrase: account.phrase ?? '' }
+
+    let opened: { shouldReEncrypt: boolean, result: string }
+    try {
+      opened = await this.#options.storage.decryptStringAsync(Buffer.from(account.sealed, 'base64'))
+    } catch (error) {
+      this.#log(`[wallet] an account could not be opened: ${String(error)}`)
+      return this.#lock(id)
+    }
+    const phrase = canonicalPhrase(opened.result)
+    if (phrase === null || phrase !== opened.result) {
+      this.#log('[wallet] an account opened to something that is not a recovery phrase')
+      return this.#lock(id)
+    }
+    if (this.#locked.delete(id)) this.#announce()
+    if (opened.shouldReEncrypt) await this.#serialized(async () => { await this.#reseal(id, phrase) })
+    return { ok: true, phrase }
+  }
+
+  #lock (id: string): PhraseResult {
+    if (!this.#locked.has(id)) {
+      this.#locked.add(id)
+      this.#announce()
+    }
+    return { ok: false, reason: 'locked' }
+  }
+
+  /** Seals `phrase` anew under the keyring's current key. Skipped when the account is gone or the keyring is not there. */
+  async #reseal (id: string, phrase: string): Promise<void> {
+    try {
+      const account = this.#held.find((each) => each.id === id)
+      if (account?.sealed === undefined || !await this.hasKeyring()) return
+      const sealed = (await this.#options.storage.encryptStringAsync(phrase)).toString('base64')
+      const next = this.#held.map((each) => each.id === id ? { ...each, sealed } : each)
+      this.#write(next)
+      this.#held = next
+    } catch (error) {
+      this.#log(`[wallet] an account could not be sealed under the rotated key: ${String(error)}`)
+    }
+  }
+
+  async #add (phrase: string, label: string, persist: boolean): Promise<CreateResult> {
+    const base = { id: (this.#options.newId ?? randomUUID)(), label: label.trim(), createdAt: (this.#options.now ?? Date.now)(), words: phrase.split(' ').length, backedUp: false }
+    let held: Held = { ...base, phrase }
+    let next = [...this.#held, held]
+    if (persist) {
+      try {
+        held = { ...base, sealed: (await this.#options.storage.encryptStringAsync(phrase)).toString('base64') }
+        next = [...this.#held, held]
+        this.#write(next)
+      } catch (error) {
+        this.#log(`[wallet] an account could not be kept: ${String(error)}`)
+        return refused('not-saved')
+      }
+    }
+    this.#held = next
+    this.#announce()
+    return { ok: true, account: this.list().find((account) => account.id === base.id) as KeystoreAccountInfo }
+  }
+
+  /** Writes every sealed account of `next`, each as it is now held, whole and atomically. */
+  #write (next: readonly Held[]): void {
+    const accounts = next.flatMap((account): StoredAccount[] => account.sealed === undefined
+      ? []
+      : [{ id: account.id, label: account.label, createdAt: account.createdAt, words: account.words, backedUp: account.backedUp, sealed: account.sealed }])
+    mkdirSync(this.#options.dir, { recursive: true, mode: 0o700 })
+    writeFileAtomic(this.#path, JSON.stringify({ version: FILE_VERSION, accounts }), 0o600)
+  }
+
+  async #serialized<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(job, job)
+    this.#queue = run.then(() => undefined, () => undefined)
+    return await run
+  }
+
+  #read (): KeystoreOpening {
+    if (this.#options.privateSession) return 'private'
+    let text: string
+    try {
+      if (statSync(this.#path).size > MAX_FILE_BYTES) return this.#setAside()
+      text = readFileSync(this.#path, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return this.#hasAside() ? 'set-aside' : 'first-start'
+      this.#log(`[wallet] the keystore could not be read and is left as it is: ${String(error)}`)
+      return 'unreadable'
+    }
+    const accounts = parseKeystore(text)
+    if (accounts === undefined) return this.#setAside()
+    this.#held = accounts
+    return 'existing'
+  }
+
+  #hasAside (): boolean {
+    try {
+      return readdirSync(this.#options.dir).some((name) => name.startsWith(ASIDE_PREFIX))
+    } catch {
+      return false
+    }
+  }
+
+  /** An unusable keystore is renamed, never deleted and never written over. */
+  #setAside (): KeystoreOpening {
+    const name = `${ASIDE_PREFIX}${String((this.#options.now ?? Date.now)())}-${randomBytes(4).toString('hex')}`
+    try {
+      renameSync(this.#path, join(this.#options.dir, name))
+      this.#log(`[wallet] the keystore is not one this build can read; it was moved to ${name}`)
+      return 'set-aside'
+    } catch (error) {
+      this.#log(`[wallet] the keystore is not usable and could not be moved aside, so it is left as it is: ${String(error)}`)
+      return 'unreadable'
+    }
+  }
+
+  #announce (): void {
+    for (const listener of [...this.#listeners]) {
+      try {
+        listener()
+      } catch (error) {
+        this.#log(`[wallet] a listener failed: ${String(error)}`)
+      }
+    }
+  }
+
+  #log (message: string): void {
+    (this.#options.log ?? ((line: string) => { console.warn(line) }))(message)
+  }
+}
+
+const refused = (reason: KeystoreRefusal): { readonly ok: false, readonly reason: KeystoreRefusal } => ({ ok: false, reason })

@@ -18,6 +18,23 @@ async function started (egress = true): Promise<ReturnType<typeof echoFarEnd>> {
   return far
 }
 
+describe.skipIf(!hasJspi)('the committed network component, in a Worker of a run before any grant exists', () => {
+  it('starts although its glue names sockets, and sees every socket it opens refused by the document', async () => {
+    const far = echoFarEnd()
+    void runIntegrationComponent({ ...echoStart(false), offline: true }, far.parent, echoDeps())
+    await far.waitFor('component-ready')
+    far.bridge.refuse = Object.assign(new Error('x'), { code: 'denied' })
+    expect(textOf(await far.call('probe', [text('93.184.216.34'), integer(80)]))).toBe('PermissionDenied')
+    expect(far.bridge.sockets).toEqual([])
+  })
+
+  it('is still refused its glue when it asks for wasi:http', async () => {
+    const far = echoFarEnd()
+    void runIntegrationComponent({ ...echoStart(false), offline: true }, far.parent, echoDeps((glue) => `${glue}\n// import 'wasi:http/outgoing-handler'`))
+    expect(await far.waitFor('component-failed')).toMatchObject({ type: 'component-failed' })
+  })
+})
+
 describe.skipIf(!hasJspi)('the committed network component, in the Worker with the browser\'s sockets', () => {
   it('connects through the browser and echoes bytes: wasi:sockets reaches a socket of the host document', async () => {
     const far = await started()

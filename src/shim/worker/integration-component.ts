@@ -49,14 +49,15 @@ export function failureOf (error: unknown): ComponentFailure {
 
 async function prepare (start: ComponentStart, deps: IntegrationComponentDeps, uses: (call: ComponentUsesCall) => Promise<ComponentOutcome>, net: NetCall): Promise<Record<string, unknown>> {
   const text = await deps.fetchText(start.glue)
-  const refusal = glueRefusal(text, { egress: start.egress })
+  const sockets = start.egress || start.offline === true
+  const refusal = glueRefusal(text, { egress: sockets })
   if (refusal !== null) throw new Error(refusal)
   const unmarked = unmarkedAsyncImports(text, true)
   if (unmarked.length > 0) throw new Error(`its glue lowers ${unmarked.join(', ')} synchronously, and this host answers them asynchronously`)
   const instantiate = await deps.loadGlue(start.glue, text)
   const host = componentImports({
     fs: deps.fs,
-    sockets: start.egress ? createSocketBinding(net) : false,
+    sockets: sockets ? createSocketBinding(net) : false,
     preopens: { '/': VIRTUAL_ROOT },
     args: [],
     env: {},

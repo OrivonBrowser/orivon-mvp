@@ -19,6 +19,14 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
   return { name: 'permissions confirmed for loading from its server', run: forget }
 }
 
+/**
+ * The step that forgets the integrations the site was let run for itself: the choice, its host (stopped, its exit awaited and its session cleared, so what it
+ * stored is gone) and the code grants it held. `forget` is the service's own. Runs before the site's storage and after its grants.
+ */
+export function onTheFlyStep (forget: (origin: string) => Promise<void> | void): DeleteStep {
+  return { name: 'integrations it ran for itself', run: forget }
+}
+
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes. */
   readonly providedBy: (origin: string) => ReadonlyArray<{ readonly id: string }>

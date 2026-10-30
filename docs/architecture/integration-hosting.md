@@ -19,7 +19,9 @@ of its own. The session is named by the declaration, `persist:integration-<64 he
 `<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
 browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
 channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
-integration is added, and each host of the origin reads it, read-only, at the hash the person accepted.
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
 
 A host:
 
@@ -308,8 +310,13 @@ the practice tests. The component has no listener and no datagram socket at any 
 makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there.
-In this build a site's component node installs only through the test build's install seam: the install gate refuses it until its
-conformance vectors run through the component runner.
+An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
+but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
+reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
+reads as `PermissionDenied`. Glue that names `wasi:http` is refused there as everywhere. The vectors of the node's codes go through
+the host's channel, so a vector that expects an answer from the network fails the node unless the author marked it `live`, which an
+install skips. The host is ended and its storage cleared before the install goes on, and a component that fails a vector is never
+added.
 
 A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
