@@ -240,8 +240,8 @@ rated" otherwise).
   signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
-  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request ("the load of
-  bisq.eth") have a bucket of the same size for each principal, request and code; one that serves none is not
+  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
   metered.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
   without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
@@ -302,6 +302,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
 your Ethereum node...".
@@ -317,8 +318,8 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
 provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
-IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` itself, with a core
-provider no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
+IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
+providers no integration can stand in for. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
 that tunnel.
 
@@ -341,6 +342,19 @@ that tunnel.
 - **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
   and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
   never asked, whatever order the person chose.
+- **`DATA_GATHERING_0_1.fetch`** reads one file of the content a record names. The page gives the record's type (`ipfs`,
+  `bzz`, `arw` or `magnet`: the module's enum, so `https`, `http` and `ddoc` are `invalid` before anything is asked), its value
+  and optionally a path and a limit of at most 4 MiB. The verifier host parses the value into a pointer that fixes its content
+  (a content id, a 64-character Swarm reference or Swarm content id, a 43-character Arweave transaction id, an info-hash bare or in a
+  magnet link, of which only the hash is kept) and refuses a mutable address (an IPNS name, a DNSLink domain, a Swarm feed) before any
+  row is asked, so a page cannot make the browser look up a name it chose. It then walks the person's rows for the type as a load of a
+  name does, in a profile space of the page's own and never in the space of a site that loaded the same record, with these differences: only a row whose content the
+  core could check against the record answers; a row set to Ask is not offered, since a page cannot raise a load question; and
+  a yes the person gave a site's own load is not used up. The calls the walk makes to a source that runs as a page are on behalf of
+  `fetch for <host>`, the page's site, so they are metered for that page alone. The answer is the bytes, a content type when the
+  source typed a path with no extension, and the identity the page supplied; it names no source, because a page that could tell
+  a built-in source from an installed one would learn which sources the person installed. A failed check, a source that said it loaded
+  other content and a row that could not be reached are all `unavailable`.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
