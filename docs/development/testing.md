@@ -250,6 +250,9 @@ A spec that needs a USB HID device makes one with
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
 its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
 
+A spec that needs a real chain uses a devnet from [`test/support/devnets/`](../../test/support/devnets/README.md): a
+short-lived Docker container, opt-in with `ORIVON_DEVNETS=1`, skipped with the reason in its name otherwise.
+
 **They run automatically.** `npm run test:e2e` runs every `test/**/*.test.ts` outside `test/apps/` under
 `test/vitest.e2e.config.ts`, and `.github/workflows/ci.yml`'s `e2e` job runs it on every push and
 pull request (see section How to run above).
