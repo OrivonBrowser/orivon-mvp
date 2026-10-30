@@ -111,7 +111,7 @@ describe('reasonText', () => {
     expect(reasonText('no-provider', context)).toMatch(/No Web3 Score provider is chosen/)
     expect(reasonText('other-home', { ...context, newDomain: 'other.eth' })).toMatch(/names other\.eth as its home/)
     expect(reasonText('other-home', context)).toMatch(/names no home/)
-    expect(reasonText('not-newer', context)).toBe('This version is not newer than the one kept offline.')
+    expect(reasonText('not-newer', context)).toBe('Its version number is not higher than the one kept offline.')
   })
 
   it('names the shown name an evaluation does not list', () => {

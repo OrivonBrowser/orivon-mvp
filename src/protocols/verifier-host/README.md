@@ -136,6 +136,13 @@ keeps for the partition and host and uses for `SITE_TTL_MS` (2 minutes), so in t
 newer version once the entry is mounted again (after those 2 minutes, in the stale window or after a drop for room), and after a page
 load of the same site in another tab, which replaces the entry. The Swarm gatherer is the one that sets it ([`../swarm/README.md`](../swarm/README.md)).
 
+**A check of whether a name moved proves the name again.** What the host keeps for a page's requests (`SITE_TTL_MS`, then the stale window) cannot say whether
+the name moved, so a `mount` request that carries `latest` goes to `Sites.proveNow`, which re-proves the name under the choice the request carries (an
+installed app's check is held to the record it came from) and joins a mount already running. It asks one name at a time (a round of checks holds one mount
+slot, so a page load never waits behind it), and a name that has just failed is not asked again until its retry delay has passed. A re-prove that lands on
+other bytes than the open document came from is answered, and kept apart as `moved`, as `Sites.latest` answers it: it never swaps files under a page that is
+open. A `mount` request without `latest` is `Sites.latest`, which answers from what is kept. The reads that follow a check, which name the root it found, are served from what the check proved (`Sites.held`, `moved` included), so the manifest and the files of the release come from the proof and not from the page's mount.
+
 **Swarm chunks are hashed on a few worker threads, and in the host's own thread when they cannot be.** The hash of a 4 KB chunk is about
 0.7 ms, so the 2,191 chunks of an 8.9 MB page are 1.9 to 2.3 s of work, and on the host's one thread no other protocol is served while
 it runs. [`chunk-check-pool.ts`](chunk-check-pool.ts) answers what `verifyCac` answers on at most `min(3, cores - 1)` threads (at least
