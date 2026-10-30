@@ -11,6 +11,8 @@ import type { InternalCallOptions } from '../standards/standard-router.js'
 /** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
 export const MAX_BOUND_MOUNTS = 2048
 
+const FETCH_PARTY_PREFIX = 'fetch for '
+
 type Message = Extract<FromHost, { type: 'gather-call' }>
 export type GatherAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }
 export type GatherReply = Extract<ToHost, { type: 'gather-reply' }>
@@ -19,6 +21,8 @@ export type GatherReply = Extract<ToHost, { type: 'gather-reply' }>
 export interface GatherSourceFacts {
   readonly provider: string
   readonly record: string
+  /** `ask`: the person has not said yes for every use. A load of a name they said yes to once goes through it; a page's fetch never does. */
+  readonly state: 'on' | 'ask'
 }
 
 export interface GatherAnswererDeps {
@@ -64,6 +68,8 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
     async answer (message, generation) {
       const source = sourceOf(message.row)
       if (source === undefined) return { ok: false, code: 'denied' }
+      // The host holds a page's fetch to the same rule; main does not take its word for it.
+      if (message.onBehalfOf.startsWith(FETCH_PARTY_PREFIX) && source.state !== 'on') return { ok: false, code: 'denied' }
       const { call: asked } = message
       let args: readonly unknown[]
       if (asked.fn === 'mount') {

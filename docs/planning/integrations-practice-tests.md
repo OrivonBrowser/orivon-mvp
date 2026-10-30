@@ -3022,3 +3022,18 @@ PT-S4-09a-1  A real Arweave source integration loads a known arw site; the site 
   Evidence:  A screenshot of the loaded page, the site info's text, and the Network list of the report page (the Web3 Score bucket asked and the gateway the source reached)
   Status:    open
 ````
+
+### S4-09b A page fetches a record by its address through the person's sources
+
+````
+PT-S4-09b-1  A page on a real site fetches a known Arweave record and gets bytes checked against it from the installed source; the Uses page lists the code
+  Added:     2026-10-30, S4-09b, branch wip/int-S4-09b
+  Check:     With the real Arweave source integration of the previous practice test installed, a page on an ordinary https site that holds the fetch group of `DATA_GATHERING_0_1` calls `fetch('arw', <transaction id>, '/<a file of the known site>')` and is answered the file's bytes, with the identity `arw:<transaction id>` and no field that names the source; a record the page cannot fetch (an IPNS name, a web address) is refused
+  Why here:  The e2e spec reads a store on loopback through a fixture source; only a real source reading a real Arweave gateway shows that the ranges, the file types and the identity it answers hold for content nobody wrote for the test, and that a page on a real origin is metered and partitioned as the spec's loopback page is
+  Setup:     The branch's build on the profile of the previous practice test (the Arweave source installed and On), with a network; a page on a public https site you control, whose script calls `orivon.use('DATA_GATHERING_0_1')` and then `fetch` for the transaction id of a site whose files you know, once for a file that exists, once for one that does not, once for `('ipfs', '/ipns/<key>')` and once for `('https', 'https://example.com/')`, writing each answer or error code to the page
+  Steps:     1. Open the page and read the question: the row reads "Fetch content by its address (IPFS, Swarm, Arweave, torrent)" and is Low. 2. Allow on this site. 3. Read what the page wrote. 4. Open the site info and the Uses page. 5. Open the Arweave source's host log in the report page
+  Expected:  The page wrote the file's exact bytes and `arw:<transaction id>` for the first call, `unavailable` for the missing file, and `invalid` for the other two. The answer holds `bytes` and `identity` and nothing else a source could be read from. The Uses page lists the code with the fetch group on, and its provider line ends with "last answered by" and the name of the Arweave source. The host log shows one mount and the reads of the file, filed under a key that is not the key of any website that loaded the same transaction, and no request for the IPNS name
+  Failure:   The first call answered `unavailable`: the source vouched for no identity, or its ranges did not match (read the host log). A key in the host log equal to the key of a site loaded earlier: the page was served from that site's space. A request for the IPNS name anywhere: a mutable address was looked up
+  Evidence:  What the page wrote, a screenshot of the Uses page, and the host log of the source
+  Status:    open
+````

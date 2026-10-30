@@ -28,7 +28,7 @@ function setup (): { asks: ReturnType<typeof createHostAsks>, replies: ToHost[],
   const asks = createHostAsks()
   const standards = pending()
   asks.standardsFrom(() => standards.service)
-  asks.sourcesFrom((row) => row === ROW ? { provider: PRINCIPAL, record: 'arw' } : undefined)
+  asks.sourcesFrom((row) => row === ROW ? { provider: PRINCIPAL, record: 'arw', state: 'on' } : undefined)
   return { asks, replies: [], pending: standards }
 }
 
@@ -57,7 +57,7 @@ describe('what the verifier host asks of main in the middle of a request', () =>
 
   it('refuses a call while the standards have not started, and answers the host with a failure', async () => {
     const asks = createHostAsks()
-    asks.sourcesFrom(() => ({ provider: PRINCIPAL, record: 'arw' }))
+    asks.sourcesFrom(() => ({ provider: PRINCIPAL, record: 'arw', state: 'on' }))
     const replies: ToHost[] = []
     asks.hostStarting()
     asks.events((reply) => { replies.push(reply) }).gatherCall(mount(3))

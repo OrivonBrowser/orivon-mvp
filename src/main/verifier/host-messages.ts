@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_MOUNT_ID, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, GATHER_RECORD_TYPES, LISTED_RECORD_TYPES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_MOUNT_ID, MAX_ANSWERED_BY, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_NAME_PROTOCOL, MAX_NAME_RECORDS, MAX_NAME_RECORD_VALUE, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES } from '../../protocols/resolution/records.js'
@@ -260,9 +260,20 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
 
+/** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
+const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
+  (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
+  typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
+
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 function isOnBehalfOfLoad (value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && /^load of [a-z0-9.-]{1,253}$/.test(value)
+}
+
+/** Whom a call to a source is made for: a load of a name, or a page's fetch (`fetch for <host>`, the host in its punycode spelling). */
+function isGatherParty (value: unknown): value is string {
+  return isOnBehalfOfLoad(value) || (typeof value === 'string' && value.length <= MAX_ON_BEHALF_OF && FETCH_PARTY.test(value))
 }
 
 const MOUNT_ID = /^[\x21-\x7e]+$/
@@ -284,7 +295,7 @@ function isGatherCall (value: unknown): boolean {
 
 /** A call the host makes to a source: a row of the load order, a load it serves, the space it is for, a time to answer in, and one call. */
 function isGatherAsk (message: Record<string, unknown>): boolean {
-  if (!isCount(message['id']) || !isRowId(message['row']) || !isOnBehalfOfLoad(message['onBehalfOf'])) return false
+  if (!isCount(message['id']) || !isRowId(message['row']) || !isGatherParty(message['onBehalfOf'])) return false
   if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
@@ -327,6 +338,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
