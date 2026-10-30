@@ -34,8 +34,9 @@ There is no row for this folder in `docs/architecture/egress.md`, and `npm run c
 unless nothing asks it to. So the seal has three parts that do not depend on one another. The imports of the entry,
 and of every package they reach, name no network module (the test above; the main build leaves packages external, so a
 scan of `src/` alone would never see what `node_modules` pulls in). The process removes the globals and `require` doors
-a later change could use. And the operating system shows no socket of the process but the unix one of its parent channel
-(`/proc/<pid>/fd`). The runtime part is a second line, not the first: `process.binding` and the like are removed so a
+a later change could use. And the operating system shows no TCP, UDP or raw socket of the process: on Linux its descriptors
+(`/proc/<pid>/fd`) are unix sockets, among them its channel to its parent, and one netlink socket, which talks to the kernel
+only. The runtime part is a second line, not the first: `process.binding` and the like are removed so a
 dependency that tries is stopped, not so a hostile one is. The build hoists the `require` of every package above the
 entry's own code, so the packages load before the seal runs and only the import graph vouches for them; and an `import()`
 of a built-in from an ES module does not pass through `require`, so the seal does not catch it either.
