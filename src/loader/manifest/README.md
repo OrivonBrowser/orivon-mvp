@@ -10,7 +10,8 @@ share), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refus
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
 [`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
-[`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as).
+[`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
+[`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar).
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
 

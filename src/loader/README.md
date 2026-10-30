@@ -15,7 +15,7 @@ prompt / reject).
 | [`reach/`](reach/) | The third-party reach path |
 | [`electron/`](electron/) | The Electron-specific machinery: `protocol.handle`, `net`, DNS |
 
-**What it depends on.** [`src/contracts/`](../contracts/) and [`src/broker/`](../broker/)
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/`](../libraries/) and [`src/broker/`](../broker/)
 (for storage and the grant ledger).
 
 **What it must never import.** [`src/shim/`](../shim/).

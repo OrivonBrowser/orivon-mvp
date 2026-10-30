@@ -7,7 +7,13 @@ import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-ed
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
-import type { LoadRow } from '../../../protocols/resolution/load-order.js'
+import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
+import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
+import type { RecordType } from '../../../protocols/resolution/records.js'
+import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
+import type { EndpointSource, GatherRecordType, GatherSource } from '../../../protocols/verifier-host/protocol.js'
+import { effectiveHosting } from '../../../loader/manifest/integrations.js'
+import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
 export { loadEntryId }
 
@@ -30,6 +36,63 @@ export const loadOrderOf = (entries: readonly IntegrationEntry[]): LoadRow[] => 
 /** The load order with the names its sources go by, for a surface that summarises it. */
 export const loadOrderFacts = (entries: readonly IntegrationEntry[]): Array<LoadRow & { readonly name: string }> =>
   loadTableOf(entries).map(({ row, source }) => ({ ...row, name: source.name }))
+
+/** What an installed row is called and loads, for every row an installed integration brought whose record type this Orivon defines. */
+export function installedRowsOf (entries: readonly IntegrationEntry[]): InstalledRows {
+  const rows: Record<string, InstalledRow> = {}
+  for (const { row, source } of loadTableOf(entries)) {
+    if (!source.builtIn && (RECORD_TYPES as readonly string[]).includes(source.key)) rows[row.id] = { type: source.key as RecordType, name: source.name }
+  }
+  return rows
+}
+
+/** The entries Orivon has not turned off: a revoked source takes no part in loading, so no host is built for it and no stored choice of it holds. */
+export function unrevoked<T> (entries: readonly T[], revocationOf: (entry: T) => string | undefined): T[] {
+  return entries.filter((entry) => revocationOf(entry) === undefined)
+}
+
+/** Whether `row` is a row of the load order of `entries`, revoked sources left out. */
+export function isLoadableRow<T extends TableSource> (entries: readonly T[], revocationOf: (entry: T) => string | undefined, row: string): boolean {
+  return loadTableOf(unrevoked(entries, revocationOf)).some((each) => each.row.id === row)
+}
+
+/**
+ * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS or Swarm content. The host builds one
+ * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
+ */
+export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
+  return loadTableOf(entries).flatMap(({ row, source }) => {
+    const declaration = source.declaration
+    if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined) return []
+    return source.key === 'ipfs' || source.key === 'bzz' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
+  })
+}
+
+const gatherRecordOf = (key: string): GatherRecordType | undefined => GATHER_RECORD_TYPES.find((record) => record === key)
+
+/**
+ * The installed rows that load by asking a page: a declaration that runs as a page and gathers a record type the host can ask a source for. The host builds
+ * one gatherer for each, in any mode, so a row set Off or Ask is already in place when the person turns it On.
+ */
+export function gatherSourcesOf (entries: readonly IntegrationEntry[]): GatherSource[] {
+  return loadTableOf(entries).flatMap(({ row, source }) => {
+    const declaration = source.declaration
+    const record = gatherRecordOf(source.key)
+    if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint !== undefined || effectiveHosting(declaration) !== 'page' || record === undefined) return []
+    return [{ row: row.id, record, name: source.name }]
+  })
+}
+
+/**
+ * The source behind `row`, for the host's call to it: an installed page-hosted source Orivon has not turned off and the person has not set Off. An Ask row is
+ * included, since a load the person said yes to for this one time still goes through it.
+ */
+export function gatherSourceFacts (entries: readonly IntegrationEntry[], row: string): GatherSourceFacts | undefined {
+  const found = loadTableOf(entries).find((each) => each.row.id === row)
+  if (found === undefined || found.source.state === 'off' || found.source.principal === undefined) return undefined
+  const listed = gatherSourcesOf(entries).find((each) => each.row === row)
+  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record }
+}
 
 /**
  * Puts each row of `rows` in its mode and the rows in the order `rows` gives them. The rows listed take the places that
@@ -67,11 +130,12 @@ export function applyLoadOrder (rows: readonly LoadRow[]): (entries: readonly In
 export const useIpfsSource = (source: 'node' | 'gateways') => (entries: readonly IntegrationEntry[]): RegistryEdit =>
   applyLoadOrder(withIpfsSource(loadOrderOf(entries), source))(entries)
 
-/** Calls `listener` when the load order changes, a mode or a place, and for no other change of the registry. Returns the removal. */
+/** Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, and for no other change of the registry. Returns the removal. */
 export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly onChange: (listener: () => void) => () => void }, listener: () => void): () => void {
-  let seen = encodeLoadOrder(loadOrderOf(service.entries()))
+  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}`
+  let seen = read()
   return service.onChange(() => {
-    const next = encodeLoadOrder(loadOrderOf(service.entries()))
+    const next = read()
     if (next === seen) return
     seen = next
     listener()

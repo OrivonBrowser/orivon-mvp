@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { topLevel } from '../../../standards/call-context.js'
@@ -219,6 +220,46 @@ describe('the providers of rows that run as a page', () => {
     expect(ids(standards)).toEqual([principalOf('mine')])
     turnedOff = `${ORIGIN}#mine`
     expect(ids(standards)).toEqual([])
+  })
+})
+
+describe('the providers of a source that runs as a page', () => {
+  const GATHER = 'DATA_GATHERING_0_1'
+  const gatherer: Integration = { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], entry: 'source.html' }
+  const principal = integrationPrincipal(ORIGIN, 'arw') ?? ''
+
+  function gatherSetup (): Setup {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : { ...provider(entry.principal, 'bytes'), codes: [GATHER] }
+    })
+    standards.providers.govern(table)
+    expect(service.install(installed(gatherer, 'arw')).ok).toBe(true)
+    return { service, standards, table }
+  }
+  const row = { id: `${ORIGIN}#arw`, key: 'arw' }
+
+  it('answer the verifier\'s load through a row that is on, and are the row\'s own provider', () => {
+    const { standards } = gatherSetup()
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+  })
+
+  it('answer the verifier\'s load through a row that asks, which the person said yes to for that load, and nobody else\'s call', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'ask'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([principal])
+    expect(ids(standards, GATHER, SITE)).toEqual([])
+    expect(ids(standards, GATHER)).toEqual([])
+  })
+
+  it('answer nothing for a row that is off', () => {
+    const { service, standards } = gatherSetup()
+    service.change((entries) => setState(entries, row, 'off'))
+    expect(ids(standards, GATHER, 'internal:verifier')).toEqual([])
   })
 })
 

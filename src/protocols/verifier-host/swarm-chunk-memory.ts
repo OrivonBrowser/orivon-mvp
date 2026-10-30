@@ -8,6 +8,7 @@ import { CHECK_HERE } from '../swarm/chunk-check.js'
 import type { CheckedOn, ChunkChecker } from '../swarm/chunk-check.js'
 import type { FeedId, KeptFeedUpdates, KeptUpdate } from '../swarm/feed.js'
 import type { KeptRow, SwarmChunkDatabase } from './swarm-chunk-database.js'
+import { chunkSite } from './swarm-chunk-sites.js'
 
 export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   private readonly memory = new BlockCache()
@@ -92,7 +93,7 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   }
 
   private site (partition: string): string {
-    return this.namespace === '' ? partition : `${this.namespace}\n${partition}`
+    return chunkSite(this.namespace, partition)
   }
 }
 

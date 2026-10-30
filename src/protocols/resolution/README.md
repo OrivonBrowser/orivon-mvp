@@ -7,7 +7,7 @@ declares, and a `DataGatherer` loads a site from those records and reports DDOC.
 [`pointer-chain.ts`](pointer-chain.ts), the one rule both an open page and an installed app use to
 judge a chain of pointers, and four helpers the providers, the verifier host and its supervisor
 share ([`dns-name.ts`](dns-name.ts), [`path-segments.ts`](path-segments.ts), [`slots.ts`](slots.ts), and
-[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). [`pointer-text.ts`](pointer-text.ts) holds the shapes of record values that two namespaces write the same way (an ENS text record and a DNSLink value): an Arweave id, a magnet link and a web URL; and the two forms only a DNS name writes: a DNSLink value's namespace (`/ipfs/`, `/ipns/`, `/arw/`, `/magnet/`) and the `DDOC=<version>/<hash>` TXT record. The person's order for loading a name is typed and
+[`timing.ts`](timing.ts)'s timeouts and waits, which leave no timer or listener behind). [`record-type-words.ts`](record-type-words.ts) holds how a person names a record type ("Arweave", "Arweave records"), which Integrations and the sheet that finds a source both say. [`pointer-text.ts`](pointer-text.ts) holds the shapes of record values that two namespaces write the same way (an ENS text record and a DNSLink value): an Arweave id, a magnet link and a web URL; and the two forms only a DNS name writes: a DNSLink value's namespace (`/ipfs/`, `/ipns/`, `/arw/`, `/magnet/`) and the `DDOC=<version>/<hash>` TXT record. The person's order for loading a name is typed and
 edited in [`load-order.ts`](load-order.ts), and [`walk.ts`](walk.ts) turns it and a name's records into the steps a load takes.
 Ordinary ICANN names never pass through
 here (Chromium resolves them), except as an `ipns://` address, whose DNSLink values are records. Opening these interfaces to third-party Apps would be a
@@ -58,3 +58,10 @@ table is one edit. The text form requires every built-in row once (with a mode t
 (`<origin>#<declarationId>[@type]`, each once, split at the last `:`), because a text that parses to a half-order would
 silently drop a source. The registry's data-gathering rows hold the table; the text form is only what `migrateLoadOrder`
 reads from an old settings file. `ROW_WORDS` names the built-in rows.
+
+**A row an installed integration brought has no words here; its protocol says what it is.** The table holds rows by id, and only the built-in ids have a type and a
+name in this directory. A row an integration brought is named by the protocol that gathers it (`LoadSource.installed`: the type of record it loads and the name its
+declaration gave), which the registry collects into an `InstalledRows` map and hands to the walk (`WalkOptions.installed`), so a row's type is `rowTypeOf(id, installed)`
+and its name `rowNameOf(id, installed)`: the badge of its type and the declaration's name, with no note, offer or hint of its own (the generic ones are used, as for a
+built-in row without words). An installed row of a type the person's order places below the last row of that type is walked in the order like any other: an On row of the
+record's type is tried in table order, an Ask row ends the plan, and an Off row is skipped.

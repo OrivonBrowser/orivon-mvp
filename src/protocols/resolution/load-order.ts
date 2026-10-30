@@ -212,9 +212,35 @@ export function rowWordsOf (id: string): RowWords | undefined {
   return Object.hasOwn(ROW_WORDS, id) ? ROW_WORDS[id as keyof typeof ROW_WORDS] : undefined
 }
 
-/** How a person is told about a row: the name the Settings table gives it, or the id itself for what is not a row. */
-export function rowNameOf (id: string): string {
-  return rowWordsOf(id)?.name ?? id
+/** What a surface knows of a row an installed integration brought: the type of record it loads and the name its declaration gave it. */
+export interface InstalledRow {
+  readonly type: RecordType
+  readonly name: string
+}
+
+/** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
+export type InstalledRows = Readonly<Record<string, InstalledRow>>
+
+const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', https: 'HTTPS', http: 'HTTP' }
+
+/** The type of record row `id` loads: a built-in row's, or the installed row's; undefined for an id that is neither. */
+export function rowTypeOf (id: string, installed?: InstalledRows): RecordType | undefined {
+  return BUILTIN_ROWS.find((row) => row.id === id)?.type ?? (installed !== undefined && Object.hasOwn(installed, id) ? installed[id]?.type : undefined)
+}
+
+/** The badge the table puts before a row that loads records of `type`. */
+export const badgeOfType = (type: string): string => BADGES[type as RecordType] ?? type.toUpperCase()
+
+/** The name every surface gives a row an installed integration brought: its record type's badge and the declaration's name, as `rowWords` makes a built-in row's. */
+export function installedRowName (row: InstalledRow): string {
+  const badge = badgeOfType(row.type)
+  return row.name.includes(badge) ? row.name : `${badge} ${row.name}`
+}
+
+/** How a person is told about a row: the name the Settings table gives it, the name an installed integration's row goes by, or the id itself for what is not a row. */
+export function rowNameOf (id: string, installed?: InstalledRows): string {
+  const own = installed !== undefined && Object.hasOwn(installed, id) ? installed[id] : undefined
+  return own === undefined ? rowWordsOf(id)?.name ?? id : installedRowName(own)
 }
 
 /** What stands behind a source's bytes, in the words every surface uses, and how loudly: `ok` every byte was checked, `warn` nothing vouches for them, `danger` they travelled in the clear. */

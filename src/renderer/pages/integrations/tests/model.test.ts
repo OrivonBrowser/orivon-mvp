@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { countOf, dropIndex, groupsOf, healthCard, healthWords, mixDetail, movedWords, needsAttention, noSourceTypes, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -29,6 +29,24 @@ describe('the sidebar counts and the groups of a type', () => {
 
   it('tells the rows of one integration apart by their key', () => {
     expect(rowKey(row('a', 'IPFS_0_1', 0))).not.toBe(rowKey(row('a', 'SWARM_0_1', 0)))
+  })
+})
+
+describe('the record types no source gathers', () => {
+  const gathering = (key: string, extra: Partial<IntegrationGroup> = {}): IntegrationGroup => group(key, { type: 'data-gathering', heading: `Records of type ${key}`, ...extra })
+
+  it('are the empty groups of the load order, in the order main listed them', () => {
+    const snapshot: Snapshot = { rows: [], groups: [gathering('ipfs'), gathering('arw', { empty: true }), gathering('bzz'), gathering('magnet', { empty: true })] }
+    expect(noSourceTypes(snapshot)).toEqual(['arw', 'magnet'])
+  })
+
+  it('leave out a type a source gathers, and an empty group of any other type', () => {
+    const snapshot: Snapshot = { rows: [], groups: [gathering('arw'), group('XMR_0_1', { empty: true }), group('.sol', { type: 'name-resolution', empty: true })] }
+    expect(noSourceTypes(snapshot)).toEqual([])
+  })
+
+  it('are none before the page has the registry', () => {
+    expect(noSourceTypes({ rows: [], groups: [] })).toEqual([])
   })
 })
 

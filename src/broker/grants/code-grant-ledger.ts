@@ -5,7 +5,7 @@
 import { fail, errnoOf } from '../errors.js'
 import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
-import type { Principal } from '../policy/principal.js'
+import type { ParsedPrincipal, Principal } from '../policy/principal.js'
 import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
 import { MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
@@ -32,6 +32,9 @@ interface PrincipalState {
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
+
+/** The kinds that hold grants: a site, an integration it offers, and an installed extension. An internal principal holds none. */
+const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind === 'site' || kind === 'integration' || kind === 'extension'
 
 export class CodeGrantLedger {
   readonly #storage: CodeGrantStorage | undefined
@@ -129,8 +132,7 @@ export class CodeGrantLedger {
    * holds nothing, and finds a remembered row stored on disk before anything has touched the ledger.
    */
   holdsAny (principal: Principal): boolean {
-    const kind = parsePrincipal(principal)?.kind
-    if (kind !== 'site' && kind !== 'integration') return false
+    if (!isHolder(parsePrincipal(principal)?.kind)) return false
     const state = this.#principals.get(principal)
     if (state !== undefined) return state.rows.size > 0
     this.#stored ??= new Set(this.#listStored())
@@ -182,7 +184,7 @@ export class CodeGrantLedger {
   dropPrincipal (principal: Principal): void {
     const kind = parsePrincipal(principal)?.kind
     const state = this.#principals.get(principal)
-    if (state === undefined || (kind !== 'site' && kind !== 'integration')) return
+    if (state === undefined || !isHolder(kind)) return
     state.declined.clear()
     state.visitDeclined = false
     let removed = false
@@ -201,8 +203,9 @@ export class CodeGrantLedger {
   }
 
   /**
-   * Every row and answer of every site, in memory and on disk, and never an integration's. Each site is tried even when the
-   * disk refuses one: the ones it refused keep their rows, and this throws `internal` after the last.
+   * Every row and answer of every site, in memory and on disk, and never an integration's or an extension's.
+   * Each site is tried even when the disk refuses one: the ones it refused keep their rows, and this throws
+   * `internal` after the last.
    */
   forgetAllSites (): void {
     const everyone = new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])
@@ -219,12 +222,11 @@ export class CodeGrantLedger {
   }
 
   /**
-   * Everything held for one site or integration principal. The stored file goes first: when the disk
+   * Everything held for one site, integration or extension principal. The stored file goes first: when the disk
    * refuses, this throws `internal` with memory untouched, so nothing is half forgotten.
    */
   forgetPrincipal (principal: Principal): void {
-    const kind = parsePrincipal(principal)?.kind
-    if (kind !== 'site' && kind !== 'integration') return
+    if (!isHolder(parsePrincipal(principal)?.kind)) return
     const had = (this.#existing(principal)?.rows.size ?? 0) > 0
     try {
       this.#storage?.delete(principal)
@@ -238,8 +240,7 @@ export class CodeGrantLedger {
 
   /** The state of a principal that exists, read from storage on first touch; undefined for a string that names nobody. */
   #existing (principal: Principal): PrincipalState | undefined {
-    const kind = parsePrincipal(principal)?.kind
-    return kind === 'site' || kind === 'integration' ? this.#state(principal) : undefined
+    return isHolder(parsePrincipal(principal)?.kind) ? this.#state(principal) : undefined
   }
 
   #state (principal: Principal): PrincipalState {
@@ -283,7 +284,8 @@ export class CodeGrantLedger {
 
   #persist (principal: Principal, state: PrincipalState): void {
     const parsed = parsePrincipal(principal)
-    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal' || !isPersistableOrigin(parsed.origin)) return
+    if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
+    if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
     const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
       ({ code, group, grantedAt, askedAtInstall, givenUnder }): PersistedCodeGrant => ({
         code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder })

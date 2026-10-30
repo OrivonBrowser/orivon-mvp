@@ -127,7 +127,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   if (primary === undefined) throw new Error('no execution RPC configured')
   installTimerScope()
   installHeliosClock()
-  const names = laneNames(route)
+  const names = laneNames(route, config.network)
   /** The execution servers in use: all of them, less those found on another chain. */
   let asked = config.executionRpcs
   /** A page's signed transaction, sent once to the first of `asked` that answered lately (`single-send.ts`), never through the failover below. */
@@ -311,7 +311,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     try {
       await checkChain()
       const { createHeliosProvider } = await import('@a16z/helios')
-      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: config.checkpoint, network: 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
+      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: config.checkpoint, network: config.network ?? 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
       helios = client
       await withTimeout(client.waitSynced(), SYNC_TIMEOUT_MS, 'syncing')
       await refreshHead(client)

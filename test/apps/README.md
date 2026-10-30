@@ -5,7 +5,9 @@
 [`freetube/`](freetube/), a YouTube frontend written as an ordinary Orivon app, and
 [`app-update/`](app-update/), the app the update specs install at a `.eth` name and then move the
 name away from, and [`webauthn-rp/`](webauthn-rp/), a relying party that registers a passkey and signs in with it, checking every
-step with WebCrypto. Each carries its own `README.md`.
+step with WebCrypto. Each carries its own `README.md`. The folders under [`integrations/`](integrations/) are the sites and
+components the Integrations specs serve: among them [`libraries/`](integrations/libraries/), the shared `add` module,
+and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare it.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 
