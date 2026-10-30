@@ -1,9 +1,10 @@
-// The signer's entry as a real process, built the way the main build builds it, with only the parent port stubbed: what
-// is left of the network doors once it is up, and that it still signs. The unit tests of seal.ts cannot show the second
-// half, that nothing it needs was removed with the rest.
+// The signer's entry as a real process, bundled whole by esbuild (the main build keeps the packages external and hoists
+// their requires, so it is not the same file), with only the parent port stubbed: what is left of the network doors
+// before service.ts runs and once the process listens, and that it still signs. The unit tests of seal.ts cannot show
+// the second half, that nothing it needs was removed with the rest.
 import { fork } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bytesToHex } from '@noble/hashes/utils.js'
@@ -32,6 +33,11 @@ process.parentPort = {
 }
 `
 
+/** Appended to service.ts, so it runs when that module loads, which is after the entry's first import and before its own code. */
+const LOAD_PROBE = `
+;(process as { send?: (message: unknown) => void }).send?.({ kind: 'load', probe: { fetch: typeof fetch, webSocket: typeof WebSocket, builtin: typeof (process as { getBuiltinModule?: unknown }).getBuiltinModule } })
+`
+
 interface Posted { readonly kind: string, readonly data?: Record<string, unknown>, readonly probe?: Record<string, string> }
 
 let scratch = ''
@@ -52,7 +58,8 @@ const send = (data: Record<string, unknown>): void => { child?.send({ kind: 'to'
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-account-signer-'))
-  const built = await esbuild.build({ entryPoints: [ENTRY], bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' })
+  const built = await esbuild.build({ entryPoints: [ENTRY], bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent',
+    plugins: [{ name: 'load-probe', setup: (build) => { build.onLoad({ filter: /account-signer[\\/]service\.ts$/ }, (args) => ({ contents: readFileSync(args.path, 'utf8') + LOAD_PROBE, loader: 'ts' })) } }] })
   writeFileSync(join(scratch, 'signer.cjs'), built.outputFiles[0]?.text ?? '')
   writeFileSync(join(scratch, 'stub.cjs'), PARENT_PORT_STUB)
   child = fork(join(scratch, 'signer.cjs'), [], { execArgv: ['--require', join(scratch, 'stub.cjs')], serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] })
@@ -65,6 +72,11 @@ afterAll(() => {
 })
 
 describe('the account signer as a process', () => {
+  it('has the network globals gone before service.ts loads', async () => {
+    const { probe } = await waitFor((message) => message.kind === 'load')
+    expect(probe).toEqual({ fetch: 'undefined', webSocket: 'undefined', builtin: 'undefined' })
+  })
+
   it('has no way left to reach a network by the time it listens', async () => {
     const { probe } = await waitFor((message) => message.kind === 'probe')
     expect(probe).toMatchObject({ fetch: 'undefined', webSocket: 'undefined', xhr: 'undefined', eventSource: 'undefined', builtin: 'undefined', binding: 'undefined' })

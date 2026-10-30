@@ -10,7 +10,7 @@ const ROOT = resolve(import.meta.dirname, '../../../..')
 const ENTRY = join(ROOT, 'src/protocols/account-signer/entry.ts')
 /** The packages that sign, and `micro-packed`, the binary-format library `@scure/btc-signer` is written on. Anything else, `viem` first, fails. */
 const ALLOWED_PACKAGE = /^(?:@noble\/[a-z0-9-]+|@scure\/[a-z0-9-]+|micro-packed)$/
-const NETWORK = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector|electron|ws|undici|node-fetch)$/
+const NETWORK = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector(?:\/promises)?|_http_\w+|_tls_\w+|ws|undici|node-fetch)$|^electron(?:\/.*)?$/
 /** What the seal itself loads to refuse the rest. */
 const ALLOWED_BUILTIN = new Set(['node:module'])
 const BUILTIN = /^node:|^(?:fs|path|os|crypto|util|stream|buffer|events|url|zlib|module|process|assert)(?:\/.*)?$/
@@ -102,6 +102,10 @@ describe('the account signer has no way to a network', () => {
     expect(builtins.filter((specifier) => !ALLOWED_BUILTIN.has(specifier))).toEqual([])
     expect(packages.filter((specifier) => NETWORK.test(specifier))).toEqual([])
     expect([...new Set(packages.map(packageOf))].filter((name) => !ALLOWED_PACKAGE.test(name))).toEqual([])
+  })
+
+  it('runs the seal before anything else the entry imports', () => {
+    expect(specifiersOf(readFileSync(ENTRY, 'utf8'))[0]).toBe('./sealed.js')
   })
 
   it('loads a source file only from the folders that may be there', () => {

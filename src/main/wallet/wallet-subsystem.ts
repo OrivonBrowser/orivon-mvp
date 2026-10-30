@@ -4,7 +4,6 @@
 import { safeStorage } from 'electron'
 import { join } from 'node:path'
 import type { AccountProvider } from '../../wallet/account.js'
-import { borrowedKeystoreOf } from '../launch/launch-context.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -38,8 +37,6 @@ export interface WalletSubsystemOptions {
   readonly storage?: () => SafeStorageLike
   readonly testPhrase?: () => string | undefined
   readonly signer?: () => SignerSupervisor
-  /** The keystore a private runtime was lent; the command line's by default. */
-  readonly borrowedKeystore?: () => string | undefined
 }
 
 export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Subsystem {
@@ -47,7 +44,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
     name: 'wallet',
     afterReady: (ctx: SubsystemContext) => {
       const dir = join(ctx.app.getPath('userData'), 'wallet')
-      const borrowedFrom = ctx.privateSession ? (options.borrowedKeystore ?? (() => borrowedKeystoreOf(process.argv)))() : undefined
+      const borrowedFrom = ctx.privateSession ? ctx.privateKeystore : undefined
       const keystore = new Keystore({
         dir,
         storage: options.storage?.() ?? devPasswordStorage() ?? safeStorage,

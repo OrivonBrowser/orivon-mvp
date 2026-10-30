@@ -2382,6 +2382,19 @@ PT-S5-04-2  After ten idle minutes the signer is gone, and the next signature st
   Status:    open
 ````
 
+````
+PT-S5-04-3  A private window opened from a profile signs with the opening profile's key, on a real keyring, on each system
+  Added:     2026-10-31, S5-04, branch wip/int-S5-04
+  Check:     With Allow in private windows turned on for the built-in Account, a private window opened from a profile that has made Main account lists that account as ready and answers the public key of the opening profile; with the switch off it lists none
+  Why here:  Every unit and end-to-end test uses a fake keyring or a keyring that does not rotate. Whether the operating system's keyring opens, in a process with a fresh data folder, a seal made by another process is the operating system's own behaviour: on Windows the key that wraps safeStorage's secret lives in the data folder's Local State file, which a private window does not have, so every account may read as locked there; on Linux the backend is chosen by a switch the private window must be told
+  Setup:     An ordinary build of this branch on Windows, on macOS and on Linux with a working keyring (a Linux desktop started with and without --password-store), a profile with Main account made, and Allow in private windows turned on for the built-in Account in a normal window
+  Steps:     1. Open a private window from the profile's menu. 2. Open the wallet list in the private window (the Available networks popup or the Health view) and note the state of Main account. 3. Ask the Account for the public key at m/44'/60'/0'/0/0 from the private window, with the __orivonDevWallet hook of a test build or a page that asks for one. 4. Compare it with the key the profile's own window gets. 5. Turn the switch off and open another private window
+  Expected:  Step 2: Main account is ready on every system. Step 3 and 4: the same 33-byte key. Step 5: no account is listed. The profile's keystore file is unchanged and the private window's folder holds no wallet folder
+  Failure:   Main account reads locked in the private window on Windows or macOS: the keyring cannot open the opener's seal from a fresh data folder. The fix needs the opener's keyring block copied into the private folder, which is key material, so it waits for the owner's decision; do not copy it on your own. A locked account on Linux with a non-default backend: the switch was not passed on
+  Evidence:  A screenshot of the list and the key, on each system, and the command line of the private window
+  Status:    open
+````
+
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
 ````

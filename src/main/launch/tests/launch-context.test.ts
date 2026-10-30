@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
-import { PROFILE_ID, borrowedKeystoreOf, flagsFor, flavourSwitch, parseLaunch, switchesOf, urlsFromArgv, withoutAddresses } from '../launch-context.js'
+import { PROFILE_ID, flagsFor, flavourSwitch, parseLaunch, switchesOf, urlsFromArgv, withoutAddresses } from '../launch-context.js'
 
 const HOME = '/home/person/.config/orivon'
 const parse = (...argv: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/usr/bin/orivon', '--no-sandbox', ...argv], HOME)
@@ -85,11 +85,9 @@ describe('the keystore a private session signs from', () => {
     expect(parse('--orivon-private', '--', `--orivon-private-keystore=${KEYSTORE}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
   })
 
-  it('is found on a command line by borrowedKeystoreOf, and nowhere else', () => {
-    expect(borrowedKeystoreOf(['orivon', '.', '--orivon-private', `--orivon-private-keystore=${KEYSTORE}`])).toBe(KEYSTORE)
-    expect(borrowedKeystoreOf(['orivon', '.', '--orivon-private'])).toBeUndefined()
-    expect(borrowedKeystoreOf(['orivon', '.', `--orivon-private-keystore=${KEYSTORE}`])).toBeUndefined()
-    expect(borrowedKeystoreOf([])).toBeUndefined()
+  it('is found in a private launch, and nowhere else', () => {
+    expect(parse('--orivon-private', `--orivon-private-keystore=${KEYSTORE}`)).toMatchObject({ ok: true, launch: { kind: 'private', keystore: KEYSTORE } })
+    expect(parse('--orivon-private')).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
   })
 })
 

@@ -83,6 +83,11 @@ describe('a first start of a profile', () => {
     expect(existsSync(join(home, '.orivon-running'))).toBe(false)
   })
 
+  it('passes the keyring backend on to what it starts, so a private session reads the same keyring', () => {
+    const runtime = run(fakeApp(true).app, '--password-store=gnome-libsecret', '--debug-port=9')
+    expect(runtime?.inherit).toEqual(['--password-store=gnome-libsecret'])
+  })
+
   it('says where a private directory it made for itself gets its extensions from, and names none for a directory it was given or for a profile', () => {
     const cold = run(fakeApp(true).app, '--new-private-window')
     expect(cold?.extensionsFrom).toBe(home)

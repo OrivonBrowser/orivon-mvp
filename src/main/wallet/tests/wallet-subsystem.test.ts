@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubsystemContext } from '../../registry.js'
@@ -105,8 +106,8 @@ describe('the wallet subsystem and the signer', () => {
     expect(walletKeystore()?.list()).toHaveLength(1)
 
     const session = profileDir()
-    const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer, borrowedKeystore: () => join(home, 'wallet', 'keystore.json') })
-    await borrower.afterReady?.(ctxFor(session, true))
+    const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+    await borrower.afterReady?.({ ...ctxFor(session, true), privateKeystore: join(home, 'wallet', 'keystore.json') } as SubsystemContext)
     await settled()
     const account = walletServices()?.account
     expect(await account?.accountList()).toEqual([])
@@ -125,8 +126,8 @@ describe('the wallet subsystem and the signer', () => {
     const before = readFileSync(file, 'utf8')
 
     const session = profileDir()
-    const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer, borrowedKeystore: () => file })
-    const allowed = { app: { getPath: () => session }, privateSession: true, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }] } } as unknown as SubsystemContext
+    const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+    const allowed = { app: { getPath: () => session }, privateSession: true, privateKeystore: file, integrations: { entries: () => [{ id: 'builtin:orivon-mnemonic' }] } } as unknown as SubsystemContext
     await borrower.afterReady?.(allowed)
     await settled()
     expect(await walletServices()?.account.accountList()).toMatchObject([{ id, type: 'mnemonic', state: 'ready', providerOrigin: 'builtin' }])
@@ -135,5 +136,31 @@ describe('the wallet subsystem and the signer', () => {
     expect(forks).toEqual(['forked'])
     expect(existsSync(join(session, 'wallet'))).toBe(false)
     expect(readFileSync(file, 'utf8')).toBe(before)
+  })
+
+  it('in a private window this process opens for itself, lists the opening profile\'s accounts without being handed the file by hand', async () => {
+    const { startLaunch } = await import('../../launch/start-launch.js')
+    const { createSubsystemContext } = await import('../../registry.js')
+    const home = profileDir()
+    const lender = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+    await lender.afterReady?.(ctxFor(home, false))
+    await settled()
+    const id = walletKeystore()?.list()[0]?.id ?? ''
+
+    const tmp = mkdtempSync(join(tmpdir(), 'orivon-wallet-tmp-'))
+    let userData = home
+    const app = { getPath: () => userData, setPath: (_name: string, path: string) => { userData = path }, exit: () => undefined, requestSingleInstanceLock: () => true, releaseSingleInstanceLock: () => undefined, isPackaged: true, getAppPath: () => '/app', commandLine: { hasSwitch: () => false } }
+    const runtime = startLaunch(app as never, ['/opt/Orivon/orivon', '--new-private-window'], {}, '/opt/Orivon/orivon', tmp)
+    try {
+      expect(runtime?.launch.kind).toBe('private')
+      const ctx = createSubsystemContext(app as never, runtime?.isPrivate === true, null, runtime?.launch.kind === 'private' ? runtime.launch.keystore : undefined)
+      const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }] }
+      const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
+      await borrower.afterReady?.(Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx, { integrations: entries }) as SubsystemContext)
+      await settled()
+      expect(await walletServices()?.account.accountList()).toMatchObject([{ id, type: 'mnemonic', state: 'ready' }])
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
 })

@@ -11,8 +11,8 @@ export const MAX_SIGN_PAYLOAD_BYTES = 262_144
 export const MAX_REPLY_BYTES = 1_048_576
 export const MAX_UNLOCKED_ACCOUNTS = 64
 const MAX_ID_CHARS = 64
-const MAX_WORD_CHARS = 64
-const MAX_PATH_CHARS = 1024
+export const MAX_WORD_CHARS = 64
+export const MAX_PATH_CHARS = 1024
 /** The sizes of entropy BIP-39 defines, in hexadecimal characters. */
 const ENTROPY_HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{48}|[0-9a-f]{56}|[0-9a-f]{64})$/
 

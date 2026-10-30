@@ -16,6 +16,14 @@ vi.mock('../../../broker/adapters/atomic-write.js', async (importOriginal) => {
     }
   }
 })
+const reads = vi.hoisted(() => ({ fail: false }))
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:fs')>()
+  return { ...original, readFileSync: ((...args: Parameters<typeof original.readFileSync>) => {
+    if (reads.fail) throw Object.assign(new Error('too many open files'), { code: 'EMFILE' })
+    return original.readFileSync(...args)
+  }) as typeof original.readFileSync }
+})
 const { MAX_LOG_LINES, ROTATE_EVERY, SIGNING_LOG_FILE, SigningLog } = await import('../signing-log.js')
 
 const entry = (over: Partial<SigningLogEntry> = {}): SigningLogEntry => ({
@@ -29,6 +37,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-signing-log-'))
   atomic.calls.length = 0
   atomic.fail = false
+  reads.fail = false
   warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 afterEach(() => {
@@ -152,6 +161,19 @@ describe('rotation', () => {
     atomic.fail = false
     log.append(entry({ at: 7 }))
     expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual([4, 5, 6, 7])
+  })
+
+  it('leaves the file as it is when the rotation cannot read it, instead of writing an empty log over it', () => {
+    const log = new SigningLog({ dir, maxLines: 4, rotateEvery: 2 })
+    for (let at = 1; at <= 5; at += 1) log.append(entry({ at }))
+    const before = readFileSync(join(dir, SIGNING_LOG_FILE), 'utf8')
+    reads.fail = true
+    log.append(entry({ at: 6 }))
+    reads.fail = false
+    expect(atomic.calls).toHaveLength(0)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be cut back'))
+    expect(linesOf().map((line) => (JSON.parse(line) as SigningLogEntry).at)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(readFileSync(join(dir, SIGNING_LOG_FILE), 'utf8').startsWith(before)).toBe(true)
   })
 
   it('counts the lines already in the file when it opens one, so the limit holds across restarts', () => {

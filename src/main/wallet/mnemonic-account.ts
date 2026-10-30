@@ -9,7 +9,7 @@ import { keyListMatches } from '../../wallet/key-list.js'
 import { entropyFromPhrase } from '../../wallet/keys/mnemonic.js'
 import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS } from '../../wallet/nostr/nip44.js'
 import { isPayloadType } from '../../wallet/sign-payloads/index.js'
-import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
+import { MAX_PATH_CHARS, MAX_SIGN_PAYLOAD_BYTES, MAX_WORD_CHARS } from '../../protocols/account-signer/protocol.js'
 import type { SignerJob } from '../../protocols/account-signer/protocol.js'
 import type { Keystore } from './keystore.js'
 import type { SignerOutcome, SignerSupervisor } from './signer-supervisor.js'
@@ -26,7 +26,7 @@ export const MNEMONIC_DESCRIPTORS: readonly AccountDescriptor[] = [
 ]
 
 export interface MnemonicAccountDeps {
-  readonly keystore: Pick<Keystore, 'open' | 'list' | 'phraseOf'>
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'phraseToSign'>
   readonly signer: Pick<SignerSupervisor, 'unlock' | 'request' | 'onStarting' | 'onGone'>
   readonly privateSession: boolean
   /** In a private runtime: whether the person allowed this Account in private windows. With it off the signer is never started. */
@@ -38,6 +38,9 @@ type Refusal = { readonly ok: false, readonly reason: AccountRefusal }
 const refused = (reason: AccountRefusal): Refusal => ({ ok: false, reason })
 const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
+/** What the signer would drop without an answer, and then be ended for: a path or word past its limits is refused here instead. */
+const servedPath = (descriptor: AccountDescriptor, path: unknown): path is string => isText(path) && path.length <= MAX_PATH_CHARS && keyListMatches(descriptor.key.keyList, path)
+const isWord = (value: unknown): value is string => isText(value) && value.length <= MAX_WORD_CHARS
 
 /** Fixed words only: a refusal is logged by its reason and the signer's own detail word, never by anything a payload held. */
 const refusalWords = (outcome: Extract<SignerOutcome, { ok: false }>): string => 'detail' in outcome && outcome.detail !== undefined ? `${outcome.reason} (${outcome.detail})` : outcome.reason
@@ -59,7 +62,7 @@ export function createMnemonicAccount (deps: MnemonicAccountDeps): AccountProvid
   }
 
   async function unlock (accountId: string): Promise<AccountRefusal | null> {
-    const phrase = await deps.keystore.phraseOf(accountId)
+    const phrase = await deps.keystore.phraseToSign(accountId)
     if (!phrase.ok) return phrase.reason === 'locked' ? 'locked' : 'unknown-account'
     const entropy = entropyFromPhrase(phrase.phrase)
     if (entropy === null) return 'failed'
@@ -117,7 +120,7 @@ export function createMnemonicAccount (deps: MnemonicAccountDeps): AccountProvid
       if (!await holds(accountId)) return refused('unknown-account')
       const descriptor = MNEMONIC_DESCRIPTORS.find((each) => each.algorithm.scheme === request?.scheme)
       if (descriptor === undefined) return refused('unsupported')
-      if (!isText(request.path) || !keyListMatches(descriptor.key.keyList, request.path)) return refused('path-not-served')
+      if (!servedPath(descriptor, request.path)) return refused('path-not-served')
       const outcome = await call(accountId, { kind: 'get-key', scheme: request.scheme, path: request.path })
       if (!outcome.ok) return failure(outcome)
       return 'result' in outcome && outcome.result.kind === 'get-key' ? { ok: true, publicKey: outcome.result.publicKey } : refused('failed')
@@ -127,12 +130,13 @@ export function createMnemonicAccount (deps: MnemonicAccountDeps): AccountProvid
       if (!await holds(accountId)) return refused('unknown-account')
       const descriptor = MNEMONIC_DESCRIPTORS.find((each) => each.algorithm.scheme === request?.scheme)
       if (descriptor === undefined || !isText(request.payloadType) || !isPayloadType(request.payloadType)) return refused('unsupported')
-      if (!isText(request.path) || !keyListMatches(descriptor.key.keyList, request.path)) return refused('path-not-served')
+      if (!servedPath(descriptor, request.path)) return refused('path-not-served')
       if (!isBytes(request.payload)) return refused('failed')
       if (request.payload.length > descriptor.context.maxPayloadSize) return refused('payload-too-large')
       const { chain, network } = descriptor.context
       if ((chain !== undefined && request.context?.chain !== chain) || (network !== undefined && request.context?.network !== network)) return refused('unsupported')
-      const context = { ...(isText(request.context?.chain) ? { chain: request.context.chain } : {}), ...(isText(request.context?.network) ? { network: request.context.network } : {}) }
+      if ((request.context?.chain !== undefined && !isWord(request.context.chain)) || (request.context?.network !== undefined && !isWord(request.context.network))) return refused('unsupported')
+      const context = { ...(isWord(request.context?.chain) ? { chain: request.context.chain } : {}), ...(isWord(request.context?.network) ? { network: request.context.network } : {}) }
       const outcome = await call(accountId, { kind: 'sign', scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context })
       if (!outcome.ok) return failure(outcome)
       return 'result' in outcome && outcome.result.kind === 'sign' ? { ok: true, signature: outcome.result.signature } : refused('failed')
@@ -142,7 +146,7 @@ export function createMnemonicAccount (deps: MnemonicAccountDeps): AccountProvid
       if (!await holds(accountId)) return refused('unknown-account')
       const descriptor = MNEMONIC_DESCRIPTORS.find((each) => offersCipher(each))
       if (request?.scheme !== CIPHER_SCHEME || descriptor === undefined) return refused('unsupported')
-      if (!isText(request.path) || !keyListMatches(descriptor.key.keyList, request.path)) return refused('path-not-served')
+      if (!servedPath(descriptor, request.path)) return refused('path-not-served')
       if (request.direction !== 'encrypt' && request.direction !== 'decrypt') return refused('unsupported')
       if (!isBytes(request.peerPublicKey) || request.peerPublicKey.length !== 32 || !isBytes(request.payload)) return refused('failed')
       const [least, most] = request.direction === 'encrypt' ? [1, MAX_PLAINTEXT_BYTES] : [MIN_PAYLOAD_CHARS, MAX_PAYLOAD_CHARS]

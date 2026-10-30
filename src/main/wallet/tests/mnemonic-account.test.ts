@@ -173,6 +173,17 @@ describe('a signature', () => {
     expect(calls).toEqual([])
   })
 
+  it('refuses a path or a context word longer than the signer reads, so the signer is not left unanswered and ended', async () => {
+    const { account, id, calls } = await accountWith()
+    const longPath = `m/${Array.from({ length: 400 }, () => '0').join('/')}`
+    expect(longPath.length).toBeGreaterThan(1024)
+    expect(await account.accountOperate(id, request({ path: longPath }))).toEqual({ ok: false, reason: 'path-not-served' })
+    expect(await account.accountOperate(id, request({ context: { chain: 'e'.repeat(65) } }))).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await account.accountOperate(id, request({ context: { network: 'n'.repeat(65) } }))).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await account.accountGetKey(id, { scheme: ECDSA, path: longPath })).toEqual({ ok: false, reason: 'path-not-served' })
+    expect(calls).toEqual([])
+  })
+
   it('names a refusal in words of the signer\'s own in the log, never a payload', async () => {
     const { account, id, logged } = await accountWith(() => ({ ok: false, reason: 'failed', detail: 'unreadable' }))
     await account.accountOperate(id, request({ payload: new TextEncoder().encode('0123456789secret-payload-bytes0123456') }))
@@ -202,6 +213,7 @@ describe('a cipher call', () => {
     expect(await account.accountCipher(id, cipher({ direction: 'decrypt', payload: new Uint8Array(131) }))).toEqual({ ok: false, reason: 'failed' })
     expect(await account.accountCipher(id, cipher({ direction: 'decrypt', payload: new Uint8Array(87_473) }))).toEqual({ ok: false, reason: 'payload-too-large' })
     expect(await account.accountCipher(id, cipher({ path: 'x' }))).toEqual({ ok: false, reason: 'path-not-served' })
+    expect(await account.accountCipher(id, cipher({ path: `m/${Array.from({ length: 400 }, () => '0').join('/')}` }))).toEqual({ ok: false, reason: 'path-not-served' })
     expect(calls).toEqual([])
   })
 

@@ -83,12 +83,6 @@ export function flagsFor (launch: { kind: 'profile', id: string } | { kind: 'pri
   return [PRIVATE_FLAG, `${PRIVATE_DIR_FLAG}${launch.dir}`, ...(launch.tunnel === undefined ? [] : [`${PRIVATE_TUNNEL_FLAG}${launch.tunnel}`]), ...(launch.keystore === undefined ? [] : [`${PRIVATE_KEYSTORE_FLAG}${launch.keystore}`])]
 }
 
-/** The keystore a private session was told to sign from, or undefined: none given, or this command line is not a private session's. */
-export function borrowedKeystoreOf (command: readonly string[]): string | undefined {
-  const parsed = parseLaunch(command, '')
-  return parsed.ok && parsed.launch.kind === 'private' ? parsed.launch.keystore : undefined
-}
-
 const ADDRESS_ARGUMENT = /^https?:\/\//i
 
 /** The http and https addresses on a command line, for a second launch to open. Never a scheme the address bar would refuse. */

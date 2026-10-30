@@ -59,6 +59,11 @@ export interface SubsystemContext extends IntegrationsContext {
    */
   readonly privateTunnel: PrivateTunnel | null
   /**
+   * The opening profile's keystore file, when this private session was lent one: it may sign from it and never write it.
+   * Undefined in a profile's own process and when none was lent. Fixed for the life of the process.
+   */
+  readonly privateKeystore?: string | undefined
+  /**
    * The running app's one `Broker`. Nothing else in the process may
    * construct a second one: two independently-constructed brokers mean two
    * disagreeing grant ledgers for one running app, so every subsystem that
@@ -251,11 +256,13 @@ class SubsystemContextImpl implements SubsystemContext {
   readonly app: App
   readonly privateSession: boolean
   readonly privateTunnel: PrivateTunnel | null
+  readonly privateKeystore: string | undefined
 
-  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null) {
+  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null, privateKeystore?: string) {
     this.app = app
     this.privateSession = privateSession
     this.privateTunnel = privateSession ? privateTunnel : null
+    this.privateKeystore = privateSession ? privateKeystore : undefined
   }
 
   get broker (): Broker | undefined {
@@ -359,8 +366,8 @@ class SubsystemContextImpl implements SubsystemContext {
  * The one way to build a `SubsystemContext`. `main/index.ts` calls this
  * once, at startup, and threads the result through `runAfterReady`.
  */
-export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null): SubsystemContext {
-  return new SubsystemContextImpl(app, privateSession, privateTunnel)
+export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null, privateKeystore?: string): SubsystemContext {
+  return new SubsystemContextImpl(app, privateSession, privateTunnel, privateKeystore)
 }
 
 /**

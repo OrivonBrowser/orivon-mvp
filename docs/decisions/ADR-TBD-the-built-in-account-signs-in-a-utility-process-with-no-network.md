@@ -20,7 +20,8 @@ with a public key, a signature or a text, and never with a seed, a phrase or a p
   `http2`, `dgram`, `dns`, `child_process` and the like, before any code of the signer's own runs and before it takes a
   message (the packages it uses are loaded from `node_modules` ahead of that, which is what the import-graph test is for).
   It reports whether that holds
-  in its `ready`, and the supervisor ends a process that says it does not. There is no row for the process in the egress
+  in its `ready`; the supervisor sends a process nothing but its start until it has said it is sealed, and ends one that
+  says it is not or stays silent. There is no row for the process in the egress
   table, and `check:egress` fails if one is needed.
 - **Started on first need, locked on its own.** Nothing is forked at launch. The first signature, key request or cipher
   call forks it; after ten minutes with nothing pending it is told to lock and ends, so the seeds are gone with it. The
@@ -42,7 +43,7 @@ with a public key, a signature or a text, and never with a seed, a phrase or a p
   private windows switch is off. With it on, it signs from the opening profile's keystore, which the opener names on the
   command line of the private process (`--orivon-private-keystore=<absolute path>`, only for a private process); the
   keystore is opened read-only, never written, re-sealed or set aside, and create and import stay refused.
-- **A signing log, local and append-only.** `<userData>/wallet/signing-log.jsonl` records origin, account, operation, risk,
+- **A signing log, local and append-only.** `<userData>/wallet/signing-log.jsonl` records origin, account, operation,
   outcome and time of every signature and cipher call, never a payload or a text; the newest 10000 lines are kept,
   rotated through an atomic write, and a private session keeps its log in memory only. A test feeds it entries that
   carry a payload and a text and checks none reaches the file.

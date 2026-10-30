@@ -139,7 +139,7 @@ export class SigningLog {
   /** Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. */
   #rotate (path: string): void {
     try {
-      const kept = this.#lines(path).slice(-this.#max)
+      const kept = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '').slice(-this.#max)
       writeFileAtomic(path, `${kept.join('\n')}\n`, 0o600)
       this.#count = kept.length
     } catch (error) {

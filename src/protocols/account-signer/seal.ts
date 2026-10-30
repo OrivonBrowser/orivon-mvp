@@ -5,8 +5,8 @@ import Module from 'node:module'
 
 const NETWORK_GLOBALS = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']
 const PROCESS_DOORS = ['getBuiltinModule', 'binding', '_linkedBinding', 'dlopen']
-/** Built-in modules that open a connection or start another program, with or without the `node:` prefix. */
-const BLOCKED_MODULE = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector)$/
+/** Built-in modules that open a connection or start another program, with or without the `node:` prefix, their public `_http_*` and `_tls_*` aliases, and `electron`, whose `net` is a network client. */
+const BLOCKED_MODULE = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector(?:\/promises)?|_http_\w+|_tls_\w+)$|^electron(?:\/.*)?$/
 
 interface Loader { _load: (request: string, ...rest: unknown[]) => unknown, sealed?: true }
 

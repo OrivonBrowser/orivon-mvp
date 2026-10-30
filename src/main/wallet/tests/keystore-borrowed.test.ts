@@ -20,8 +20,9 @@ describe('a keystore borrowed by a private session', () => {
     const borrower = borrowing(lender.file, { keyring: lender.keyring })
     expect(await borrower.keystore.open()).toBe('existing')
     expect(borrower.keystore.list().map((account) => account.label)).toEqual(['Main account', 'Savings'])
-    expect(await borrower.keystore.phraseOf(lender.ids[1] ?? '')).toEqual({ ok: true, phrase: PHRASE_B })
-    expect(await borrower.keystore.phraseOf('nobody')).toEqual({ ok: false, reason: 'unknown-account' })
+    expect(await borrower.keystore.phraseToSign(lender.ids[1] ?? '')).toEqual({ ok: true, phrase: PHRASE_B })
+    expect(await borrower.keystore.phraseToSign('nobody')).toEqual({ ok: false, reason: 'unknown-account' })
+    expect(await borrower.keystore.phraseOf(lender.ids[1] ?? '')).toEqual({ ok: false, reason: 'private-session' })
   })
 
   it('writes and renames nothing: not its own folder, and not the lent file, even when the keyring asks for a re-seal', async () => {
@@ -29,7 +30,7 @@ describe('a keystore borrowed by a private session', () => {
     const before = readFileSync(lender.file, 'utf8')
     lender.keyring.rotated = true
     const borrower = borrowing(lender.file, { keyring: lender.keyring })
-    expect(await borrower.keystore.phraseOf(lender.ids[0] ?? '')).toEqual({ ok: true, phrase: PHRASE_A })
+    expect(await borrower.keystore.phraseToSign(lender.ids[0] ?? '')).toEqual({ ok: true, phrase: PHRASE_A })
     expect(readFileSync(lender.file, 'utf8')).toBe(before)
     expect(readdirSync(lender.walletDir)).toEqual(['keystore.json'])
     expect(existsSync(borrower.walletDir)).toBe(false)
@@ -52,7 +53,7 @@ describe('a keystore borrowed by a private session', () => {
     const lender = await lenderWithTwo()
     const borrower = borrowing(lender.file, { keyring: lender.keyring })
     lender.keyring.locked = true
-    expect(await borrower.keystore.phraseOf(lender.ids[0] ?? '')).toEqual({ ok: false, reason: 'locked' })
+    expect(await borrower.keystore.phraseToSign(lender.ids[0] ?? '')).toEqual({ ok: false, reason: 'locked' })
     expect(borrower.keystore.list().map((account) => account.locked)).toEqual([true, false])
   })
 

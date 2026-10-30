@@ -176,9 +176,19 @@ export class Keystore {
     })
   }
 
-  /** The phrase of an account, opened with the keyring. A seal the keyring will not open marks the account locked and changes nothing on disk. */
+  /** The phrase of an account, to show or back up, opened with the keyring. A private runtime never gives one out, a borrowed keystore included. A seal the keyring will not open marks the account locked and changes nothing on disk. */
   async phraseOf (id: string): Promise<PhraseResult> {
+    if (this.#options.privateSession) return { ok: false, reason: 'private-session' }
+    return await this.#phrase(id)
+  }
+
+  /** The phrase of an account, for the signer only: the one thing a borrowed keystore hands out, and never to anything that shows it. */
+  async phraseToSign (id: string): Promise<PhraseResult> {
     if (this.#options.privateSession && !this.#borrowed) return { ok: false, reason: 'private-session' }
+    return await this.#phrase(id)
+  }
+
+  async #phrase (id: string): Promise<PhraseResult> {
     await this.open()
     const account = this.#held.find((each) => each.id === id)
     if (account === undefined) return { ok: false, reason: 'unknown-account' }

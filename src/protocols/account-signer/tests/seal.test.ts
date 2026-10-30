@@ -22,7 +22,7 @@ describe('sealProcess', () => {
     expect(Object.keys(fake.proc)).toEqual(['kept'])
   })
 
-  it.each(['net', 'node:net', 'tls', 'http', 'node:https', 'http2', 'dgram', 'dns', 'node:dns/promises', 'child_process', 'node:cluster', 'worker_threads', 'inspector'])('refuses %s', (name) => {
+  it.each(['net', 'node:net', 'tls', 'http', 'node:https', 'http2', 'dgram', 'dns', 'node:dns/promises', 'child_process', 'node:cluster', 'worker_threads', 'inspector', 'node:inspector/promises', '_http_client', '_http_agent', '_http_server', '_tls_wrap', '_tls_common', 'electron', 'electron/main'])('refuses %s', (name) => {
     const fake = target()
     sealProcess(fake)
     expect(() => fake.loader._load(name)).toThrow('has no network')

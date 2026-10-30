@@ -14,6 +14,11 @@ describe('the built-in Account', () => {
     expect(accountHealth({ outcome: { kind: 'private' }, accounts: [] })).toEqual({ status: 'working' })
   })
 
+  it('works in a private runtime that was lent accounts and can open some, and needs the keyring unlocked when it can open none', () => {
+    expect(accountHealth({ outcome: { kind: 'private' }, accounts: [{ locked: false, persisted: true }, { locked: true, persisted: true }] })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome: { kind: 'private' }, accounts: [{ locked: true, persisted: true }] })).toEqual({ status: 'needs-setup', reason: 'the OS keyring is locked' })
+  })
+
   it('needs setup with the words "no OS keyring" when the first start could not make an account', () => {
     expect(accountHealth({ outcome: { kind: 'needs-setup', reason: 'no-keyring' }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
   })
