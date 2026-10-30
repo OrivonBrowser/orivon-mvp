@@ -153,6 +153,33 @@ the integrations already there, built-ins included. A node and a crypto integrat
 codes they list, a resolver provides `NAMES_0_1` and a score provider `WEB3_SCORE_0_1`; an address
 list and a standard provide none.
 
+### Data gathering
+
+The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
+are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
+`bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
+table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+is the registry's order. The order inside one record type is the relative order of its rows.
+
+| Edit | What it does to the list |
+|---|---|
+| Switch a row (`setState`) | Puts the row in the mode: On, Ask or Off. The owner record has no Ask |
+| Move a row (`moveInList`) | Takes a place among all the rows, whatever their record types |
+| Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
+| A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
+
+The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
+browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
+
+A profile whose `settings.json` still holds the earlier setting `web3.loadOrder`, or `web3.ipfsSource` before it, has it
+written into the registry at the start; the key is dropped once the registry kept the result, and a private window never
+writes it. A private window reads the order from its copy of `builtins.json`, and changes it for that window alone.
+
+The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
+rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
+re-reads the order when a mode or a place changes, and for no other change of the registry.
+
 ### Built-ins
 
 The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
@@ -165,7 +192,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | `web3.loadOrder`, written by Integrations, under Loading and by the IPFS switch of Available networks; the registry mirrors it |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |

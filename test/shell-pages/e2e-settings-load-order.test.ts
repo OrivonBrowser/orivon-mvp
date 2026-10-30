@@ -5,13 +5,12 @@
 // line that leads here.
 // RUN THIS WITH:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order.test.ts
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
+import { savedLoadOrder } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
@@ -22,17 +21,7 @@ const DEFAULT_IDS: readonly string[] = BUILTIN_ROW_IDS
 const TABLE = '.load-order'
 const ROWS = `${TABLE} .lo-row`
 
-async function savedOrder (app: ElectronApplication): Promise<string | undefined> {
-  const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-  try {
-    const parsed = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8')) as { values?: Record<string, unknown>, settings?: Record<string, unknown> }
-    const values = parsed.values ?? parsed.settings ?? (parsed as Record<string, unknown>)
-    const order = values['web3.loadOrder']
-    return typeof order === 'string' ? order : undefined
-  } catch {
-    return undefined
-  }
-}
+const savedOrder = savedLoadOrder
 
 const idsOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))
 
@@ -165,7 +154,7 @@ it('leaves the order alone when Escape ends a drag', async () => {
     expect(await waitFor(async () => await page.locator(`${TABLE} .drag-lifted`).count() === 0)).toBe(true)
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
     expect(await idsOf(page)).toEqual(DEFAULT_IDS)
-    expect(await savedOrder(app)).toBeUndefined()
+    expect(await savedOrder(app) ?? encodeLoadOrder(DEFAULT_LOAD_ORDER)).toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
   } finally {
     await closeElectron(app)
   }
