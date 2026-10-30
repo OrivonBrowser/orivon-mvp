@@ -175,8 +175,8 @@ describe('whom the price node answers', () => {
 describe('the price node as a built-in', () => {
   const hex = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString('hex')}`
 
-  /** The standards with the browser's own Ethereum provider over a host that answers the one feed read, recording how it was asked. */
-  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n))) {
+  /** The standards with the browser's own Ethereum provider over a host that answers the one feed read, recording how it was asked; the installed node reads the real clock, so the round it answers by default is twenty seconds old now. */
+  function installed (answer: (method: string, params: readonly unknown[]) => unknown = () => hex(round(222_591_664_788n, BigInt(Math.floor(Date.now() / 1000) - 20)))) {
     const subsystem = createSubsystemContext({} as unknown as App)
     const standards = createStandardsService()
     publishStandards(subsystem, standards)
