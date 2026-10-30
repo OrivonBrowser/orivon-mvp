@@ -132,14 +132,26 @@ function rateFor (estimates: Record<string, unknown>, target: number): number {
   return best.rate
 }
 
-/** Reads the body up to the cap; a longer answer is cancelled and is not an answer. */
-async function bodyOf (response: Response): Promise<string> {
+/** Reads the body up to the cap; a longer answer is cancelled and is not an answer, and neither is one that did not end before `signal` did. */
+async function bodyOf (response: Response, signal: AbortSignal): Promise<string> {
   const reader = response.body?.getReader()
   if (reader === undefined) return ''
+  // A fetch that honours the signal ends the body itself; this ends a body that outlives it, which a read of it would wait for.
+  const stop = (): void => { void reader.cancel().catch(() => {}) }
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    return await readUpTo(reader, signal)
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
+async function readUpTo (reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal): Promise<string> {
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {
     const { done, value } = await reader.read()
+    if (signal.aborted) throw unavailable('the server did not finish its answer in time')
     if (done) break
     size += value.byteLength
     if (size > MAX_RESPONSE_BYTES) {
@@ -165,7 +177,7 @@ export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS,
       if (!response.ok) {
         if (response.status === 400) {
           // A listing past the server's own cap is a limit; a refused broadcast is only ever invalid.
-          if (init?.method !== 'POST' && /too many/i.test(await bodyOf(response).catch(() => ''))) throw new EsploraError('limit', 'the address has more than the server lists')
+          if (init?.method !== 'POST' && /too many/i.test(await bodyOf(response, signal).catch(() => ''))) throw new EsploraError('limit', 'the address has more than the server lists')
           throw new EsploraError('invalid', 'the server refused the request')
         }
         // Not waited for: a body nobody reads is closed in the background.
@@ -173,7 +185,7 @@ export function createEsploraClient ({ fetch, endpoints, attemptMs = ATTEMPT_MS,
         if (response.status === 404) return null
         throw unavailable(`the server answered ${String(response.status)}`)
       }
-      return await bodyOf(response)
+      return await bodyOf(response, signal)
     } catch (error) {
       if (error instanceof EsploraError) throw error
       if (call?.signal?.aborted === true) throw call.signal.reason ?? error

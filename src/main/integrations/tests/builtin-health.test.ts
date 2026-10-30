@@ -9,7 +9,7 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID, networkNodeRows } from '../../network-nodes/builtins.js'
+import { ESPLORA_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 
@@ -274,7 +274,6 @@ describe('the health of an installed integration with a host', () => {
 describe('the health of the built-in Bitcoin node', () => {
   it('works until its strikes make it failing, and then reads the failure, since it began; once it answers it works again', () => {
     const w = world()
-    w.entries = seeded(...describeBuiltins({ modules: [] }), ...networkNodeRows())
     const of = healthOver(w)
     expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
     w.nodes.set(ESPLORA_NODE_ID, { reason: 'did not answer 3 times', since: 700, strikes: 3 })

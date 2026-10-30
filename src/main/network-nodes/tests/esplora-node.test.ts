@@ -223,6 +223,7 @@ describe('the Bitcoin node as a built-in', () => {
     expect(standards.connectionLevels.levelOf(ESPLORA_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     expect(await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'BTC_NET_0_1_READONLY', fn: 'getBlockHeight', args: [] }, new AbortController().signal)).toBe(850_000)
     expect(asked).toHaveBeenCalledWith(`${FIRST}/blocks/tip/height`, expect.anything())
+  })
 
   it('never gives a transaction to a second BTC_NET_0_1 provider when the built-in failed to send it', async () => {
     const subsystem = createSubsystemContext({} as unknown as App)
@@ -237,6 +238,5 @@ describe('the Bitcoin node as a built-in', () => {
     await expect(standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'BTC_NET_0_1', fn: 'broadcastTransaction', args: [new Uint8Array([2, 0, 1])] }, new AbortController().signal)).rejects.toMatchObject({ code: 'timeout' })
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(second).not.toHaveBeenCalled()
-  })
   })
 })
