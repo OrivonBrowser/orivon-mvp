@@ -126,6 +126,12 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
 
+The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
+that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
+code reproduces every row, and a module of [`scripts/vectors/`](../../scripts/vectors/) reproduces every row again with `node:crypto`
+alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
+rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
+
 ### 5. The update decision table
 
 `decideUpdate({pinnedHash, newHash, grantedPatterns, newPatterns, version, versionFloor})`
@@ -312,6 +318,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
 | [`e2e-qa-visual-integrations-health`](../../test/qa/e2e-qa-visual-integrations-health.test.ts) | The Health view of orivon://integrations in light and in dark, with the same checks as `e2e-qa-visual`: cards for the IPFS node switched Off in Loading and for an installed integration that cannot answer, and for rows Orivon turned off with their reason and Remove |
 | [`e2e-qa-visual-component`](../../test/qa/e2e-qa-visual-component.test.ts) | A site's installed component integration, in light and in dark, with the same checks as `e2e-qa-visual`: the first-visit question's row for the code the component provides and the site info popover's Uses page after a page called it, each naming the answerer as "a hidden program of" the site's host |
+| [`e2e-qa-visual-networks-integrations`](../../test/qa/e2e-qa-visual-networks-integrations.test.ts) | The Available networks popup with an installed integration that has struck out, in light and in dark, with the same checks as `e2e-qa-visual`: the Integrations group at the end of the scrolled popup with one card that names the integration, what it is and why it fails, its button into the Integrations page, and the amber dot on the toolbar button |
 | [`e2e-qa-visual-scores`](../../test/qa/e2e-qa-visual-scores.test.ts) | Three score providers that do not agree, in light and in dark, with the same checks as `e2e-qa-visual`: the site info header's amber "1 of 3 says L2", the Web3 Score page's list of every provider with the first marked, and the Scores list on orivon://integrations led by the mixing switch |
 | [`e2e-qa-visual-score-warnings`](../../test/qa/e2e-qa-visual-score-warnings.test.ts) | What a Web3 Score provider's warning adds, in light and in dark, with the same checks as `e2e-qa-visual`: the code-grant question leading with a red warning line and keeping a high-risk row high, the site info header's red line with the sign on the Web3 mark, and the Web3 Score page's Warnings list with the lowest Security level |
 | [`e2e-qa-visual-restart`](../../test/qa/e2e-qa-visual-restart.test.ts) | The question an install raises after it adds name resolvers for namespaces the browser does not route yet, in light and in dark, with the same checks as `e2e-qa-visual`: the namespaces named, and Later beside a guarded Restart now |

@@ -302,6 +302,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
@@ -428,9 +429,9 @@ resolver (`RECORD_KEYS` in `src/protocols/ens/record-keys.ts`); a test pins that
 
 ## Decoder ids
 
-A builtin decoder is a function registered under its id by the code that owns it
-(`registerBuiltinDecoder` in `src/main/standards/builtin-decoders.ts`); `src/standards` never imports that
-code, and a test checks that every builtin id an official module names is registered. A decoder takes the
+A builtin decoder is a function registered under its id in `src/main/standards/builtin-decoders.ts`, which
+imports the pure decoder file of each coin in `src/wallet/`; `src/standards` never imports either, and a test
+checks that every builtin id an official module names is registered. A decoder takes the
 payload bytes and answers the facts as one line of at most 500 characters with no control or format
 character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
 answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
@@ -439,6 +440,13 @@ answers up to 8 lines of at most 200 characters, which the host cleans and the f
 an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
 pin or an unpin the content id as ASCII. It says "Keep 1.2 MB on this computer (IPFS)", and for a pin "Keep the
 files of bafybeig...5fbzdi on this computer (IPFS)".
+
+`nostr-0-1` reads two payloads. A signing payload is the unsigned event as JSON, `created_at`, `kind`, `tags` and
+`content` in that order with no whitespace, and nothing else is read: a payload that is not exactly what the wallet
+writes for the event it holds is unreadable. It says "Sign a note (kind 1). Text: "hello". Tags: e x1, p x2.", adds what
+a profile, follow list, deletion, relay list or relay login does, and warns of a delegation tag. A private-message call
+is read from the byte 1 (encrypt) or 2 (decrypt), the other party's 32-byte key, then the text or the payload: "Encrypt a
+private message to npub1... Text: "see you at 6"." and "Read a private message from npub1...".
 
 ## The live registry
 

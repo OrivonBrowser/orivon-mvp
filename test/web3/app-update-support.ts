@@ -100,6 +100,7 @@ export async function launchPhase (rig: Rig, { names, reuse, env = {}, seed, sch
     args: [HERMETIC_RESOLVER],
     ...(scheme === undefined ? {} : { scheme }),
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
+    ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })

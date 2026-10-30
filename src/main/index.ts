@@ -274,6 +274,8 @@ export function boot (runtime: Runtime): void {
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
     // The extensions installed before this start have their rows in the registry from here.
     void restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? [])
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
+    ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
     const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
     const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }

@@ -46,9 +46,8 @@ and [`../integration-host/`](../integration-host/) for a hosted integration's ch
 chain, and only code that holds the router can learn them. It gives the channel the context the call serves; the channel sends the integration the
 call's depth and deadline and nothing of the parties, so a provider the browser does not ship learns no more than `ProviderContext` carries.
 
-**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/`, or anything that opens a connection. A
-decoder that belongs to the wallet is registered by the wallet's own wiring, by id; this directory does not know
-it.
+**What it must never import.** `electron`, except `decoder-host/entry.ts` and `decoder-host/decoder-host-launch.ts` (the utility process and its fork), anything under `src/wallet/` but the pure decoder file of each coin that `builtin-decoders.ts` registers by id
+(`src/wallet/nostr/nostr-decoder.ts`), or anything that opens a connection.
 
 **Owner stream.** `broker`.
 
@@ -114,4 +113,12 @@ provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module, and 
 that is off, idle or asking answers no call, and a provider bound to a row the registry does not hold stays silent. A provider no row
 stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
 that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.
+
+**A row that keeps failing is left out of the order, and the router says how each call went.** The table is given `skip`, which names a
+provider the lifetime manager has struck out (three strikes inside ten minutes, until a call is let through a minute after the last).
+A skipped row in an ordered group is not asked; in an exclusive group the built-in beside it answers in its place, or, when there is
+none, the code has no provider and the call ends `unavailable`. Because `providersFor` is the table everyone reads, `hasProvider` and the
+consent facts see the same order, so an installed integration that uses a code only a failing row answered shows as needing setup. The
+router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
+and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 

@@ -1,13 +1,13 @@
 // The decoders compiled into the browser, by id. A module names one as
-// `{ kind: 'builtin', id }`; the code that owns the decoder registers it under
-// that id from its own wiring (the wallet registers its transaction decoders),
-// and src/standards never imports the code that does. A WebAssembly decoder is
-// never run here: it answers 'unavailable', and decoder-runner.ts sends it to
-// the decoder host.
+// `{ kind: 'builtin', id }`. The process-wide set below registers the pure
+// decoder file of each coin in src/wallet/, and src/standards never imports
+// either. A WebAssembly decoder is never run here: it answers 'unavailable',
+// and decoder-runner.ts sends it to the decoder host.
 
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
+import { decodeNostr } from '../../wallet/nostr/nostr-decoder.js'
 
 /** Why no facts came out: no decoder can run, or it refused the payload. */
 export type DecodeOutcome =
@@ -61,6 +61,7 @@ export function createBuiltinDecoders (): BuiltinDecoders {
 
 /** The process-wide set the confirmation reads. */
 export const builtinDecoders: BuiltinDecoders = createBuiltinDecoders()
+builtinDecoders.register('nostr-0-1', decodeNostr)
 
 export function registerBuiltinDecoder (id: string, decoder: BuiltinDecoder): void {
   builtinDecoders.register(id, decoder)

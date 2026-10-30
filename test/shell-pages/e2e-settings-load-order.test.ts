@@ -126,7 +126,8 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip
     expect(await waitFor(async () => (await idsOf(page)).join() === afterUp.join())).toBe(true)
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on ipfs-gateways:ask swarm-node:on') === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
-    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 3 of 6')
+    // The count is of every place in the list: the six sources and the two record types no source gathers yet.
+    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 3 of 8')
 
     await page.keyboard.press('Alt+ArrowDown')
     expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
