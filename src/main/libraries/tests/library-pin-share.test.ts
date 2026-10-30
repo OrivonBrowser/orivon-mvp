@@ -40,6 +40,7 @@ interface Profile {
   readonly libraryRoot: string
   readonly store: LibraryStore
   readonly requested: string[]
+  readonly fetchCounted: Fetch
   readonly storage: ReturnType<typeof nodeLoaderStorageIn>
   readonly loader: ReturnType<typeof createLoader>
   readonly pinnedModule: (origin: string) => string
@@ -57,7 +58,7 @@ function profile (served: Record<string, RouteSpec>, options: { readonly shared?
   const inner = stubFetch(served)
   const counting: Fetch = async (url, ...rest) => { requested.push(url); return await inner(url, ...rest) }
   const loader = createLoader({ fetch: counting, storage, now: () => 1, resolve: PUBLIC_RESOLVER, ...(options.shared === false ? {} : { libraries: store }) })
-  return { appsDir, libraryRoot, store, requested, storage, loader, pinnedModule: (origin) => join(appsDir, originHash(origin), 'code', MODULE_PATH.slice(1)) }
+  return { appsDir, libraryRoot, store, requested, fetchCounted: counting, storage, loader, pinnedModule: (origin) => join(appsDir, originHash(origin), 'code', MODULE_PATH.slice(1)) }
 }
 
 /** The site pinned the way an Allow does it: its manifest read, its files downloaded, then installed. `kept` is whether the answer was yes before the download began. */
@@ -74,11 +75,16 @@ const requestsFor = (loaded: Profile, origin: string): string[] => loaded.reques
 const inodeOf = (path: string): number => statSync(path).ino
 const storeFile = (loaded: Profile): string => join(loaded.libraryRoot, `${SHA}.wasm`)
 
-/** The page's first request for the module: the store keeps the site's own copy, which then becomes a link to the store's. */
+/** The page's first request for the module makes the store keep the site's own copy, and the next load links its pinned file to the store's. */
 async function serveOnce (loaded: Profile, origin: string, expected: Uint8Array = MODULE): Promise<void> {
-  const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
-  const response = await handler(new Request(`${origin}${MODULE_PATH}`))
-  expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
+  const serve = async (): Promise<void> => {
+    const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
+    const response = await handler(new Request(`${origin}${MODULE_PATH}`))
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
+  }
+  await serve()
+  await vi.waitFor(() => { statSync(storeFile(loaded)) }, { timeout: 500 }).catch(() => {})
+  await serve()
 }
 
 describe('a library module several sites declare is held once', () => {
@@ -158,6 +164,24 @@ describe('a library module several sites declare is held once', () => {
     expect((await loaded.loader.load(SITES.b, context)).outcome).toBe('installed')
     expect(requestsFor(loaded, SITES.b)).toHaveLength(1)
     expect(readFileSync(loaded.pinnedModule(SITES.b))).toEqual(Buffer.from(MODULE))
+    expect(inodeOf(loaded.pinnedModule(SITES.b))).toBe(inodeOf(storeFile(loaded)))
+  })
+
+  it('does not ask a kept site for a module the store holds when its name moves to the same files, nor when the move is applied', async () => {
+    const loaded = profile({ ...routesOf(SITES.a), ...routesOf(SITES.b) })
+    const context = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
+    const cids = ['bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4']
+    let current = cids[0]!
+    const named = createLoader({ fetch: loaded.fetchCounted, storage: loaded.storage, now: () => 1, resolve: PUBLIC_RESOLVER, libraries: loaded.store, updateCheckIntervalMs: 0, contentAddress: async () => ({ cid: current, via: 'ipfs', block: 1, pointersVerified: true }) })
+    expect((await named.load(SITES.b, context)).outcome).toBe('installed')
+    expect(requestsFor(loaded, SITES.b)).toHaveLength(1)
+    expect(await loaded.store.keep(REF, SITES.a, { byteLength: MODULE.byteLength, chunks: (async function * () { yield MODULE })() })).toEqual({ ok: true, stored: true })
+
+    current = cids[1]!
+    await named.load(SITES.b, context)
+    expect(requestsFor(loaded, SITES.b)).toHaveLength(1)
+    await named.applyUpdate(SITES.b, cids[1]!, context)
+    expect(requestsFor(loaded, SITES.b)).toHaveLength(1)
     expect(inodeOf(loaded.pinnedModule(SITES.b))).toBe(inodeOf(storeFile(loaded)))
   })
 

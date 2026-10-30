@@ -29,11 +29,13 @@ the code that holds them.
 
 ## Design notes
 
-**A shared copy is one file on disk, and a site that has been answered neither stores nor downloads it again.** A pinned
+**A shared copy is one file on disk. A site's downloads after the answer, and the updates of a kept site, do not fetch it again.** A first visit
+that cached before the answer has already downloaded the module and is only deduplicated on disk. An installed integration's bundle is
+fetched without the store and kept into it after the pin, so in this build an integration holds its own copy beside the store's. A pinned
 site's module is a hard link to the store's file (`cache/library-link.ts` in [`src/loader/`](../../loader/README.md)), so
 the sites that declare a hash and the store hold its bytes once. The link is made in three places: when a site is
-pinned, its module is replaced by a link to the held copy; at the first load of a pinned site, after the store has taken
-the site's file or found the copy already held; and when the files of a site that is kept or has been answered are downloaded
+pinned, its module is replaced by a link to the held copy; at the next load of a pinned site once the store holds the copy,
+after taking the site's file or finding it already held (the load that makes the store take it serves the file as pinned); and when the files of a site that is kept or has been answered are downloaded
 (its update, or its download after the person said yes), a declared module whose hash the store holds is staged as a link to
 the held copy and not requested at all. A link is made only after the bytes on both sides are shown to hash to the declared
 hash; where the filesystem refuses one (another volume, a filesystem without links) the site keeps its own file, or the staged

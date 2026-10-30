@@ -84,6 +84,14 @@ describe('replacing a pinned file with a link', () => {
     expect((await stat(shared)).nlink).toBe(1)
   })
 
+  it('answers false, and leaves the pinned file, when the rename itself is refused', async () => {
+    const { storage, shared, home } = await freshStorage()
+    const identity = await pinned(storage)
+    await rm(pinnedFile(home))
+    await mkdir(pinnedFile(home))
+    expect(await storage.linkAsset!(ORIGIN, '/lib/held.wasm', shared, identity)).toBe(false)
+  })
+
   it('removing a pruned pinned file leaves the original, and removing the original leaves the pinned file readable', async () => {
     const { storage, shared } = await freshStorage()
     const identity = await pinned(storage)

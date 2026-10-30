@@ -173,7 +173,12 @@ export async function replaceByLink (folder: string, target: string, from: strin
       return false
     }
     if (!await unchanged()) return false
-    await rename(temporary, target)
+    try {
+      await rename(temporary, target)
+    } catch (error) {
+      console.warn('[loader] a pinned file could not be replaced by a link', (error as NodeJS.ErrnoException).code)
+      return false
+    }
     return true
   } finally {
     release(folder, area)

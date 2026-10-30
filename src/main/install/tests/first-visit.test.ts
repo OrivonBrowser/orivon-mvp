@@ -22,6 +22,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
     expect(h.loader.readDeclaration).toHaveBeenCalled()
     // The question is still open.
+    expect(vi.mocked(h.loader.fetchForInstall).mock.calls[0]?.[3]).toBe(false)
     expect(h.events).not.toContain('serve-live')
     expect(h.events).not.toContain('enter')
     expect(h.events).not.toContain('install')
@@ -153,6 +154,15 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     expect(h.grantsAt['serve-live']).toEqual([])
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[1]).toBe(DECLARED.declaration)
     await settled(result)
+  })
+
+  it('lets the store stand in for a file only for a download that began after the answer was yes', async () => {
+    const h = harness()
+    const result = await run(h)
+    await settled(result)
+    const calls = vi.mocked(h.loader.fetchForInstall).mock.calls
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.at(-1)?.[3]).toBe(true)
   })
 
   it('serves a site that declares nothing live all the same, on Orivon\'s own checks', async () => {

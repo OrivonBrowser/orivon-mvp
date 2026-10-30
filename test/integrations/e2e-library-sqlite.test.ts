@@ -91,6 +91,9 @@ it('[app:sqlite-engine-from-shared-library] opens a database through the engine 
       expect(await waitFor(() => (storeIndex(userData).find((entry) => entry.sha256 === SHA)?.usedBy ?? []).includes(originOf(root)), LOAD_TIMEOUT_MS)).toBe(true)
       const loaded = await waitForTab(chrome, { title: loadedTitle(SHA) }, LOAD_TIMEOUT_MS)
       expect(loaded.ok, JSON.stringify(loaded.info)).toBe(true)
+      // The load that made the store take the file served it as pinned; the next load links it.
+      await clickAddressBarRetrying(chrome, `ipfs://${root}/?pinned&again`)
+      expect((await waitForTab(chrome, { title: loadedTitle(SHA) }, LOAD_TIMEOUT_MS)).ok).toBe(true)
     }
     const startProfile = async (seedProfile?: (dir: string) => void): ReturnType<typeof launchShell> => {
       const launched = await launchShell({ env, ...(seedProfile === undefined ? {} : { seedProfile }) })

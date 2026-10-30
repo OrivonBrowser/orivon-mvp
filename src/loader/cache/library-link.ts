@@ -14,15 +14,22 @@ export async function linkPinnedModule (storage: LoaderStorage, libraries: Libra
   const held = await libraries.open(ref.sha256)
   if (held === undefined) return false
   const own = await storage.openAsset(origin, path)
+  if (own === undefined) {
+    await held.close()
+    return false
+  }
+  let identity: string
+  let matches: boolean
   try {
-    if (own === undefined) return false
-    if (own.identity === held.identity) return true
-    if (own.byteLength !== held.byteLength || await sha256Of(own) !== ref.sha256 || await sha256Of(held) !== ref.sha256) return false
-    return await storage.linkAsset(origin, path, from, own.identity)
+    identity = own.identity
+    if (identity === held.identity) return true
+    matches = own.byteLength === held.byteLength && await sha256Of(own) === ref.sha256 && await sha256Of(held) === ref.sha256
   } finally {
-    await own?.close()
+    await own.close()
     await held.close()
   }
+  // Both handles are closed first: Windows refuses to rename over a file that is open.
+  return matches && await storage.linkAsset(origin, path, from, identity)
 }
 
 /** Links each library module `manifest` declares that the site has pinned and a copy is held for. A failure costs disk, never the install. */

@@ -1,7 +1,7 @@
 // A pinned site that declares a library serves the module at its declared path from the shared copy, when this computer
 // holds one, and from its own pinned file otherwise, which it then keeps for the next site. The two answers are the same
-// bytes: the shared copy is only used once the site's own file is shown to hash to the declared hash, so a site cannot
-// declare a hash it does not ship to learn whether the copy is held, and the page cannot tell which one it was given.
+// bytes: the shared copy is only used once the site's own file is shown to hash to the declared hash, so at a load a site
+// cannot declare a hash it does not ship to learn whether the copy is held, and the page cannot tell which one it was given.
 // Both answers are local reads, so the load takes no longer when the copy is absent. A site that is not served from its
 // pin (an online site) never reaches this file: it loads its own copy. Once the shared copy exists the site's pinned file
 // is replaced by a link to it, so the module is on disk once (cache/library-link.ts).
@@ -53,7 +53,6 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
     } finally {
       await own.close()
     }
-    await linkOwnCopy(path, ref)
   }
 
   /** The site's pinned file becomes a link to the shared copy; a link that cannot be made leaves the file as it is. */

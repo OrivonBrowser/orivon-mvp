@@ -180,10 +180,13 @@ describe('a pinned site that declares a library', () => {
       expect(linked).toHaveBeenCalledWith(ORIGIN, '/lib/add.wasm', `/store/${sha(MODULE)}`, expect.any(String))
     })
 
-    it('links the pinned file after the store has taken the site\'s own copy', async () => {
+    it('links the pinned file at the next load after the store has taken the site\'s own copy, and a body built before still reads', async () => {
       const { linked, handler, shared } = await linking({ '/lib/add.wasm': MODULE }, {})
-      await get(handler)
+      const first = await get(handler)
       await shared.settled()
+      expect(linked).not.toHaveBeenCalled()
+      expect(new Uint8Array(await first.arrayBuffer())).toEqual(MODULE)
+      await get(handler)
       await vi.waitFor(() => { expect(linked).toHaveBeenCalledTimes(1) })
     })
 

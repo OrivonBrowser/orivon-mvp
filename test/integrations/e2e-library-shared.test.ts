@@ -76,6 +76,9 @@ it('[app:library-served-by-hash] [app:library-module-pinned-as-one-file] keeps a
         expect(await waitFor(() => usedBy().includes(originOf(root)), LOAD_TIMEOUT_MS)).toBe(true)
         const loaded = await waitForTab(chrome, { title: loadedTitle() }, LOAD_TIMEOUT_MS)
         expect(loaded.ok, JSON.stringify(loaded.info)).toBe(true)
+        // The load that made the store take the file served it as pinned; the next load links it.
+        await clickAddressBarRetrying(chrome, `ipfs://${root}/?pinned&again`)
+        expect((await waitForTab(chrome, { title: loadedTitle() }, LOAD_TIMEOUT_MS)).ok).toBe(true)
       }
 
       await install(rootA)

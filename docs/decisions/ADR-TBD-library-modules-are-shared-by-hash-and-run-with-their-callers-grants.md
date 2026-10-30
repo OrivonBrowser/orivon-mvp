@@ -21,7 +21,7 @@ is served that file instead of keeping its own.
 - **The site's own file is checked before the shared copy is served.** The loader hashes the pinned file a declaration names and
   serves the shared copy only when that file is the declared module. At a load, a site cannot declare a hash it does not carry
   to learn whether this computer holds it, and the load does the same local reads and the same hashing whether the copy is held or not.
-- **A pinned module is the held copy, linked.** When a site is pinned, and at its first load, its pinned module is replaced by a hard
+- **A pinned module is the held copy, linked.** When a site is pinned, and at its next load after the store has taken its file, its pinned module is replaced by a hard
   link to the store's file once both are shown to hash to the declared hash; where a link cannot be made the site keeps its own
   file. Sites and store hold the bytes once, and nothing is ever written through a link.
 - **A site that is kept, or has been answered, is not asked for a module the store holds.** When its files are downloaded, a declared
@@ -70,6 +70,10 @@ the same work, which is what keeps the copy's presence from being observable.
 - A site that is kept, or has been answered, can see from its own server that a declared module was not requested, and so that this
   computer holds a module with that hash; it can declare several hashes to test. This is the cost of not downloading the same
   bytes again, taken only after the person has answered. Before that, and in a private window, nothing differs.
+- An installed integration's bundle is fetched by a loader that is not offered the store, and its library is kept into the store after
+  the pin, so in this build an integration holds its own copy as well as the store's and is asked for the file.
+- The link is never made while a response is being built from the same pinned file: a first load that has to keep the site's own
+  copy serves it as pinned, and the link waits for the next load, so no response fails because its file changed under it.
 - Every pinned load of a site with a declared library hashes that file once per handler, a cost proportional to the module size.
 - A site removed from this computer unlinks its own names and forgets its use of each copy; a copy no other site uses is removed
   with it. A copy removed from the store leaves every site's link in place, and the store keeps it again at the site's next load.
