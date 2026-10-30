@@ -64,7 +64,7 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
 
       await clickAddressBarRetrying(chrome, `ipfs://${rootOne}`)
       const refused = await shown(rootOne)
-      check(`the page offers the gateways, says nothing was sent to them, and points to Settings (${refused.slice(0, 160).replaceAll('\n', ' | ')})`, /Nothing has been sent to any gateway/.test(refused) && refused.includes(LOAD_ORDER_PLACE.words))
+      check(`the page offers the gateways, says nothing was sent to them, and points to Integrations, under Loading (${refused.slice(0, 160).replaceAll('\n', ' | ')})`, /Nothing has been sent to any gateway/.test(refused) && refused.includes('set the "IPFS Public gateways" row to On in Integrations, under Loading') && refused.includes(LOAD_ORDER_PLACE.words))
       check(`no gateway was asked before the press (${JSON.stringify(publicGateway.requests)})`, publicGateway.requests.length === 0)
       expect(publicGateway.requests).toEqual([])
 
