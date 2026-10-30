@@ -13,7 +13,7 @@
 - **One site**, off the address pill's shield and key (`d-0037`; a local file is named by its path, shows no Web3 Score, and has Turn off and Delete data): `site-info.ts` (pure, one row
   per declared capability), `site-switches.ts` (turn one capability off or on, re-validated
   against the manifest), `site-info-controller.ts` (the surface's one door to the broker and
-  loader), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. The controller also
+  loader; `load-choice-access.ts` is what it may ask the verifier about where a site loads from), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. The controller also
 reports the update a moved name offers the installed app and takes the person's choice to apply it
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
 off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`
@@ -23,9 +23,13 @@ off, or the app was never let in), and an app never let in carries `SiteInfo.not
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). The controller's `useSwitch` takes a group back with its switch,
 or gives it back for good (the switch is the answer to the question, so none is asked). `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares that the registry does not hold, which the controller reads from the manifest the broker already has (never from the site) and whose Add to browser the controller hands to `ctx.integrationInstall` (`addIntegration`).
 
+The tunnels page also opens for a tab rather than a site: `site-info-tab.ts` (pure) words the tunnel rows of "This tab" for the tab's own choice (and, while the tunnel settings cannot be read, for the one tunnel every website takes then), and `site-info-tab-controller.ts`
+(`tabInfoFor` and `setTabTunnel`, which the controller mounts) read and move that choice through the tab manager (`../shell/tab-tunnel-choice.ts`). The popup opened this way is bound to the tab, not to an origin,
+and answers only the tunnel commands (`../ipc/site-info-tab-ipc.ts`).
+
 The site-info popup and the Available networks popup ([`../networks/`](../networks/README.md)) share their `WebContentsView` lifecycle through `popover-view.ts`: it closes a popup on blur, on Escape
 (each page asks main to close it over its own channel) and when another popup opens, hands the keyboard back to the tab in front
-when the popup held it, and keys a toggle by the icon that asked, so the key and the shield swap one page for the other. A re-click on the icon that opened it is judged by the stamped press it completes (`../shell/press-stamps.ts`), so a slow click closes the popup and leaves it closed. Rows take an
+when the popup held it, and keys a toggle by the icon that asked, so the key and the shield swap one page for the other. A re-click on the icon that opened it is judged by the stamped press it completes (`../shell/press-stamps.ts`), so a slow click closes the popup and leaves it closed. A tunnels list opened on a tab whose first page has not committed outlives that page's arrival: the page takes the keyboard as it commits, which the popup takes back once (`popover-arrival.ts`; not when something was pressed or tapped in the page first, nor when the page took the keyboard before the popup held it), and the popup stays when the tab's address first appears if it is about that address or that tab (`closeUnlessAbout`). Rows take an
 optional displayed Website level; at Level 4 their high-risk rows show softened
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)).
 

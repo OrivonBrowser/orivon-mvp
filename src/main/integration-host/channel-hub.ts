@@ -2,6 +2,7 @@
 // host exits, so the first message the document sends is already read. No Electron. The broker's doors and the router are given as
 // functions and read when a channel is made, because the broker is published after the standards.
 import { fail } from '../../broker/errors.js'
+import type { OrivonErrorCode } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
@@ -21,7 +22,11 @@ export interface ChannelHubDeps {
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
   readonly registry: Pick<StandardRegistryView, 'functionsFor'>
+  /** Whether the integration may use the browser now: one of its rows is on. A host that was told to leave still sends requests until it has exited, and they are refused. */
+  readonly mayRun: (principal: Principal) => boolean
   readonly strike: (principal: Principal, reason: string) => void
+  /** The background instance of the component hosted for `principal` ended by itself. */
+  readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
 }
 
 export interface ChannelHub {
@@ -29,32 +34,43 @@ export interface ChannelHub {
   attach: (principal: Principal, adapter: HostProcessAdapter) => HostProcessAdapter
   /** The channel of the host of `principal`, starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /**
+   * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
+   * node); read when the pool forks the host, so it is given first. Returns the withdrawal.
+   */
+  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>) => () => void
 }
 
 export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const channels = new WeakMap<HostProcessAdapter, IntegrationChannel>()
+  const expected = new Map<Principal, NonNullable<ReturnType<ChannelHubDeps['declared']>>>()
 
   function attach (principal: Principal, adapter: HostProcessAdapter): HostProcessAdapter {
     const broker = deps.broker()
     const router = deps.router()
-    const declared = deps.declared(principal)
+    const declared = expected.get(principal) ?? deps.declared(principal)
     if (broker === undefined || router === undefined || declared === undefined) {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
+    }
+    // An install testing the node has no row yet; it is expected, and may use the browser until it withdraws.
+    const mustBeOn = (): void => {
+      if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
     }
     const channel = createChannel({
       principal,
       send: (message) => { adapter.postMessage(message) },
       router,
       doors: {
-        handleFor: (code, options) => broker.handleForPrincipal(principal, code, options),
-        authorize: (code, fn, args, chainRoot) => broker.authorizePrincipal(principal, code, fn, args, chainRoot),
+        handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
+        authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
         checkResult: (code, fn, value) => broker.checkResult(code, fn, value)
       },
       declared,
       functionsOf: (code) => deps.registry.functionsFor(code),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
+      backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       connected: adapter.opened
     })
     channels.set(adapter, channel)
@@ -65,6 +81,10 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
 
   return {
     attach,
+    expecting (principal, declared) {
+      expected.set(principal, declared)
+      return () => { if (expected.get(principal) === declared) expected.delete(principal) }
+    },
     async channelFor (principal) {
       const started = await deps.start(principal)
       if (!started.ok) throw fail('unavailable', 'the integration cannot be started')

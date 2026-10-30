@@ -1,0 +1,48 @@
+// Brings the load order a profile's settings file held (`web3.loadOrder`, which the registry of integrations replaced) into
+// the registry's data-gathering rows, at each start while the file still holds it. The rows take the modes and the order the
+// text gives them, and the key leaves the file once the registry has kept the result: from then on the rows are the order, and
+// a later start must not put the file's order back over what the person changed since.
+import { parseLoadOrder } from '../../protocols/resolution/load-order.js'
+import { applyLoadOrder } from './builtins/loading.js'
+import type { IntegrationsService } from './integrations-service.js'
+
+/** What the settings store offers for a key it no longer owns. */
+export interface RetiredLoadOrder {
+  readonly retiredValue: (key: 'web3.loadOrder') => unknown
+  readonly dropRetired: (key: 'web3.loadOrder') => void
+}
+
+export interface LoadOrderMigrationDeps {
+  readonly service: IntegrationsService
+  readonly settings: RetiredLoadOrder
+  readonly log?: (message: string) => void
+}
+
+/**
+ * What the start did: `none` the file held nothing to bring over, `migrated` the registry now holds its order, `refused` the
+ * registry could not keep it (the file keeps it for the next start), `private-session` a private window keeps the registry as
+ * its copy holds it and reads nothing from the file.
+ */
+export type LoadOrderMigration = 'none' | 'migrated' | 'refused' | 'private-session'
+
+export function migrateLoadOrder (deps: LoadOrderMigrationDeps): LoadOrderMigration {
+  const log = deps.log ?? ((message: string) => { console.warn(message) })
+  const { service, settings } = deps
+  if (service.privateSession) return 'private-session'
+  const value = settings.retiredValue('web3.loadOrder')
+  if (value === undefined) return 'none'
+  const rows = typeof value === 'string' ? parseLoadOrder(value) : undefined
+  if (rows === undefined) {
+    // What the file holds is not an order this build reads, so the registry's order stands.
+    log('[integrations] the load order the settings file holds is not one this build reads and was left out')
+    settings.dropRetired('web3.loadOrder')
+    return 'none'
+  }
+  const result = service.change(applyLoadOrder(rows))
+  if (!result.ok) {
+    log(`[integrations] the load order the settings file holds could not be brought into the registry: ${result.reason}`)
+    return 'refused'
+  }
+  settings.dropRetired('web3.loadOrder')
+  return 'migrated'
+}

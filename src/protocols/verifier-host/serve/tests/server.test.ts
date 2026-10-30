@@ -14,7 +14,8 @@ import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
-import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
+import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
+import { createVerifierServer } from '../server.js'
 import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import type { SourceHeldNotice } from '../../protocol.js'
@@ -119,6 +120,9 @@ const held: MountedSite = {
   }
 }
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+/** A site anchored by a DDOC tree is a web server's: only its row is handed the tree's record and may report the tree as the root. */
+const serverRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://ddoc.example/' }, provenance: { via: 'fixture' } }
+const treeRecord: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: BUNDLE }, provenance: { via: 'dns', domain: 'ddoc.example' } }
 const flakyResolves = new Map<string, number>()
 const resolver: NameResolver = {
   id: 'stub',
@@ -130,14 +134,15 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'ddoc.eth' || name === 'held.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'held.eth') return [record]
+    if (name === 'ddoc.eth') return [serverRecord, treeRecord]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : site } }
 
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
+  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] }),
   defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 const certificate = createRunCertificate()
@@ -241,7 +246,7 @@ describe('the .eth loopback server', () => {
   })
 
   it("serves a page's own requests from the root its document came from after the name moved, and an install's read from where the name points now", async () => {
-    const NEXT = 'bafkqaab'
+    const NEXT = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
     const clock = { now: 0 }
     let points = ROOT
     const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
@@ -270,7 +275,7 @@ describe('the .eth loopback server', () => {
   })
 
   it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
-    const other = 'bafkqaaa'
+    const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
     const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
     const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: records[0]?.pointer } as MountedSite) }

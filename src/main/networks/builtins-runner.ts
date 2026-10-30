@@ -4,6 +4,7 @@
 
 import { session } from 'electron'
 import { useEngineSource } from '../browsing/search-engines.js'
+import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
 import { engineSourceOver, enginesSignature } from '../integrations/builtins/search.js'
@@ -16,7 +17,7 @@ import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { nymSourceFor } from './nym-watch.js'
 
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.loadOrder', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting or an extension and publishes the health every row reports. The session's loaded
@@ -62,6 +63,8 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
+    hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    nodeCondition: nodeConditions.failingOf,
     onChange: (listener) => {
       const stops = [
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
@@ -69,7 +72,9 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         ipfsNode.onChange(listener),
         swarmNode.onChange(listener),
         nym.onChange(listener),
-        integrations.onChange(listener)
+        integrations.onChange(listener),
+        nodeConditions.onChange(listener),
+        ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {})
       ]
       return () => { for (const stop of stops) stop() }
     }

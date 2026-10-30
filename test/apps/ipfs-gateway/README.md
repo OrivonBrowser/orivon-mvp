@@ -8,10 +8,12 @@ bytes. It logs every request, so a test can count what the verifier asked for; i
 in any file's block, so a test can watch the verifier refuse it; `failNext` makes a file's block answer
 a status (a 502, say) for its next few requests and then serve it, as a gateway that is briefly
 unwell does; `blockDelayMs` holds every block
-answer that long, as a slow public gateway does, and `delayNext` holds one file's block back for its next requests only; and `hang` answers nothing at all, as a dead one
+answer that long, as a slow public gateway does, and `delayNext` holds one file's block back for its next requests only; `linkBytesPerSecond` makes every block answer share one link of that speed, so an app of many blocks takes as long to arrive as it would over one slow connection; and `hang` answers nothing at all, as a dead one
 behind a proxy does. Started with `features: 'add,pin'` it also answers as a node that adds and keeps
 content for the partition key every request carries: `pinsOf` reads one partition's pins and `holdPins`
-seeds them, so a test can start the browser with pins an earlier run left.
+seeds them, so a test can start the browser with pins an earlier run left. Given a `tls` certificate and key it serves
+HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;
+the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`).
 
 A test build of the shell reaches it through the verifier's test seam: fixture `.eth` names mapped
 to the roots it built, and the gateways a test lists, in order (`src/main/verifier/test-seam.ts`). It

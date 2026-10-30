@@ -37,6 +37,14 @@ export function nodesMayServeTunnelSites (tunnel: TunnelKind): boolean {
 }
 
 /**
+ * Whether the sources that run as pages may serve a website whose profile is the tunnel `tunnel`: their requests leave by the route of the whole browser,
+ * so only while the whole browser is on that same tunnel. A website on a tunnel of its own is otherwise read through a source whose network sees what the tunnel hides.
+ */
+export function integrationsMayServeTunnelSites (tunnel: TunnelKind): boolean {
+  return ownRequestsTunnelled() && nodesTunnel() === tunnel
+}
+
+/**
  * Whether the Ethereum light client runs outside the tunnel: the person left "Use tunnel to run network nodes" off, and, while the
  * whole browser is on the tunnel, no proxy of the system's own applies (a proxy the person set must keep carrying what leaves, T20;
  * the light client then follows the tunnel, as it does with the setting on).

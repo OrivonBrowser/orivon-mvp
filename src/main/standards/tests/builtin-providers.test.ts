@@ -100,20 +100,49 @@ describe('ETH_NET_0_1 over the light client', () => {
     const value = await provider.call('ETH_NET_0_1', fn, args, ctx)
     expect(value).toEqual(answer)
     expect(declaredShape(fn, value)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined, undefined)
   })
 
-  it('answers every read function of the module, and no broadcast', () => {
+  it('answers every read function of the module and its broadcast', () => {
     const module = registry.lookup('ETH_NET_0_1')
-    const reads = Object.entries(module?.functions ?? {}).filter(([, spec]) => spec.group === 'read').map(([name]) => name)
-    expect(new Set([...table.map((row) => row.fn), 'call'])).toEqual(new Set(reads))
+    const answered = Object.entries(module?.functions ?? {}).filter(([, spec]) => spec.group === 'read' || spec.group === 'broadcast').map(([name]) => name)
+    expect(new Set([...table.map((row) => row.fn), 'call', 'sendRawTransaction'])).toEqual(new Set(answered))
   })
 
-  it('answers a broadcast unavailable: this provider is read only', async () => {
-    const verifier = verifierOf()
-    const provider = createEthNetProvider(verifier, env)
-    expect(await failure(provider.call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([1])], ctx))).toBe('unavailable')
-    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
+  describe('sendRawTransaction', () => {
+    const RAW = new Uint8Array([0x02, 0xf8, 0x01])
+    const sendWith = (verifier: ReturnType<typeof verifierOf>): Promise<unknown> => createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'sendRawTransaction', [RAW], ctx)
+    const answerWith = (reply: EthRpcReply): Promise<string> => failure(sendWith(verifierOf({ verifierEthRpc: vi.fn(async () => reply) })))
+
+    it('asks the host once for eth_sendRawTransaction with the raw bytes as hex, and answers the hash', async () => {
+      const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok(HASH)) })
+      const value = await sendWith(verifier)
+      expect(value).toBe(HASH)
+      expect(declaredShape('sendRawTransaction', value)).toBe(true)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined, undefined)
+    })
+
+    it('is invalid when the network refused the transaction or the host refused the request', async () => {
+      expect(await answerWith({ ok: false, failure: 'rejected', reason: 'the server refused the transaction (code -32000)' })).toBe('invalid')
+      expect(await answerWith(refused('eth_sendRawTransaction: the raw transaction is not valid'))).toBe('invalid')
+    })
+
+    it('is unavailable only when the host says nothing was sent, so no other provider can send it twice', async () => {
+      expect(await answerWith({ ok: false, failure: 'unavailable', reason: 'the light client is switched off' })).toBe('unavailable')
+    })
+
+    it('is a timeout when the transaction may have reached the network, or the host did not answer', async () => {
+      expect(await answerWith({ ok: false, failure: 'undetermined', reason: 'the server did not answer in time' })).toBe('timeout')
+      expect(await answerWith({ ok: false, failure: 'failed', reason: 'x' })).toBe('timeout')
+      expect(await answerWith({ ok: false, failure: 'unverifiable', reason: 'x' })).toBe('timeout')
+      expect(await failure(sendWith(verifierOf({ verifierEthRpc: vi.fn(async () => { throw new Error('the verifier host did not answer') }) })))).toBe('timeout')
+    })
+
+    it('is invalid when the host answers something that is not a hash', async () => {
+      expect(await answerWith(ok(7))).toBe('invalid')
+      expect(await answerWith(ok(null))).toBe('invalid')
+    })
   })
 
   it('answers call with the data, the revert or the unfollowed lookup, exactly one of them', async () => {
@@ -127,14 +156,14 @@ describe('ETH_NET_0_1 over the light client', () => {
     const followed = await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: false }], ctx)
     expect(followed).toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
     expect(declaredShape('call', followed)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal)
+    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, undefined, undefined)
   })
 
   it('gives the call the time left of the context, never more', async () => {
     const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
     const provider = createEthNetProvider(verifier, { ...env, now: () => NOW + 15_000 })
     await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal, undefined, undefined)
   })
 
   it('maps the host\'s refusals and failures to the codes a page can be told', async () => {
@@ -174,7 +203,7 @@ describe('IPFS_0_1 over the built-in node', () => {
     const verifier = verifierOf({ verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1, 2, 3]) })) })
     const provider = createIpfsProvider(verifier, env)
     expect(await provider.call('IPFS_0_1', 'get', [CID, '/a.txt'], ctx)).toEqual(new Uint8Array([1, 2, 3]))
-    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE, ctx.signal)
+    expect(verifier.verifierIpfsGet).toHaveBeenCalledWith(SITE, CID, '/a.txt', 4 * 1024 * 1024, 20_000, SITE, ctx.signal, undefined)
     expect(await provider.call('IPFS_0_1', 'stat', [CID], ctx)).toEqual({ size: 3, kind: 'file' })
   })
 
@@ -199,11 +228,11 @@ describe('IPFS_0_1 over the built-in node', () => {
     })
     const provider = createIpfsProvider(verifier, env)
     expect(await provider.call('IPFS_0_1', 'add', [new Uint8Array([9]), 'a.txt'], ctx)).toEqual({ cid: CID })
-    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE, ctx.signal)
+    expect(verifier.verifierIpfsAdd).toHaveBeenCalledWith(SITE, new Uint8Array([9]), 20_000, SITE, ctx.signal, undefined)
     expect(await provider.call('IPFS_0_1', 'pin', [CID], ctx)).toEqual({ cid: CID, bytes: 12 })
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE, ctx.signal)
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, false, 20_000, SITE, ctx.signal, undefined)
     expect(await provider.call('IPFS_0_1', 'unpin', [CID], ctx)).toBe(true)
-    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE, ctx.signal)
+    expect(verifier.verifierIpfsPin).toHaveBeenLastCalledWith(SITE, CID, true, 20_000, SITE, ctx.signal, undefined)
     expect(await provider.call('IPFS_0_1', 'pins', [], ctx)).toEqual([CID, 'bafy2'])
   })
 
@@ -238,7 +267,7 @@ describe('SWARM_0_1 over the built-in node', () => {
     const verifier = verifierOf({ verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([7]) })) })
     const provider = createSwarmProvider(verifier, env)
     expect(await provider.call('SWARM_0_1', 'get', [reference, 'index.html'], ctx)).toEqual(new Uint8Array([7]))
-    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE, ctx.signal)
+    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE, ctx.signal, undefined)
   })
 
   it('answers unavailable for a function it does not have', async () => {
@@ -258,6 +287,7 @@ describe('an installed app on a tunnel', () => {
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
+      ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
       ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
       ...(['get', 'stat', 'add', 'pin', 'unpin', 'pins'] as const).map((fn): [string, Promise<unknown>] => [`ipfs ${fn}`, createIpfsProvider(verifier, routed).call('IPFS_0_1', fn, fn === 'add' ? [new Uint8Array([1])] : [CID], appCtx)]),
       ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]
@@ -346,7 +376,7 @@ describe('the connection levels Orivon gives what it ships', () => {
 
 describe('a call nobody waits for any more', () => {
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.at(-1)
+  const signalOf = (fn: ReturnType<typeof vi.fn>): unknown => fn.mock.calls.at(-1)?.find((argument) => argument instanceof AbortSignal)
 
   it('hands the signal of its context to every host request, so the host can stop the work', async () => {
     const verifier = verifierOf({

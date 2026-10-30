@@ -1,5 +1,6 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
@@ -15,14 +16,33 @@ export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly I
   return snapshot.groups.filter((group) => group.type === type)
 }
 
+/** A data-gathering row as the load order reads it: a source, or the place of a record type no source gathers yet. */
+export type LoadSource = IntegrationRow & { readonly placeholder?: true }
+
+/**
+ * Every place of the load order the page holds, for the functions that read the table: the sources, and each place main
+ * keeps for a record type (`gaps`) as the placeholder it is. Which of those the table draws is for `loadSlotsOf` to say.
+ */
+export function loadSources (snapshot: Snapshot): LoadSource[] {
+  const places = snapshot.gaps.map((gap): LoadSource => ({
+    id: gap.id,
+    key: gap.key,
+    type: 'data-gathering',
+    name: recordTypeName(gap.key),
+    builtIn: true,
+    state: 'off',
+    order: gap.order,
+    isDefault: false,
+    health: { status: 'off' },
+    privateWindows: true,
+    placeholder: true
+  }))
+  return [...snapshot.rows, ...places]
+}
+
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
-}
-
-/** Whether any row needs the person: it cannot answer until they act, or it fails. */
-export function needsAttention (snapshot: Snapshot): boolean {
-  return snapshot.rows.some((row) => row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
 }
 
 /**
@@ -81,6 +101,81 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
+  }
+}
+
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
+
+/** The nouns the Health view names a row's type by: singular, as a person says it. */
+const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
+  account: 'Account',
+  crypto: 'Cryptocurrency',
+  'address-list': 'Address list',
+  payment: 'Payment',
+  'network-node': 'Network node',
+  tunnel: 'Tunnel',
+  'name-resolution': 'Name resolution',
+  'data-gathering': 'Data gathering',
+  'web3-score': 'Web3 Score provider',
+  extension: 'Extension',
+  library: 'Library',
+  standard: 'Standard',
+  catalogue: 'Catalogue',
+  dashboard: 'Dashboard',
+  search: 'Search engine',
+  'link-scheme': 'Link scheme'
+}
+
+export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
+
+/**
+ * The integrations the Health view has a card for, each once however many keys it answers: one Orivon turned off, one that
+ * fails, and one that cannot answer until the person acts. A row the person switched off is not a problem. Those Orivon turned
+ * off come first, then the failing ones.
+ */
+export function problemRows (snapshot: Snapshot): IntegrationRow[] {
+  const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
+  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  const first = new Map<string, IntegrationRow>()
+  for (const row of snapshot.rows) {
+    const held = first.get(row.id)
+    if (isProblem(row) && (held === undefined || rank(row) < rank(held))) first.set(row.id, row)
+  }
+  return [...first.values()].sort((a, b) => rank(a) - rank(b))
+}
+
+/** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+
+/** What a card of the Health view says and offers for a row. */
+export interface HealthCard {
+  readonly row: IntegrationRow
+  readonly typeWords: string
+  readonly words: string
+  /** When a failing row started to fail. */
+  readonly since?: number
+  /** The groups 'Use the built-in instead' puts back, when the row is an installed one that can go back. */
+  readonly goBack: readonly IntegrationGroup[]
+  /** The code 'Find one' looks for a provider of. */
+  readonly findCode: string | null
+  readonly remove: boolean
+}
+
+export function healthCard (row: IntegrationRow, snapshot: Snapshot, isPrivate: boolean, canFindOne: boolean): HealthCard {
+  const controls = offersControls(row)
+  const keys = snapshot.rows.filter((each) => each.id === row.id)
+  const goBack = controls && !row.builtIn
+    ? snapshot.groups.filter((group) => group.canGoBack && keys.some((each) => each.type === group.type && each.key === group.key))
+    : []
+  return {
+    row,
+    typeWords: typeNoun(row.type),
+    words: controls ? healthWords(row.health) : turnedOffWords(row.turnedOff as string),
+    ...(controls && row.health.status === 'failing' && row.health.since !== undefined ? { since: row.health.since } : {}),
+    goBack,
+    findCode: controls && canFindOne && row.health.status === 'needs-setup' && row.health.code !== undefined ? row.health.code : null,
+    remove: showsRemove(row, isPrivate)
   }
 }
 

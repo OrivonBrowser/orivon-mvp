@@ -2,7 +2,7 @@
 // `leaving-routes.ts` does, and a caller asks per navigation, so a switch flipped meanwhile is followed.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { canTunnel, isProfilePartition, kindOfProfile, profileOfPartition, profilePartitionFor } from './site-partition.js'
+import { canTunnel, isProfilePartition, profileOfPartition, profilePartitionFor } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { TunnelKind } from './route-state.js'
 import { choiceUnderHold, profileForTab } from './tab-tunnel.js'
@@ -90,7 +90,7 @@ function tunnelWanted (origin: string, kindOf: (origin: string) => TunnelKind | 
   if (choice === undefined) return kindOf(origin)
   if (choice !== 'direct') return choice
   const own = source?.profileFor(origin)
-  return own === undefined ? undefined : kindOfProfile(own)
+  return own === undefined || own === 'direct' ? undefined : kindOf(origin)
 }
 
 let ensurer: ((partition: string, wake: boolean) => void) | undefined

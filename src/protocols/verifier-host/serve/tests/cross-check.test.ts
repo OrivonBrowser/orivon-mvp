@@ -6,7 +6,7 @@ import type { GatheredFile, MountedSite } from '../../../resolution/providers.js
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_MESSAGE } from '../../protocol.js'
 import { CrossCheck, MAX_CONCURRENT_COMPARES, SECOND_SOURCE_RETRY_MS, secondCandidateOf } from '../cross-check.js'
-import { MAX_BUFFERED_BYTES } from '../send-body.js'
+import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
 const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'fixture' } })
@@ -74,6 +74,13 @@ describe('secondCandidateOf', () => {
 
   it('has none when the site has one candidate', () => {
     expect(secondCandidateOf('ipfs-node', candidates.slice(0, 1), DEFAULT_LOAD_ORDER)).toBeUndefined()
+  })
+
+  it('chooses among the rows the order holds whatever installed rows stand in it, which no candidate is made from', () => {
+    const installed = [{ id: 'https://site.example#mine', mode: 'on' as const }]
+    const order = [...installed, ...DEFAULT_LOAD_ORDER, ...installed.map((row) => ({ ...row, id: `${row.id}-after` }))]
+    expect(secondCandidateOf('ipfs-node', candidates, order)?.row).toBe('swarm-node')
+    expect(secondCandidateOf('ipfs-node', candidates, setMode(order, 'swarm-node', 'off'))).toBeUndefined()
   })
 })
 

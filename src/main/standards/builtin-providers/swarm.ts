@@ -14,8 +14,8 @@ export function createSwarmProvider (verifier: BuiltinVerifier, env: BuiltinEnvi
     codes: ['SWARM_0_1'],
     async call (_code, fn, args, context) {
       if (fn !== 'get') throw fail('unavailable', 'no provider can answer this call now')
-      const { caller } = servedForHost(env, context)
-      const reply = await verifier.verifierSwarmGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, msLeft(env, context), originOf(caller), context.signal)
+      const { caller, sender } = servedForHost(env, context)
+      const reply = await verifier.verifierSwarmGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, msLeft(env, context), originOf(caller), context.signal, sender)
       return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
     }
   }

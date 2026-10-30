@@ -79,7 +79,7 @@ const isJudged = (verdict: ProviderVerdict): verdict is Judged => verdict.status
 const consideredOf = (ordered: readonly ProviderVerdict[], mixOn: boolean): readonly ProviderVerdict[] => mixOn ? ordered : ordered.slice(0, 1)
 
 /** The provider's row for the page that lists them all. A provider that has told its name is called by it, the others by the name the registry gives them, and by their address when that is not given. */
-function providerRow (verdict: ProviderVerdict, index: number, names: readonly string[]): MixProvider | undefined {
+export function providerRow (verdict: ProviderVerdict, index: number, names: readonly string[]): MixProvider | undefined {
   if (verdict.status === 'off') return undefined
   const name = 'provider' in verdict ? verdict.provider.name : names[index] ?? verdict.address
   const first = index === 0

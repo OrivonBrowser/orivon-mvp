@@ -54,6 +54,8 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     inSession: vi.fn((info: SiteInfo) => info),
     siteTrustFor: vi.fn(async () => null),
     storageDeclarationFor: vi.fn(async () => null),
+    tabInfoFor: vi.fn(() => undefined),
+    setTabTunnel: vi.fn(() => false),
     setTunnel: vi.fn(async () => true),
     setProxyAddress: vi.fn(() => 'ok' as const),
     testTunnel: vi.fn(async () => null),
@@ -508,10 +510,13 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
       expect(reloadActiveTab).not.toHaveBeenCalled()
     })
 
-    it("openLoadOrder opens Settings at the load order's place, the one this handler names", async () => {
-      const { openSiteSettings } = register(fakeController())
-      await dispatch({ type: 'openLoadOrder' })
-      expect(openSiteSettings.mock.calls).toEqual([[LOAD_ORDER_PLACE.settingsPath]])
+    it("openLoadOrder opens the page of the shell at the load order's place, the one this handler names", async () => {
+      const openInternal = vi.fn()
+      registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController(), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => undefined, () => undefined, () => undefined,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
+      await dispatch({ type: 'openLoadOrder', page: 'settings', path: '/evil' })
+      expect(openInternal.mock.calls).toEqual([['integrations', '/loading']])
+      expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
     })
   })
 

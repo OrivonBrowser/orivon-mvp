@@ -31,6 +31,11 @@ export const bucketFile = (id: string, level: number, names?: readonly string[],
   standard: 'orivon-web3-score/1', subject: 'website', bucket: bucketOf(id), entries: [{ id, name: 'App', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }), ...extra }]
 })
 
+/** An operation bucket file holding one evaluation of the CAIP-10 account `id`, as a provider serves it for a confirmation's contract (`privacy` only at level 4 or 5). */
+export const operationBucketFile = (id: string, level: number, privacy = false): string => JSON.stringify({
+  standard: 'orivon-web3-score/1', subject: 'operation', bucket: bucketOf(id), entries: [{ id, name: 'Contract', evaluated: '2026-10-03', trustlessity: { level, privacy } }]
+})
+
 export function findPopup (app: ElectronApplication): Page | undefined {
   return app.windows().find((w) => w.url().includes('/site-info/'))
 }

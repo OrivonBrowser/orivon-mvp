@@ -58,6 +58,33 @@ describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {
   })
 })
 
+describe('parseEthTestSeam -- a fixture Ethereum endpoint for each network', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+  const parse = (value: string): ReturnType<typeof parseEthTestSeam> => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: value })
+
+  it('reads a network=url entry as that test network\'s node, and a bare address as mainnet\'s as ever', () => {
+    expect(parse('sepolia=http://127.0.0.1:8546')?.testnetRpcs).toEqual({ sepolia: 'http://127.0.0.1:8546' })
+    expect(parse('sepolia=http://127.0.0.1:8546')?.ethRpc).toBeUndefined()
+    expect(parse('http://127.0.0.1:8545,hoodi=http://localhost:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { hoodi: 'http://localhost:8547' } })
+    expect(parse('mainnet=http://127.0.0.1:8545, sepolia=http://127.0.0.1:8546 ,hoodi=http://[::1]:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { sepolia: 'http://127.0.0.1:8546', hoodi: 'http://[::1]:8547' } })
+  })
+
+  it('has no test network node unless a suite names one', () => {
+    expect(parse('http://127.0.0.1:8545')?.testnetRpcs).toBeUndefined()
+    expect(parseEthTestSeam(fixtures)?.testnetRpcs).toBeUndefined()
+  })
+
+  it.each(['sepolia=https://127.0.0.1:8546', 'sepolia=http://example.com:8546', 'hoodi=http://127.0.0.1', 'sepolia=', 'sepolia'])('refuses %s: a test node is on loopback', (entry) => {
+    expect(() => parse(entry)).toThrow(/loopback/)
+  })
+
+  it('refuses a network it does not read, and a network named twice', () => {
+    expect(() => parse('goerli=http://127.0.0.1:8546')).toThrow(/goerli/)
+    expect(() => parse('sepolia=http://127.0.0.1:8546,sepolia=http://127.0.0.1:8547')).toThrow(/twice/)
+    expect(() => parse('http://127.0.0.1:8545,mainnet=http://127.0.0.1:8546')).toThrow(/twice/)
+  })
+})
+
 describe('parseEthTestSeam -- fixture records', () => {
   it('reads a name given as a string, or as an object of its records', () => {
     const fixtures = { 'a.eth': 'ipfs://x', 'b.eth': { contenthash: 'ipfs://y', 'content.https': 'https://example.com/' } }

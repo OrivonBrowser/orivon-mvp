@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
+import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, NETWORKS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
 import { MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../src/main/verifier/checkpoint-fetch.js'
-import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
+import { DEFAULT_ENDPOINTS, TESTNET_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import { slotTimestamp } from '../../src/main/verifier/checkpoint.js'
 
 const ROOT = '0x' + 'a'.repeat(64)
@@ -114,6 +114,21 @@ describe('the release script and the browser', () => {
   it('ask the same two beacon APIs, and take the same server to be the consensus one', () => {
     expect([...DEFAULT_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
     expect(DEFAULT_CONSENSUS_RPC).toBe(DEFAULT_ENDPOINTS.consensusRpc)
+  })
+
+  it('ask a test network\'s servers for its checkpoint, bootstrapping from the one its light client does', () => {
+    for (const network of ['sepolia', 'hoodi'] as const) {
+      expect(NETWORKS[network].apis, network).toEqual([...TESTNET_ENDPOINTS[network].checkpointBeaconApis])
+      expect(NETWORKS[network].consensus, network).toBe(TESTNET_ENDPOINTS[network].consensusRpc)
+      expect(NETWORKS[network].genesis, network).toBe(TESTNET_ENDPOINTS[network].genesisSeconds)
+      expect(NETWORKS[network].apis[0], 'the first is the one the light client bootstraps from').toBe(TESTNET_ENDPOINTS[network].consensusRpc)
+    }
+  })
+
+  it('count a slot from the first slot of its own network', async () => {
+    const checkpoint = await agreedCheckpoint(forScript(beacon({ 'https://a': header(), 'https://b': header() })), ['https://a', 'https://b'], 'https://a', NETWORKS.hoodi.genesis)
+    expect(checkpoint.timestamp).toBe(1_742_213_400 + SLOT * 12)
+    expect((await agreedCheckpoint(forScript(beacon({ 'https://a': header(), 'https://b': header() })), ['https://a', 'https://b'], 'https://a')).timestamp, 'mainnet unless told').toBe(1_606_824_023 + SLOT * 12)
   })
 
   it('reach the same verdict on the same answers', async () => {

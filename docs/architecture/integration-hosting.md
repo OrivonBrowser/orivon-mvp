@@ -48,16 +48,73 @@ site's page has not. The network is the browser's alone: a type of the egress cl
 
 Which hosts run, and when:
 
-- **On demand.** Nothing starts a host at launch; one starts when something asks for it, and a crashed one is started again on
-  the supervisor's backoff.
+- **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
+  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
+  when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
+  stops is started again on the supervisor's backoff, one second doubling to a minute.
+- **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
+  ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
+  private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
 - **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
-  least recently to sleep, unless every live host asked to run in the background, in which case the fifth is refused.
+  least recently to sleep, never one that runs in the background; when every live host does, the fifth is refused and the
+  integration shows as needing setup, with that reason.
+- **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
+  the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
+  leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
+  every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
+  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
+  execution off ends the host that ran under it. In an ordered
+  group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
+  group in the Available networks popup say which integration and why; nothing is announced.
 - **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
   offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
 - **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
   exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **Gone when switched off.** An integration whose every row is off, by the person's switch or by Orivon's list, has its host put
+  to sleep at once, whether or not it has Background execution, and is not started again while it is off. Its session keeps what
+  the host stored and its grants stay: off is not removal. A request the host sends before it has exited is answered `denied`.
+  Switching a row on starts a Background host again at once, also after the browser restarted with the row off; any other starts
+  at its next call. A private session reads the rows and the list when it starts, so a host running there stays until that
+  session ends unless the row is switched off in that window.
 - **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
   private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
+
+## Panels
+
+A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
+declaration). A panel is never a tab and never its site's page. It is a view attached over the window,
+in the session of the integration's own host, loading a page of the pinned bundle that the host's handler answers. It therefore has
+the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download) and its storage, and it
+reaches the hosted document of the same declaration through a `BroadcastChannel`, which is not a new surface. It has no
+`window.orivonIntegration`, cannot navigate or open a window, and is not counted as an open page of its site. Only the browser draws
+the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
+pixels on a side, hides the panel. `createPanelView` in `src/main/integration-host/panel-view.ts` is the one place a panel is made.
+
+### The node runner
+
+A network node that declares a `runner` page, a path in its bundle, shows a Node runner section on its page in the Integrations tab with
+Open node runner. The button opens a sheet over that tab. The sheet is the browser's: the node's name and "Node runner", whether its host
+runs, and a Close button. The runner page is a panel laid over the sheet's body, in the session of the node's own declaration, so it hears
+the node's hosted document on a `BroadcastChannel` and asks it to pause or resume. The runner page decides
+what it shows (sync progress, peers, disk use) and the browser decides nothing about it but where it sits: the sheet reports where its body
+is, main works out the rectangle and the panel host validates it. Opening the sheet starts the host if it does not run (not one the supervisor gave up on, which the sheet reports as failing), and while the sheet
+shows, the host is marked busy to the pool and the lifetime manager, so neither the idle timer nor a full pool takes it from a person who is watching it. A
+node with Background execution runs with or without the sheet, and the sheet says so. Closing the sheet closes the panel and does
+not stop the host. A node that is removed or has no `runner` offers no sheet, and an open sheet closes when the node's record changes
+to one without it.
+A node that runs as a component has no page to show: its host answers only the component's checked files, so a page of the bundle cannot
+be loaded in its session. When it declares a background instance it still has a Node runner section, and its sheet is the status line alone
+("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
+component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
+a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
+
+### Sharing resources
+
+A network node that seeds, relays or provides storage or bandwidth to the network says so with the `share` group of its code
+([`standard-boundary-module.md`](standard-boundary-module.md) section Sharing resources). The install question shows it as a fixed line of its own,
+"Shares your bandwidth and storage with the network", separate from the rows for the codes it answers. It is not a switch: nothing in the
+browser tells a node to stop sharing, so the line says what the node does.
 
 ## The page-hosted API
 
@@ -216,7 +273,7 @@ afterwards never runs, and one changed before it is refused. The document's prel
 makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
 `blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
 
-**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`.
+**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
 
 **What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
 beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,
@@ -247,6 +304,12 @@ A component may also export `orivon:integration/background`, `run`, which keeps 
 under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
 `provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
 and its world is `integration`; one that has it is built against `integration-with-background`.
+
+The host's document starts the second instance when the host is up and the launch argument main sets says the switch is on, and starts it
+again each time it ends, after a wait of one second that doubles up to a minute and starts over after a run that lasted a minute. It
+tells the browser of every ending over the host's channel (`background-ended`, with the failure the run ended in or none), and the
+browser counts each as the host having stopped: the third in ten minutes makes the integration failing and puts its host to sleep, which
+ends both instances. The two instances are Workers of one document, so they are one host to the pool's cap.
 
 ## Errors
 

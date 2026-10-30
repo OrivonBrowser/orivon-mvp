@@ -228,6 +228,9 @@ export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
 /** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
 export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
 
+/** The launch argument that tells a sealed integration host's preload what its page may provide: JSON of each declared code with the functions the official module defines for the groups the page answers. */
+export const INTEGRATION_HOST_PROVIDES_ARGUMENT = '--orivon-integration-provides='
+
 /** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
 
@@ -256,3 +259,6 @@ export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-compone
  * integration that host runs for (src/main/integration-host/component-egress.ts).
  */
 export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
+
+/** Ordinary tab -> main, request and reply (`ipcRenderer.invoke`): a dev-only WebAuthn probe's create, get and cancel, answered as one JSON string by the probe authenticator (src/main/dev/webauthn-probe-authenticator.ts). Compiled out of an ordinary build. */
+export const WEBAUTHN_PROBE_CHANNEL = 'orivon-dev:webauthn-probe'

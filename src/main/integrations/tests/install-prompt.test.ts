@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseSpec } from '../../shell/question/question-spec.js'
+import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
 import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer } from '../install-prompt.js'
@@ -101,6 +101,43 @@ describe('the question for one integration', () => {
     expect(checked.facts).toContain('Checked: 12 tests passed')
     const one = describeInstall(model([{ ...score, conformance: { passed: 1, answered: 0, ran: 1, skipped: 0, failed: [] } }])).question
     expect(one.facts).toContain('Checked: 1 test passed')
+  })
+})
+
+describe('the connection of a network node', () => {
+  const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
+
+  it('says how well connected the node is, by whom, beside the tests', () => {
+    const facts = describeInstall(model([{ ...node, connection: { level: 2, by: 'Attila' }, conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }])).question.facts
+    expect(facts).toEqual(['Web3 Score: L3 by Attila', 'Checked: 2 tests passed', 'Connection: L2 by Attila', 'Uses from your browser: none'])
+  })
+
+  it('says Not rated for a node nobody rated, which is no level', () => {
+    expect(describeInstall(model([{ ...node, connection: 'not rated' }])).question.facts).toContain('Connection: Not rated')
+  })
+
+  it('says nothing of connection for an integration that is not a node, or when it was not asked', () => {
+    expect(describeInstall(model([score])).question.facts).toEqual(['Web3 Score: L3 by Attila', 'Uses from your browser: none'])
+    expect(describeInstall(model([node])).question.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+  })
+
+  it('names each node in the one line when several nodes are added at once, so the facts stay within their limit', () => {
+    const other: PromptItem = { ...node, id: `${ORIGIN}#other`, name: 'Other node', connection: 'not rated' }
+    const facts = describeInstall(model([{ ...node, connection: { level: 4, by: 'Orivon' } }, other])).question.facts
+    expect(facts).toContain('Connection: Open node L4 by Orivon, Other node Not rated')
+  })
+
+  it('keeps the connection and the line about softened risk through the panel\'s limit on facts, as the line that says nothing is used goes first', () => {
+    const risky: PromptItem = { ...node, grants: [{ id: 'network-node', risk: 7, words: 'Answers your Ethereum questions', optional: false }], connection: 'not rated', conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }
+    const shown = normaliseSpec(describeInstall(model([risky], { level: 4, by: 'Attila' }, 4)).question).facts ?? []
+    expect(shown).toHaveLength(MAX_FACTS)
+    expect(shown.some((fact) => fact.startsWith('Connection'))).toBe(true)
+    expect(shown.some((fact) => fact.startsWith('Shown as Medium'))).toBe(true)
+  })
+
+  it('survives the panel\'s own cleaning whole', () => {
+    const question = describeInstall(model([{ ...node, connection: { level: 1, by: 'Attila' } }])).question
+    expect(normaliseSpec(question).facts).toEqual(question.facts)
   })
 })
 
@@ -236,6 +273,31 @@ describe('the answer', () => {
   it('grants the one group of an optional use the person left on', () => {
     const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, ['r4']))
     expect(answer).toMatchObject({ accepted: true, items: [{ uses: [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'IPFS_0_1', groups: ['store'] }] }] })
+  })
+})
+
+describe('the line about sharing resources', () => {
+  const node: PromptItem = {
+    ...score,
+    name: 'Seed node',
+    type: 'network-node',
+    grants: [
+      { id: 'network-node', risk: 5, words: 'Connects to the network on its own', optional: false },
+      { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: false }
+    ]
+  }
+  const content = describeInstall(model([node]))
+
+  it('is a fixed line of its own, in its own words and at the risk of its group, with no switch', () => {
+    expect(content.question.choices).toEqual([
+      { id: 'r0', icon: 'code-network', message: 'Network node: connects to the network on its own', risk: 'medium', fixed: true, tag: 'Required' },
+      { id: 'r1', icon: 'code-network', message: 'Shares your bandwidth and storage with the network', risk: 'medium', fixed: true, tag: 'Required' }
+    ])
+  })
+
+  it('is part of what is granted, since nothing is left to switch', () => {
+    const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))
+    expect(answer.accepted && answer.items[0]?.grants).toMatchObject([{ id: 'network-node', on: true }, { id: 'share', on: true }])
   })
 })
 

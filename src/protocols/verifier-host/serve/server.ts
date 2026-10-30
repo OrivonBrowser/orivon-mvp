@@ -8,7 +8,7 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
-import { RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
@@ -21,6 +21,7 @@ import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
@@ -29,10 +30,10 @@ import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { SourceHeldNotice } from '../protocol.js'
-import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, MAX_BUFFERED_BYTES, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
 
-export { BUFFERED_RESPONSE_DEADLINE_MS, MAX_BUFFERED_BYTES } from './send-body.js'
+export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
 
 /** A host with no port or the default one: every other port would be another origin for the same name. */
 const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
@@ -218,6 +219,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, route, isNavigation(req), choice)
       : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice))
+    // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
+    if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
     servedByNode = site.servedFrom?.source === 'ipfs-node'
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.

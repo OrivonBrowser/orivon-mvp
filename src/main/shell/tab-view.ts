@@ -10,6 +10,7 @@ import { knownIcon } from '../history/favicon-host.js'
 import type { TabRecord } from './tab-types.js'
 import { ensureLocalSession } from '../local-files/local-partition.js'
 import { ensureSiteSession } from '../route/site-routes.js'
+import { offersPrivateWindow } from '../route/tab-tunnel.js'
 import { isLocalPartition } from '../local-files/partition.js'
 import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
@@ -355,8 +356,8 @@ export function wireView (id: string, record: TabRecord): void {
       openInSplit: (url) => { record.host.openInSplit(id, url) },
       openInWindow: (url) => { record.host.openWindow(url, undefined, record.tunnelChoice) },
       // A private window has no way back to the profile: it offers no second private session.
-      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to the proxy offers none.
-      ...(services === undefined || services.isPrivate || record.tunnelChoice === 'socks5' ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
+      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to any other tunnel offers none.
+      ...(services === undefined || services.isPrivate || !offersPrivateWindow(record.tunnelChoice) ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
       page: {
         bare: () => record.internalPage !== null || record.isDashboardTab,
         viewSource: () => canViewSource(record, wc.getURL()),
