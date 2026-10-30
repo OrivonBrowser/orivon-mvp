@@ -106,7 +106,7 @@ describe('answering the verifier host about a source that runs as a page', () =>
 
     it('is bound to the provider that minted it: another provider\'s row cannot read it', async () => {
       const { answerer, seen, sources } = harness()
-      sources.set('https://other.example#arw', { provider: 'integration:https://other.example#arw', record: 'arw' })
+      sources.set('https://other.example#arw', { provider: 'integration:https://other.example#arw', record: 'arw', state: 'on' })
       await answerer.answer(mount(), 1)
       expect(await answerer.answer(read({ row: 'https://other.example#arw' }), 1)).toEqual({ ok: false, code: 'denied' })
       expect(seen).toHaveLength(1)
