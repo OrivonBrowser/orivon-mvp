@@ -4,11 +4,12 @@
 // integration of the site to the new files, grants what was newly asked and nothing the person did not see, and never touches the
 // site's own pin. A version that asks for nothing more is not asked about. A name that changes owner stops the integrations of the
 // site until the person accepts the new publisher. The install is the real one and the look is the standing watch's, started through
-// the test hook; every question is answered in the panel.
+// the test hook; every question is answered in the panel. A site opened as an app is a second, separate thing: its own update
+// and the integrations' are different questions about different files, and answering one leaves the other as it was.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update.test.ts
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
@@ -18,10 +19,10 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles } from '../apps/integrations/score-site/site.mjs'
@@ -32,7 +33,9 @@ const ORIGIN = `https://${SITE}`
 const TRADE = `TRADE_0_1@${SITE}`
 const ALICE = `0x${'a1'.repeat(20)}`
 const BOB = `0x${'b2'.repeat(20)}`
+const SHOWN = shownOnIpfs(`${ORIGIN}/`)
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 5 + 400_000
+const SITEPIN_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 3 + 300_000
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -75,6 +78,8 @@ const recordOf = (userData: string, id: string) => readStoredGrants(userData).fi
 interface Version {
   readonly searchBackground?: boolean
   readonly scoreReads?: boolean
+  /** The site is also an app: its page points at its manifest, which asks for a network the person is asked about. */
+  readonly asApp?: boolean
 }
 
 async function siteFiles (version: string, what: Version = {}): Promise<Record<string, string>> {
@@ -87,8 +92,10 @@ async function siteFiles (version: string, what: Version = {}): Promise<Record<s
     { type: 'standard', id: 'trade', name: 'Trade', code: TRADE, module: 'trade.json', hash: sha256(body) }
   ]
   return await withDeclaredTree({
-    'index.html': `<!doctype html><meta charset="utf-8"><title>Update site</title><body>Update site ${version}</body>`,
-    '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'update.site.example', name: 'Update site', version, entry: 'index.html', assets: ['trade.json'], capabilities: {}, integrations }),
+    'index.html': what.asApp === true
+      ? `<!doctype html><meta charset="utf-8"><title>Update site ${version}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>Update site ${version}</body>`
+      : `<!doctype html><meta charset="utf-8"><title>Update site</title><body>Update site ${version}</body>`,
+    '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'update.site.example', name: 'Update site', version, entry: 'index.html', assets: ['trade.json'], capabilities: what.asApp === true ? { net: { https: { connect: ['api.example.com:443'] } } } : {}, integrations }),
     'trade.json': body
   })
 }
@@ -195,3 +202,79 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
     }
   })
 }, TEST_TIMEOUT_MS)
+
+const APP: Version = { asApp: true }
+const bundleOf = (userData: string): string | undefined => (JSON.parse(readFileSync(join(bundleDirectory(userData), 'pin.json'), 'utf8')) as { bundleHash?: string }).bundleHash
+const namedByRecords = (userData: string): string[] => readStoredGrants(userData).map((record) => record.bundleHash ?? '')
+
+it('[app:integration-update-site-app-apart] a site opened as an app and the integrations it offered are updated by separate questions: taking the app\'s update leaves the integrations\' files where they were and their question open, and declining the app\'s update leaves the integrations free to move', async () => {
+  await runPhase('integration-update-sitepin', async (check) => {
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ v1: await siteFiles('1.0.0', APP), v2: await siteFiles('2.0.0', { ...WIDER, ...APP }), v3: await siteFiles('3.0.0', { ...WIDER, ...APP }), provider: providerFiles() }, { v1: 3, v2: 3, v3: 3 }, { v2: [SITE], v3: [SITE] })
+      const rootOf = (site: string): string | undefined => rig?.gateway.roots[site]
+
+      // Version 1 is opened as an app and its integrations are added: two stores, each pinned at the files the person saw.
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE } })
+      await stubNativeDialogs(app)
+      let userData = profileOf(app)
+      await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
+      await answerAccepting(app)
+      check('the site opens', (await waitForTab(findChrome(app), { address: SHOWN, title: 'Update site 1.0.0' })).ok)
+      check('as an app, pinned at version 1.0.0', await eventually(async () => await runsAsApp(app!, `${ORIGIN}/`) && pinOf(app!, ORIGIN)?.version === '1.0.0', 30_000))
+      await call(app, 'install', `${ORIGIN}/`)
+      await answerQuestion(app, 'Add to browser')
+      const added = await last(app, 'outcomes', 1)
+      check(`its three integrations are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 3 && added.bundleHash !== undefined)
+      const files1 = added.bundleHash
+      const hashes = readStoredGrants(userData).map((record) => record.declarationHash)
+      check('each record names the files of version 1.0.0, and the integrations\' store holds them', namedByRecords(userData).every((hash) => hash === files1) && bundleOf(userData) === files1)
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      // The name moves to version 2: the app's own update is taken, the integrations' question is answered Keep the old version.
+      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
+      await stubNativeDialogs(app)
+      userData = profileOf(app)
+      await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
+      const offer = await readQuestion(await waitQuestion(app, 40_000))
+      check(`the site's own update is offered (${offer.message})`, offer.message.endsWith('has updated the Web3site to a new version. Do you want to switch to the new version?'))
+      await answerQuestion(app, 'Yes')
+      check('the app is pinned at version 2.0.0, the content the name has now', await eventually(() => pinOf(app!, ORIGIN)?.version === '2.0.0' && pinOf(app!, ORIGIN)?.content?.cid === rootOf('v2'), 30_000))
+      check('and its tab shows it', (await waitForTab(findChrome(app), { address: SHOWN, title: 'Update site 2.0.0' })).ok)
+      check('taking the app\'s update asked nothing about the integrations', await questionGone(app) && (await hookState(app)).updated.length === 0)
+      await call(app, 'update', ORIGIN)
+      const asked = await readQuestion(await waitQuestion(app, 120_000))
+      check(`the integrations are asked about all the same (${asked.title})`, asked.title.startsWith('Update 2 integrations from ') && asked.title.includes(SITE))
+      await answerQuestion(app, 'Keep the old version')
+      check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
+      check(`the app's pin names 2.0.0 while every record still names the files of 1.0.0 (${JSON.stringify(namedByRecords(userData))})`, pinOf(app, ORIGIN)?.version === '2.0.0' && namedByRecords(userData).length === 3 && namedByRecords(userData).every((hash) => hash === files1))
+      check('the integrations\' store and their declarations are as they were', bundleOf(userData) === files1 && JSON.stringify(readStoredGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      // The name moves to version 3: the app's update is declined, and the integrations' question, which is a different one, is still asked and can be taken.
+      app = await launchPhase(rig, { names: { [SITE]: 'v3', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
+      await stubNativeDialogs(app)
+      userData = profileOf(app)
+      await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
+      const again = await readQuestion(await waitQuestion(app, 40_000))
+      check(`the site's own update is offered again (${again.message})`, again.message.endsWith('has updated the Web3site to a new version. Do you want to switch to the new version?'))
+      await answerQuestion(app, 'Not now')
+      check('the app stays pinned at version 2.0.0', pinOf(app, ORIGIN)?.version === '2.0.0' && pinOf(app, ORIGIN)?.content?.cid === rootOf('v2'))
+      await call(app, 'update', ORIGIN)
+      const stillAsked = await readQuestion(await waitQuestion(app, 120_000))
+      check(`the integrations' question is still asked after the app's was declined (${stillAsked.title})`, stillAsked.title.startsWith('Update 2 integrations from ') && stillAsked.title.includes(SITE))
+      await answerQuestion(app, 'Update')
+      const moved = await last(app, 'updated', 1)
+      check(`Update moves every integration (${JSON.stringify(moved)})`, moved.outcome === 'updated' && moved.ids?.length === 3 && moved.bundleHash !== undefined && moved.bundleHash !== files1)
+      check('every record and the integrations\' store name the new files, and the app stays pinned at version 2.0.0', namedByRecords(userData).every((hash) => hash === moved.bundleHash) && bundleOf(userData) === moved.bundleHash && pinOf(app, ORIGIN)?.version === '2.0.0' && pinOf(app, ORIGIN)?.content?.cid === rootOf('v2'))
+      check('the earlier files are not kept once no record names them', !existsSync(join(bundleDirectory(userData), 'kept')))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, SITEPIN_TIMEOUT_MS)
