@@ -28,6 +28,8 @@ export interface SupervisorEvents extends ProcessEvents {
   gatherCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
+  /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -121,6 +123,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
       case 'gather-call': events.gatherCall?.(message); break
       case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return
