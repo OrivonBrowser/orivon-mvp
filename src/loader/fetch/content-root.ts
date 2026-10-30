@@ -14,7 +14,7 @@ export const FAILURE_HEADER = 'x-orivon-failure'
 /** `FAILURE_HEADER`'s value on the verifier's page for a site it holds back from a source it cannot check until the person has answered: an app shows that page as it came. */
 export const HELD_FAILURE = 'held'
 
-/** Set by the loader on its request for a page the person asked to open, which the verifier cannot tell from a file the page asked for. */
+/** Set by the loader on its request for a page the person asked to open (a navigation of a tab's main frame, as the shell saw it start), which the verifier cannot tell from a file the page asked for. */
 export const NAVIGATION_HEADER = 'x-orivon-navigation'
 
 /**
