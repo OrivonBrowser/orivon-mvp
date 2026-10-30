@@ -9,6 +9,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { widgetSiteFiles } from '../apps/integrations/widget-fixture/site.mjs'
+import { runCommand } from '../support/auth-support.js'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { openIntegrations, namesUnder } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -104,6 +105,10 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       check('the widget is removed', await waitFor(async () => (await widgetRows(running)).length === 0, 30_000))
       const removals = await running.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { removals: Array<{ ok: boolean }> } }).__orivonDevIntegrationInstall.removals)
       check(`the removal succeeded (${JSON.stringify(removals)})`, removals.length === 1 && removals[0]?.ok === true)
+      // The Integrations page is a tab of its own, with no site popover: back to the site's tab for it.
+      await runCommand(chrome, 'tab.previous')
+      const back = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Widgets site' }, 30_000)
+      check(`the site's tab is in front again (${JSON.stringify(back.info)})`, back.ok)
       const last = await openSiteInfo(running, chrome)
       check('and the popover offers both widgets again', (await bringsRows(last)).join('/') === 'Weather · Widget|Add to browser/Clock · Widget|Add to browser')
       await closeSiteInfo(running, last)
