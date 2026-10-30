@@ -1,7 +1,7 @@
 // What a person is offered after allowing a site a standard that nothing in this browser provides, from a real page in the real
 // shell: the page is answered `null` for the code and is never held up by the sheet; the sheet names the site, the module and
 // the code, offers to look in Explore (a new tab searching for the code) or to leave it, and ends when Cancel is pressed or the
-// page leaves. BTC_NET_0_1 and BTC_PRICE_0_1 are modules this browser describes and has no provider for.
+// page leaves. BTC_NET_0_1 and BTC_PRICE_0_1 are modules this browser describes; the built-in nodes that answer them are switched off first, so nothing provides them.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-missing-provider.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { askUseTracked, leaveBitcoinUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
+import { askUseTracked, leaveBitcoinUnprovided, leavePricesUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const EXPLORE_SEARCH = (code: string): string => `https://explore.orivonstack.eth/#/search?q=${code}`
@@ -26,6 +26,7 @@ beforeAll(async () => {
   chrome = launched.chrome
   await stubNativeDialogs(app)
   await leaveBitcoinUnprovided(app)
+  await leavePricesUnprovided(app)
   elsewhere = await startAppServer()
   servers.push(elsewhere)
 }, 120_000)

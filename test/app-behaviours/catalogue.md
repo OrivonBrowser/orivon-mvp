@@ -319,6 +319,8 @@ Ports are named only where the compatibility pages already name them.
 | `eth-net-0-1-broadcast-sends-once` | A page granted the `broadcast` group of `ETH_NET_0_1` has `sendRawTransaction`, which takes the signed transaction as bytes (at most 128 KiB) and answers its hash after the browser sent it to one Ethereum execution server, once: a transaction that may have reached the network is never sent again, to a second server or by a second provider. A server that already has the transaction answers the same hash; a nonce that is too low answers the hash when the transaction's receipt exists and is `invalid` when it does not; a server that refuses it is `invalid`; and a send that may have reached the network but got no answer is `timeout`, so the page reads the transaction by its hash and sends it again only if it is not there | sites and apps that send a transaction they signed | none | [`e2e-eth-net-broadcast`](../integrations/e2e-eth-net-broadcast.test.ts) |
 | `btc-net-0-1-reads-utxos-after-the-grant` | `BTC_NET_0_1_READONLY` gives a page the read functions of `BTC_NET_0_1` and no function that sends, answered by the Bitcoin node the browser ships (mempool.space, then blockstream.info when the first cannot answer) in the shapes the module declares: a malformed address is `invalid` and never leaves this computer, an address with no coins has an empty list, an unknown transaction is `null`; the question names the node with Connection L1 | sites and apps that read Bitcoin balances, history and fees | none | [`e2e-btc-net`](../integrations/e2e-btc-net.test.ts) |
 | `btc-net-0-1-broadcast-sends-once` | `broadcastTransaction` on a `BTC_NET_0_1` handle that holds the broadcast group posts the signed transaction to the first explorer once and answers its id; an explorer that refuses it is answered `invalid`, one that cannot be reached `timeout` (the transaction may have been sent, so the router does not try another provider), and in neither case is the transaction offered to the second explorer | wallet apps that send Bitcoin | none | [`e2e-btc-net`](../integrations/e2e-btc-net.test.ts) |
+| `eth-price-0-1-reads-chainlink` | `price('USD')` on an `ETH_PRICE_0_1` handle answers the price of one ether in dollars as a decimal string, the time of the feed's last update in milliseconds and one source, read from Chainlink's ETH / USD feed through the Ethereum node the person has (the question names the built-in Chainlink prices at the level of that node); a feed answer older than two hours, a price that is not above zero and a node that cannot answer are `unavailable`, as is any currency but dollars, and a currency no one has is `invalid` | wallets and pages that show an amount of ether in dollars | none | [`e2e-price-feeds`](../integrations/e2e-price-feeds.test.ts) |
+| `btc-price-0-1-reads-chainlink` | `price('USD')` on a `BTC_PRICE_0_1` handle answers the price of one bitcoin in dollars in the same shape, read from Chainlink's BTC / USD feed through the Ethereum node the person has and from no other feed; any currency but dollars is `unavailable` | wallets and pages that show an amount of bitcoin in dollars | none | [`e2e-price-feeds`](../integrations/e2e-price-feeds.test.ts) |
 
 ## Capability coverage
 
@@ -358,11 +360,11 @@ and the spec replaces the line.
 | Code | Proven by rows |
 |---|---|
 | `BTC_NET_0_1` | `btc-net-0-1-reads-utxos-after-the-grant`, `btc-net-0-1-broadcast-sends-once`, `use-null-without-provider` |
-| `BTC_PRICE_0_1` | `use-null-without-provider` |
+| `BTC_PRICE_0_1` | `btc-price-0-1-reads-chainlink`, `use-null-without-provider` |
 | `CRYPTO_ACCESS_0_1` | `crypto-access-code-answers` |
 | `DATA_GATHERING_0_1` | `data-gathering-fetch-from-page`, `eth-name-loads-from-installed-page-source` |
 | `ETH_NET_0_1` | `eth-net-readonly-allowlist`, `eth-net-0-1-broadcast-sends-once`, `use-call-shape-checked` |
-| `ETH_PRICE_0_1` | `use-null-without-provider` |
+| `ETH_PRICE_0_1` | `eth-price-0-1-reads-chainlink` |
 | `IPFS_0_1` | `ipfs-code-get-verified`, `ipfs-code-add-pin-local`, `use-only-granted-groups` |
 | `NAMES_0_1` | `names-code-resolves` |
 | `NOSTR_0_1` | `use-null-without-provider` |
