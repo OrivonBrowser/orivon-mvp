@@ -5,7 +5,7 @@
 // pinned, because only a pinned site is served from its pin (where the library route lives).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-sqlite.test.ts
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import esbuild from 'esbuild'
@@ -14,7 +14,7 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { SQLITE_LIBRARY } from '../../src/main/libraries/builtin-sqlite.js'
 import { orivonShimPlugin, shimAssets } from '../../src/shim/bundler/esbuild-plugin.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { SQLITE_CONSUMER_ENTRY, loadedTitle, sqliteConsumerSite } from '../apps/integrations/sqlite-consumer/site.mjs'
+import { SQLITE_CONSUMER_ENTRY, SQLITE_MODULE, loadedTitle, sqliteConsumerSite } from '../apps/integrations/sqlite-consumer/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { answerAccepting, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -44,6 +44,17 @@ async function bundlePageScript (): Promise<Uint8Array> {
 const storeIndex = (userData: string): StoredLibrary[] => {
   const file = join(userData, 'libraries', 'index.json')
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { libraries: StoredLibrary[] }).libraries : []
+}
+
+/** Whether the site's pinned `sqlite3.wasm` and the store's copy are one file on disk, and how many names that file has. */
+const linkedTo = (userData: string, origin: string): { shared: boolean, names: number } => {
+  try {
+    const pinned = statSync(join(userData, 'apps', originHash(origin), 'code', SQLITE_MODULE))
+    const held = statSync(join(userData, 'libraries', `${SHA}.wasm`))
+    return { shared: pinned.ino === held.ino && pinned.dev === held.dev, names: held.nlink }
+  } catch {
+    return { shared: false, names: 0 }
+  }
 }
 
 const heldCopies = (userData: string): string[] => {
@@ -100,6 +111,9 @@ it('[app:sqlite-engine-from-shared-library] opens a database through the engine 
 
       await install(app, chrome, userData, rootB)
       expect(heldCopies(userData)).toEqual([`${SHA}.wasm`])
+      // Both sites pin the engine as the store's one file: no site holds a copy of its own on disk.
+      expect(await waitFor(() => linkedTo(userData, originOf(rootB)).shared && linkedTo(userData, originOf(rootA)).shared, LOAD_TIMEOUT_MS)).toBe(true)
+      expect(linkedTo(userData, originOf(rootA)).names).toBe(3)
       expect(storeIndex(userData)[0]?.usedBy.slice().sort()).toEqual([originOf(rootA), originOf(rootB)].sort())
       expect(await noNativeDialogs(app)).toEqual([])
     } finally {
@@ -117,6 +131,7 @@ it('[app:sqlite-engine-from-shared-library] opens a database through the engine 
       const userData = await seeded.evaluate(({ app: electron }) => electron.getPath('userData'))
       await install(seeded, seededChrome, userData, rootA)
       expect(heldCopies(userData)).toEqual([`${SHA}.wasm`])
+      expect(await waitFor(() => linkedTo(userData, originOf(rootA)).shared, LOAD_TIMEOUT_MS)).toBe(true)
       expect(storeIndex(userData)).toMatchObject([{ sha256: SHA, firstFetchMs: seededAt, usedBy: [originOf(rootA)] }])
     } finally {
       await closeElectronApp(seeded)

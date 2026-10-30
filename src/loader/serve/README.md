@@ -92,5 +92,6 @@ as the host sent it.
 [`library-route.ts`](library-route.ts) hashes the pinned file a manifest names as a library module, once for each handler,
 whether or not a shared copy is held, and serves the shared one only when the hash is the declared one. A site that
 declares a hash it does not ship therefore learns nothing of what this computer holds, and a load costs the same local
-read either way. When no copy is held, the site's own file is served and then offered to the store; a handler built
-without a store (a private session) serves every file as pinned.
+read either way. When no copy is held, the site's own file is served and then offered to the store; once the store holds
+it, the site's pinned file is replaced by a link to the store's file (`../cache/library-link.ts`), so the bytes are on disk
+once. A handler built without a store (a private session) serves every file as pinned.
