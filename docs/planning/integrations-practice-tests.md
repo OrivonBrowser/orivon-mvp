@@ -1664,6 +1664,30 @@ PT-S2-15a-3  The question an app asks for its own high-risk grant leads with a p
 
 ### S2-15b Filter verdicts: provider block lists, union with a per-provider off switch, enforced
 
+```
+PT-S2-15b-1  A real page with known trackers and uBlock Origin on: the provider's list and uBlock Origin both block, and the page works
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     on a real news page that loads dozens of trackers and ads, with a Web3 Score provider whose block list names some of the hosts the page asks for and uBlock Origin on with its default lists, both cancel their share, the page still reads and scrolls, and the site info counts only what the provider's list cancelled
+  Why here:  the end-to-end spec serves a handful of fixture hosts from this machine; how a real page behaves with a third of its scripts missing (layout, a consent wall that waits for a blocked script, a video that stalls), and whether the count reads as plausible next to uBlock Origin's own badge, is only seen on a real page
+  Setup:     the branch's build; a provider on a public https host that publishes a `filters.json` of a few hundred rules, among them the host-suffix rules of two ad networks and one analytics host a chosen news page loads; the provider installed in Integrations, under Scores, with "Use its block list" on; uBlock Origin installed and pinned (the default profile has it); a private window is not used
+  Steps:     1. Open the chosen news page with the provider's block list switched off, and note the page and uBlock Origin's badge. 2. Switch "Use its block list" on, in Scores, and open the page again. 3. Read uBlock Origin's badge and the page. 4. Open the key and read the line about blocked requests. 5. Open the page's address in a window of the tunnel profile (the site's tunnel switch on) and repeat steps 3 and 4. 6. Switch the provider's block list off again and reload
+  Expected:  step 2 the page reads and scrolls as in step 1, with the ads and the trackers of the two networks missing; step 3 uBlock Origin's badge is as in step 1 or lower by the requests the provider's list took first; step 4 "Blocked N requests (Web3 Score block lists)" with N at least 1 and no more than the requests of the three hosts; step 5 the same blocked, in the profile's session; step 6 the line is gone and the page loads the three hosts again
+  Failure:   the page shows a blank or a stuck consent wall that the same page does not show with uBlock Origin alone, the count includes requests uBlock Origin cancelled, the tunnel profile blocks nothing, or the line stays after the list is switched off
+  Evidence:  screenshots of the page, uBlock Origin's badge and the key's line for steps 1, 3, 5 and 6
+  Status:    open
+
+PT-S2-15b-2  A provider's largest list costs a page load nothing a person notices
+  Added:     2026-10-29, S2-15b, branch wip/int-S2-15b
+  Check:     with a provider whose `filters.json` holds the 20,000 rules the format allows, loading a request-heavy page takes as long as with no list, and the browser answers while the list is read
+  Why here:  the unit test times the matcher alone on this machine; the load a real list adds to a page that makes several hundred requests, and the cost of reading and indexing a 1 MiB file in the first seconds after start on a slow computer, are only seen on a real run
+  Setup:     the branch's build; a provider on a public https host with a 20,000-rule `filters.json` close to 1 MiB (half host suffixes, half address prefixes); a request-heavy page such as a large news front page; a computer of the slowest class the project supports
+  Steps:     1. Start the browser with the provider on and its block list off, open the page three times and note the load time. 2. Switch the block list on, wait a minute, open the page three times and note the load time. 3. Quit and start the browser with the list on and open the page within the first 20 seconds, then again after a minute
+  Expected:  the load times of step 2 are within the noise of step 1 (a few percent); the window stays responsive while the list is read; step 3 the page opens at once, with the list in force only after the first ask, which is about 20 seconds after start
+  Failure:   a page load takes visibly longer with the list, the address bar stutters when the list is read or indexed, or a page opened right after start is not blocked after the list has been read until it is reloaded (it need not be: a reload then blocks)
+  Evidence:  the three load times for each step and the time the list was read, from the log line "[score-filters] <provider>: a block list of N rules"
+  Status:    open
+```
+
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none

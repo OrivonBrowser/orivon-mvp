@@ -9,6 +9,7 @@ import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { mixWords, shortName } from '../../trust/mix-words.js'
+import { blockedLine } from '../../trust/filter-words.js'
 import { warningLine } from '../../trust/warning-words.js'
 import { renderUpdateCard } from './update-card.js'
 import { renderLoadedFrom } from './loaded-from.js'
@@ -259,6 +260,14 @@ export function renderMainPage (
     nameLine.className = 'name-line'
     nameLine.textContent = trust.name.line
     container.append(nameLine)
+  }
+
+  const blocked = blockedLine(info.blockedByLists)
+  if (blocked !== undefined) {
+    const blockedEl = document.createElement('p')
+    blockedEl.className = 'blocked-line'
+    blockedEl.textContent = blocked
+    container.append(blockedEl)
   }
 
   container.append(document.createElement('hr'))

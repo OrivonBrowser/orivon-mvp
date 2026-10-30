@@ -29,7 +29,8 @@ build publishes its files in the `score/` folder under it.
 
 ## What a client fetches
 
-Two kinds of file, both JSON in UTF-8, each at most 1 MiB.
+Three kinds of file, all JSON in UTF-8, each at most 1 MiB: the provider's description, buckets of evaluations, and
+optionally one block list.
 
 ### `P/provider.json`
 
@@ -73,6 +74,49 @@ the file with an empty `entries`; both mean "no score". Any other failure (an un
 status other than 200 or 404, a malformed file) means "this provider did not answer", which a
 client shows as such and never as "no score". A client that already holds a provider's score for a site keeps showing it while the
 provider cannot be asked; only an answer the provider gives replaces it.
+
+### `P/filters.json`
+
+A provider may publish a block list: resources a client can refuse to load, whichever site asks for them. It is one
+file, not a bucket, because it is matched on the client and a lookup of it names no site.
+
+```json
+{
+  "standard": "orivon-web3-score/1",
+  "subject": "filters",
+  "updated": "2026-10-20",
+  "rules": [
+    { "match": "host-suffix", "value": "tracker.example", "kind": "tracker", "note": "Sells browsing histories." },
+    { "match": "url-prefix", "value": "https://cdn.example/ads/", "kind": "ad" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `standard` | yes | Exactly `orivon-web3-score/1` |
+| `subject` | yes | Exactly `filters` |
+| `updated` | yes | The day the list last changed, `YYYY-MM-DD` |
+| `rules` | yes | At most 20,000 rules; a file that lists more is not used at all |
+
+A rule is `{ "match", "value", "kind", "note"? }`:
+
+- `match` is `host-suffix` or `url-prefix`. A client reads past a rule of another `match` or `kind` and never blocks
+  by it, so a later addition does not make the file unusable to an older client.
+- `value`, for `host-suffix`, is a host name of two or more labels in letters, digits and hyphens, such as
+  `tracker.example`: it matches that host and every host below it (`px.tracker.example`), never a host that merely ends
+  in the same letters (`nottracker.example`). For `url-prefix` it is an `http://` or `https://` address with a host,
+  without credentials or a fragment, and it matches an address that begins with it, at that host and port. A prefix that
+  names only a host (`https://ads.example`) ends at the host (`https://ads.example/`), so it cannot match a longer host.
+- `kind` is `tracker`, `ad` or `malicious-script`. It is a label for the person and for a client that wants to treat kinds
+  apart; a client that blocks blocks every kind it knows.
+- `note` is at most 300 characters, for a person.
+
+A client rejects the whole file for a rule that breaks this, or for a missing or malformed field, as it rejects an
+evaluation that breaks the standard: a list read in part would block by rules the provider did not mean to stand alone.
+A rejected file leaves the last list the client read in use.
+A provider with no block list answers 404, which is "none"; any other failure means "this provider did not answer", and
+a client keeps the last list it read.
 
 ### Test vectors
 
@@ -241,6 +285,9 @@ about this set of sites: the pattern of buckets one page load produces, such as 
 directory of sites asks for at once. It still never sees an identifier, a name or an address, and the
 grant is the person's consent to that pattern.
 
+A client that uses a provider's block list ([Block lists](#block-lists)) also fetches `P/filters.json`, the same file for
+everyone, so that request names no site: the provider learns that this address runs a client that keeps its list.
+
 ## How Orivon uses an answer
 
 What follows bounds this build of Orivon, not the standard.
@@ -354,6 +401,7 @@ say is mixed (`src/trust/score-mix.ts`).
 - **Security is the lowest.** The Web3 Score page names the lowest Security level any provider gave and whose it is ("Security:
   Level 2 (lowest, from Kann)", without "lowest" when one provider gave one), the first provider in the order when two tie. It
   changes no colour and unlocks nothing.
+- **Block lists join.** The block lists of the providers that are on are one list, each provider's with a switch of its own ([Block lists](#block-lists)).
 - **Mixing can be turned off.** With `web3.scoreMix` off only the first provider is asked, so a second one learns nothing, and
   the level shown is the first's or none. The switch "Mix several providers" is at the top of Scores in Integrations.
 - **What each provider learns.** Each provider that is asked learns what the one provider did: a bucket, and the address the
@@ -363,6 +411,28 @@ say is mixed (`src/trust/score-mix.ts`).
   the file holds it: it becomes the installed provider "Your provider", the only one on, with Attila installed and off.
   A provider on this computer lives until the browser quits, so its address stays in the file and the row is rebuilt at the next
   start.
+
+## Block lists
+
+What follows bounds this build of Orivon, not the standard.
+
+- **A provider's list is matched here, never asked about a page.** Orivon fetches `P/filters.json` whole once a day (and when the browser starts, and when a provider is
+  turned on or its list switched on), keeps it in memory and matches every request on this computer. The provider learns that
+  this browser keeps its list, and the address the request came from; it never learns which page is open or what the page asked for.
+- **The lists of every provider that is on are joined.** A resource any list names is blocked; no provider's list lifts
+  another's. Each provider's row under Scores in Integrations has a switch, "Use its block list", on by default: switched off, that
+  provider's list is not fetched and not matched, and the others still are. A provider that is turned off is not asked at
+  all, so its list is not used either. The switch is `web3.scoreFilterOff`, which holds the ids of the rows whose list is off.
+- **Subresources only.** A request is cancelled when a page of a tab made it and it is not the page itself: scripts, images,
+  frames, `fetch` and `XMLHttpRequest`, WebSockets. The address a person opens is never cancelled, so a site a list names still opens,
+  with its blocked parts missing. A request the browser makes for itself, one an extension makes, and one a service worker makes (which no
+  tab's request carries) are not cancelled.
+- **In every session a website runs in:** the shared session and the tunnel and direct profiles. The handler runs after the
+  extensions' own: uBlock Origin and any other blocker keep blocking their own lists, the block lists cancel what is left, and only that is counted.
+- **The site info says how many.** For the tab it is about, "Blocked 3 requests (Web3 Score block lists)" counts what the lists cancelled
+  in the document the tab shows now, and starts again with the next one.
+- **Nothing is registered while no list is in use.** A browser whose providers publish no list adds no handler to any session.
+- *Provisional*: the lists are kept in memory only, so each start asks again, 20 seconds after the browser began.
 
 ## Operation scores
 
