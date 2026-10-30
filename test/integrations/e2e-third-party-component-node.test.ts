@@ -23,19 +23,17 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
-import { COMPONENT_BAD_NODE_SITE, COMPONENT_NODE_SITE, componentNodeCode, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
+import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 
-const GOOD_ORIGIN = `https://${COMPONENT_NODE_SITE}`
-const BAD_ORIGIN = `https://${COMPONENT_BAD_NODE_SITE}`
-const CODE = componentNodeCode(COMPONENT_NODE_SITE)
-const BAD_CODE = componentNodeCode(COMPONENT_BAD_NODE_SITE)
+const ORIGIN = `https://${COMPONENT_NODE_SITE}`
+const CODE = COMPONENT_NODE_CODE
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const principalOf = (origin: string): string => integrationPrincipal(origin, 'calc-net') ?? ''
+const NODE = integrationPrincipal(ORIGIN, 'calc-net') ?? ''
 
 interface Outcome { readonly outcome: string, readonly ids?: readonly string[], readonly bundleHash?: string, readonly refusals?: ReadonlyArray<{ code: string, words: string }> }
 
@@ -47,10 +45,10 @@ async function outcomes (app: ElectronApplication): Promise<Outcome[]> {
   })
 }
 
-async function startInstall (app: ElectronApplication, origin: string): Promise<void> {
+async function startInstall (app: ElectronApplication): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
-  }, `${origin}/`)
+  }, `${ORIGIN}/`)
 }
 
 async function outcome (app: ElectronApplication, count: number): Promise<Outcome> {
@@ -69,24 +67,28 @@ async function seam<T> (app: ElectronApplication, method: keyof IntegrationHostS
 const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
 const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
 
+/** A browser of its own over the site with `files`, closed with its rig whatever `run` does. */
+async function withSite (files: Record<string, string | Uint8Array>, run: (app: ElectronApplication, userData: string) => Promise<void>): Promise<void> {
+  let rig: Rig | undefined
+  let app: ElectronApplication | undefined
+  try {
+    rig = await startRig({ site: await withDeclaredTree(files) }, {})
+    app = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' } })
+    await stubNativeDialogs(app)
+    await run(app, profileOf(app))
+  } finally {
+    if (app !== undefined) await closeElectron(app)
+    await rig?.close()
+  }
+}
+
 it('[app:integration-component-node-tested-at-install] a node a site offers as a component is tested through its own host before the person is asked, answers a call from a site once added, and is turned away when it fails', async () => {
   await runPhase('third-party-component-node', async (check) => {
-    let rig: Rig | undefined
-    let app: ElectronApplication | undefined
-    try {
-      rig = await startRig({
-        good: await withDeclaredTree(componentNodeSiteFiles()),
-        bad: await withDeclaredTree(componentNodeSiteFiles({ site: COMPONENT_BAD_NODE_SITE, wrong: true }))
-      }, {})
-      const launched = await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'good', [COMPONENT_BAD_NODE_SITE]: 'bad' } })
-      app = launched
-      await stubNativeDialogs(app)
-      const userData = profileOf(app)
-
-      // The tests run before the question, and the question says what they found.
-      await startInstall(app, GOOD_ORIGIN)
+    // The tests run before the question, and the question says what they found.
+    await withSite(componentNodeSiteFiles(), async (app, userData) => {
+      await startInstall(app)
       const page = await waitQuestion(app, 90_000).catch(async (error: unknown) => {
-        throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(launched))} (${String(error)})`)
+        throw new Error(`no question was asked; the installs so far ended with ${JSON.stringify(await outcomes(app))} (${String(error)})`)
       })
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
@@ -103,9 +105,9 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       const record = readStoredGrants(userData).find((candidate) => candidate.declarationId === 'calc-net')
       check(`the record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance !== undefined && record.conformance.passed === 3 && record.conformance.ran === 3 && record.conformance.answered === 2 && record.conformance.failed.length === 0)
       check('and they are enough for the badge', isVerifiedImplementation(record?.conformance))
-      check('the files it runs from are pinned for it', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && record?.bundleHash === added.bundleHash)
-      check(`its row is in the registry (${JSON.stringify(rowIds(userData))})`, rowIds(userData).includes(`${GOOD_ORIGIN}#calc-net`))
-      check('no host runs for it yet', !(await seam<string[]>(app, 'live')).includes(principalOf(GOOD_ORIGIN)))
+      check('the files it runs from are pinned for it', existsSync(join(bundleDirectory(userData, ORIGIN), 'pin.json')) && record?.bundleHash === added.bundleHash)
+      check(`its row is in the registry (${JSON.stringify(rowIds(userData))})`, rowIds(userData).includes(`${ORIGIN}#calc-net`))
+      check('no host runs for it yet', !(await seam<string[]>(app, 'live')).includes(NODE))
 
       // A site holding the group of the code asks through orivon.use; the router reaches the component and its host starts.
       const reader = await openSite(app, findChrome(app), 'component-reader', [{ code: CODE, groups: ['compute'] }])
@@ -117,24 +119,22 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       } finally {
         await reader.site.close()
       }
-      check('and its host is the one that is running', (await seam<string[]>(app, 'live')).includes(principalOf(GOOD_ORIGIN)))
+      check('and its host is the one that is running', (await seam<string[]>(app, 'live')).includes(NODE))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    })
 
-      // A component that answers other than its site's standard says is turned away before anyone is asked, and leaves nothing.
-      const before = { rows: rowIds(userData), records: readStoredGrants(userData).length }
-      await startInstall(app, BAD_ORIGIN)
-      const refused = await outcome(app, 2)
+    // A component that answers other than its site's standard says is turned away before anyone is asked, and leaves nothing.
+    await withSite(componentNodeSiteFiles({ wrong: true }), async (app, userData) => {
+      await startInstall(app)
+      const refused = await outcome(app, 1)
       const reason = refused.refusals?.[0]
       check(`it is refused for failing its tests (${JSON.stringify(refused)})`, refused.outcome === 'refused' && reason?.code === 'conformance-failed')
-      check(`the words name the code and how many failed (${reason?.words})`, reason?.words === `Calculator node did not pass the tests for ${BAD_CODE}: 2 of 3 failed.`)
+      check(`the words name the code and how many failed (${reason?.words})`, reason?.words === `Calculator node did not pass the tests for ${CODE}: 2 of 3 failed.`)
       check('nobody was asked', await questionGone(app))
-      check(`no row, record or standard was written (${JSON.stringify(rowIds(userData))})`, JSON.stringify(rowIds(userData)) === JSON.stringify(before.rows) && readStoredGrants(userData).length === before.records)
-      check('none of its files were kept', !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'staging')))
-      check('no host of it is left: only the node that passed has one', !(await seam<string[]>(app, 'live')).includes(principalOf(BAD_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
-      check('the node that passed is as it was', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && rowIds(userData).includes(`${GOOD_ORIGIN}#calc-net`))
+      check(`no row, record or standard was written (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check('none of its files were kept', !existsSync(join(bundleDirectory(userData, ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, ORIGIN), 'staging')))
+      check('no host of it is left', !(await seam<string[]>(app, 'live')).includes(NODE) && (await seam<unknown[]>(app, 'hosts')).length === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-    } finally {
-      if (app !== undefined) await closeElectron(app)
-      await rig?.close()
-    }
+    })
   })
 }, TEST_TIMEOUT_MS)

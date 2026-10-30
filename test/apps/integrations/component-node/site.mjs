@@ -1,17 +1,15 @@
-// The files of the calculator node's sites: a standard of kind network-node that defines CALC_NET_0_1@<site> with test vectors an
-// install runs through the node's host, and a network node that provides it from the logic component of ../component-logic/ (its
-// binaries are that fixture's, listed in its BUILD.md). The `good` site's vectors state what the component answers; the `bad` site
-// states other answers for the same component, so an install turns it away. The standard is written here, and the hash each
-// declaration states is worked out from the bytes, so none can drift from the files.
+// The files of the calculator node's site: a standard of kind network-node that defines the code the logic component answers, with
+// test vectors an install runs through the node's host, and a network node that provides it from the component of
+// ../component-logic/ (its binaries are that fixture's, listed in its BUILD.md). The component answers one code, so the site is
+// that fixture's. Its vectors state what the component answers, or with `wrong` other answers, which an install turns away. The
+// standard is written here, and the hash each declaration states is worked out from the bytes, so none can drift from the files.
 import { createHash } from 'node:crypto'
-import { componentLogicFiles } from '../component-logic/site.mjs'
+import { COMPONENT_LOGIC_CODE, COMPONENT_LOGIC_SITE, componentLogicFiles } from '../component-logic/site.mjs'
 
-export const COMPONENT_NODE_SITE = 'component-node.eth'
-export const COMPONENT_BAD_NODE_SITE = 'component-bad-node.eth'
+export const COMPONENT_NODE_SITE = COMPONENT_LOGIC_SITE
+export const COMPONENT_NODE_CODE = COMPONENT_LOGIC_CODE
 export const COMPONENT_NODE_MODULE = 'logic/component-logic.wasm'
 export const COMPONENT_NODE_STANDARD = 'standards/calc-net-0-1.json'
-
-export const componentNodeCode = (site) => `CALC_NET_0_1@${site}`
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -22,15 +20,14 @@ function binaries () {
 
 /**
  * The standard the site defines, as the bytes of its file.
- * @param {string} site
  * @param {boolean} wrong whether the vectors state answers the component does not give
  * @returns {Uint8Array}
  */
-export function componentNodeStandard (site, wrong = false) {
+export function componentNodeStandard (wrong = false) {
   const { functions } = JSON.parse(new TextDecoder().decode(componentLogicFiles()['standards/calc-0-1.json']))
   return new TextEncoder().encode(JSON.stringify({
     format: 'orivon-standard/1',
-    code: componentNodeCode(site),
+    code: COMPONENT_NODE_CODE,
     kind: 'network-node',
     title: 'Calculator node',
     waitWords: 'Working it out',
@@ -49,24 +46,24 @@ export function componentNodeStandard (site, wrong = false) {
 }
 
 /**
- * The declarations of a site: its standard and the node that provides it.
- * @param {{ site?: string, wrong?: boolean }} [options]
+ * The declarations of the site: its standard and the node that provides it.
+ * @param {{ wrong?: boolean }} [options]
  * @returns {object[]}
  */
-export function componentNodeIntegrations ({ site = COMPONENT_NODE_SITE, wrong = false } = {}) {
+export function componentNodeIntegrations ({ wrong = false } = {}) {
   return [
-    { type: 'standard', id: 'calc-net-standard', name: 'Calculator node standard', code: componentNodeCode(site), module: COMPONENT_NODE_STANDARD, hash: sha256(componentNodeStandard(site, wrong)) },
-    { type: 'network-node', id: 'calc-net', name: 'Calculator node', codes: [componentNodeCode(site)], hosting: 'component', module: COMPONENT_NODE_MODULE, hash: sha256(binaries()[COMPONENT_NODE_MODULE]) }
+    { type: 'standard', id: 'calc-net-standard', name: 'Calculator node standard', code: COMPONENT_NODE_CODE, module: COMPONENT_NODE_STANDARD, hash: sha256(componentNodeStandard(wrong)) },
+    { type: 'network-node', id: 'calc-net', name: 'Calculator node', codes: [COMPONENT_NODE_CODE], hosting: 'component', module: COMPONENT_NODE_MODULE, hash: sha256(binaries()[COMPONENT_NODE_MODULE]) }
   ]
 }
 
 /**
  * The site as a bundle: the component's files, the standard, an entry page, and the manifest that declares both integrations.
- * @param {{ site?: string, wrong?: boolean, version?: string, integrations?: object[] }} [options]
+ * @param {{ wrong?: boolean, version?: string, integrations?: object[] }} [options]
  * @returns {Record<string, string | Uint8Array>} path -> content
  */
-export function componentNodeSiteFiles ({ site = COMPONENT_NODE_SITE, wrong = false, version = '1.0.0', integrations = componentNodeIntegrations({ site, wrong }) } = {}) {
-  const files = { ...binaries(), [COMPONENT_NODE_STANDARD]: componentNodeStandard(site, wrong) }
+export function componentNodeSiteFiles ({ wrong = false, version = '1.0.0', integrations = componentNodeIntegrations({ wrong }) } = {}) {
+  const files = { ...binaries(), [COMPONENT_NODE_STANDARD]: componentNodeStandard(wrong) }
   const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Calculator node</title><p>A site that offers a network node packaged as a WebAssembly component.</p>')
   return {
     ...files,
@@ -79,7 +76,7 @@ export function componentNodeSiteFiles ({ site = COMPONENT_NODE_SITE, wrong = fa
       entry: 'index.html',
       assets: Object.keys(files),
       capabilities: {},
-      standards: [componentNodeCode(site)],
+      standards: [COMPONENT_NODE_CODE],
       integrations
     })
   }
