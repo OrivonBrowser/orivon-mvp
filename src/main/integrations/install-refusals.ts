@@ -25,6 +25,7 @@ export type RefusalCode =
   | 'library-source'
   | 'reserved-namespace'
   | 'unroutable-namespace'
+  | 'account-reach'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -139,3 +140,16 @@ export const reservedNamespace = (namespace: string): Refusal =>
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)
+
+export const accountKept = (): Refusal =>
+  refusal('account-reach', 'An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')
+
+export const accountMixed = (): Refusal =>
+  refusal('account-reach', 'An Account keeps all its keys in one place: here, on a device, or elsewhere through one transport.')
+
+/** `codes` are the transports the Account's keys name, or the one a use went past. */
+export const accountReach = (codes: readonly StandardCode[]): Refusal =>
+  refusal('account-reach', `An Account may reach only the one transport its keys need (${codes.join(', ')}).`)
+
+export const accountTransportUnknown = (code: StandardCode): Refusal =>
+  refusal('account-reach', `${code}, the transport this Account reaches its keys through, is not a network code this browser knows.`)
