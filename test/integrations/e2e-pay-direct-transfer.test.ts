@@ -121,6 +121,8 @@ const btcPorts: BtcPort = {
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
   confirmations: async (txid) => {
     const client = esplora as EsploraClient
+    // A transaction the explorer has never seen still has a status (unconfirmed): only its body says it is known, as the Esplora node answers.
+    if (await client.txHex(txid) === null) return null
     const status = await client.tx(txid)
     if (status === null) return null
     return status.confirmed && status.height !== null ? (await client.tip()) - status.height + 1 : 0
@@ -215,7 +217,7 @@ it.skipIf(SKIP !== undefined)('pays a Bitcoin address on regtest: the coins are 
   const run = executor()
   const held = await run.start(await confirm({ from: BITCOIN_ASSET, to: BITCOIN_ASSET, amount }, payee), signal)
   expect(held.phase).toBe('signed')
-  expect(await esplora.tx(held.txid)).toBeNull()
+  expect(await esplora.txHex(held.txid)).toBeNull()
 
   const stored = JSON.parse(JSON.stringify(held)) as LegState
   const sent = await executor().advance(stored, signal)
