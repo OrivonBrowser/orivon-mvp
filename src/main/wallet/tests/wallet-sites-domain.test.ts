@@ -38,7 +38,7 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
   const revoked: Array<[string, string]> = []
   const icons = new Map<string, string>()
   const asked: QuestionSpec[] = []
-  const state = { answer: CANCELLED, revokeFails: false }
+  const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'] }
   const service: WalletService = options.extraLists === undefined
     ? fixture.service
     : {
@@ -65,6 +65,7 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
       connections,
       signingLog: fixture.log,
       holders: (code) => [...holding.get(code) ?? []],
+      groupsOf: (origin, code) => holding.get(code)?.has(origin) === true ? state.groups : [],
       revoke: (origin, code) => {
         if (state.revokeFails) throw new Error('the ledger would not')
         revoked.push([origin, code])
@@ -175,8 +176,8 @@ describe('switching a site off', () => {
     const groupBefore = choiceFor(r.triage.state(), site('a'), ETH)?.groupId
     expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
     expect(r.revoked).toEqual([[site('a'), ETH], [site('a'), BTC]])
-    expect(r.connections.get(site('a'), ETH)?.switchedOff).toBe(true)
-    expect(r.connections.get(site('a'), BTC)?.switchedOff).toBe(true)
+    expect(r.connections.isSwitchedOff(site('a'), ETH, 'addresses')).toBe(true)
+    expect(r.connections.isSwitchedOff(site('a'), BTC, 'addresses')).toBe(true)
     // Only Delete and Clear data forget: the address the site had is still its own.
     expect(choiceFor(r.triage.state(), site('a'), ETH)?.groupId).toBe(groupBefore)
     expect((await r.send({ type: 'connections.list' })).rows).toEqual([])
@@ -192,8 +193,18 @@ describe('switching a site off', () => {
     expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
     expect((await r.connect.offer(site('a'), 'a', rows, facts))?.silent).toBe(false)
     // The mark is the wallet's own answer to the rule: the policy reads it, not the page.
-    expect(connectDecision({ ...facts, existing: { switchedOff: r.connections.get(site('a'), ETH)?.switchedOff === true } })).toBe('prompt')
+    expect(connectDecision({ ...facts, existing: { switchedOff: r.connections.isSwitchedOff(site('a'), ETH, 'addresses') } })).toBe('prompt')
     expect((await r.connect.offer(site('b'), 'b', rows, facts))?.silent).toBe(true)
+  })
+
+  it('marks every group of a code the site holds, so none of them lets a Level 4 site back in unasked', async () => {
+    const r = await rig()
+    r.state.groups = ['addresses', 'sign']
+    await r.join(site('a'), [ETH], false, 'level-4')
+    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
+    expect(r.connections.get(site('a'), ETH)?.switchedOff).toEqual(['addresses', 'sign'])
+    const facts = { unlock: true, autoConnectOn: true }
+    for (const group of ['addresses', 'sign']) expect((await r.connect.offer(site('a'), 'a', [{ code: ETH, group }], facts))?.silent).toBe(false)
   })
 
   it('leaves the mark even when a grant would not end, and says so', async () => {
@@ -201,7 +212,7 @@ describe('switching a site off', () => {
     await r.join(site('a'))
     r.state.revokeFails = true
     expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: false, reason: 'failed' })
-    expect(r.connections.get(site('a'), ETH)?.switchedOff).toBe(true)
+    expect(r.connections.isSwitchedOff(site('a'), ETH, 'addresses')).toBe(true)
   })
 
   it.each([
@@ -461,7 +472,7 @@ describe('before the wallet is ready', () => {
     const domain = walletDomain({
       keystore: r.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve(CANCELLED), serving: async () => [], forget: () => {}, lockSigner: () => {},
-      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], revoke: () => {}, setDefault: () => false, favicon: () => null, display: (origin) => origin }
+      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, favicon: () => null, display: (origin) => origin }
     })
     for (const type of ['addresses.list', 'connections.list', 'log.read']) expect(await domain.handle({ type }, caller())).toEqual({ ok: false, reason: 'unavailable' })
   })

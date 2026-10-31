@@ -65,6 +65,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
       connections: wallet.connections,
       signingLog: wallet.signingLog,
       holders: (code) => ctx.broker?.use.holders(code) ?? [],
+      groupsOf: (origin, code) => (ctx.broker?.use.granted(origin) ?? []).filter((grant) => grant.code === code).map((grant) => grant.group),
       revoke: (origin, code) => { ctx.broker?.use.revoke(origin, code) },
       setDefault: (code, listId) => ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code })).ok === true,
       favicon: (origin) => faviconOf(services.windows, origin),

@@ -33,6 +33,8 @@ export interface SiteHost {
   readonly signingLog: Pick<SigningLog, 'page' | 'principals'>
   /** Who holds a grant of `code` (the broker's ledger). */
   readonly holders: (code: string) => readonly string[]
+  /** The groups of `code` the site holds now: a switch-off is marked for each, as the Uses page marks the one it switches. */
+  readonly groupsOf: (origin: string, code: string) => readonly string[]
   /** Ends the grant of `code` for the site, every group of it. An open handle of the site then fails its next check. */
   readonly revoke: (origin: string, code: string) => void
   /** Makes the list the default of its code in the registry; false when the registry would not. */
@@ -157,7 +159,7 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     if (site === undefined) return refuse('not-connected')
     // The mark first: should ending a grant fail, the site still cannot connect again unasked. Never `forget`: that is Delete's, and it would take the mark away.
     let failed = false
-    for (const code of site.codes) host.connections.switchOff(site.origin, code)
+    for (const code of site.codes) for (const group of host.groupsOf(site.origin, code)) host.connections.switchOff(site.origin, code, group)
     for (const code of site.codes) {
       try {
         host.revoke(site.origin, code)
