@@ -236,4 +236,28 @@ describe('a page of the log', () => {
     fill(log, 2)
     expect(log.page({ before: 99, limit: 5 }).entries.map((line) => line.seq)).toEqual([1, 0])
   })
+
+  it.each([['in a file', true], ['in memory', false]])('repeats no line when the log is cut back between two pages, %s', (_name, onDisk) => {
+    const log = new SigningLog(onDisk ? { dir, maxLines: 10, rotateEvery: 3 } : { maxLines: 10 })
+    fill(log, 10)
+    const first = log.page({ limit: 4 })
+    const before = first.entries[first.entries.length - 1]?.seq ?? 0
+    fill(log, onDisk ? 3 : 4)
+    const next = log.page({ before, limit: 4 })
+    const seen = [...first.entries, ...next.entries].map((line) => line.entry.at)
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(next.entries.map((line) => line.entry.at)).toEqual([6, 5, 4, 3].slice(0, next.entries.length))
+  })
+
+  it('tells a listener after each line it keeps, and not after one it refuses', () => {
+    const log = new SigningLog({})
+    const told = vi.fn()
+    const stop = log.onChange(told)
+    log.append(entry())
+    log.append(entry({ principal: '' }))
+    expect(told).toHaveBeenCalledTimes(1)
+    stop()
+    log.append(entry())
+    expect(told).toHaveBeenCalledTimes(1)
+  })
 })

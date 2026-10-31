@@ -9,7 +9,7 @@ import { renameGroup, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
 import type { InternalCaller } from '../pages/internal-ipc.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
-import { ROWS_IN_TOTAL, addressRows, cryptoName, cryptoPanels } from './address-table.js'
+import { ROWS_IN_TOTAL, WALLET_CODES, addressRows, cryptoName, cryptoPanels } from './address-table.js'
 import type { CryptoPanel } from './address-table.js'
 import { connectedSites, connectionRows } from './connection-rows.js'
 import type { ConnectionsDeps } from './connection-rows.js'
@@ -22,7 +22,7 @@ import type { SigningLog } from './signing-log.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletService } from './wallet-service.js'
 
-export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'failed'
+export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'failed'
 type Refusal = { readonly ok: false, readonly reason: SiteRefusal }
 
 export interface SiteHost {
@@ -33,8 +33,8 @@ export interface SiteHost {
   readonly signingLog: Pick<SigningLog, 'page' | 'principals'>
   /** Who holds a grant of `code` (the broker's ledger). */
   readonly holders: (code: string) => readonly string[]
-  /** The groups of `code` the site holds now: a switch-off is marked for each, as the Uses page marks the one it switches. */
-  readonly groupsOf: (origin: string, code: string) => readonly string[]
+  /** Every group the page of `code` has, held or not: Connected is a switch for the whole site, so a switch-off marks them all. */
+  readonly groupsOf: (code: string) => readonly string[]
   /** Ends the grant of `code` for the site, every group of it. An open handle of the site then fails its next check. */
   readonly revoke: (origin: string, code: string) => void
   /** Makes the list the default of its code in the registry; false when the registry would not. */
@@ -159,15 +159,16 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     if (site === undefined) return refuse('not-connected')
     // The mark first: should ending a grant fail, the site still cannot connect again unasked. Never `forget`: that is Delete's, and it would take the mark away.
     let failed = false
-    for (const code of site.codes) for (const group of host.groupsOf(site.origin, code)) host.connections.switchOff(site.origin, code, group)
+    for (const code of WALLET_CODES) for (const group of host.groupsOf(code)) host.connections.switchOff(site.origin, code, group)
     for (const code of site.codes) {
       try {
         host.revoke(site.origin, code)
-      } catch {
+      } catch (error) {
         failed = true
+        console.error(`[wallet] ending a grant failed for a wallet code: ${String(error)}`)
       }
     }
-    return failed ? refuse('failed') : { ok: true }
+    return failed ? refuse('not-ended') : { ok: true }
   }
 
   async function setSeparate (request: SiteRequest): Promise<unknown> {

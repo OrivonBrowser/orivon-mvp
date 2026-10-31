@@ -26,7 +26,7 @@ the question panel and the services.
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
-| `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; read newest first, a page at a time (`page`); memory only in a private session |
+| `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; read newest first, a page at a time (`page`, whose `seq` survives a cut-back of the file); `onChange` tells the wallet page of each line kept; memory only in a private session |
 | `wallet-subsystem.ts` | starts the keystore, the first start, the signer and the Account, wires the health; `walletKeystore()` and `walletServices()` give later packages the keystore, the Account and the log |
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
@@ -122,8 +122,9 @@ asks an Account that is gone. The groups and the counters stay, so importing the
 address out twice. The last Account removed leaves a keystore with no accounts, which is not a first start.
 
 **A switch-off ends the grant and leaves the mark; only Delete and Clear data forget.** The Connections view's switch ends the site's
-grant of each wallet code it holds (an open handle then fails its next check) and leaves the mark `connections.ts` keeps, so a site
-the person's Web3 Score rates Level 4 is asked at its next request instead of connecting again by itself. The site keeps the address
+grant of each wallet code it holds (an open handle then fails its next check) and marks every group of every wallet code, held or not,
+in `connections.ts`: Connected is a switch for the whole site, so a site the person's Web3 Score rates Level 4 is asked at its next
+request, for any group or code, instead of connecting again by itself. The site keeps the address
 choice it had: a switch is not a Delete. A site is named by its origin, and main checks that the broker's ledger lists it as a holder
 of the code; an integration, an extension and an internal caller are refused, so a page cannot name one.
 

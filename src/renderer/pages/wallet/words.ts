@@ -31,6 +31,7 @@ const REASONS: Readonly<Record<string, string>> = {
 /** What a view of the sites' addresses says where its own words differ from the accounts'. */
 export const SITE_REASONS: Readonly<Record<string, string>> = {
   'not-saved': 'Your change could not be saved, so nothing was changed.',
+  'not-ended': 'That site could not be fully disconnected. Try again.',
   'invalid-label': 'That name cannot be used. Use one line of 1 to 60 characters.'
 }
 

@@ -7,6 +7,7 @@ import { makeDefault, setState } from '../../../integrations/registry-edit.js'
 import type { AddressListInfo } from '../../../wallet/address-list.js'
 import { choiceFor, MAIN_GROUP_ID } from '../../../wallet/address-groups.js'
 import { connectDecision } from '../../../wallet/policy/connect-policy.js'
+import { compatibleAccounts, listsFor } from '../../../wallet/triage.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { addressText } from '../address-views.js'
@@ -47,6 +48,12 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
           const read = await fixture.service.sources()
           const extra = options.extraLists ?? []
           return { ...read, lists: [...read.lists, ...extra], entries: [...read.entries, ...extra.map((list) => ({ builtIn: true as const, id: list.id, type: 'address-list' as const, key: list.code, name: list.label, state: 'on' as const, installedAt: 0, order: 99 }))] as typeof read.entries }
+        },
+        // The same rule the real service applies, over the lists the test added.
+        usableLists: async (code) => {
+          const read = await service.sources()
+          const defaultRow = read.entries.find((entry) => entry.type === 'address-list' && entry.key === code && entry.isDefault === true)
+          return listsFor(read, code, compatibleAccounts(read, code)[0]).map((list) => ({ id: list.id, label: list.label, isDefault: list.id === defaultRow?.id }))
         }
       }
   const host: WalletHost = {
@@ -65,7 +72,7 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
       connections,
       signingLog: fixture.log,
       holders: (code) => [...holding.get(code) ?? []],
-      groupsOf: (origin, code) => holding.get(code)?.has(origin) === true ? state.groups : [],
+      groupsOf: () => state.groups,
       revoke: (origin, code) => {
         if (state.revokeFails) throw new Error('the ledger would not')
         revoked.push([origin, code])
@@ -207,11 +214,23 @@ describe('switching a site off', () => {
     for (const group of ['addresses', 'sign']) expect((await r.connect.offer(site('a'), 'a', [{ code: ETH, group }], facts))?.silent).toBe(false)
   })
 
+  it('marks every group of every wallet code, held or not, so a Level 4 site cannot come back by asking for another', async () => {
+    const r = await rig()
+    r.state.groups = ['addresses', 'sign']
+    const facts = { unlock: true, autoConnectOn: true }
+    await r.join(site('a'), [ETH], false, 'level-4')
+    await r.join(site('b'), [ETH], false, 'level-4')
+    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
+    expect((await r.connect.offer(site('a'), 'a', [{ code: ETH, group: 'sign' }], facts))?.silent).toBe(false)
+    expect((await r.connect.offer(site('a'), 'a', [{ code: BTC, group: 'addresses' }], facts))?.silent).toBe(false)
+    expect((await r.connect.offer(site('b'), 'b', [{ code: BTC, group: 'sign' }], facts))?.silent).toBe(true)
+  })
+
   it('leaves the mark even when a grant would not end, and says so', async () => {
     const r = await rig()
     await r.join(site('a'))
     r.state.revokeFails = true
-    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: false, reason: 'failed' })
+    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: false, reason: 'not-ended' })
     expect(r.connections.isSwitchedOff(site('a'), ETH, 'addresses')).toBe(true)
   })
 
@@ -316,9 +335,16 @@ describe('the default list', () => {
     expect(r.asked).toEqual([])
   })
 
+  it('refuses a list that is switched off and a fixed list, without asking', async () => {
+    const r = await rig({ extraLists: [{ id: 'fixture:eth-watch', code: ETH as AddressListInfo['code'], label: 'Watch list', kind: 'fixed' }] })
+    expect(r.integrations.change((entries) => setState(entries, { id: LEGACY, key: ETH }, 'off')).ok).toBe(true)
+    expect(await r.send({ type: 'lists.setDefault', code: ETH, listId: LEGACY })).toEqual({ ok: false, reason: 'unknown-list' })
+    expect(await r.send({ type: 'lists.setDefault', code: ETH, listId: 'fixture:eth-watch' })).toEqual({ ok: false, reason: 'unknown-list' })
+    expect(r.asked).toEqual([])
+  })
+
   it.each([
     ['a list of another code', { code: ETH, listId: 'builtin:btc-bip84' }, 'unknown-list'],
-    ['a list that is switched off', { code: ETH, listId: 'builtin:eth-switched-off' }, 'unknown-list'],
     ['a code that is not a wallet code', { code: 'IPFS_0_1', listId: METAMASK }, 'invalid-request']
   ])('refuses %s without asking', async (_name, extra, reason) => {
     const r = await rig()

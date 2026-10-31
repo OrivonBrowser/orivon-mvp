@@ -81,9 +81,9 @@ async function siteAt (id: string, hash: string): Promise<Where> {
 }
 
 /** The page's `orivon.use('ETH_0_1', { groups: ['addresses'] })` and one `getAddresses`, started now: `settled` says whether it came to an end without anyone answering. */
-function connect (where: Where, view: Page): { readonly address: Promise<string | undefined>, readonly settled: () => boolean } {
+function connect (where: Where, view: Page, groups: readonly string[] = ['addresses']): { readonly address: Promise<string | undefined>, readonly settled: () => boolean } {
   let done = false
-  const address = runCode(where.server, view, ETH, [{ fn: 'getAddresses' }], { groups: ['addresses'] })
+  const address = runCode(where.server, view, ETH, [{ fn: 'getAddresses' }], { groups: [...groups] })
     .then((run) => { const step = run.steps[0]; return step?.ok === true ? (step.value as string[])[0] : undefined })
     .catch(() => undefined)
     .finally(() => { done = true })
@@ -270,6 +270,14 @@ it('switches a site off: its handle fails, its next request is asked even at Lev
   expect(asked.settled(), 'the call waits for the person').toBe(false)
   await answerQuestion(app, 'Not now')
   expect(await asked.address).toBeUndefined()
+
+  // Nor does it come back through a group it did not hold when it was switched off.
+  const other = connect(off, opened.view, ['sign'])
+  const second = await waitQuestion(app)
+  await second.waitForSelector('.q:not(.arming)')
+  expect(other.settled(), 'the call waits for the person').toBe(false)
+  await answerQuestion(app, 'Not now')
+  await other.address
   await closeSiteTab(app, chrome, opened.tabId, off.origin)
 
   // The other Level 4 site is still connected without one.
@@ -324,6 +332,18 @@ it('lists a signature and a rejection at orivon://wallet/activity, newest first,
   expect(options).toHaveLength(3)
   await page.getByLabel('Site').selectOption({ index: options.findIndex((text) => text.includes(first.origin.replace('http://', ''))) })
   expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === 2)).toBe(true)
+  expect(await page.locator('.atable.log tbody tr td:nth-child(5)').allTextContents()).toEqual(['Rejected', 'Signed'])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('shows a signature made while the Activity view is open, with no reload', async () => {
+  const site = await signer('lists-signs-live')
+  await site.sign('before opening', 'confirm')
+  const page = await openWallet('/activity', 'Activity')
+  await page.locator('.atable.log tbody tr').first().waitFor()
+  expect(await page.locator('.atable.log tbody tr').count()).toBe(1)
+  await site.sign('while open', 'reject')
+  expect(await waitFor(async () => (await page.locator('.atable.log tbody tr').count()) === 2, 20_000)).toBe(true)
   expect(await page.locator('.atable.log tbody tr td:nth-child(5)').allTextContents()).toEqual(['Rejected', 'Signed'])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)

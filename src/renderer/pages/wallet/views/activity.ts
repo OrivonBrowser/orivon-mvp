@@ -17,29 +17,41 @@ interface Log {
   sites: readonly Site[]
   filter: string
   started: boolean
+  /** The page's change count at the last read, so a later count reads again. */
+  seenAt: number
   loading: boolean
   failed: boolean
 }
 
-const fresh = (filter = '', sites: readonly Site[] = []): Log => ({ rows: [], older: null, sites, filter, started: false, loading: false, failed: false })
+const fresh = (filter = '', sites: readonly Site[] = []): Log => ({ rows: [], older: null, sites, filter, started: false, seenAt: 0, loading: false, failed: false })
 let log = fresh()
 
 type Reply = { ok?: boolean, rows?: LogRow[], older?: number | null, sites?: Site[] }
 
-/** Reads the first page, or the page before the oldest line held. A reply for a filter that has since changed is dropped. */
-async function read (ctx: PageContext, first: boolean): Promise<void> {
+/** Reads the first page (a `refresh` keeps the older pages held), or the page before the oldest line held. A reply for a filter that has since changed is dropped. */
+async function read (ctx: PageContext, first: boolean, refresh = false): Promise<void> {
   const mine = log
   if (mine.loading || (!first && mine.older === null)) return
   mine.loading = true
   mine.started = true
+  mine.seenAt = ctx.version
   mine.failed = false
   const body = { ...(first || mine.older === null ? {} : { before: mine.older }), ...(mine.filter === '' ? {} : { site: mine.filter }) }
   const reply = await ctx.request<Reply>('log.read', body)
   mine.loading = false
   if (log !== mine) return
   if (reply.ok === true && Array.isArray(reply.rows)) {
-    mine.rows = first ? reply.rows : [...mine.rows, ...reply.rows]
-    mine.older = typeof reply.older === 'number' ? reply.older : null
+    const top = mine.rows[0]?.seq
+    if (!first) {
+      mine.rows = [...mine.rows, ...reply.rows]
+      mine.older = typeof reply.older === 'number' ? reply.older : null
+    } else if (refresh && top !== undefined && reply.rows.some((row) => row.seq <= top)) {
+      // Older pages already loaded stay: only the lines newer than the top one held are added. A burst longer than a page leaves no overlap, and then the page starts over.
+      mine.rows = [...reply.rows.filter((row) => row.seq > top), ...mine.rows]
+    } else {
+      mine.rows = reply.rows
+      mine.older = typeof reply.older === 'number' ? reply.older : null
+    }
     if (Array.isArray(reply.sites)) mine.sites = reply.sites
   } else {
     mine.failed = true
@@ -82,6 +94,7 @@ export const activityView: WalletView = {
       return
     }
     if (!log.started) void read(ctx, true)
+    else if (log.seenAt !== ctx.version && !log.loading) void read(ctx, true, true)
     const older = log.older === null ? null : h('button', { className: 'btn', type: 'button', textContent: 'Load older', disabled: log.loading, onclick: () => { void read(ctx, false) } })
     older?.setAttribute('data-focus', 'activity-older')
     replaceChildren(content,
