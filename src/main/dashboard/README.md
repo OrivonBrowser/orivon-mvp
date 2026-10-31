@@ -59,7 +59,7 @@ tab, so no tab list, history or session restore sees it.
 
 **A placement is bound to the tab that made the call.** The router hands only the browser's own providers the page behind a call,
 and `place`, `move` and `remove` refuse a call whose page has left the origin that holds the grant. The host ends a tab's placements
-when the tab's main frame starts a new document, when the tab is destroyed, and when no window holds it.
+when the tab's main frame commits a new document, when the tab is destroyed, and when no window holds it.
 
 **Orivon's own new tab places widgets through the same host, as the tab that asked.** It is no integration and holds no grant, so it
 asks over its own channel ([`../ipc/newtab-ipc.ts`](../ipc/newtab-ipc.ts), which checks the sender is the new tab's own top frame on every

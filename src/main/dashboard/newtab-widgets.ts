@@ -61,22 +61,32 @@ const MAX_HANDLE = 32
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_ID
 const isHandle = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_HANDLE
 
+const ORIGIN_SHOWN = 26
+
+/** A long site is cut at its start, so the registrable end of the host stays in view. */
+const tail = (site: string): string => site.length <= ORIGIN_SHOWN ? site : `\u2026${site.slice(site.length - ORIGIN_SHOWN + 1)}`
+
 export function createNewTabWidgets (deps: NewTabWidgetsDeps): NewTabWidgets {
+  /** The widgets listed, in the order the person sees them. */
   const shown = (): readonly AddedWidget[] => deps.widgets().filter(({ id }) => id.length <= MAX_ID).slice(0, NEWTAB_WIDGET_LIMIT)
 
   const list = (): NewTabWidgetList => ({
-    widgets: shown().map(({ id, origin, widget }) => ({ id, name: widget.name, origin: siteOf(origin), minWidth: widget.minWidth ?? null, minHeight: widget.minHeight ?? null })),
+    widgets: shown().map(({ id, origin, widget }) => ({ id, name: widget.name, origin: tail(siteOf(origin)), minWidth: widget.minWidth ?? null, minHeight: widget.minHeight ?? null })),
     editable: !deps.integrations.privateSession
   })
 
-  /** The widgets listed, in the order the person sees them. */
   const place = (command: Extract<NewTabWidgetCommand, { type: 'placeWidget' }>, owner: unknown): { placement: string } | null => {
     const added = isId(command.id) ? shown().find((candidate) => candidate.id === command.id) : undefined
     const rect = readRect(command.x, command.y, command.width, command.height)
-    if (added === undefined || rect === null || !meetsMinimum(rect, added.widget)) return null
+    if (added === undefined || rect === null) return null
+    if (!meetsMinimum(rect, added.widget)) {
+      console.warn('[widgets] the new tab did not place', added.id, 'because the place is below its minimum')
+      return null
+    }
     try {
       return { placement: deps.placer.place(owner, added, rect) }
-    } catch {
+    } catch (error) {
+      console.warn('[widgets] the new tab could not place', command.id, error)
       // The tab is gone, the page holds as many as it may, or the widget's address no longer resolves: the cell stays empty.
       return null
     }

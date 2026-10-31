@@ -11,7 +11,7 @@ export interface WidgetsShell {
   getWidgets: () => Promise<unknown>
   onWidgetsChanged: (listener: () => void) => void
   placeWidget: (id: string, x: number, y: number, width: number, height: number) => Promise<unknown>
-  moveWidget: (placement: string, x: number, y: number, width: number, height: number) => void
+  moveWidget: (placement: string, x: number, y: number, width: number, height: number) => Promise<unknown>
   unplaceWidget: (placement: string) => void
   shiftWidget: (id: string, by: number) => Promise<unknown>
   removeWidget: (id: string) => Promise<unknown>
@@ -43,6 +43,8 @@ interface Slot {
   asked: boolean
   /** The place main was last told. */
   last: Box | null
+  /** The place main refused, so that it is asked again only when the place has another size. */
+  failed: Box | null
   /** Taken out of the row: a placement that comes back after this is ended at once. */
   gone: boolean
 }
@@ -97,7 +99,7 @@ function makeSlot (info: WidgetInfo): Slot {
   const body = document.createElement('div')
   body.className = 'widget-body'
   cell.append(head, body)
-  return { info, cell, body, title, origin, menuButton, menu, up, down, remove, handle: null, asked: false, last: null, gone: false }
+  return { info, cell, body, title, origin, menuButton, menu, up, down, remove, handle: null, asked: false, last: null, failed: null, gone: false }
 }
 
 /** Fits a cell to what main last said of its widget and of the list. */
@@ -149,11 +151,12 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
       const box = boxOf(slot.body.getBoundingClientRect())
       if (!hasRoom(box)) continue
       if (!slot.asked) {
+        if (slot.failed !== null && slot.failed.width === box.width && slot.failed.height === box.height) continue
         slot.asked = true
         void put(slot, box)
       } else if (slot.handle !== null && !sameBox(slot.last, box)) {
         slot.last = box
-        shell.moveWidget(slot.handle, box.x, box.y, box.width, box.height)
+        void follow(slot, slot.handle, box)
       }
     }
   }
@@ -169,11 +172,34 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
       return
     }
     if (handle === null) {
-      slot.body.dataset['state'] = 'failed'
-      slot.body.textContent = COULD_NOT_SHOW
+      fail(slot, box)
       return
     }
     slot.handle = handle
+    slot.failed = null
+    delete slot.body.dataset['state']
+    slot.body.textContent = ''
+    schedule()
+  }
+
+  /** Shows that the widget is not in its place, and leaves it to be asked again when the place changes size. */
+  function fail (slot: Slot, box: Box): void {
+    slot.handle = null
+    slot.asked = false
+    slot.failed = box
+    slot.body.dataset['state'] = 'failed'
+    slot.body.textContent = COULD_NOT_SHOW
+  }
+
+  /** Tells main the place moved; a placement that will not take it is ended, so that the next layout asks for it again. */
+  async function follow (slot: Slot, handle: string, box: Box): Promise<void> {
+    let kept: unknown = true
+    try {
+      kept = await shell.moveWidget(handle, box.x, box.y, box.width, box.height)
+    } catch {}
+    if (kept !== false || slot.gone || slot.handle !== handle) return
+    shell.unplaceWidget(handle)
+    fail(slot, box)
     schedule()
   }
 

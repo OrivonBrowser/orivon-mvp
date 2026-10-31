@@ -3,11 +3,13 @@
 // the question that adds one from a site's popover is e2e-widget-add.test.ts) appears at once in a cell with its name and its site,
 // and the widget's own page is laid as a view directly over the empty place in that cell, in the cell's rectangle, running as its
 // site. A second widget takes the other column. The cell's menu moves a widget one place down or up and removes it: the views follow
-// the cells, and a removed widget's view is closed and its row is gone from the registry. The page can name no row but a widget, and
+// the cells (also when the page scrolls or the window is resized), and a removed widget's view is closed and its row is gone from the registry. The page can name no row but a widget, and
 // the views end with the page. Compositing cannot be seen under xvfb, so the spec reads the window's children in stacking order and
 // their bounds. The site is the fixture of test/apps/integrations/widget-fixture/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-dashboard-widgets.test.ts
+import { createServer } from 'node:http'
+import type { Server } from 'node:http'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -25,6 +27,8 @@ let app: ElectronApplication
 let chrome: Page
 let widgetSite: AppServer
 let other: AppServer
+/** A loopback site that answers every request with 204: a navigation to it never commits. */
+let nothing: { origin: string, server: Server }
 /** The address of the new tab's own page, which is also the address of its view in the window. */
 let tabAt = ''
 
@@ -39,12 +43,16 @@ beforeAll(async () => {
   await stubNativeDialogs(app)
   widgetSite = await startAppServer(widgetSiteRoutes())
   other = await startAppServer()
+  const server = createServer((_request, response) => { response.writeHead(204).end() })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  nothing = { origin: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`, server }
   await registerBareSite(app, widgetSite.origin, 'app.orivon.widgets.site')
 }, 120_000)
 
 afterAll(async () => {
   await app.close().catch(() => {})
   await Promise.all([widgetSite, other].map(async (server) => { await server.close() }))
+  nothing.server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -95,21 +103,22 @@ async function widgetRows (): Promise<string[]> {
   return await app.evaluate(() => ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, widget?: unknown }> } }).__orivonDevIntegrations.entries()).filter((entry) => entry.widget !== undefined).map((entry) => entry.id))
 }
 
-/** Waits until the widget views over the new tab are exactly the places of the cells, in the cells' order, directly over the tab. */
+/** Waits until each widget view is the place of its cell (found by the widget's address), directly over the tab. */
 async function viewsFollowCells (page: Page, why: string): Promise<void> {
   let last = ''
   const matched = await waitFor(async () => {
     const stack = await stackOf(app, tabAt, prefix())
     const now = await cells(page)
     if (stack.tab === undefined || stack.widgets.length !== now.length) { last = `${String(stack.widgets.length)} views for ${String(now.length)} cells`; return false }
-    const urls = stack.widgets.map((index) => stack.views[index]!.url)
-    const boxes = stack.widgets.map((index) => stack.views[index]!.bounds)
-    const want = now.map((cell) => clipped(stack.tab as Box, cell.body))
     const directlyOver = stack.widgets.every((index, place) => index === stack.tabIndex + 1 + place)
-    last = JSON.stringify({ urls, boxes, want })
-    return directlyOver && JSON.stringify(boxes) === JSON.stringify(want)
+    const found = now.map((cell) => {
+      const view = stack.widgets.map((index) => stack.views[index]!).find((each) => each.url.endsWith(`/widgets/${cell.id.split('#widget:')[1] ?? ''}.html`))
+      return { id: cell.id, got: view?.bounds ?? null, want: clipped(stack.tab as Box, cell.body) }
+    })
+    last = JSON.stringify(found)
+    return directlyOver && found.every((each) => each.got !== null && JSON.stringify(each.got) === JSON.stringify(each.want))
   }, 20_000)
-  expect(matched, `${why}: the widget views are the cells' places, directly over the tab (${last})`).toBe(true)
+  expect(matched, `${why}: each widget view is its cell's place, directly over the tab (${last})`).toBe(true)
 }
 
 /** The page addresses of the live widget views, sorted. */
@@ -184,6 +193,32 @@ it('[app:new-tab-shows-added-widgets] the cell\'s menu moves a widget down and u
   await waitForCells(page, ['Weather', 'Clock'], 'Move up puts it back')
   expect(await widgetRows()).toEqual([weatherId(), clockId()])
   await viewsFollowCells(page, 'after Move up')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:new-tab-shows-added-widgets] the views follow the cells when the page scrolls and when the window is resized', async () => {
+  const page = await newTab()
+  const original = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getSize() ?? [1280, 800])
+  const resize = async (width: number, height: number): Promise<void> => { await app.evaluate(({ BaseWindow }, size) => { BaseWindow.getAllWindows()[0]?.setSize(size[0]!, size[1]!) }, [width, height]) }
+  try {
+    await resize(900, 520)
+    await viewsFollowCells(page, 'after the window got short')
+    expect(await waitFor(async () => await page.evaluate(() => { window.scrollTo(0, 150); return window.scrollY }) > 0, 10_000), 'the page can scroll').toBe(true)
+    await viewsFollowCells(page, 'after scrolling')
+    await resize(560, 520)
+    expect(await waitFor(async () => (await cells(page)).length === 2 && (await cells(page))[1]!.body.y > (await cells(page))[0]!.body.y, 10_000), 'under 600 px the cells are in one column').toBe(true)
+    await viewsFollowCells(page, 'in one column')
+  } finally {
+    await resize(original[0]!, original[1]!)
+  }
+  await viewsFollowCells(page, 'after the window got its size back')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:new-tab-shows-added-widgets] a navigation that never commits leaves the new tab, and its widget views, in place', async () => {
+  const page = await newTab()
+  await page.evaluate((url) => { (window as unknown as { orivonNewTab: { navigate: (input: string) => void } }).orivonNewTab.navigate(url) }, `${nothing.origin}/nothing`)
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  expect(await titles(page), 'the new tab is still there with its cells').toEqual(['Weather', 'Clock'])
+  await viewsFollowCells(page, 'after a navigation answered 204')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:new-tab-shows-added-widgets] the menu opens along the header, closes with Escape and with a press elsewhere', async () => {

@@ -6,7 +6,7 @@
 `newtab-widget-watch.ts` (tells the dashboards that asked for the widgets when the person's widgets change), `networks-ipc.ts` (the Available networks
 popup), `site-info-ipc.ts` (the site-info popup, fixed to the one origin it was opened for, never a command
 field) and `site-info-tab-ipc.ts` (the same popup opened from the tunnel button of a new tab or of a tab that has a tunnel choice:
-fixed to one tab, and it answers only the tunnel commands). All but `newtab-ipc.ts` register on the `ipc` of the view they serve, so the handler goes with
+fixed to one tab, and it answers only the tunnel commands). All but `newtab-ipc.ts` and `newtab-widget-watch.ts` register on the `ipc` of the view they serve, so the handler goes with
 the view and each window has its own; `newtab-ipc.ts` serves every dashboard tab in every window and
 registers on `ipcMain` once per process. Each verifies `event.senderFrame` against a known frame
 before doing anything, because a webContents' handlers hear every frame in it; `ipc.ts`,

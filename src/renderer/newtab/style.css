@@ -347,8 +347,8 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 }
 .widget-title {
   margin: 0;
-  flex: none;
-  max-width: 55%;
+  flex: 0 1 auto;
+  min-width: 0;
   align-self: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -357,7 +357,8 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   font-weight: 600;
 }
 .widget-origin {
-  min-width: 0;
+  flex: none;
+  max-width: 70%;
   align-self: center;
   overflow: hidden;
   text-overflow: ellipsis;

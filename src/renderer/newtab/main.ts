@@ -6,7 +6,7 @@ import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
 import { startWidgets, type WidgetsShell } from './widgets.js'
 
-// The dashboard's whole job: a search box, the featured apps and real bookmark tiles -- see
+// The dashboard's whole job: a search box, the featured apps, real bookmark tiles and the widgets the person added -- see
 // index.html's own header for the scope note.
 
 interface OrivonNewTab extends WidgetsShell {

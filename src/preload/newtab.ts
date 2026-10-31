@@ -70,8 +70,8 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
     onWidgetsChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_WIDGETS_CHANGED_CHANNEL, () => { listener() }) },
     /** Shows a widget over this tab at a place in the page, in CSS pixels from its top left corner: answers the handle of the placement, or none. */
     placeWidget: async (id: string, x: number, y: number, width: number, height: number): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'placeWidget', id, x, y, width, height }),
-    /** Says where a placed widget now is, after the page scrolled or moved it. */
-    moveWidget: (placement: string, x: number, y: number, width: number, height: number): void => { send({ type: 'moveWidget', placement, x, y, width, height }) },
+    /** Says where a placed widget now is, after the page scrolled or moved it: answers whether the placement took it. */
+    moveWidget: async (placement: string, x: number, y: number, width: number, height: number): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'moveWidget', placement, x, y, width, height }),
     /** Takes a placed widget off the page. */
     unplaceWidget: (placement: string): void => { send({ type: 'unplaceWidget', placement }) },
     /** Puts a widget one place earlier (-1) or later (1) in the list; answers the list as it is then. */
