@@ -16,19 +16,22 @@ import { LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet } from './ledger-ac
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const hostCall = async <T>(app: ElectronApplication, name: string): Promise<T> => await seam<T>(app, 'call', LEDGER_PRINCIPAL, name)
-const provided = async (app: ElectronApplication, fn: string, ...args: unknown[]): Promise<unknown> =>
-  await seam(app, 'callProvided', LEDGER_PRINCIPAL, 'ACCOUNT_0_1', fn, args, 10_000)
+/** What the standards router answers when the browser asks the Ledger Account for `fn`, as the wallet does. */
+const asked = async (app: ElectronApplication, fn: string, ...args: unknown[]): Promise<unknown> => {
+  const answer = await seam<{ ok: boolean, value?: unknown, code?: string }>(app, 'routed', { code: 'ACCOUNT_0_1', fn, args, provider: LEDGER_PRINCIPAL, timeoutMs: 10_000 })
+  return answer.ok ? answer.value : { refused: answer.code }
+}
 
 it('answers the wallet from a host it started and has no account until one is added', async () => {
   const run = await launchLedgerSite()
   try {
     const started = await seam<{ ok: boolean, reason?: string }>(run.app, 'start', LEDGER_PRINCIPAL)
     expect(started, JSON.stringify(started)).toMatchObject({ ok: true })
-    expect(await provided(run.app, 'accountTypes')).toEqual(['ledger'])
-    expect(await provided(run.app, 'accountList')).toEqual([])
-    expect(await provided(run.app, 'accountOperate', 'ledger-1', { scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', payloadType: 'eth-personal-message', payload: Uint8Array.of(2, 104, 105), context: {} }))
+    expect(await asked(run.app, 'accountTypes')).toEqual(['ledger'])
+    expect(await asked(run.app, 'accountList')).toEqual([])
+    expect(await asked(run.app, 'accountOperate', 'ledger-1', { scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', payloadType: 'eth-personal-message', payload: Uint8Array.of(2, 104, 105), context: {} }))
       .toEqual({ ok: false, reason: 'unknown-account' })
-    expect(await provided(run.app, 'accountCipher', 'ledger-1', {})).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await asked(run.app, 'accountCipher', 'ledger-1', { scheme: 'secp256k1-ecdsa', direction: 'encrypt', path: 'm/44\'/60\'/0\'/0/0', peerPublicKey: new Uint8Array(32).fill(1), payload: Uint8Array.of(1) })).toEqual({ ok: false, reason: 'unsupported' })
     expect(mainOutput(run.app)).not.toContain('uncaught exception')
   } finally {
     await run.close()
