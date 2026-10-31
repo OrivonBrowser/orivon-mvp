@@ -17,6 +17,10 @@ import { createWalletProviders } from './code-providers.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
+import { addressChecker } from './crypto-address-check.js'
+import { createCryptoReplace } from './crypto-replace.js'
+import { seatCryptoReplace } from './crypto-replace-seat.js'
+import { installedCryptosOf } from './installed-cryptos.js'
 import { createWalletDecoder } from './wallet-decode.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
@@ -55,9 +59,12 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
   installedAccountsOf(ctx).onChange(events.changed)
+  const cryptos = installedCryptosOf(ctx)
+  cryptos.onChange(events.changed)
 
   const service = createWalletService({
-    entries: () => integrations.entries(),
+    entries: () => cryptos.effective(integrations.entries()),
+    installed: cryptos.offers,
     accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }, ...installedAccountsOf(ctx).sources()],
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
@@ -77,7 +84,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     now
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
-  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow })
+  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow, cryptos })
   const bitcoinLinks = createBitcoinLinks({ service, reads, flow, tell: deps.tell, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
@@ -99,5 +106,10 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   events.onChange(refresh)
   refresh()
   seatWalletService(service)
+  seatCryptoReplace(createCryptoReplace({
+    service: integrations,
+    turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
+    changesAddressOf: addressChecker({ service, connections: wallet.connections, callersOf: (code) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal), cryptos })
+  }))
   return { service, bitcoinLinks }
 }

@@ -9,6 +9,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
+import { checkWalletCode } from './wallet-code-checks.js'
 import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -57,6 +58,11 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       const throughHost = declaration.type === 'network-node' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
       if (!throughHost) break
       const tested = await checkNode(declaration, deps.conformance)
+      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
+    }
+    case 'crypto': case 'address-list': {
+      // The wallet asks them through an interface of its own, so their coin's vectors run through the wallet's proxy and not directly.
+      const tested = await checkWalletCode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
     }
     default:

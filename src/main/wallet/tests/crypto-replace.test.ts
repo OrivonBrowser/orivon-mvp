@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
+import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
+import { cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { createCryptoReplace, replaceQuestion } from '../crypto-replace.js'
+import type { CryptoReplaceDeps } from '../crypto-replace.js'
+
+const nostr: Integration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
+const ROW = { id: `${ORIGIN}#test-nostr`, key: 'NOSTR_0_1' }
+const BUILT_IN = { id: NOSTR_CRYPTO_ID, key: 'NOSTR_0_1' }
+const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
+
+function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false) {
+  let entries: readonly IntegrationEntry[] = seeded(...cryptoSource(), installed(nostr, 'NOSTR_0_1'))
+  const asked: QuestionSpec[] = []
+  const service: CryptoReplaceDeps['service'] = {
+    entries: () => entries,
+    privateSession,
+    change: (edit: (rows: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement) => {
+      const result = edit(entries)
+      if (!result.ok) return { ok: false, reason: result.reason }
+      entries = result.entries
+      return { ok: true }
+    }
+  } as never
+  const replace = createCryptoReplace({ service, turnedOff: () => false, changesAddressOf: async () => undefined, ...extra })
+  const ask = async (spec: QuestionSpec): Promise<QuestionResult> => { asked.push(spec); return answer }
+  const stateOf = (id: string, key: string): string | undefined => entries.find((row) => row.id === id && row.key === key)?.state
+  return { replace, ask, asked, stateOf, set: (next: readonly IntegrationEntry[]) => { entries = next } }
+}
+
+describe('replacing the Crypto of a coin', () => {
+  it('asks in the words of the coin, with the one that stays and a second press to replace', async () => {
+    const { asked, replace, ask } = setup()
+    void replace.use(ROW, ask)
+    return Promise.resolve().then(() => {
+      const [question] = asked
+      expect(question?.title).toBe('Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?')
+      expect(question?.message).toBe('Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto).')
+      expect(question?.buttons).toEqual(['Keep Orivon Nostr', 'Replace'])
+      expect(question?.doublePress).toEqual([1])
+      expect(question?.cancelId).toBe(0)
+    })
+  })
+
+  it('replaces on the second button, leaves the old one idle and the other coins alone', async () => {
+    const { replace, ask, stateOf } = setup()
+    expect(await replace.use(ROW, ask)).toEqual({ ok: true })
+    expect(stateOf(ROW.id, ROW.key)).toBe('on')
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('idle')
+    expect(stateOf(ETH_CRYPTO_ID, 'ETH_0_1')).toBe('on')
+  })
+
+  it.each([
+    ['the first button', pressed(0)],
+    ['a way out of the question', { response: 0, checkboxChecked: false } satisfies QuestionResult],
+    ['a click on the second button that was not a click', { response: 1, checkboxChecked: false } satisfies QuestionResult]
+  ])('changes nothing when the answer is %s', async (_name, answer) => {
+    const { replace, ask, stateOf } = setup({}, answer)
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'declined' })
+    expect(stateOf(ROW.id, ROW.key)).toBe('idle')
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+  })
+
+  it('goes back to the build\'s Crypto with no question', async () => {
+    const { replace, ask, asked, stateOf } = setup()
+    await replace.use(ROW, ask)
+    asked.length = 0
+    expect(await replace.use(BUILT_IN, ask)).toEqual({ ok: true })
+    expect(asked).toEqual([])
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+    expect(stateOf(ROW.id, ROW.key)).toBe('idle')
+  })
+
+  it('asks the same question again for an idle installed Crypto made the default', async () => {
+    const { replace, ask, asked } = setup()
+    await replace.use(ROW, ask)
+    await replace.use(BUILT_IN, ask)
+    asked.length = 0
+    await replace.use(ROW, ask)
+    expect(asked).toHaveLength(1)
+  })
+
+  it('asks nothing of the Crypto that already answers', async () => {
+    const { replace, ask, asked } = setup()
+    await replace.use(ROW, ask)
+    asked.length = 0
+    expect(await replace.use(ROW, ask)).toEqual({ ok: true })
+    expect(asked).toEqual([])
+  })
+
+  it('refuses before the question when a connected site would meet another address', async () => {
+    const { replace, ask, asked, stateOf } = setup({ changesAddressOf: async () => 'bisq.eth' })
+    expect(await replace.use(ROW, ask)).toEqual({ ok: false, reason: 'failed', detail: 'Test Nostr spells the address of bisq.eth differently from Orivon, so Orivon Nostr stays.' })
+    expect(asked).toEqual([])
+    expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('on')
+  })
+
+  it('refuses a row Orivon turned off, a private window and a row that is not a Crypto, before any question', async () => {
+    const { ask, asked } = setup()
+    expect(await setup({ turnedOff: () => true }).replace.use(ROW, ask)).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await setup({}, pressed(1), true).replace.use(ROW, ask)).toEqual({ ok: false, reason: 'private-session' })
+    expect(await setup().replace.use({ id: 'nothing', key: 'NOSTR_0_1' }, ask)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(asked).toEqual([])
+  })
+
+  it('offers the replacement of each idle row it is given, and tells the person why one was not made', async () => {
+    const { replace, ask, asked, stateOf } = setup()
+    await replace.offer([ROW, { id: ROW.id, key: 'ETH_0_1' }], ask)
+    expect(asked).toHaveLength(1)
+    expect(stateOf(ROW.id, ROW.key)).toBe('on')
+
+    const refused = setup({ changesAddressOf: async () => 'bisq.eth' })
+    await refused.replace.offer([ROW], refused.ask)
+    expect(refused.asked.map((spec) => [spec.kind, spec.title])).toEqual([['notice', 'Not replaced']])
+  })
+
+  it('writes the question with a name that is not the coin\'s as the code', () => {
+    const entries = seeded(...cryptoSource(), installed({ ...nostr, codes: ['XMR_0_1'] }, 'XMR_0_1'))
+    const next = entries.find((row) => row.key === 'XMR_0_1') as IntegrationEntry
+    const current = entries.find((row) => row.id === NOSTR_CRYPTO_ID) as IntegrationEntry
+    expect(replaceQuestion(next, current).title).toContain('Replace your XMR_0_1 support')
+  })
+})

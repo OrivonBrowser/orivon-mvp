@@ -7,6 +7,7 @@ import type { PublisherRead } from '../../integrations/publisher.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
+import type { EntryRef } from '../../integrations/registry-model.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -49,6 +50,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly invokeFor?: ConformanceDeps['invokeFor']
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
+  /** Asks, once an installed Crypto is added beside the one that answers its coin, whether it should answer instead. Absent in a build with no wallet, which asks nothing. */
+  readonly replaceOffer?: (rows: readonly EntryRef[], caller: DialogCaller | undefined, signal: AbortSignal | undefined) => Promise<void>
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
   /** How well connected the content a node runs from is, by the hash it will be pinned under; absent, the question says "Not rated". Never asked for an integration that is not a node. */
@@ -342,6 +345,17 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
+/** The Crypto rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
+async function offerReplace (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[]): Promise<void> {
+  const rows = items.flatMap((item) => item.declaration.type === 'crypto' ? item.declaration.codes.map((key): EntryRef => ({ id: item.id, key })) : [])
+  if (deps.replaceOffer === undefined || rows.length === 0) return
+  try {
+    await deps.replaceOffer(rows, request.caller, request.signal)
+  } catch (error) {
+    console.warn(`[integrations] the offer to replace a Crypto could not be shown: ${String(error)}`)
+  }
+}
+
 /** The result of an install that wrote, with the namespaces that open after a restart when the person was told. Asked after the write: what the answer is never undoes it. */
 async function withRestartOffer (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[], result: Extract<InstallRunResult, { outcome: 'installed' }>): Promise<InstallRunResult> {
   if (deps.restartOffer === undefined) return result
@@ -365,7 +379,11 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
     install: async (request) => {
       const finished = await turns(async () => await installOnce(deps, request))
       if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
-      if (finished.result.outcome === 'installed') return await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
+      if (finished.result.outcome === 'installed') {
+        const installed = await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
+        await offerReplace(deps, request, finished.items)
+        return installed
+      }
       if (finished.updated.length > 0 && deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
       return finished.result
     }

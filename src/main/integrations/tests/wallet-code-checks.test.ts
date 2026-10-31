@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import type { AddressListIntegration, CryptoIntegration } from '../../../contracts/index.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { conformanceNet } from '../../../wallet/eth/conformance.js'
+import { createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
+import { rulesHost } from '../../wallet/tests/crypto-host.js'
+import type { Tweak } from '../../wallet/tests/crypto-host.js'
+import type { ConformanceDeps } from '../conformance-at-install.js'
+import type { StartedNode } from '../node-hosting.js'
+import { checkWalletCode, walletCodeRefusals } from '../wallet-code-checks.js'
+
+const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+const nostr: CryptoIntegration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
+const ethereum: CryptoIntegration = { type: 'crypto', id: 'test-eth', name: 'Test Ethereum', codes: ['ETH_0_1'] }
+const list: AddressListIntegration = { type: 'address-list', id: 'my-list', name: 'My accounts', codes: ['ETH_0_1'] }
+
+interface Hosts { ended: number, started: number }
+
+function depsOf (invoke: StartedNode | 'unstarted' | 'none', counts: Hosts = { ended: 0, started: 0 }): ConformanceDeps {
+  const base = { files: { origin: 'https://crypto.example', read: async () => undefined }, registry }
+  if (invoke === 'none') return base
+  return {
+    ...base,
+    startNode: async () => {
+      counts.started += 1
+      return invoke === 'unstarted' ? { ok: false, reason: 'down' } : invoke
+    }
+  }
+}
+
+const started = (invokeFor: (code: string) => (fn: string, args: readonly unknown[]) => Promise<unknown>, counts: Hosts = { ended: 0, started: 0 }, end: () => Promise<void> = async () => { counts.ended += 1 }): StartedNode =>
+  ({ ok: true, invokeFor: invokeFor as never, end })
+
+const cryptoHost = (inner = createNostrCrypto(), tweak?: Tweak, counts?: Hosts): StartedNode => started(() => rulesHost(inner, tweak).call, counts)
+
+describe('the coins an installed Crypto and Address list may list', () => {
+  it.each([
+    [nostr, 0],
+    [ethereum, 0],
+    [{ type: 'crypto', id: 'btc', name: 'Btc', codes: ['BTC_0_1'] }, 1],
+    [{ type: 'crypto', id: 'xmr', name: 'Xmr', codes: ['NOSTR_0_1', 'XMR_0_1'] }, 1],
+    [list, 0],
+    [{ type: 'address-list', id: 'btc-list', name: 'Btc list', codes: ['BTC_0_1', 'NOSTR_0_1'] }, 0],
+    [{ type: 'address-list', id: 'xmr-list', name: 'Xmr list', codes: ['XMR_0_1'] }, 1],
+    [{ type: 'account', id: 'a', name: 'A' }, 0]
+  ])('%j is refused %i time(s)', (declaration, refusals) => {
+    expect(walletCodeRefusals(declaration as never)).toHaveLength(refusals)
+  })
+
+  it('says which coins it can run an installed Crypto for', () => {
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for XMR_0_1.' })
+  })
+})
+
+describe('the tests of an installed Crypto', () => {
+  it('runs the coin\'s vectors through the proxy over a test Account, counts what it answered, and ends the host', async () => {
+    const counts = { ended: 0, started: 0 }
+    const checked = await checkWalletCode(nostr, depsOf(cryptoHost(undefined, undefined, counts), counts))
+    if (!('report' in checked) || checked.report === undefined) throw new Error('refused')
+    expect(checked.report.failed).toEqual([])
+    expect(checked.report.answered).toBeGreaterThan(0)
+    expect(checked.report.passed).toBe(checked.report.ran)
+    expect(counts).toEqual({ started: 1, ended: 1 })
+  })
+
+  it('does the same for Ethereum', async () => {
+    const checked = await checkWalletCode(ethereum, depsOf(cryptoHost(createEthCrypto({ net: conformanceNet }))))
+    expect('report' in checked && checked.report?.answered).toBeGreaterThan(0)
+  })
+
+  it('refuses a Crypto whose request is not the one it was sent a key for, with the count that failed', async () => {
+    const hostile: Tweak = (fn, answer) => fn === 'prepare' && typeof answer === 'object' && answer !== null && answer['ok'] === true
+      ? { ...answer, request: { ...(answer['request'] as object), path: 'm/44\'/1237\'/9\'/0/0' } }
+      : answer
+    const counts = { ended: 0, started: 0 }
+    const checked = await checkWalletCode(nostr, depsOf(cryptoHost(createNostrCrypto(), hostile, counts), counts))
+    expect(checked).toMatchObject({ refusal: { code: 'conformance-failed' } })
+    expect('refusal' in checked && checked.refusal.words).toMatch(/^Test Nostr did not pass the tests for NOSTR_0_1: \d+ of \d+ failed\.$/)
+    expect(counts.ended).toBe(1)
+  })
+
+  it('refuses a Crypto that spells an address another way', async () => {
+    const checked = await checkWalletCode(nostr, depsOf(cryptoHost(createNostrCrypto(), (fn, answer) => fn === 'addressFromKey' ? `${String(answer)}x` : answer)))
+    expect(checked).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+
+  it('refuses one that answers nothing', async () => {
+    const checked = await checkWalletCode(nostr, depsOf(started(() => async () => { throw new Error('down') })))
+    expect(checked).toMatchObject({ refusal: { code: 'conformance-failed' } })
+  })
+
+  it('is refused as not tested when the build cannot start a host, and as not started when the host does not come up', async () => {
+    expect(await checkWalletCode(nostr, depsOf('none'))).toMatchObject({ refusal: { code: 'node-unchecked' } })
+    expect(await checkWalletCode(nostr, depsOf('unstarted'))).toMatchObject({ refusal: { code: 'node-not-started' } })
+  })
+
+  it('is refused when its host does not leave after the tests', async () => {
+    const checked = await checkWalletCode(nostr, depsOf(started(() => rulesHost(createNostrCrypto()).call, undefined, async () => { throw new Error('stuck') })))
+    expect(checked).toMatchObject({ refusal: { code: 'node-not-stopped' } })
+  })
+})
+
+describe('the tests of an installed Address list', () => {
+  const described = (answer: unknown): StartedNode => started(() => async (fn) => {
+    if (fn === 'describe') return answer
+    throw Object.assign(new Error('no'), { code: 'invalid' })
+  })
+
+  it('accepts a path inside the coin\'s keys that cannot hand two sites one address, and counts the description as an answered test', async () => {
+    const checked = await checkWalletCode(list, depsOf(described({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' })))
+    if (!('report' in checked) || checked.report === undefined) throw new Error('refused')
+    expect(checked.report.answered).toBeGreaterThanOrEqual(1)
+    expect(checked.report.failed).toEqual([])
+  })
+
+  it.each([
+    ['a list that follows no standard', 7, 'does not follow the standard'],
+    ['a path with no {i}', { kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/0' }, 'does not follow the standard'],
+    ['a path outside the keys of the coin', { kind: 'derivation', pathTemplate: 'm/84\'/0\'/0\'/0/{i}' }, 'is outside the keys of the coin'],
+    ['a path that gives another site\'s address', { kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }, 'would give an address that Ledger Live path gives to another site']
+  ])('refuses %s', async (_name, answer, why) => {
+    const checked = await checkWalletCode(list, depsOf(described(answer)))
+    expect(checked).toMatchObject({ refusal: { code: 'list-unusable', words: `My accounts gave a path for ETH_0_1 that ${why}, so it is not added.` } })
+  })
+
+  it('accepts a list that only shows addresses', async () => {
+    expect('report' in await checkWalletCode(list, depsOf(described({ kind: 'fixed' })))).toBe(true)
+  })
+})

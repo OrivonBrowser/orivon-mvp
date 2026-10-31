@@ -23,12 +23,15 @@ export interface IntegrationCryptoDeps {
   /** The browser's own Crypto of the code, which decides how an address is spelled. */
   readonly builtin: Pick<CryptoProvider, 'addressFromKey'>
   readonly call: CryptoCall
+  /** The keys whose address the Crypto already spelled as the browser does, so a key is asked once; the caller bounds and keeps it. */
+  readonly verified?: Set<string>
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
 }
 
 /** Longest text a call or an answer carries: the standard's own bound. */
 export const MAX_RULES_TEXT = 262_144
+const MAX_VERIFIED = 1_024
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
 const REFUSALS: readonly string[] = ['unsupported-operation', 'bad-arguments', 'unavailable', 'failed']
 const REQUEST_FIELDS: readonly string[] = ['scheme', 'path', 'payloadType', 'payload', 'context']
@@ -81,12 +84,15 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       // The browser's own spelling decides: a key it cannot spell is spelled by nobody, and an installed Crypto cannot give a site an address the browser would not.
       const own = await deps.builtin.addressFromKey(publicKey, request)
       if (own === null) return null
+      const seen = `${Array.from(publicKey, (byte) => byte.toString(16).padStart(2, '0')).join('')}\n${request.path}\n${request.format ?? ''}`
+      if (deps.verified?.has(seen) === true) return own
       const reply = await ask('addressFromKey', [code, publicKey, request.path, request.format ?? null])
       if (reply === undefined) return null
       if (reply !== own) {
         deps.strike('answered an address other than the one the coin\'s rules spell')
         return null
       }
+      if (deps.verified !== undefined && deps.verified.size < MAX_VERIFIED) deps.verified.add(seen)
       return own
     },
 

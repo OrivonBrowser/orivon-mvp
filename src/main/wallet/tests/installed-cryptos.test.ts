@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { replaceActive } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
+import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
+import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
+import { addressListSource, cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { createInstalledCryptos } from '../installed-cryptos.js'
+import type { InstalledCryptosDeps } from '../installed-cryptos.js'
+
+const nostr: Integration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
+const list: Integration = { type: 'address-list', id: 'my-list', name: 'My accounts', codes: ['ETH_0_1'] }
+const NOSTR_ROW = `${ORIGIN}#test-nostr`
+const LIST_ROW = `${ORIGIN}#my-list`
+const PRINCIPAL = `integration:${NOSTR_ROW}`
+
+function registry (...extra: Array<ReturnType<typeof installed>>): readonly IntegrationEntry[] {
+  return seeded(...cryptoSource(), ...addressListSource(), ...extra)
+}
+
+const replaced = (entries: readonly IntegrationEntry[], id: string, key: string): readonly IntegrationEntry[] => {
+  const edit = replaceActive(entries, { id, key })
+  if (!edit.ok) throw new Error(edit.reason)
+  return edit.entries
+}
+
+function cryptosOf (entries: () => readonly IntegrationEntry[], extra: Partial<InstalledCryptosDeps> = {}) {
+  const calls: Array<{ principal: string, code: string, fn: string, args: readonly unknown[] }> = []
+  const strikes: string[] = []
+  const cryptos = createInstalledCryptos({
+    entries,
+    revocationOf: () => undefined,
+    skipped: () => false,
+    strike: (_principal, reason) => { strikes.push(reason) },
+    call: (principal, code) => async (fn, args) => {
+      calls.push({ principal, code, fn, args })
+      if (fn === 'describe') return { kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' }
+      return undefined
+    },
+    ...extra
+  })
+  return { cryptos, calls, strikes }
+}
+
+describe('the installed Cryptos the wallet reads', () => {
+  describe('which Crypto answers', () => {
+    it('is the build\'s while the installed one is idle, and the installed one once it is active', () => {
+      const idle = registry(installed(nostr, 'NOSTR_0_1'))
+      expect(idle.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
+      const { cryptos } = cryptosOf(() => idle)
+      expect(cryptos.effective(idle)).toBe(idle)
+      expect(cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+
+      const active = replaced(idle, NOSTR_ROW, 'NOSTR_0_1')
+      const second = cryptosOf(() => active)
+      expect(second.cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)?.code).toBe('NOSTR_0_1')
+      expect(second.cryptos.cryptoFor('ETH_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+    })
+
+    it('hands a Crypto Orivon turned off, or one that keeps failing, back to the build\'s own for the wallet', () => {
+      const active = replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      for (const extra of [{ revocationOf: () => 'turned off' }, { skipped: () => true }] as Array<Partial<InstalledCryptosDeps>>) {
+        const { cryptos } = cryptosOf(() => active, extra)
+        const rows = cryptos.effective(active)
+        expect(rows.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
+        expect(rows.find((row) => row.id === NOSTR_CRYPTO_ID)?.state).toBe('on')
+        expect(cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+      }
+    })
+
+    it('leaves the build\'s Crypto of another coin alone', () => {
+      const active = replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      const rows = cryptosOf(() => active, { skipped: () => true }).cryptos.effective(active)
+      expect(rows.find((row) => row.id === ETH_CRYPTO_ID)?.state).toBe('on')
+    })
+  })
+
+  describe('what the triage is offered', () => {
+    it('offers an installed Crypto with what the build\'s Crypto of its coin needs, and none that is off', async () => {
+      const entries = registry(installed(nostr, 'NOSTR_0_1'))
+      const { cryptos, calls } = cryptosOf(() => entries)
+      const { cryptos: offered } = await cryptos.offers()
+      expect(offered).toHaveLength(1)
+      expect(offered[0]).toMatchObject({ id: NOSTR_ROW, code: 'NOSTR_0_1', requires: { scheme: 'secp256k1-schnorr' } })
+      expect(calls).toEqual([])
+
+      const off = entries.map((row) => row.id === NOSTR_ROW ? { ...row, state: 'off' as const } : row)
+      expect((await cryptosOf(() => off).cryptos.offers()).cryptos).toEqual([])
+    })
+
+    it('describes a list through its channel once, keeps what it said and asks only for the coin', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      const { cryptos, calls } = cryptosOf(() => entries)
+      const first = await cryptos.offers()
+      expect(first.lists).toEqual([{ id: LIST_ROW, code: 'ETH_0_1', label: entries.find((row) => row.id === LIST_ROW)?.name, kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' }])
+      await cryptos.offers()
+      expect(calls).toHaveLength(1)
+      expect(calls[0]).toMatchObject({ code: 'ADDRESS_LIST_0_1', fn: 'describe', args: ['ETH_0_1'] })
+    })
+
+    it('does not ask a list that is off', async () => {
+      const entries = registry(installed(list, 'ETH_0_1')).map((row) => row.id === LIST_ROW ? { ...row, state: 'off' as const } : row)
+      const { cryptos, calls } = cryptosOf(() => entries)
+      expect((await cryptos.offers()).lists).toEqual([])
+      expect(calls).toEqual([])
+    })
+
+    it('drops a list whose addresses could be a list\'s already offered at another index, and keeps one that cannot', async () => {
+      const entries = registry(installed(list, 'ETH_0_1'))
+      const collides = cryptosOf(() => entries, { call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }) })
+      expect((await collides.cryptos.offers()).lists).toEqual([])
+      const kept = cryptosOf(() => entries, { call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }) })
+      expect((await kept.cryptos.offers()).lists).toHaveLength(1)
+    })
+
+    it('says nothing of a list that cannot answer in time, and tells the wallet when it answers later', async () => {
+      vi.useFakeTimers()
+      try {
+        const entries = registry(installed(list, 'ETH_0_1'))
+        let answer!: (value: unknown) => void
+        const slow = new Promise<unknown>((resolve) => { answer = resolve })
+        const { cryptos } = cryptosOf(() => entries, { call: () => async () => await slow })
+        const changed = vi.fn()
+        cryptos.onChange(changed)
+        const reading = cryptos.offers()
+        await vi.advanceTimersByTimeAsync(2_000)
+        expect((await reading).lists).toEqual([])
+        answer({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/1/{i}' })
+        await vi.advanceTimersByTimeAsync(0)
+        expect(changed).toHaveBeenCalled()
+        expect((await cryptos.offers()).lists).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  it('asks a candidate on the wallet\'s own behalf and the active Crypto inside the site\'s call', async () => {
+    const entries = registry(installed(nostr, 'NOSTR_0_1'))
+    const calls: Array<{ principal: string, code: string, serving: unknown }> = []
+    const { cryptos } = cryptosOf(() => entries, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } })
+    const row = entries.find((each) => each.id === NOSTR_ROW) as IntegrationEntry
+    const account = createConformanceAccount()
+    const read = await account.accountGetKey(CONFORMANCE_ACCOUNT_ID, { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path })
+    if (!read.ok) throw new Error('no key')
+    const key = read.publicKey
+    const builtin = createNostrCrypto()
+    const candidate = cryptos.candidate(row, builtin)
+    await candidate?.addressFromKey(key, { path: 'm/1' })
+    const active = replaced(entries, NOSTR_ROW, 'NOSTR_0_1')
+    const context = { signal: new AbortController().signal } as never
+    await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.cryptoFor('NOSTR_0_1', builtin, context)?.addressFromKey(key, { path: 'm/1' })
+    expect(PRINCIPAL).toBe(row.principal)
+    expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_1', true], [PRINCIPAL, 'CRYPTO_RULES_0_1', false]])
+  })
+})

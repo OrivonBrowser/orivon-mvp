@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, CryptoProvider, SigningSource } from '../../../wallet/crypto.js'
 import { createConformanceAccount, CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE } from '../../../wallet/nostr/conformance.js'
 import { createNostrCrypto, NOSTR_REQUIRES, NOSTR_SCHEME } from '../../../wallet/nostr/nostr-crypto.js'
-import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 import type { CryptoCall } from '../integration-crypto.js'
+import { rulesHost } from './crypto-host.js'
+import type { Tweak } from './crypto-host.js'
 
 const builtin = createNostrCrypto()
 const account = createConformanceAccount()
@@ -18,25 +19,7 @@ async function sourceOf (): Promise<SigningSource> {
   return { accountId: CONFORMANCE_ACCOUNT_ID, path: NOSTR_CONFORMANCE.path, scheme: NOSTR_SCHEME, address: address ?? '' }
 }
 
-/** What an installed Crypto's page answers, here the built-in Nostr Crypto speaking the wire; `tweak` changes one answer into what a hostile one would give. */
-function host (tweak: (fn: string, answer: Record<string, unknown> | string | null) => unknown = (_fn, answer) => answer): { call: CryptoCall, calls: Array<{ fn: string, args: readonly unknown[] }> } {
-  const calls: Array<{ fn: string, args: readonly unknown[] }> = []
-  const call: CryptoCall = async (fn, args) => {
-    calls.push({ fn, args })
-    if (fn === 'addressFromKey') return tweak(fn, await builtin.addressFromKey(args[1] as Uint8Array, { path: args[2] as string }))
-    const operation = decodePlain(args[1], 1 << 18) as unknown as CryptoOperation
-    if (fn === 'prepare') {
-      const from = args[2] as { path: string, scheme: string, address: string }
-      const prepared = await builtin.prepare(operation, { accountId: CONFORMANCE_ACCOUNT_ID, ...from })
-      if (!prepared.ok) return tweak(fn, { ok: false, reason: prepared.reason })
-      return tweak(fn, { ok: true, request: { ...prepared.request }, carry: encodePlain(prepared.carry, 1 << 18) as string })
-    }
-    const carry = args[2] === null ? undefined : decodePlain(args[2], 1 << 18)
-    const finished = await builtin.finish(operation, carry, args[3] as Uint8Array)
-    return tweak(fn, finished.ok ? { ok: true, result: encodePlain(finished.result, 1 << 18) as string } : { ok: false, reason: finished.reason })
-  }
-  return { call, calls }
-}
+const host = (tweak?: Tweak): ReturnType<typeof rulesHost> => rulesHost(builtin, tweak)
 
 function proxy (call: CryptoCall, strikes: string[] = []): CryptoProvider {
   return createIntegrationCrypto({ code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin, call, strike: (reason) => { strikes.push(reason) } })
