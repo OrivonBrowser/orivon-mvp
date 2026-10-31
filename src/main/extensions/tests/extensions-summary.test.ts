@@ -36,6 +36,7 @@ describe('the source chip', () => {
     expect(sourceChip({ ...ENTRY, source: { kind: 'store', storeId: ENTRY.id } })).toEqual({ label: 'Chrome Web Store', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, source: { kind: 'file', fileName: '/a/b.zip' } })).toEqual({ label: 'From a file', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, source: { kind: 'unpacked', from: '/a/folder' } })).toEqual({ label: 'Unpacked', tone: 'plain' })
+    expect(sourceChip({ ...ENTRY, source: { kind: 'site', origin: 'https://carrier.example', declarationId: 'ext', crxPath: 'ext.crx', hash: 'a'.repeat(64) } })).toEqual({ label: 'From a site', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, id: UBLOCK_EXTENSION_ID })).toEqual({ label: 'Built in', tone: 'plain' })
   })
 })
