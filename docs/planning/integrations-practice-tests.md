@@ -2690,6 +2690,19 @@ PT-S5-16-2  Light and dark themes: the wallet popover reads well in every state
 
 ### S5-17b Accounts, Crypto and Address-list views in orivon://integrations; the three types
 
+````
+PT-S5-17b-1  A third-party Crypto installed beside the built-in reads Idle, and Make default swaps them
+  Added:     2026-10-31, S5-17b, branch wip/int-S5-17b
+  Check:     That after a third-party Crypto for Bitcoin is installed from a real site (S6-05), orivon://integrations lists it under Crypto as Idle beside the built-in one, which reads Default, that Make default asks the replace question before it swaps them, that Back to built-in returns the built-in one to Default, and that the Accounts and Address lists views read right in the same profile in a normal window and in a private one
+  Why here:  The end-to-end specs seed the third-party Crypto into the registry and press the buttons; only a real site's Crypto, installed through the real install sheet, shows that the row's words, the question and the order of the rows read right to a person who did not write them, and only a person reading the page in a private window judges that the missing built-in Account is explained
+  Setup:     The branch's build on a fresh profile with a working system keyring; a Web3site of the tester's own that offers a Crypto for BTC_0_1 and an Account, served from a loopback port and installed through Add from a site; a private window on the same profile
+  Steps:     1. Open orivon://integrations, then Crypto, and read the Bitcoin group. 2. Press Make default on the installed Crypto and read the question; answer it, then read the group again. 3. Press Back to built-in twice. 4. Open Accounts and read each row, then press Manage in Wallet on Main account. 5. Open Address lists and press Make default on the second Ethereum list. 6. Open a private window, then orivon://integrations and Accounts, and read the page; turn Allow in private windows on for the Main account in a normal window, open a new private window and read it again
+  Expected:  Step 1: Orivon Bitcoin reads Built in and Default; the installed one names its site and reads Idle beside Make default; there is no Back to built-in. Step 2: the question names what changes before anything does; after the answer the installed one reads Default and the built-in one Idle, with Back to built-in under the group. Step 3: the built-in one reads Default again. Step 4: Main account reads Recovery phrase on this computer and Built in with a health dot, the installed Account reads where its keys live and its site and has no Manage in Wallet, and the button opens orivon://wallet at the accounts. Step 5: that list reads Default and the first one offers Make default. Step 6: the first private window shows the Main account row reading Not available in a private window with the line that says where to turn it on; the second shows the row with Manage in Wallet
+  Failure:   A swap with no question; two rows reading Default in one group; a Main account row that is missing in a private window without a word; Manage in Wallet on an Account the wallet does not hold; a row whose words overlap or are cut
+  Evidence:  A screenshot of the Bitcoin group before and after the swap, of the Accounts list in each window, and of the question
+  Status:    open
+````
+
 ### S5-18 orivon://wallet page part 2: address lists, address groups, connections, signing log
 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
@@ -4074,20 +4087,5 @@ PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
   Expected:  Step 2: the first press only arms the button; the second reveals twelve numbered words under the card. Step 4: the editor holds the same twelve words. Step 5: the second paste is empty or holds something else, and the manager's history has no entry with the words. Step 6: the address bar still reads orivon://wallet, and the second tab shows the cards with no words. Step 7: coming back shows no words
   Failure:   Words that are still on the page after Hide or after leaving it: the page keeps them past the panel. Words in the clipboard manager after thirty seconds: the clipboard was not cleared, or the manager took it before. A reveal on the first press: the question's double press is not enforced
   Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
-  Status:    open
-````
-
-### S5-17b The Accounts, Crypto and Address lists views read right with a third-party Crypto idle beside the built-in
-
-````
-PT-S5-17b-1  A third-party Crypto installed beside the built-in reads Idle, and Make default swaps them
-  Added:     2026-10-31, S5-17b, branch wip/int-S5-17b
-  Check:     That after a third-party Crypto for Bitcoin is installed from a real site (S6-05), orivon://integrations lists it under Crypto as Idle beside the built-in one, which reads Default, that Make default asks the replace question before it swaps them, that Back to built-in returns the built-in one to Default, and that the Accounts and Address lists views read right in the same profile in a normal window and in a private one
-  Why here:  The end-to-end specs seed the third-party Crypto into the registry and press the buttons; only a real site's Crypto, installed through the real install sheet, shows that the row's words, the question and the order of the rows read right to a person who did not write them, and only a person reading the page in a private window judges that the missing built-in Account is explained
-  Setup:     The branch's build on a fresh profile with a working system keyring; a Web3site of the tester's own that offers a Crypto for BTC_0_1 and an Account, served from a loopback port and installed through Add from a site; a private window on the same profile
-  Steps:     1. Open orivon://integrations, then Crypto, and read the Bitcoin group. 2. Press Make default on the installed Crypto and read the question; answer it, then read the group again. 3. Press Back to built-in twice. 4. Open Accounts and read each row, then press Manage in Wallet on Main account. 5. Open Address lists and press Make default on the second Ethereum list. 6. Open a private window, then orivon://integrations and Accounts, and read the page; turn Allow in private windows on for the Main account in a normal window, open a new private window and read it again
-  Expected:  Step 1: Orivon Bitcoin reads Built in and Default; the installed one names its site and reads Idle beside Make default; there is no Back to built-in. Step 2: the question names what changes before anything does; after the answer the installed one reads Default and the built-in one Idle, with Back to built-in under the group. Step 3: the built-in one reads Default again. Step 4: Main account reads Recovery phrase on this computer and Built in with a health dot, the installed Account reads where its keys live and its site and has no Manage in Wallet, and the button opens orivon://wallet at the accounts. Step 5: that list reads Default and the first one offers Make default. Step 6: the first private window shows the Main account row reading Not available in a private window with the line that says where to turn it on; the second shows the row with Manage in Wallet
-  Failure:   A swap with no question; two rows reading Default in one group; a Main account row that is missing in a private window without a word; Manage in Wallet on an Account the wallet does not hold; a row whose words overlap or are cut
-  Evidence:  A screenshot of the Bitcoin group before and after the swap, of the Accounts list in each window, and of the question
   Status:    open
 ````
