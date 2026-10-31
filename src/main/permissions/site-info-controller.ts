@@ -18,7 +18,7 @@ import { NO_TABS } from './site-info-tab.js'
 import { createTabTunnelController } from './site-info-tab-controller.js'
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
-import { bringsRows, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
@@ -252,7 +252,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
     const integrations = ctx.integrations
     if (integrations === undefined || manifest.integrations === undefined) return info
-    const brings = bringsRows(info.origin, manifest.integrations, new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)), !integrations.privateSession)
+    const held = new Set([...integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id), ...carriedIds(info.origin, ctx.extensions?.list().map((entry) => entry.source) ?? [])])
+    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession)
     return brings.length === 0 ? info : { ...info, brings }
   }
 

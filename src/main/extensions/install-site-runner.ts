@@ -7,12 +7,14 @@ import { dirname } from 'node:path'
 import { compareVersions } from '../../broker/policy/update.js'
 import { readExtensionManifest, updateRequiresConsent } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionInstallScore } from '../../broker/policy/extension-install-description.js'
+import type { Publisher } from '../../integrations/publisher.js'
 import { verifyCrx3 } from './crx.js'
 import type { VerifiedCrx3 } from './crx.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
+import { readExtensionFacts } from './extensions-view-runner.js'
 import { PRIVATE_INSTALL_REASON, refusePrivateInstall } from './install-private.js'
 import { DECLINED_REASON, finishInstall, scoreForFile } from './install-runner.js'
-import type { InstallContext, InstallOutcome, InstallWhere, PendingInstall } from './install-runner.js'
+import type { InstallContext, InstallWhere, PendingInstall } from './install-runner.js'
 import { describeWhatIsNew } from './install-store-runner.js'
 import { patchSiteUpdater, readRegistry } from './registry-runner.js'
 import type { InstalledExtension } from './registry.js'
@@ -31,7 +33,14 @@ export interface SiteCrx {
   readonly bytes: Uint8Array
   /** The carrier's judgement, shown with the question for these bytes only. */
   readonly score?: ExtensionInstallScore
+  /** Who publishes the site now, recorded at the add as the baseline every later version is compared with. Absent: none is recorded and no later version is taken. */
+  readonly publisher?: Publisher
 }
+
+export type SiteInstallOutcome =
+  | { readonly installed: true, readonly entry: InstalledExtension }
+  /** `declined`: the person pressed Cancel, which is no refusal. */
+  | { readonly installed: false, readonly reason: string, readonly declined: boolean }
 
 export type SiteUpdateOutcome =
   /** No extension installed came from this declaration. */
@@ -40,7 +49,8 @@ export type SiteUpdateOutcome =
   | { readonly kind: 'current' }
   /** The version is the person's to decide and they declined it earlier. */
   | { readonly kind: 'kept' }
-  | { readonly kind: 'updated', readonly entry: InstalledExtension, readonly from: string, readonly to: string, readonly asked: boolean }
+  /** `name` is the one the person reads: the manifest's, with a message reference resolved. */
+  | { readonly kind: 'updated', readonly entry: InstalledExtension, readonly name: string, readonly from: string, readonly to: string, readonly asked: boolean }
   /** The person pressed Cancel on the question this version asked. */
   | { readonly kind: 'declined', readonly version: string }
   | { readonly kind: 'refused', readonly reason: string }
@@ -67,12 +77,12 @@ function readCarried (site: SiteCrx): Read {
 const carriedFrom = (site: SiteCrx) => (entry: InstalledExtension): boolean =>
   entry.source.kind === 'site' && entry.source.origin === site.origin && entry.source.declarationId === site.declarationId
 
-function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string): PendingInstall {
+function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string, publisher: Publisher | undefined): PendingInstall {
   const score = scoreForFile(site.score === undefined ? undefined : { ...site.score, fileSha256: site.hash }, site.bytes)
   return {
     rawManifest: read.rawManifest,
     source: { kind: 'site', origin: site.origin, declarationId: site.declarationId, crxPath: site.crxPath, hash: site.hash },
-    updater: { kind: 'site', lastCheckedAt: Date.now(), lastResult: result },
+    updater: { kind: 'site', lastCheckedAt: Date.now(), lastResult: result, ...(publisher === undefined ? {} : { publisher }) },
     slot: read.crx.id,
     developerPublicKey: read.crx.developerPublicKey,
     preApproved,
@@ -88,21 +98,22 @@ function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApprove
  * Adds the extension a site carries, asking the person the install question first. The bytes must be the file the declaration
  * pins, and an extension already installed (from anywhere) is never replaced: its updates stay with whoever delivers them.
  */
-export async function installFromSite (ctx: InstallContext, site: SiteCrx, where?: InstallWhere): Promise<InstallOutcome> {
-  const privateRefusal = refusePrivateInstall(ctx)
-  if (privateRefusal !== undefined) return privateRefusal
+export async function installFromSite (ctx: InstallContext, site: SiteCrx, where?: InstallWhere): Promise<SiteInstallOutcome> {
+  const refused = (reason: string): SiteInstallOutcome => ({ installed: false, reason, declined: false })
+  if (refusePrivateInstall(ctx) !== undefined) return refused(PRIVATE_INSTALL_REASON)
   const read = readCarried(site)
-  if (!read.ok) return { installed: false, reason: read.reason }
+  if (!read.ok) return refused(read.reason)
   const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === read.crx.id)
   if (held !== undefined) {
-    return { installed: false, reason: `install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.` }
+    return refused(`install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.`)
   }
-  return await finishInstall(ctx, pendingOf(site, read, false, 'installed'), where)
+  const outcome = await finishInstall(ctx, pendingOf(site, read, false, 'installed', site.publisher), where)
+  return outcome.installed ? outcome : { installed: false, reason: outcome.reason, declined: outcome.reason === DECLINED_REASON }
 }
 
-/** Notes that the site was looked at and declared the file already installed. */
-export async function recordSiteCheck (ctx: Pick<InstallContext, 'userDataPath'>, id: string): Promise<void> {
-  await patchSiteUpdater(ctx.userDataPath, id, { lastCheckedAt: Date.now() })
+/** Notes that the site was looked at, with what the look found when it found something to say. */
+export async function recordSiteCheck (ctx: Pick<InstallContext, 'userDataPath'>, id: string, result?: string): Promise<void> {
+  await patchSiteUpdater(ctx.userDataPath, id, { lastCheckedAt: Date.now(), ...(result === undefined ? {} : { lastResult: result }) })
 }
 
 /**
@@ -129,8 +140,11 @@ export async function updateFromSite (ctx: InstallContext, site: SiteCrx, where?
   const baseText = readBaseManifestText(dirname(entry.path))
   const approved = baseText === undefined ? undefined : readExtensionManifest(JSON.parse(baseText))
   const widens = approved === undefined || !approved.ok || updateRequiresConsent(approved.facts, next.facts)
-  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`), where)
-  if (outcome.installed) return { kind: 'updated', entry: outcome.entry, from: entry.version, to: next.facts.version, asked: widens }
+  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, entry.updater.kind === 'site' ? entry.updater.publisher : undefined), where)
+  if (outcome.installed) {
+    const { resolvedName } = await readExtensionFacts(outcome.entry)
+    return { kind: 'updated', entry: outcome.entry, name: resolvedName === '' ? outcome.entry.name : resolvedName, from: entry.version, to: next.facts.version, asked: widens }
+  }
   if (outcome.reason !== DECLINED_REASON) return { kind: 'refused', reason: outcome.reason }
   const added = approved?.ok === true ? describeWhatIsNew(approved.facts, next.facts, ctx) : 'more access'
   await patchSiteUpdater(ctx.userDataPath, entry.id, { lastCheckedAt: Date.now(), lastResult: `version ${next.facts.version} needs your approval: ${added}`, declinedHash: site.hash })

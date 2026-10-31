@@ -7,6 +7,8 @@
 
 import { isArray, isFiniteNumber, isString, ownProperty } from '../../broker/policy/own-property.js'
 import type { StrippedRecord } from '../../broker/policy/extension-manifest.js'
+import { isPublisher } from '../../integrations/publisher.js'
+import type { Publisher } from '../../integrations/publisher.js'
 
 export type ExtensionSource =
   | { readonly kind: 'unpacked', readonly from: string }
@@ -43,6 +45,8 @@ export type ExtensionUpdater =
     readonly lastResult?: string
     /** The hash of a version the person declined, which is not asked about again; a different hash is. */
     readonly declinedHash?: string
+    /** Who published the site when the extension was added: new versions are taken only while the site has the same publisher. */
+    readonly publisher?: Publisher
   }
 
 export interface InstalledExtension {
@@ -155,11 +159,13 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
     const lastCheckedAt = ownProperty(raw, 'lastCheckedAt', isFiniteNumber)
     const lastResult = ownProperty(raw, 'lastResult', isString)
     const declinedHash = ownProperty(raw, 'declinedHash', isString)
+    const publisher = ownProperty(raw, 'publisher', isPublisher)
     return {
       kind,
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
-      ...(declinedHash === undefined ? {} : { declinedHash })
+      ...(declinedHash === undefined ? {} : { declinedHash }),
+      ...(publisher === undefined ? {} : { publisher })
     }
   }
   return undefined

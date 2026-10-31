@@ -40,6 +40,9 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
       installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
       checkForUpdates: vi.fn(async () => {}),
       updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+      installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+      updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+      recordSiteCheck: vi.fn(async () => {}),
       prefs: createExtensionPrefsStore(null),
       commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)
@@ -207,6 +210,9 @@ describe('extensionsDomain', () => {
         installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
         checkForUpdates: vi.fn(async () => {}),
         updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+        installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+        updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+        recordSiteCheck: vi.fn(async () => {}),
         prefs: createExtensionPrefsStore(null),
         commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)

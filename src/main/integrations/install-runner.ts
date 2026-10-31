@@ -14,6 +14,8 @@ import type { LiveRegistry } from '../standards/live-registry.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { answerOf, offered, titlesOf } from './code-grant-plan.js'
+import { installCarried, isCarried } from './carried-extensions.js'
+import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
@@ -55,6 +57,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
   readonly publisher?: PublisherReader
+  /** Adds and updates the extensions a site carries, which the extension subsystem installs. Absent, a site's extension is refused as one this build cannot run. */
+  readonly siteExtensions?: SiteExtensions | undefined
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
   readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
 }
@@ -245,13 +249,32 @@ interface Done {
 }
 
 async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
-  const updated: PlanItem[] = []
-  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items, updated })
   const planned = await buildInstallPlan(deps, request)
-  if (!planned.ok) return done(refused(planned.refusal))
+  if (!planned.ok) return { result: refused(planned.refusal), items: [], updated: [] }
   const { plan } = planned
   const blocked = plan.items.flatMap((item) => item.refusals)
-  if (blocked.length > 0) return done(refused(...blocked))
+  if (blocked.length > 0) return { result: refused(...blocked), items: [], updated: [] }
+  const carried = plan.items.filter(isCarried)
+  if (carried.length === 0) return await installPlanned(deps, request, plan)
+  // An extension is installed by the extension subsystem under its own question; the rest of the request goes first, the usual way.
+  const rest = { ...plan, items: plan.items.filter((item) => !isCarried(item)) }
+  const first = rest.items.length === 0 ? undefined : await installPlanned(deps, request, rest)
+  if (first !== undefined && first.result.outcome !== 'installed') return first
+  const extensions = await installCarried(deps, plan, carried, request)
+  if (first === undefined) return { result: extensions.outcome === 'installed' ? { outcome: 'installed', ids: extensions.ids, bundleHash: undefined } : extensions, items: [], updated: [] }
+  const base = first.result
+  if (base.outcome !== 'installed') return first
+  if (extensions.outcome !== 'installed') {
+    console.warn(`[integrations] the extension a site carries was not added with the rest: ${extensions.outcome === 'refused' ? extensions.refusals.map((refusal) => refusal.words).join(' ') : 'it was declined'}`)
+    return first
+  }
+  return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] } }
+}
+
+/** The install of the plan's items that the integrations host runs: the question, the checks and the writes. */
+async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan): Promise<Done> {
+  const updated: PlanItem[] = []
+  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items, updated })
   const fresh = newItems(deps, plan)
   if (fresh.refusals.length > 0) return done(refused(...fresh.refusals))
   const { items } = fresh

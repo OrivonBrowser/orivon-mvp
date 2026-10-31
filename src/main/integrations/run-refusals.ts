@@ -24,6 +24,7 @@ export type RunRefusalCode =
   | 'other-bundle'
   | 'already-added'
   | 'declared-differently'
+  | 'extension-not-added'
   | 'too-large'
   | 'too-many'
   | 'not-saved'
@@ -94,6 +95,10 @@ export const alreadyAdded = (name: string): RunRefusal =>
 
 export const declaredDifferently = (name: string, origin: string): RunRefusal =>
   refusal('declared-differently', `${name} is added already, as an older version of what ${origin} declares now.`)
+
+/** `reason` is the extension subsystem's, which begins with the words of its own refusal. */
+export const extensionNotAdded = (name: string, reason: string): RunRefusal =>
+  refusal('extension-not-added', `${name} was not added. ${reason.replace(/^install refused: /, '').replace(/^./, (letter) => letter.toUpperCase())}`)
 
 export const tooLarge = (name: string): RunRefusal =>
   refusal('too-large', `${name} asks for more than one question can show, so it is not added.`)

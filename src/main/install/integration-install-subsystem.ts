@@ -30,6 +30,7 @@ import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
+import { siteExtensionsOf } from './site-extensions.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
@@ -77,6 +78,8 @@ export const integrationInstallSubsystem: Subsystem = {
       },
       ask: askCaller,
       publisher,
+      // The extensions a site carries are installed by the extension subsystem, which starts before this one.
+      ...(ctx.extensions === undefined ? {} : { siteExtensions: siteExtensionsOf(ctx.extensions) }),
       // A private session cannot start again, and adds no integrations.
       ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.

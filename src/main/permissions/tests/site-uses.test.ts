@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { bringsRows, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
 import type { CodeUseRow } from '../site-uses.js'
 
 const SITE = 'https://bisq.eth'
@@ -134,6 +134,14 @@ describe('bringsRows', () => {
   it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
     expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
+  })
+
+  it('offers an extension, with its type in words, until an installed extension came from the declaration', () => {
+    const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: 'a'.repeat(64) } as const
+    expect(bringsRows(ORIGIN, [blocker], new Set(), true)).toEqual([{ id: 'blocker', name: 'Blocker', typeWords: 'extension', addable: true }])
+    const sources = [{ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, { kind: 'site', origin: 'https://other.example', declarationId: 'blocker', crxPath: 'b.crx', hash: 'b'.repeat(64) }, { kind: 'store', storeId: 'x' }] as const
+    expect(carriedIds(ORIGIN, sources)).toEqual([`${ORIGIN}#blocker`])
+    expect(bringsRows(ORIGIN, [blocker], new Set(carriedIds(ORIGIN, sources)), true)).toEqual([])
   })
 
   it('lists a declaration once, and nothing for a manifest that declares none', () => {

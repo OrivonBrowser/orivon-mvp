@@ -17,6 +17,8 @@ import { currentDefaultProfileDir } from '../default-profile/default-profile-dir
 import { seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
+import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
+import type { SiteCrx, SiteInstallOutcome, SiteUpdateOutcome } from './install-site-runner.js'
 import { createExtensionInstallPrompt } from './extension-install-prompt.js'
 import { clearChromeStorage } from './extension-storage-clear.js'
 import { createExtensionHost, createProfileExtensionHost, extensionPagesAroundReload, shellServices } from './extension-host.js'
@@ -66,6 +68,12 @@ export interface ExtensionsApi {
   /** Installs an update a check held back for consent (registry.ts's
    * `ExtensionUpdater.pendingUpdate`), prompting first. */
   readonly updateFromStore: (id: string) => Promise<InstallOutcome>
+  /** Adds the extension a Web3site carries, from the bytes its verified bundle holds, after the install question; the file must be the one the site's declaration pins. */
+  readonly installFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteInstallOutcome>
+  /** Moves the extension a site's declaration installed to the file the declaration pins now (install-site-runner.ts's `updateFromSite`). */
+  readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
+  /** Notes on a site-carried extension that its site was looked at. */
+  readonly recordSiteCheck: (id: string, result?: string) => Promise<void>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -210,6 +218,9 @@ export const extensionsSubsystem: Subsystem = {
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
       updateFromStore: store.updateFromStore,
+      installFromSite: async (site, where) => await installFromSite(install, site, where),
+      updateFromSite: async (site, where) => await updateFromSite(install, site, where),
+      recordSiteCheck: async (id, result) => { await recordSiteCheck(install, id, result) },
       prefs,
       commandKeys,
       applyManifest: manifests.applyManifest

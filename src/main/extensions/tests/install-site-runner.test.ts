@@ -72,7 +72,7 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const swapped = carriedCrx({ ...MANIFEST, host_permissions: ['<all_urls>'] }, makeRsaKeyPair())
       const question = asking(true)
       const outcome = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx, { bytes: swapped.bytes }))
-      expect(outcome).toEqual({ installed: false, reason: 'install refused: blocker.crx is not the file https://bisq.eth pinned: its hash is different' })
+      expect(outcome).toEqual({ installed: false, declined: false, reason: 'install refused: blocker.crx is not the file https://bisq.eth pinned: its hash is different' })
       expect(question.asked).toEqual([])
       expect(loaded.size).toBe(0)
       expect(readRegistry(userDataPath)).toEqual([])
@@ -94,7 +94,7 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const userDataPath = join(root, 'userData')
       const { session, loaded } = fakeSession()
       const outcome = await installFromSite({ userDataPath, session, prompt: ALWAYS_DENY }, declared(carriedCrx(MANIFEST, makeRsaKeyPair())))
-      expect(outcome).toEqual({ installed: false, reason: DECLINED_REASON })
+      expect(outcome).toEqual({ installed: false, declined: true, reason: DECLINED_REASON })
       expect(loaded.size).toBe(0)
       expect(readRegistry(userDataPath)).toEqual([])
     })
@@ -158,6 +158,19 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       expect(outcome).toEqual({ kind: 'current' })
       expect(readRegistry(ctx.userDataPath)[0]?.updater).toMatchObject({ kind: 'site' })
       expect((readRegistry(ctx.userDataPath)[0]?.updater as { lastCheckedAt?: number }).lastCheckedAt).toBeGreaterThan(0)
+    })
+  })
+
+  it('keeps the publisher recorded at the add through an update', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { session } = fakeSession()
+      const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
+      const publisher = { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } as const
+      expect((await installFromSite(ctx, declared(carriedCrx(MANIFEST, dev), { publisher }))).installed).toBe(true)
+      expect(readRegistry(ctx.userDataPath)[0]?.updater).toMatchObject({ publisher })
+      await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev)))
+      expect(readRegistry(ctx.userDataPath)[0]).toMatchObject({ version: '1.1.0', updater: { publisher } })
     })
   })
 
