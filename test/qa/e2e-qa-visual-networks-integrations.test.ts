@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { NODE, integrationCardsOf, launchSites, openNetworks } from '../integrations/lifetime-support.js'
+import { integrationCardsOf, launchSites, openNetworks } from '../integrations/lifetime-support.js'
 import { seam } from '../integrations/channel-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -35,7 +35,7 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the Integrations card in the Available networks popup', async (check) => {
         const { app } = run
         // Three strikes of the kind a node that does not answer earns, counted at once so the state does not wait on a deadline.
-        for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', NODE, 'deadline')
+        for (let miss = 0; miss < 3; miss++) await seam(app, 'strike', run.node, 'deadline')
         const popup = await openNetworks(app)
         expect(await waitFor(async () => (await integrationCardsOf(popup)).length === 1)).toBe(true)
         const cards = await integrationCardsOf(popup)

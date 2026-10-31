@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAIN_GROUP_ID, TRIAGE_VERSION, allocateGroup, emptyTriageState, setSiteChoice } from '../address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, TRIAGE_VERSION, allocateGroup, emptyTriageState, setSiteChoice } from '../address-groups.js'
 import type { TriageState } from '../address-groups.js'
 import { parseTriageState } from '../triage-state.js'
 import type { ParseOptions, ParsedTriage } from '../triage-state.js'
@@ -133,7 +133,7 @@ describe('parseTriageState', () => {
     it('raises a counter that is not above the highest index a group holds', () => {
       const low = edited((s) => { s.next.ETH_0_1 = 0 })
       const result = parseTriageState(low, options)
-      expect(result.ok && result.state.next[ETH]).toBe(3)
+      expect(result.ok && result.state.next[ETH]).toBe(MAX_ADDRESSES + 2)
     })
 
     it('adds a counter the file left out, and keeps a counter above every index', () => {
@@ -141,7 +141,7 @@ describe('parseTriageState', () => {
       const high = edited((s) => { s.next.ETH_0_1 = 40 })
       const a = parseTriageState(missing, options)
       const b = parseTriageState(high, options)
-      expect(a.ok && a.state.next[BTC]).toBe(2)
+      expect(a.ok && a.state.next[BTC]).toBe(MAX_ADDRESSES + 1)
       expect(b.ok && b.state.next[ETH]).toBe(40)
     })
 

@@ -1,5 +1,5 @@
 // Which app a scheme's links go to, as rows of the registry's 'link-scheme' type. A scheme is an exclusive key: the active
-// row takes the link, and 'Ask each time' (a built-in) is active while the person has chosen nobody. An app the person
+// row takes the link, and the scheme's first built-in ('Ask each time', or the payment sheet for `bitcoin:`) is active while the person has chosen nobody. An app the person
 // chose that only lists the scheme in its manifest has a row of its own making, a choice row; an integration the person
 // installed that declares the scheme has the row it was installed with. Pure over the entries: nothing here reads a file
 // or the clock.
@@ -115,11 +115,11 @@ export function sweepIdleChoices (entries: readonly IntegrationEntry[], scheme: 
 }
 
 /**
- * Back to asking each time. The row of an app that was only chosen goes, as it stood for nothing else; one the person
+ * Back to the first built-in. The row of an app that was only chosen goes, as it stood for nothing else; one the person
  * installed stays installed and idle, one click back.
  */
 export function forgetHandler (entries: readonly IntegrationEntry[], scheme: string): RegistryEdit {
   const row = chosenRow(entries, scheme)
-  if (row === undefined) return { ok: true, entries }
+  if (row === undefined) return backToBuiltIn(entries, TYPE, scheme)
   return isChoiceRow(row) ? remove(entries, { id: row.id, key: scheme }) : backToBuiltIn(entries, TYPE, scheme)
 }

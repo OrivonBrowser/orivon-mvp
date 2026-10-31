@@ -18,7 +18,8 @@ export const INTERNAL_PAGES = [
   'reader',
   'report',
   'settings',
-  'tasks'
+  'tasks',
+  'wallet'
 ] as const
 export type InternalPageId = (typeof INTERNAL_PAGES)[number]
 
