@@ -114,6 +114,22 @@ describe('a question the person is asked', () => {
     expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: true, listId: 'b' }]])
   })
 
+  it('offers the accounts as the pick-one instead of the lists, each named with where it is kept, and hands the wallet the pick as an account', async () => {
+    const accounts = { code: 'ETH_0_1', selected: 'a0', offers: [{ id: 'a0', label: 'Main account', where: 'this computer', address: '0x9858…Eda94' }, { id: 'a1', label: 'Savings', where: 'acct.example', address: null }] }
+    const lists = { code: 'ETH_0_1', selected: 'x', offers: [{ id: 'x', label: 'X', address: null }, { id: 'y', label: 'Y', address: null }] }
+    const { wallet, settled } = fakeWallet({ accounts, lists, lines: [] })
+    askQuestion.mockResolvedValueOnce(pressed(2, { option: 'a1', chosen: ['r0'] }))
+    await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
+
+    expect(specOf().options).toEqual([
+      { id: 'a0', message: 'Main account', detail: 'this computer · 0x9858…Eda94', selected: true },
+      { id: 'a1', message: 'Savings', detail: 'acct.example', selected: false }
+    ])
+    expect(specOf().detail).toContain('The address comes from the account picked above')
+    expect(specOf().detail).not.toContain('list picked above')
+    expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' }]])
+  })
+
   it('records nothing for Not now, and names no code the person switched off', async () => {
     const { wallet, settled } = fakeWallet()
     askQuestion.mockResolvedValueOnce(pressed(0, { checkboxChecked: true }))

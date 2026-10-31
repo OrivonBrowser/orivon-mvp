@@ -173,9 +173,12 @@ export interface WalletAdditions {
   readonly lines: readonly string[]
   readonly separateLabel: string
   readonly lists?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly address: string | null }>, readonly selected: string }
+  /** The accounts that could answer, in place of the lists: each row names the account, where it is kept (the browser's words, never the account's) and the address it would give. */
+  readonly accounts?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly where: string, readonly address: string | null }>, readonly selected: string }
 }
 
 const LISTS_NOTE = 'Addresses from the list picked above. It can be changed later in the site info.'
+const ACCOUNTS_NOTE = 'The address comes from the account picked above.'
 
 /**
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
@@ -183,7 +186,8 @@ const LISTS_NOTE = 'Addresses from the list picked above. It can be changed late
  * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
  */
 export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions): QuestionSpec {
-  const note = [extensionsOnSiteLine(extensions), wallet?.lists === undefined ? undefined : LISTS_NOTE].filter((line): line is string => line !== undefined)
+  const picked = wallet?.accounts
+  const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE].filter((line): line is string => line !== undefined)
   const detail = note.length === 0 ? undefined : note.join('\n')
   const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
@@ -196,7 +200,9 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     ...(facts.length === 0 ? {} : { facts }),
     ...(softening.badge === undefined ? {} : { badge: softening.badge }),
     ...(wallet === undefined ? {} : { checkboxLabel: wallet.separateLabel }),
-    ...(wallet?.lists === undefined ? {} : { options: wallet.lists.offers.map((offer) => ({ id: offer.id, message: offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
+    ...(picked !== undefined
+      ? { options: picked.offers.map((offer) => ({ id: offer.id, message: offer.label, detail: offer.address === null ? offer.where : `${offer.where} · ${offer.address}`, selected: offer.id === picked.selected })) }
+      : wallet?.lists === undefined ? {} : { options: wallet.lists.offers.map((offer) => ({ id: offer.id, message: offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
     buttons: ['Not now', 'Only this time', 'Allow on this site'],
     cancelId: NOT_NOW,
     guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],

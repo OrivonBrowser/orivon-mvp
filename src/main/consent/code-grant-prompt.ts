@@ -73,7 +73,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
       const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`))
       const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
       if (offer !== undefined && walletCodes.length > 0) {
-        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, ...(result.option === undefined ? {} : { listId: result.option }) }))
+        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, ...(result.option === undefined ? {} : offer.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
       }
       const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups }
       return answer

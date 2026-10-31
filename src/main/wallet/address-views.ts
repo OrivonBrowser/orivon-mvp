@@ -3,6 +3,7 @@
 // Account's public key, never from anything a page said; a page learns an address only from its own `getAddresses`.
 import { choiceFor, groupOf, indexOf, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
+import type { AccountSummary } from '../../wallet/account.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
@@ -49,6 +50,20 @@ export function shortAddress (text: string): string {
   return text.length <= 20 ? text : `${text.slice(0, 8)}…${text.slice(-6)}`
 }
 
+/** What a built-in Account says for where it is. */
+export const THIS_COMPUTER = 'this computer'
+
+/** Where an Account's accounts are kept, in the browser's words: the host of the origin the Account was installed from, which the registry says and the Account cannot, or this computer for the built-in. */
+export function accountWhere (summary: Pick<AccountSummary, 'providerOrigin'>): string {
+  if (summary.providerOrigin === 'builtin') return THIS_COMPUTER
+  return URL.canParse(summary.providerOrigin) ? new URL(summary.providerOrigin).host : 'a site'
+}
+
+/** The account as a line of the question names it: `Main account` for the built-in, `Savings from shop.example` for an installed Account's. */
+export function accountName (summary: Pick<AccountSummary, 'label' | 'providerOrigin'>): string {
+  return summary.providerOrigin === 'builtin' ? summary.label : `${summary.label} from ${accountWhere(summary)}`
+}
+
 export interface ListView {
   readonly id: string
   readonly label: string
@@ -64,6 +79,9 @@ export interface AddressView {
   /** The address the caller has now. */
   readonly text: string
   readonly accountLabel: string
+  /** The registry row and the id of the account the address comes from. */
+  readonly accountEntryId: string
+  readonly accountId: string
   readonly separate: boolean
   /** The caller's address in the main group, and in its own group when it has one. */
   readonly mainText: string | null
@@ -82,6 +100,11 @@ export function withGroup (state: TriageState, principal: string, code: string, 
 /** The group `principal` holds for any code other than the main one, if it holds one. */
 export function ownGroupOf (state: TriageState, principal: string): string | undefined {
   return state.choices.find((choice) => choice.principal === principal && choice.groupId !== MAIN_GROUP_ID)?.groupId
+}
+
+function accountLabelOf (read: TriageSources, entryId: string, accountId: string): string {
+  const summary = read.accounts.find((offer) => offer.entryId === entryId && offer.summary.id === accountId)?.summary
+  return summary === undefined ? 'Account' : accountName(summary)
 }
 
 async function textIn (deps: AddressDeps, read: TriageSources, state: TriageState, principal: string, code: string, listId?: string): Promise<string | null> {
@@ -110,11 +133,60 @@ export async function viewFor (deps: AddressDeps, principal: string, code: strin
     code,
     title: CODE_TITLES[code] ?? code,
     text,
-    accountLabel: read.accounts.find((offer) => offer.entryId === address.accountEntryId && offer.summary.id === address.accountId)?.summary.label ?? 'Account',
+    accountLabel: accountLabelOf(read, address.accountEntryId, address.accountId),
+    accountEntryId: address.accountEntryId,
+    accountId: address.accountId,
     separate,
     mainText: separate ? await textIn(deps, read, withGroup(state, principal, code, MAIN_GROUP_ID), principal, code) : text,
     separateText: separate ? text : hasOwn ? await textIn(deps, read, withGroup(state, principal, code, own), principal, code) : null,
     listId: address.listId,
     lists
   }
+}
+
+/** One account that could answer for a code, with the address it would give the caller. */
+export interface AccountView {
+  readonly entryId: string
+  readonly accountId: string
+  /** The account's own label, cleaned by the Account's proxy. */
+  readonly label: string
+  readonly where: string
+  /** The address in full, or null when the account will not give the key. */
+  readonly text: string | null
+  /** The account the caller is given now. */
+  readonly selected: boolean
+}
+
+/** The state as it would read if `principal` held `account` for `code`, keeping its list only when that account can derive it. */
+export function withAccount (state: TriageState, principal: string, code: string, account: { readonly entryId: string, readonly accountId: string }, keepList: boolean): TriageState {
+  const held = choiceFor(state, principal, code)
+  const others = state.choices.filter((choice) => choice !== held)
+  const { listId, ...rest } = held ?? { principal, code, groupId: MAIN_GROUP_ID }
+  return { ...state, choices: [...others, { ...rest, ...(keepList && listId !== undefined ? { listId } : {}), accountEntryId: account.entryId, accountId: account.accountId }] }
+}
+
+/**
+ * The accounts that can answer for `code`, default first, each with the address it would give `principal`; none when fewer than two
+ * could, because there is then nothing to choose. The caller's own address (its group and index) is the one every account is asked at.
+ */
+export async function accountViewsFor (deps: AddressDeps, principal: string, code: string): Promise<readonly AccountView[]> {
+  const found = await deps.service.siteAddress(principal, code)
+  if (!found.ok) return []
+  const read = await deps.service.sources()
+  const candidates = compatibleAccounts(read, code)
+  if (candidates.length < 2) return []
+  const state = deps.triage.state()
+  const held = choiceFor(state, principal, code)
+  return await Promise.all(candidates.map(async (candidate): Promise<AccountView> => {
+    const { entryId, summary } = candidate.offer
+    const keepList = held?.listId !== undefined && listsFor(read, code, candidate).some((list) => list.id === held.listId)
+    return {
+      entryId,
+      accountId: summary.id,
+      label: summary.label,
+      where: accountWhere(summary),
+      text: await textIn(deps, read, withAccount(state, principal, code, { entryId, accountId: summary.id }, keepList), principal, code),
+      selected: entryId === found.address.accountEntryId && summary.id === found.address.accountId
+    }
+  }))
 }

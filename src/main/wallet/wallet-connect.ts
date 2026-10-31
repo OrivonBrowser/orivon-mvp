@@ -3,7 +3,7 @@
 // computed in main from the triage and the Account's public keys, so the page that asked learns none of it.
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
-import { CODE_TITLES, shortAddress, viewFor } from './address-views.js'
+import { accountViewsFor, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
 import type { AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
@@ -22,6 +22,16 @@ export interface ListOffer {
   readonly address: string | null
 }
 
+/** One account the person may choose to answer for the code, with where it is kept and the address it would give. */
+export interface AccountChoice {
+  /** A word of this offer, never the Account's own id. */
+  readonly id: string
+  readonly label: string
+  /** `this computer`, or the host of the origin an installed Account came from. */
+  readonly where: string
+  readonly address: string | null
+}
+
 export interface ConnectOffer {
   /** The question is answered without being drawn: the site rates Level 4 and every row is a wallet code. */
   readonly silent: boolean
@@ -31,8 +41,10 @@ export interface ConnectOffer {
   readonly separateLabel: string
   /** The code whose list the person may choose, when exactly one wallet code is asked and more than one list is on for it. */
   readonly lists?: { readonly code: string, readonly offers: readonly ListOffer[], readonly selected: string }
-  /** Records the answer: the codes the person allowed, whether they asked for an address of its own, and the list they picked. Throws when the choice could not be kept. */
-  readonly settle: (how: ConnectionHow, answer: { readonly codes: readonly string[], readonly separate: boolean, readonly listId?: string }) => Promise<void>
+  /** The account that answers, when exactly one wallet code is asked and more than one account could answer it. The question draws these in place of the lists, and the lines under the message, which name the default account only, are left out. */
+  readonly accounts?: { readonly code: string, readonly offers: readonly AccountChoice[], readonly selected: string }
+  /** Records the answer: the codes the person allowed, whether they asked for an address of its own, the list they picked and the account they picked (an id of `accounts`). Throws when the choice could not be kept. */
+  readonly settle: (how: ConnectionHow, answer: { readonly codes: readonly string[], readonly separate: boolean, readonly listId?: string, readonly account?: string }) => Promise<void>
 }
 
 export interface WalletConnect {
@@ -66,22 +78,35 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       const switchedOff = codes.some((code) => deps.connections.get(principal, code)?.switchedOff === true)
       const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff } }) === 'silent'
       const [only] = views
-      const lists = views.length === 1 && only !== undefined && only.lists.length > 1
+      const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
+      const accounts = only !== undefined && accountViews.length > 1
+        ? {
+            code: only.code,
+            offers: accountViews.map((view, at): AccountChoice => ({ id: `a${String(at)}`, label: view.label, where: view.where, address: view.text === null ? null : shortAddress(view.text) })),
+            selected: `a${String(Math.max(0, accountViews.findIndex((view) => view.selected)))}`
+          }
+        : undefined
+      const lists = accounts === undefined && views.length === 1 && only !== undefined && only.lists.length > 1
         ? { code: only.code, offers: only.lists.map((list): ListOffer => ({ id: list.id, label: list.label, address: list.text === null ? null : shortAddress(list.text) })), selected: only.listId }
         : undefined
       return {
         silent,
-        lines: views.map((view) => lineOf(view, views.length === 1)),
+        lines: accounts === undefined ? views.map((view) => lineOf(view, views.length === 1)) : [],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
+        ...(accounts === undefined ? {} : { accounts }),
         async settle (how, answer) {
           const allowed = answer.codes.filter((code) => codes.includes(code))
           if (allowed.length === 0) return
+          // The account the person was shown is kept as the one that answers, so a later change of the order of Accounts never moves the site's address.
+          const view = accounts === undefined || answer.account === undefined ? undefined : accountViews[accounts.offers.findIndex((offer) => offer.id === answer.account)]
+          if (answer.account !== undefined && view === undefined) throw new Error('the account is not one that was offered')
           const picks = new Map<string, AddressPick>(allowed.map((code) => [code, {
             ...(answer.separate ? { mode: 'separate' as const } : {}),
-            ...(code === lists?.code && answer.listId !== undefined && answer.listId !== lists.selected ? { listId: answer.listId } : {})
+            ...(code === lists?.code && answer.listId !== undefined && answer.listId !== lists.selected ? { listId: answer.listId } : {}),
+            ...(code === accounts?.code && view !== undefined ? { account: { entryId: view.entryId, accountId: view.accountId } } : {})
           }]))
-          const wanted = answer.separate || [...picks.values()].some((pick) => pick.listId !== undefined)
+          const wanted = answer.separate || [...picks.values()].some((pick) => pick.listId !== undefined || pick.account !== undefined)
           if (wanted && await applyChoices(deps, principal, picks, groupLabel(display)) === 'refused') throw new Error('the address choice could not be kept')
           deps.connections.connected(principal, allowed, how)
         }
