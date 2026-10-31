@@ -77,6 +77,34 @@ describe('createScoreSoftening', () => {
   })
 })
 
+describe('what a site connection may rest on', () => {
+  it('unlocks for a judged Level 4 nobody warns about, whatever the softening setting says', async () => {
+    expect((await createScoreSoftening(sources())(SITE)).unlock).toBe(true)
+    expect((await createScoreSoftening(sources({ enabled: () => false }))(SITE, true)).unlock).toBe(true)
+  })
+
+  it('does not unlock for a warning, a level the browser observed, or a judged level below 4', async () => {
+    expect((await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, anyWarning: true }) }))(SITE)).unlock).toBe(false)
+    expect((await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, judged: false }) }))(SITE)).unlock).toBe(false)
+    expect((await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, level: 3 }) }))(SITE)).unlock).toBe(false)
+  })
+
+  it('says nothing while the score is pending, unreachable or a developer override', async () => {
+    expect((await createScoreSoftening(sources({ shownScore: async () => undefined }))(SITE)).unlock).toBeUndefined()
+    expect((await createScoreSoftening(sources({ shownScore: async () => await new Promise<ShownScore>(() => {}) }))(SITE)).unlock).toBeUndefined()
+    expect((await createScoreSoftening(sources({ developerOverride: () => 4 }))(SITE)).unlock).toBeUndefined()
+  })
+
+  it('carries the setting that lets a Level 4 site connect, read at each ask', async () => {
+    let on = false
+    const lookup = createScoreSoftening(sources({ connectAtLevel4: () => on }))
+    expect((await lookup(SITE)).autoConnect).toBe(false)
+    on = true
+    expect((await lookup(SITE)).autoConnect).toBe(true)
+    expect((await createScoreSoftening(sources())(SITE)).autoConnect).toBe(false)
+  })
+})
+
 describe('softeningFromContext', () => {
   it('answers the developer override alone until the shell has published the softening', async () => {
     const softening = softeningFromContext({ scoreSofteningFor: undefined }, (origin) => origin === SITE ? 4 : undefined)
@@ -97,23 +125,23 @@ describe('the badge of the same read', () => {
   it('is the shield\'s badge beside the level, one read for both', async () => {
     let asked = 0
     const lookup = createScoreSoftening(sources({ shownScore: async () => { asked += 1; return FIRST_L4 } }))
-    expect(await lookup(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' } })
+    expect(await lookup(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' }, unlock: true, autoConnect: false })
     expect(asked).toBe(1)
   })
 
   it('carries what the providers warn of beside the badge, with softening on or off, and never softens', async () => {
     const warned: ShownScore = { ...FIRST_L4, anyWarning: true, warnings: [{ by: 'Kann', kind: 'phishing' }] }
-    const expected = { level: undefined, badge: { level: 4, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'phishing' }] }
+    const expected = { level: undefined, badge: { level: 4, by: 'Attila' }, unlock: false, autoConnect: false, warnings: [{ by: 'Kann', kind: 'phishing' }] }
     expect(await createScoreSoftening(sources({ shownScore: async () => warned }))(SITE, true)).toEqual(expected)
     expect(await createScoreSoftening(sources({ enabled: () => false, shownScore: async () => warned }))(SITE, true)).toEqual(expected)
   })
 
   it('carries no warnings when none was given', async () => {
-    expect(await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, warnings: [] }) }))(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' } })
+    expect(await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, warnings: [] }) }))(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' }, unlock: true, autoConnect: false })
   })
 
   it('reads the shield for a caller that draws the badge even with softening off, and still never softens', async () => {
-    expect(await createScoreSoftening(sources({ enabled: () => false }))(SITE, true)).toEqual({ level: undefined, badge: { level: 4, by: 'Attila' } })
+    expect(await createScoreSoftening(sources({ enabled: () => false }))(SITE, true)).toEqual({ level: undefined, badge: { level: 4, by: 'Attila' }, unlock: true, autoConnect: false })
   })
 
   it('leaves the shield alone with softening off for a caller that does not draw the badge', async () => {
@@ -123,7 +151,7 @@ describe('the badge of the same read', () => {
   it('is none while the score is unknown, so a slow or failed lookup never reads as Not rated', async () => {
     expect((await createScoreSoftening(sources({ shownScore: async () => undefined }))(SITE, true)).badge).toBeUndefined()
     expect((await createScoreSoftening(sources({ shownScore: async () => await new Promise<ShownScore>(() => {}) }))(SITE, true)).badge).toBeUndefined()
-    expect(await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, judged: false, badge: { level: null } }) }))(SITE, true)).toEqual({ level: undefined, badge: { level: null } })
+    expect(await createScoreSoftening(sources({ shownScore: async () => ({ ...FIRST_L4, judged: false, badge: { level: null } }) }))(SITE, true)).toEqual({ level: undefined, badge: { level: null }, unlock: false, autoConnect: false })
   })
 
   it('gives a developer override its level and no provider', async () => {

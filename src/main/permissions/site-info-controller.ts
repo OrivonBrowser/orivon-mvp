@@ -22,6 +22,9 @@ import { createBrowserTunnelController } from './site-info-browser-controller.js
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { chooseWalletAddress, walletRowsFor, walletSwitched } from './site-wallet-access.js'
+import type { AddressPick } from '../wallet/site-choice.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import { buildSiteTrust, providerIdFor, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
@@ -165,6 +168,8 @@ export interface SiteInfoController {
    * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
    */
   useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
+  /** Moves the origin's address for a wallet code: its own group or the main one, and the list it comes from. Refused for a list that is not on for the code. */
+  chooseAddress: (origin: string, code: string, pick: AddressPick) => Promise<'ok' | 'refused'>
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
   turnOff: (origin: string, capability: CapabilityKind) => Promise<void>
   revokePickedPath: (origin: string, pickId: string) => Promise<void>
@@ -218,7 +223,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
-    return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    const uses = usesFor(info.origin)
+    const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
+    return { ...info, uses, ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** How many tabs, in every window, have the person's proxy as their choice. */
@@ -413,16 +420,22 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       try {
         if (!on) {
           broker.use.revoke(origin, code, group)
+          walletSwitched(origin, code, group, false)
           return 'ok'
         }
         const plan = broker.use.plan(origin, [code], [group])
         if (plan.codes[0]?.groups.some((candidate) => candidate.id === group) !== true) return 'refused'
         broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group] }] })
+        walletSwitched(origin, code, group, true)
         return 'ok'
       } catch (error) {
         console.error('[site-info] a code grant could not be switched:', error)
         return 'refused'
       }
+    },
+
+    async chooseAddress (origin, code, pick) {
+      return await chooseWalletAddress(origin, formatOriginForDisplay(origin), code, pick)
     },
 
     async turnOn (origin, capability, shownPatterns) {

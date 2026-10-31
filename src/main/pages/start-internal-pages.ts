@@ -105,6 +105,7 @@ import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
 import { internalSession } from './internal-session.js'
+import { walletServices } from '../wallet/wallet-subsystem.js'
 
 /** Facts about this build, for the About section. */
 function aboutDomain (): InternalDomain {
@@ -304,6 +305,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (ctx.broker === undefined) throw new Error('the broker is not published')
         await ctx.broker.forgetAllSiteCodeGrants()
       },
+      // Sites only; throws when the address choices could not be kept, which the page then names.
+      forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData,

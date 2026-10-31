@@ -1,6 +1,6 @@
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult, UseSwitchResult } from '../../main/ipc/site-info-ipc.js'
+import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, TunnelResult, UseSwitchResult, WalletChoiceResult } from '../../main/ipc/site-info-ipc.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import type { ApplyOutcome } from '../../main/install/app-updates.js'
@@ -10,6 +10,7 @@ import { renderDataPage } from './data-view.js'
 import { renderLoadingPage } from './loading-view.js'
 import { createTunnelsPage } from './tunnels-page.js'
 import { renderUsesPage } from './uses-view.js'
+import { renderAddressPage } from './wallet-view.js'
 import type { AddNotice } from './uses-view.js'
 import { notAddedWords } from './uses-model.js'
 import type { BringsRow, CodeUseRow } from '../../main/permissions/site-uses.js'
@@ -33,6 +34,7 @@ interface OrivonSiteInfo {
   setSitePermission: (kind: string, value: string) => Promise<SitePermissionsView | null>
   revokePickedPath: (pickId: string) => Promise<SiteInfo | null>
   useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
+  walletChoice: (code: string, mode?: 'main' | 'separate', listId?: string) => Promise<WalletChoiceResult | null>
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
   setTunnel: (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string) => Promise<TunnelResult | null>
@@ -88,8 +90,9 @@ const dataSection = must(document.querySelector<HTMLElement>('#data-page'), '#da
 const tunnelsSection = must(document.querySelector<HTMLElement>('#tunnels-page'), '#tunnels-page missing')
 const loadingSection = must(document.querySelector<HTMLElement>('#loading-page'), '#loading-page missing')
 const usesSection = must(document.querySelector<HTMLElement>('#uses-page'), '#uses-page missing')
+const addressSection = must(document.querySelector<HTMLElement>('#address-page'), '#address-page missing')
 
-type Page = 'main' | 'web3' | 'data' | 'tunnels' | 'loading' | 'uses'
+type Page = 'main' | 'web3' | 'data' | 'tunnels' | 'loading' | 'uses' | 'address'
 
 let page: Page = bridge.initialPage
 let info: SiteInfo | null = null
@@ -116,6 +119,10 @@ let loadingOpened = false
 let disarmTimer: ReturnType<typeof setTimeout> | undefined
 /** A second press within this long confirms a delete. */
 const ARM_MS = 4000
+
+/** The wallet code whose address page is open, and whether it was just opened (its first drawing puts the keyboard on the lit radio). */
+let addressCode: string | null = null
+let addressOpened = false
 
 /** Why the last Add to browser did not add what it was pressed for, drawn under the Brings its own list. */
 let addNotice: AddNotice | null = null
@@ -153,6 +160,7 @@ function renderCurrent (): void {
   tunnelsSection.hidden = page !== 'tunnels'
   loadingSection.hidden = page !== 'loading'
   usesSection.hidden = page !== 'uses'
+  addressSection.hidden = page !== 'address'
 
   if (page === 'main' && info !== null) {
     const permissions = sitePermissions === null ? null : { view: sitePermissions, touched: touchedKinds, moreOpen: permissionsMoreOpen, changed: permissionsChanged }
@@ -201,8 +209,16 @@ function renderCurrent (): void {
       onBack: () => { page = 'main'; renderCurrent() },
       onToggle: (row, next) => { void switchUse(row, next) },
       onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() },
+      onChangeAddress: (code) => { addressCode = code; addressOpened = true; page = 'address'; renderCurrent() },
       onAdd: (row) => { void addIntegration(row) }
     }, addNotice ?? undefined)
+  } else if (page === 'address' && info !== null) {
+    renderAddressPage(addressSection, info.wallet?.find((row) => row.code === addressCode), {
+      onBack: () => { page = 'uses'; renderCurrent() },
+      onMode: (code, mode) => { void chooseAddress(code, mode, undefined) },
+      onList: (code, listId) => { void chooseAddress(code, undefined, listId) }
+    }, addressOpened)
+    addressOpened = false
   } else if (page === 'web3') {
     renderWeb3Page(web3Section, trust, () => { page = 'main'; renderCurrent() }, () => { void bridge.openScoreHelp() })
   } else if (page === 'data' && info !== null) {
@@ -269,6 +285,13 @@ async function chooseCrossCheck (on: boolean): Promise<void> {
 /** Moves one switch of the Uses page; main answers the info as it is after, which is drawn whether or not the switch moved. */
 async function switchUse (row: CodeUseRow, next: boolean): Promise<void> {
   const result = await bridge.useSwitch(row.code, row.group, next)
+  if (result !== null) info = result.info
+  renderCurrent()
+}
+
+/** Moves the address of one wallet code. Main answers the info as it is after, which is drawn whether or not the address moved. */
+async function chooseAddress (code: string, mode: 'main' | 'separate' | undefined, listId: string | undefined): Promise<void> {
+  const result = await bridge.walletChoice(code, mode, listId)
   if (result !== null) info = result.info
   renderCurrent()
 }

@@ -59,6 +59,16 @@ describe('parseTriageState', () => {
     expect(Object.keys(JSON.parse(JSON.stringify(busy()))).sort()).toEqual(['choices', 'groups', 'next', 'version'])
   })
 
+  it('reads back the group a site on the main one was given of its own, and refuses one that does not exist or is the main one', () => {
+    const state = busy()
+    const kept = setSiteChoice(state, { principal: 'https://shop.example', code: ETH, groupId: MAIN_GROUP_ID, ownGroupId: 'shop' })
+    if (!kept.ok) throw new Error(kept.reason)
+    expect(reload(kept.state)).toEqual({ ok: true, state: kept.state, dropped: 0 })
+    expect(setSiteChoice(state, { principal: 'https://shop.example', code: ETH, groupId: MAIN_GROUP_ID, ownGroupId: 'nope' }).ok).toBe(false)
+    expect(setSiteChoice(state, { principal: 'https://shop.example', code: ETH, groupId: MAIN_GROUP_ID, ownGroupId: MAIN_GROUP_ID }).ok).toBe(false)
+    expect(refusal(JSON.parse(JSON.stringify({ ...kept.state, choices: kept.state.choices.map((choice) => ({ ...choice, ownGroupId: 'gone' })) })))).toBe('unknown-group')
+  })
+
   it('does not alias the file it read', () => {
     const raw = JSON.parse(JSON.stringify(busy()))
     const result = parseTriageState(raw, options)

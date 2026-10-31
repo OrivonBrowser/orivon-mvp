@@ -142,6 +142,36 @@ describe('clearing browsing data', () => {
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 
+  it('forgets how sites were connected to the wallet with site settings, after the code grants, and with nothing else', async () => {
+    const order: string[] = []
+    const forgetCodeGrants = vi.fn(async () => { order.push('codeGrants') })
+    const forgetWalletConnections = vi.fn(() => { order.push('walletConnections') })
+    const { deps } = setup()
+    const withWallet = { ...deps, forgetCodeGrants, forgetWalletConnections }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'all' }, withWallet)
+    expect(forgetWalletConnections).not.toHaveBeenCalled()
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, withWallet)).toEqual({ ok: true, failed: [] })
+    expect(order).toEqual(['codeGrants', 'walletConnections'])
+  })
+
+  it('skips the wallet connections, and names them, when the code grants could not be forgotten', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetCodeGrants = vi.fn(async () => { throw new Error('locked') })
+    const forgetWalletConnections = vi.fn()
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants, forgetWalletConnections })).toEqual({ ok: false, failed: ['codeGrants', 'walletConnections'] })
+    expect(forgetWalletConnections).not.toHaveBeenCalled()
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the wallet connections when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetWalletConnections = vi.fn(() => { throw new Error('the address choices could not be forgotten') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections })).toEqual({ ok: false, failed: ['walletConnections'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

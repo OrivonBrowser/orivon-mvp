@@ -28,9 +28,11 @@ export interface HeldCodeGrantDeps {
   readonly view: Pick<StandardRegistryView, 'describe'>
   /** The icon the row of `code` wears; the same as its question's. */
   readonly iconOf: (code: string) => string
+  /** Told of each group taken back, so a mark can be left for the code's other keepers (the wallet's, which must not connect the site again by itself). */
+  readonly onRevoked?: (origin: string, code: string, group: string) => void
 }
 
-export function heldCodeGrants ({ use, view, iconOf }: HeldCodeGrantDeps): HeldGrantSource {
+export function heldCodeGrants ({ use, view, iconOf, onRevoked }: HeldCodeGrantDeps): HeldGrantSource {
   return {
     held (origin, transport) {
       if (!use.hasGrantsSync(origin)) return []
@@ -41,7 +43,7 @@ export function heldCodeGrants ({ use, view, iconOf }: HeldCodeGrantDeps): HeldG
       })
     },
     revoke (origin, key) {
-      for (const grant of use.granted(origin)) if (keyOf(grant.code, grant.group) === key) use.revoke(origin, grant.code, grant.group)
+      for (const grant of use.granted(origin)) if (keyOf(grant.code, grant.group) === key) { use.revoke(origin, grant.code, grant.group); onRevoked?.(origin, grant.code, grant.group) }
     }
   }
 }

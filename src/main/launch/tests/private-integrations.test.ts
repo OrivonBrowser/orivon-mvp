@@ -8,6 +8,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import { replaceActive, setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { hostPartition } from '../../integration-host/host-partition.js'
 import { bundleFolder } from '../../integrations/bundle-folder.js'
 import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
@@ -96,6 +97,60 @@ describe('the integrations a private session starts with', () => {
     expect(messages).toEqual([])
     expect(copied).toEqual(['https://site.example#ledger'])
     expect(open(into, true).grants.get(principalOf(ledger))?.grants.find((item) => item.id === 'hid')).toMatchObject({ on: true })
+  })
+
+  describe('an installed Account', () => {
+    const account: AccountIntegration = { type: 'account', id: 'acct', name: 'Savings', descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/9\'/0\'/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }] }
+    const sessionOf = (folder: string): string => join(folder, 'Partitions', (hostPartition(ORIGIN, 'acct') ?? '').replace('persist:', ''))
+    const hold = (): void => {
+      const session = sessionOf(from)
+      mkdirSync(join(session, 'IndexedDB', 'https_site.example_0.indexeddb.leveldb'), { recursive: true })
+      writeFileSync(join(session, 'IndexedDB', 'https_site.example_0.indexeddb.leveldb', '000003.log'), 'keys')
+      writeFileSync(join(session, 'IndexedDB', 'https_site.example_0.indexeddb.leveldb', 'LOCK'), '')
+      mkdirSync(join(session, 'Local Storage', 'leveldb'), { recursive: true })
+      writeFileSync(join(session, 'Local Storage', 'leveldb', '000003.log'), 'prefs')
+      mkdirSync(join(session, 'Cache'), { recursive: true })
+      writeFileSync(join(session, 'Cache', 'data'), 'cached')
+      writeFileSync(join(session, 'Cookies'), 'cookies')
+    }
+
+    it('takes a copy of its own databases along, never its caches, cookies or a LOCK file', () => {
+      install(account, 'account', { allow: true, withCodes: false })
+      hold()
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#acct'])
+      const session = sessionOf(into)
+      expect(readFileSync(join(session, 'IndexedDB', 'https_site.example_0.indexeddb.leveldb', '000003.log'), 'utf8')).toBe('keys')
+      expect(readFileSync(join(session, 'Local Storage', 'leveldb', '000003.log'), 'utf8')).toBe('prefs')
+      expect(existsSync(join(session, 'IndexedDB', 'https_site.example_0.indexeddb.leveldb', 'LOCK'))).toBe(false)
+      expect(existsSync(join(session, 'Cache'))).toBe(false)
+      expect(existsSync(join(session, 'Cookies'))).toBe(false)
+      expect(messages).toEqual([])
+    })
+
+    it('leaves the profile\'s own storage as it was, and copies nothing for an Account that is not let in', () => {
+      install(account, 'account', { withCodes: false })
+      hold()
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+      expect(existsSync(join(into, 'Partitions'))).toBe(false)
+      expect(readFileSync(join(sessionOf(from), 'IndexedDB', 'https_site.example_0.indexeddb.leveldb', '000003.log'), 'utf8')).toBe('keys')
+    })
+
+    it('is left out whole when its storage cannot be copied, and the others are still carried', () => {
+      install(node, 'IPFS_0_1', { allow: true })
+      install(account, 'account', { allow: true, withCodes: false })
+      hold()
+      const copied = copyPrivateIntegrations(from, into, { log, copyStorage: () => { throw new Error('EBUSY: the file is open in the profile\'s process') } })
+      expect(copied).toEqual(['https://site.example#node'])
+      expect(existsSync(sessionOf(into))).toBe(false)
+      expect(messages).toHaveLength(1)
+      expect(messages[0]).toContain('https://site.example#acct')
+    })
+
+    it('is carried with no storage when it never wrote any', () => {
+      install(account, 'account', { allow: true, withCodes: false })
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#acct'])
+      expect(existsSync(sessionOf(into))).toBe(false)
+    })
   })
 
   it('leave out an integration whose switch was never answered or is off', () => {
