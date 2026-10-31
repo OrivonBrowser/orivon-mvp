@@ -37,7 +37,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
 
 describe('the payments services', () => {
   it('ships the direct transfer as a built-in row of the payment type, on from the first start', () => {
-    const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
+    const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment' && row.id === DIRECT_TRANSFER_ID)
     expect(rows).toEqual([{ builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 }])
   })
 

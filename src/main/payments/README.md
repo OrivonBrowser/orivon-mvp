@@ -6,8 +6,9 @@ holdings, and the executor of a facilitator's legs. `facilitator-registry.ts` tu
 the person's order, into facilitators made for the paying site. `direct-transfer-source.ts` is the built-in direct transfer: its row
 (`builtin:direct-transfer`, "Direct transfer (built in)"), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts), and the
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
+`thorchain-source.ts` is the built-in THORChain: its row (`builtin:thorchain`, "THORChain (built in)") and the facilitator of [`../../payments/facilitators/thorchain.ts`](../../payments/facilitators/thorchain.ts) over the node standard and that site's Ethereum reads.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `executors/` holds the
-executor of the direct transfer and the ports it reaches the world through.
+executors of the direct transfer and of THORChain and the ports they reach the world through.
 
 | File | Job |
 |---|---|
@@ -21,6 +22,11 @@ executor of the direct transfer and the ports it reaches the world through.
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
+| `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
+| `executors/thorchain.ts` | `createThorchainExecutor`: the checks after Pay, the deposit of either chain, and the wait for the payout |
+| `executors/thorchain-bitcoin.ts`, `executors/thorchain-ethereum.ts` | the two deposits: the vault first and one data output with the memo for Bitcoin; `depositWithExpiry` on the pinned router, and for a token an exact allowance signed with it and sent first, for Ethereum |
+| `executors/thorchain-outbound.ts` | what makes a swap done or refunded: the destination chain showing the payout (or the refund), tied to the deposit by its memo |
+| `executors/thorchain-state.ts`, `executors/thorchain-ports.ts`, `executors/thorchain-router-ports.ts` | the state a THORChain leg keeps, the ports it adds to a payment's, and their wiring over the node standard |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
 signed transaction and of a PSBT), the router's internal door and the wallet's readers (`../wallet/wallet-readers.ts`).
@@ -82,3 +88,18 @@ addresses is told so after Pay.
 does. There is no facilitator, no holding and no executor; the sheet says why.
 
 **What is open.** A leg that stops on `failed` or `unavailable` is told to the runner as it is; what a page is told of it is the contract's (`pay.ts`).
+
+**A THORChain leg is done when the destination chain shows the payout.** THORNode's status names the outbound transactions it believes were made; each one is read from the
+chain it is on and counts only when it carries the memo that ties it to this deposit (`OUT:` or `REFUND:` and the deposit's id), pays the address the person gave (or, for a
+refund, the address the deposit came from) and, for a payout, at least the least amount the person confirmed. For Ethereum the evidence is a receipt the light client checked,
+with the pinned router's own `TransferOut` log; for Bitcoin, a transaction the person's node reports in a block, whose id is computed from its bytes. A deposit is taken when the
+pinned router logs its `Deposit` for this vault, this asset and this amount. A leg whose payout is not seen stays `confirming`: this build gives no time after which it is called
+failed, because the funds may still be in flight; what to tell the page is the runner's. The payout threshold is the memo's limit, so a swap that pays out less is refunded
+rather than completed (*provisional*, until a real swap shows how the outbound fee counts against the limit).
+
+**The vaults and the price are read again after Pay.** Vaults churn, so the executor lists the inbound addresses again, asks the final quote with the destination and a refund address, and builds the
+deposit to the vault listed now; it refuses on a pause, a vault or router it cannot use, a memo of the node's that differs from its own, an amount under the node's minimums, and a price that
+now pays less than the person confirmed. A router deposit is valid for ten minutes at most, or until the quote's expiry. A Bitcoin deposit pays the larger of the wallet's rate and THORChain's, and is
+refused when the wallet builds anything but the vault first, the one data output and the person's own change, when an input is not the person's own coin (THORChain refunds to the
+first input's address), or when the fee is below the rate THORChain asks.
+
