@@ -120,6 +120,16 @@ describe('the rows put back after a start', () => {
     ])
   })
 
+  it('puts the same rows back at every start, and gives uBlock Origin none of its own, since its built-in row stands for it', async () => {
+    const service = fakeService()
+    const entries = createExtensionEntries(() => service)
+    const present = [installed(ID, true), installed(UBLOCK_EXTENSION_ID, true)]
+    const read = async (): Promise<ExtensionFacts> => facts('Blocker', [])
+    await restoreExtensionEntries(entries, present, read)
+    await restoreExtensionEntries(entries, present, read)
+    expect(service.rows().map((row) => row.id)).toEqual([PRINCIPAL])
+  })
+
   it('keeps its row, with no codes, for an extension whose manifest could not be read', async () => {
     const service = fakeService()
     await restoreExtensionEntries(createExtensionEntries(() => service), [installed(ID, true)], async () => ({ resolvedName: 'registry name', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }))
