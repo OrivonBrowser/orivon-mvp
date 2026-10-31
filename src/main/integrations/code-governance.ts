@@ -17,8 +17,12 @@ const KIND_BY_TYPE: Readonly<Partial<Record<IntegrationType, ModuleKind>>> = {
   'network-node': 'network-node',
   'name-resolution': 'name-resolution',
   'web3-score': 'web3-score',
-  'data-gathering': 'data-gathering'
+  'data-gathering': 'data-gathering',
+  account: 'account'
 }
+
+/** The kinds whose browser-only module the browser itself calls on an integration of that type: the wallet asks an Account, and no page can. */
+const CALLED_BY_THE_BROWSER: ReadonlySet<ModuleKind> = new Set(['account'])
 
 /** The code a standard defines is the site's own only when it names the site as its definer. */
 function definitionRefusal (code: string, origin: string): Refusal | null {
@@ -31,7 +35,8 @@ function definitionRefusal (code: string, origin: string): Refusal | null {
 
 /** Whether no integration may answer any part of the code: the module is the core's or the browser's alone, or every group it covers is the core's. */
 function answeredByCore (view: StandardRegistryView, code: string): boolean {
-  if (view.isCoreAnswered(code) || view.isBrowserOnly(code)) return true
+  const kind = view.lookup(code)?.kind
+  if (view.isCoreAnswered(code) || (view.isBrowserOnly(code) && !(kind !== undefined && CALLED_BY_THE_BROWSER.has(kind)))) return true
   const groups = view.groupsFor(code)
   return groups.length > 0 && groups.every((group) => view.isCoreAnswered(code, group))
 }

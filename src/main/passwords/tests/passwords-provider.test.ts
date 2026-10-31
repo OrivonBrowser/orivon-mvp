@@ -148,6 +148,22 @@ describe('listForSite', () => {
     }
   })
 
+  it('lists the browser\'s own vault without waiting for the installed ones, which a silent list holds back for no longer than LIST_WAIT_MS', async () => {
+    vi.useFakeTimers()
+    try {
+      const rig = vaultCodeRig('ready', () => {}, async () => await new Promise(() => {}))
+      await rig.vault.save({ origin: SITE, username: 'ada', password: 'pw' })
+      let settled = false
+      const pending = call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig).finally(() => { settled = true })
+      await vi.advanceTimersByTimeAsync(LIST_WAIT_MS - 1)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(await pending).toEqual([expect.objectContaining({ username: 'ada' })])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows the name of an Account as one line, bounded, and falls back to a plain name', async () => {
     const rig = vaultCodeRig('private')
     rig.refs.push(thirdParty(() => [{ id: 'a', username: 'x', used: 0 }], 'a'), thirdParty(() => [{ id: 'b', username: 'y', used: 0 }], 'b'))
