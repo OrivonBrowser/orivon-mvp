@@ -109,16 +109,17 @@ export function installEthereum (
 
   const provider: Record<string, unknown> = {}
   // `request`, `on` and `removeListener` cannot be replaced; the object stays extensible, so a library may still add its own fields.
-  const define = (name: string, value: unknown, locked: boolean): void => {
-    Object.defineProperty(provider, name, { value, writable: !locked, configurable: !locked, enumerable: false })
-  }
-  define('request', request, true)
-  define('on', function on (event: unknown, listener: unknown) { register(event, listener); return provider }, true)
-  define('removeListener', function removeListener (event: unknown, listener: unknown) { unregister(event, listener); return provider }, true)
-  define('addListener', function addListener (event: unknown, listener: unknown) { register(event, listener); return provider }, false)
-  define('off', function off (event: unknown, listener: unknown) { unregister(event, listener); return provider }, false)
-  define('removeAllListeners', function removeAllListeners (event?: unknown) { if (typeof event === 'string') listeners.delete(event); else listeners.clear(); return provider }, false)
-  define('isConnected', function isConnected () { return true }, false)
+  const locked = (value: unknown): PropertyDescriptor => ({ value, writable: false, configurable: false, enumerable: false })
+  const open = (value: unknown): PropertyDescriptor => ({ value, writable: true, configurable: true, enumerable: false })
+  Object.defineProperties(provider, {
+    request: locked(request),
+    on: locked(function on (event: unknown, listener: unknown) { register(event, listener); return provider }),
+    removeListener: locked(function removeListener (event: unknown, listener: unknown) { unregister(event, listener); return provider }),
+    addListener: open(function addListener (event: unknown, listener: unknown) { register(event, listener); return provider }),
+    off: open(function off (event: unknown, listener: unknown) { unregister(event, listener); return provider }),
+    removeAllListeners: open(function removeAllListeners (event?: unknown) { if (typeof event === 'string') listeners.delete(event); else listeners.clear(); return provider }),
+    isConnected: open(function isConnected () { return true })
+  })
 
   // Writable and configurable: another wallet's script may take the name, as it can in any browser; the announce below still hands this one.
   Object.defineProperty(target, 'ethereum', { value: provider, writable: true, configurable: true, enumerable: true })

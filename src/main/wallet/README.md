@@ -45,6 +45,9 @@ each grant came about, and `site-wallet.ts` what the site info shows and changes
 | `site-wallet.ts` | `createWalletSite`: the address rows of the site info, the change of an address, and the mark a switch leaves |
 | `connect-hook.ts` | `walletConnect`, `walletSite`: the two above, found when used, because the consent question is wired before the wallet exists |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, and adds or removes each provider as an Account appears or goes |
+| `compat-slot.ts` | `createCompatHost`, `installCompat`, `whyUnavailable`: puts the compatibility shims together and publishes them on the context (`ctx.compat`, `../registry-compat.ts`); another wallet global adds its entry here |
+| `compat-ethereum.ts` | `createEthereumCompat`: carries out an `eip1193.ts` plan as the page's own code calls (the ordinary question, `getAddresses`, the signatures, `sendRawTransaction`), holding no account or grant of its own; a connect in a window with no Account shows the notice |
+| `wallet-notice.ts` | `createWalletNotice`, `noticeSpec`: the one notice for a window with no Account to answer (private window, no OS keyring, no account), resolved only when the person closes it, with a repeat request from the tab joining it |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
 
 **Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem

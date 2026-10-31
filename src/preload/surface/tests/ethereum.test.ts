@@ -184,7 +184,7 @@ describe('provider.request', () => {
     const target = pageWindow({ callerIsPage: () => false })
     const bridge = bridgeOf(ok('0x1'))
     installEthereum(bridge, target)
-    Object.defineProperty(target, SLOT, { value: { callerIsPage: () => true }, configurable: true })
+    Reflect.defineProperty(target, SLOT, { value: { callerIsPage: () => true }, configurable: true })
 
     await expect(provider(target).request({ method: 'eth_chainId' })).rejects.toMatchObject({ code: 4100 })
     expect(bridge.calls).toEqual([])

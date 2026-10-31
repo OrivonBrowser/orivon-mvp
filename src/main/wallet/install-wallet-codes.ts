@@ -10,6 +10,7 @@ import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
+import { installCompat } from './compat-slot.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { createWalletDecoder } from './wallet-decode.js'
@@ -65,6 +66,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     reads: createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) }),
     flow
   })
+
+  installCompat(ctx, wallet)
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
