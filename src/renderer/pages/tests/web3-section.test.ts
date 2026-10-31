@@ -78,6 +78,21 @@ describe('the Web3 Score providers row', () => {
   })
 })
 
+describe('the Level 4 connection row', () => {
+  it('is a toggle on its own setting, always shown and usable, straight after the softening row', () => {
+    const candidate = row('web3-connect-level-4')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('wallet.connectAtLevel4')
+    for (const status of [null, { forcedOff: true }]) {
+      const state = stateWith(status)
+      expect(candidate.visible?.(state) ?? true).toBe(true)
+      expect(candidate.control.type === 'toggle' && (candidate.control.disabled?.(state) ?? false)).toBe(false)
+    }
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-connect-level-4')).toBe(ids.indexOf('web3-soften-level-4') + 1)
+    expect(candidate.help).toContain('moves value')
+  })
+})
+
 describe('the softening row', () => {
   it('is a toggle on its own setting, always shown and always usable, under the score provider', () => {
     const candidate = row('web3-soften-level-4')

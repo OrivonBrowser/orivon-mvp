@@ -75,6 +75,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     afterLoadChoice: vi.fn(async () => {}),
     usesFor: vi.fn(() => []),
     useSwitch: vi.fn(() => 'ok' as const),
+    chooseAddress: vi.fn(async () => 'ok' as const),
     ...overrides
   }
 }

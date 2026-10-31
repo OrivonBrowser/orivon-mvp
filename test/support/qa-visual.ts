@@ -247,11 +247,37 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
 const lastMark = new WeakMap<ElectronApplication, ReturnType<typeof mark>>()
 const isContent = (url: string): boolean => /^https?:/.test(url)
 
+/** Whether the link bubble's overlay is on screen. */
+export async function linkBubbleShown (app: ElectronApplication): Promise<boolean> {
+  return await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]?.contentView.children ?? []).some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().includes('overlay=link-status') === true && child.getVisible() && child.getBounds().width > 0))
+}
+
+/** How long the link bubble must have stayed off screen before a state is captured with the pointer parked, and how long to wait for that. */
+const LINK_BUBBLE_QUIET_MS = 400
+const LINK_BUBBLE_WAIT_MS = 6_000
+
+/**
+ * A window under a virtual display has its pointer wherever the display put it, which can be on a link of the page shown:
+ * the bubble for that link opens a moment after the page loads, and goes a moment after the pointer is parked elsewhere.
+ * A capture in between would hold a bubble no state is about. This waits for the bubble to stay off screen for a quiet
+ * spell and then reads on whatever is there: a bubble that stays shows in the picture and fails the comparison.
+ */
+async function waitLinkBubbleQuiet (app: ElectronApplication): Promise<void> {
+  const giveUp = Date.now() + LINK_BUBBLE_WAIT_MS
+  let quietSince = Date.now()
+  while (Date.now() < giveUp) {
+    if (await linkBubbleShown(app)) quietSince = Date.now()
+    else if (Date.now() - quietSince >= LINK_BUBBLE_QUIET_MS) return
+    await delay(50)
+  }
+}
+
 /** Screenshots the whole window as it is now and records everything a reader needs to judge it. */
 export async function captureState (app: ElectronApplication, name: string, spec: StateSpec): Promise<StateReport> {
   if (spec.pointer !== 'keep') {
     const chrome = findChrome(app)
     await chrome.mouse.move(Math.max(0, (await chrome.evaluate(() => window.innerWidth)) - 130), 8)
+    await waitLinkBubbleQuiet(app)
   }
   const shownUrls = (await windowGeometry(app)).flatMap((w) => w.views.filter((v) => v.visible).map((v) => v.url))
   const pages = app.windows()

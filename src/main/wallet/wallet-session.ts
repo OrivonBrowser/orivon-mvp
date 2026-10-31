@@ -55,7 +55,7 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   const { address } = found
   const account = deps.service.accountOf(address.accountEntryId)
   if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
-  const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
+  const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { serving: context })
   mustBeWanted(context)
   if (!key.ok) throw fail('unavailable', 'no provider can answer this call now')
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })

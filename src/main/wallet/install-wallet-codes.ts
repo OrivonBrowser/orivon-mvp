@@ -16,7 +16,11 @@ import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
 import { createNetReads } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { installedAccountsOf } from './installed-accounts.js'
 import { createWalletDecoder } from './wallet-decode.js'
+import { publishWallet } from './connect-hook.js'
+import { createWalletSite } from './site-wallet.js'
+import { createWalletConnect } from './wallet-connect.js'
 import { publishWalletReaders } from './wallet-readers.js'
 import { createWalletEvents } from './wallet-events.js'
 import { createWalletService } from './wallet-service.js'
@@ -50,14 +54,17 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   wallet.triage.onChange(events.changed)
   wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
+  installedAccountsOf(ctx).onChange(events.changed)
 
   const service = createWalletService({
     entries: () => integrations.entries(),
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }],
+    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }, ...installedAccountsOf(ctx).sources()],
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
   })
+  const connecting = { service, triage: wallet.triage, connections: wallet.connections }
+  publishWallet({ connect: createWalletConnect(connecting), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
     scoreOf: createOperationScore({ scores: deps.scores }).scoreOf,

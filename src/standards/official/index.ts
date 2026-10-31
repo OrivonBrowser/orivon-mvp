@@ -5,6 +5,7 @@
 
 import type { StandardModule } from '../module-format.js'
 import { createStandardRegistry, type StandardRegistry } from '../registry.js'
+import account from './account-0-1.json'
 import boltzNet from './boltz-net-0-1.json'
 import btc from './btc-0-1.json'
 import btcNet from './btc-net-0-1.json'
@@ -28,11 +29,12 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, pay
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
+  ACCOUNT_0_1: '6311556a2643413df835ce51d887758b5e04e4117f43c5853c3a91cd19b8e2d7',
   BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
   BTC_0_1: '9e979c7363dacd395a64ae4234bb63fb6757c7c5f5a260bcb93f03072fb200e4',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',

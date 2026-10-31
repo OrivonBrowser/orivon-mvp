@@ -8,7 +8,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
-import type { SiteChoice, TriageEdit, TriageState } from '../../wallet/address-groups.js'
+import type { TriageEdit, TriageState } from '../../wallet/address-groups.js'
 import { parseTriageState } from '../../wallet/triage-state.js'
 
 export const TRIAGE_FILE = 'triage.json'
@@ -31,15 +31,15 @@ export interface TriageStore {
   onChange: (listener: () => void) => () => void
 }
 
-/** A choice for a page that no grant of would be written to disk for: this computer, an unspecified address or plain `http` (security-model T13c). */
-function isLocalChoice (choice: SiteChoice): boolean {
-  const parsed = parsePrincipal(choice.principal)
+/** A principal of a page that no grant of would be written to disk for: this computer, an unspecified address or plain `http` (security-model T13c). */
+export function isLocalPrincipal (principal: string): boolean {
+  const parsed = parsePrincipal(principal)
   const origin = parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
   if (origin === undefined) return false
   return !isPersistableOrigin(origin)
 }
 
-const persistable = (state: TriageState): TriageState => ({ ...state, choices: state.choices.filter((choice) => !isLocalChoice(choice)) })
+const persistable = (state: TriageState): TriageState => ({ ...state, choices: state.choices.filter((choice) => !isLocalPrincipal(choice.principal)) })
 
 function load (dir: string, now: () => number, log: (message: string) => void): TriageState {
   const path = join(dir, TRIAGE_FILE)
