@@ -28,6 +28,7 @@ export type ControlMethod =
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore'
   | 'use.request' | 'use.call' | 'use.cancel'
+  | 'pay.request' | 'pay.status'
 
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
@@ -50,5 +51,6 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
     method === 'trust.websiteScore' ||
-    method === 'use.request' || method === 'use.call' || method === 'use.cancel'
+    method === 'use.request' || method === 'use.call' || method === 'use.cancel' ||
+    method === 'pay.request' || method === 'pay.status'
 }

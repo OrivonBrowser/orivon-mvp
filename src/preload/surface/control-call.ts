@@ -85,7 +85,17 @@ export const TIMEOUT_MS = {
    * use.call. Must exceed USE_LIMITS.maxCallMs (60 s), the latest deadline the broker sets for a handle call, so the
    * broker's own `timeout` reaches the page and not this one.
    */
-  useCall: 65_000
+  useCall: 65_000,
+  /**
+   * pay.request: the question about the site's right to ask for payments, a person's decision like `useAsk`'s, then an answer as soon as the
+   * payment has an id; the sheet is read through `payStatus`, never waited for here. Kept at `useAsk`'s budget.
+   */
+  payAsk: 130_000,
+  /**
+   * pay.status: ./pay.ts's long poll. The shell ends each wait after 25 s (`PAY_STATUS_POLL_MS`), so this budget is always the later of
+   * the two and a quiet poll answers with the status it started from, never `timeout`.
+   */
+  payStatus: 30_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */

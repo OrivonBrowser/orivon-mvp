@@ -33,6 +33,7 @@ import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
 import { dispatchId } from './dispatch/id.js'
 import { dispatchNet } from './dispatch/net.js'
+import { dispatchPay } from './dispatch/pay.js'
 import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
@@ -142,6 +143,9 @@ async function dispatch (
     case 'use.call':
     case 'use.cancel':
       return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
+    case 'pay.request':
+    case 'pay.status':
+      return await dispatchPay(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     default: {
       // Exhaustiveness check: if ControlMethod (control-methods.ts) ever
       // gains a member no case above names, `method` is not assignable to

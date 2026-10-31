@@ -1,0 +1,33 @@
+{
+  "format": "orivon-standard/1",
+  "code": "PAY_0_1",
+  "kind": "core",
+  "title": "Payments",
+  "waitWords": "your browser",
+  "description": "Whether a site may ask you for a payment. The browser asks for it through orivon.pay alone; no integration provides this code and orivon.use hands a page no handle for it.",
+  "coreAnswered": true,
+  "groups": {
+    "request": {
+      "words": "Ask you for payments",
+      "risk": 1,
+      "section": "payments",
+      "learns": "nothing: the browser answers",
+      "privacy": "that this site asks you for payments; what you hold and how you would pay stay with you"
+    }
+  },
+  "functions": {
+    "request": {
+      "group": "request",
+      "args": [],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 1000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "The group is the right to ask for a payment, kept per site like any other. It carries one function only because a module needs one: the browser registers no provider for this code, so a call of it is unavailable and no handle is given. A payment is asked through orivon.pay, which needs a click or key press in the page for each sheet and shows the person a sheet before anything is sent.",
+    "vectors": []
+  }
+}

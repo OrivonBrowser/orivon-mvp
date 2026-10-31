@@ -3,6 +3,7 @@
 
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
 import type { UseCtx } from '../use-contracts.js'
+import type { PayCtx } from './pay-host.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -70,4 +71,4 @@ export interface SchemeCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx
