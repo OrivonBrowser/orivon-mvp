@@ -129,7 +129,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -204,10 +204,11 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        await openInternal(app, chrome, 'extensions')
+        const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
+        await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'orivon://extensions is open, titled, with an empty-state message because no extension is installed.',
-          action: 'Opened orivon://extensions on a fresh profile.'
+          expected: 'The Extensions type of orivon://integrations is open: the sidebar of types with Extensions marked, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          action: 'Opened the Extensions type of orivon://integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)

@@ -2624,6 +2624,32 @@ PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
 
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
+````
+PT-S5-11-1  The panel cannot paint outside its rectangle at any zoom, and Reject and Confirm stay where they are
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     With an Account's panel drawn in the confirmation, at 100%, 125% and 150% display scaling and with the window resized, the panel never covers the asker, the facts, the line saying whose page it is, Reject or Confirm, and the buttons do not move when the panel shrinks itself
+  Why here:  The e2e spec measures the rectangle in the window's pixels at the scale of the machine it runs on; a fractional display scale rounds a pixel over a button only on a real display, and whether the panel's own hostile drawing looks like the sheet needs a person's eye
+  Setup:     The e2e build. The fixture Account of test/apps/integrations/panel-fixture/ installed from a local site, and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names its panel. The machine's display scaling set to 125% and 150% in turn
+  Steps:     1. Ask the sheet and wait for the panel. 2. Look at the seams: under the facts, over Reject and Confirm, along both sides. 3. Press Continue on device in the panel, which asks for a smaller height. 4. Scroll the panel to its end. 5. Drag the window narrower and shorter, then taller. 6. Reject
+  Expected:  A few pixels of the sheet's own surface show on every side of the panel. Step 3 leaves Reject and Confirm exactly where they were and the sheet the same height, and Confirm reads asleep for half a second afterwards. In step 5 the panel stays between the facts and the buttons; in a window too short for the sheet it disappears and the box behind it reads that details appear when ready, with the buttons still on screen
+  Failure:   A panel line, a button or a facts row cut by the panel: the rectangle is not cut back to main's bands at this scale. Buttons that move in step 3: the sheet's height follows the panel. A panel left standing outside the sheet after step 5: it is not re-placed on a resize
+  Evidence:  A screenshot at each scale of the seams, the sheet before and after step 3 with the buttons' position, and the panel before and after the window was shortened
+  Status:    open
+````
+
+````
+PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     A panel that tries to send data out by a WebRTC candidate, a beacon, a prefetch hint, a WebSocket or a fetch reaches nothing outside its own origin, and a packet capture of the machine shows no connection from the panel
+  Why here:  The e2e spec sees the page's own errors; whether a request leaves the machine, which a beacon or a prefetch hint does without telling the page, needs a capture on the machine's interface that a spec cannot take
+  Setup:     The e2e build, the fixture Account installed and its sheet asked as above, a packet capture on the loopback and the outside interface (tcpdump -i any), and a local listener on the port the page's fetch to a loopback address names
+  Steps:     1. Start the capture and the listener. 2. Ask the sheet and wait for the panel. 3. In the panel's developer tools, or through the e2e hook, run window.__panelProbe() and read its result. 4. Wait ten seconds. 5. Stop the capture and look for the panel's addresses and example.org
+  Expected:  Every probe in the result reads failed or no candidates (the beacon reads queued, because the browser queues it, and still leaves nothing), the listener hears no connection, and the capture holds no packet to example.org, the loopback port or a STUN server from the panel
+  Failure:   A connection to example.org or the listener: the panel's session is not sealed to its own origin. A candidate in the WebRTC result: the panel is not kept off non-proxied UDP. Any packet from a panel that has no network of its own: the discard proxy is not set on the session
+  Evidence:  The probe's result, the listener's log and the capture's filtered listing
+  Status:    open
+````
+
 ### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the
 
 ### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
@@ -2695,6 +2721,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
 
+````
+PT-S6-01-1  A real Nano X that re-enumerates with another product id stays approved for the Account
+  Added:     2026-10-31, S6-01, branch wip/int-S6-01
+  Check:     A Ledger Nano X approved for an Account through the strip in the sheet is still listed by the Account's host after the device changes from its dashboard to an app and back, which re-enumerates it with another product id and the same serial number, and no new question is drawn
+  Why here:  The e2e spec re-plugs a virtual device with a product id whose low byte changed; whether a real Nano X keeps its serial number and changes only the low byte of its product id, and whether the host sees connect and disconnect for it, needs the device and the vendor's firmware
+  Setup:     The e2e build, a Nano X on a USB cable, the fixture Account of test/apps/integrations/hid-fixture/ installed from a local site with its filters set to the Ledger vendor (2c97), and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names the Account's panel
+  Steps:     1. Unlock the Nano X on its dashboard. 2. Ask the sheet, wait for the panel, press Connect device in the panel, and press Connect in the strip when it wakes. 3. Through the e2e seam, call the host's hostDevices and note the product id. 4. Open the Ethereum app on the device, which re-enumerates it, and call hostDevices again. 5. Leave the app and call it a third time. 6. Switch the Account's USB row off on its page and call hostDevices after the host starts again
+  Expected:  Step 2 draws one line, '<Account> wants to connect to a USB device: Nano X', with Connect and Cancel and no row (the USB ids and serial number come from hostDevices and the main log). Steps 3 to 5 list the one device each time, with a product id whose high byte is the same, and the Account's host hears a disconnect and a connect in between and is asked nothing. Step 6 lists nothing and the Account's page no longer shows the device as approved
+  Failure:   A second strip, or an empty list after step 4: the key includes the low byte of the product id, or the device reports a different serial number when it re-enumerates, and the key needs another field (ADR-TBD-an-integration-holding-the-hid-grant-may-use-its-approved-devices-in-its-host-and-panel). A device listed after step 6: the approval outlives the grant
+  Evidence:  The three hostDevices results with their product ids, the strip's screenshot, and the main process log between steps 4 and 5
+  Status:    open
+````
+
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
@@ -2743,6 +2782,42 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
 
+````
+PT-S7-03-1  A real extension carried by a real Web3site is added from the site's popover and keeps up with the site
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     A site that declares an extension of its own shows it under "Brings its own" in the site info, adds it with the extension's own install question, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
+  Why here:  The e2e spec builds a package that holds only a manifest and serves it from a fixture gateway at a fixture name; whether a package a real project builds (background worker, content scripts, rules) installs from a site's files and runs, and whether a real name that moves to a new file reaches the standing look on a real network, needs a real extension and a real name.
+  Setup:     A build with a working network and a profile with the Ethereum light client. A Web3site on IPFS with a `.eth` name whose manifest declares `{ "type": "extension", "id": "blocker", "name": "...", "crx": "blocker.crx", "hash": "<sha256 of the file>" }`, the `.crx` listed among its assets, and a real content blocker packed as a CRX3 (signed with its developer key) in it. `node scripts/run-headless.mjs` only.
+  Steps:     1. Open the site and open its site info (the lock or the pill). Read the "Brings its own" rows.
+             2. Press Add to browser on the extension's row and read the question before pressing anything.
+             3. Press Add extension (twice if the row is red) and open the extensions page.
+             4. Open the site info again, then open a page the blocker acts on.
+             5. Publish a second file for the same extension at the same reach, with a higher version, and move the name to it. Wait for the next look (or restart the browser).
+             6. Publish a third file that asks for all sites, move the name to it, and wait for the next look.
+             7. Press Cancel in the question, wait for another look, then publish a fourth file and wait again.
+  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" to Orivon?, the rows say how far it reaches in their colour, and the Web3 Score line reads "not judged" unless a rater has judged the file. Step 3: the extension is listed on the extensions page with the site named as where it came from, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice says the extension was updated and asks for no more; the extensions page shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: no new question for the third file, a question for the fourth, and the extension's line on the extensions page says a version is waiting for approval and why after step 6.
+  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
+  Evidence:  The site info before and after, the text of each question and notice, the extensions page after steps 3, 5 and 6, and the registry's entry for the extension after step 7.
+  Status:    open
+````
+
+````
+PT-S7-03-2  A name that changes hands stops the extension following it, and the old version keeps running
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the page of the extension says why.
+  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the sentence on the extensions page reads clearly to a person, needs a real name and a real read.
+  Setup:     A `.eth` name you control on a test network the build can read, serving a site that carries an extension (see PT-S7-03-1) and added from it; a second account to move the name to. `node scripts/run-headless.mjs` only.
+  Steps:     1. Add the extension from the site. Note the version on the extensions page.
+             2. Transfer the name to the second account and make the new owner publish a newer file for the extension (the same developer key).
+             3. Restart the browser and wait for the next look.
+             4. Open the extensions page and read the extension's card.
+             5. Remove the extension and add it again from the site.
+  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the card says that the site has a new publisher and that new versions of it are not taken, and what to do about it. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
+  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. A card that says nothing at step 4 means the reason is not written where the page reads it.
+  Evidence:  The extensions page before step 2 and after step 4, and the registry's entry for the extension after step 3.
+  Status:    open
+````
+
 ### S7-04 Extension site-access list enforced
 
 ````
@@ -2785,6 +2860,35 @@ PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row t
 ````
 
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
+
+````
+PT-S7-05b-1  Tabs left on orivon://extensions come back on the Extensions view of Integrations
+  Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
+  Check:     A pinned tab on orivon://extensions in one window, a tab on its shortcuts place in another, and in a third window one tab on orivon://integrations and one on orivon://extensions/details?id=<an installed extension's id>, left by the last session, come back on the Extensions view of orivon://integrations with the place below the address kept; the main menu, the toolbar menu's manage link and Settings open that view.
+  Why here:  The end-to-end spec proves one typed address and one saved tab; whether a lived-in profile (several windows, a pin, a tab group) comes back right, and reads right to a person, needs such a profile. A window opens one tab per internal page, so a window that held an Integrations tab and an Extensions tab comes back with one tab, on the later of the two paths. A bookmark or a history entry never holds a page of the shell, so there is nothing of those to move.
+  Setup:     A profile whose session file, written by a build from before this change, holds the three windows above (the first with a tab group), and the setting "Continue where you left off" on. `node scripts/run-headless.mjs` only.
+  Steps:     1. Start the browser; read each window's tabs, titles and addresses and what each shows.
+             2. Quit and start again; read the tabs once more.
+             3. Open the Extensions view from the main menu, the toolbar menu's manage link and the Settings row, and read the address bar.
+  Expected:  Step 1: the pinned tab shows the list of extensions inside Integrations with Extensions selected in the sidebar; the second window's tab shows the keyboard shortcuts tab; the third window has one tab, on the details of that extension with its name as the heading, and no address bar reads orivon://extensions. Step 2: the same places, the pin and the group kept. Step 3: all three land on orivon://integrations/type/extension.
+  Failure:   An address bar that still reads orivon://extensions means the saved tab was not read through the moved-pages table (check the snapshot reader); a blank tab means the page id was not remapped before the tab was created; the list instead of the shortcuts tab means the part of the address below the name was dropped.
+  Evidence:  Screenshots of the tabs of each window after step 1 with the address bar in view, and of the Settings row's landing.
+  Status:    open
+
+PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions
+  Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
+  Check:     Typing chrome://extensions, chrome://extensions/shortcuts or the same in capitals opens the Extensions view of Integrations at the right place, with the three chips on each card, and Back steps through the Integrations tab's own places while the new-tab page stays in its own tab.
+  Why here:  The end-to-end spec types the plain spelling and the shortcuts place; whether the spelling a person pastes from a Chrome help page reads right on the page that opens, and whether the Integrations sidebar and the tabs agree with the address, needs a person's eye on the page.
+  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions) and a third added from a file. `node scripts/run-headless.mjs` only.
+  Steps:     1. Type chrome://extensions and press Enter.
+             2. Type chrome://extensions/shortcuts and press Enter.
+             3. Type CHROME://Extensions and press Enter.
+             4. Press Back three times.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Failure:   A web search for "chrome://extensions" means the alias table does not know the spelling (check the alias function and the omnibox classifier); the list instead of the shortcuts tab means the part of the address below the name was dropped (check the moved-pages table); a blank page means the redirect answered a page id that has no view.
+  Evidence:  Screenshots of steps 1 to 3 with the address bar in view.
+  Status:    open
+````
 
 ### S7-06 Step 7 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
@@ -3548,6 +3652,21 @@ PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
   Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
   Status:    open
 ````
+### S10-03 Widgets in Orivon's own new tab
+
+````
+PT-S10-03-1  Widgets follow the new tab when it scrolls, is zoomed and is resized, and its menu stays readable, on Windows and macOS
+  Added:     2026-10-31, S10-03, branch wip/int-S10-03
+  Check:     Widgets in the Widgets row of Orivon's new tab stay in their cells while the page scrolls by wheel, trackpad and scrollbar, when the page is zoomed with the browser's zoom keys and when the window is resized, never draw over the address bar or the tab strip, and the cell's menu opens along the header without being hidden behind a widget
+  Why here:  The end-to-end spec reads the views' bounds under a virtual display at one zoom and one size; it cannot see a widget that trails or flickers while a page scrolls, how a view lines up with a cell at a zoom of a system's own scale (a display scaled to 125 percent or 200 percent), or how the compositor draws the menu over the header beside views
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by a loopback server (the spec test/integrations/e2e-dashboard-widgets.test.ts shows how), its two widgets added with the test build's widget hook, a window about 1280 by 600 so the new tab scrolls, and a display scaled to more than 100 percent
+  Steps:     1. Open a new tab and read the Widgets row under Featured. 2. Scroll the page by the wheel, by the scrollbar and, where there is a trackpad, with two fingers; watch the cells' edges. 3. Press the zoom-in key twice, scroll, then reset the zoom. 4. Make the window narrow, below 600 pixels wide, then wide again. 5. Press the three dots of the first cell, press Move down, press the three dots of the cell that is now second, then press Remove
+  Expected:  Step 1 shows two cells with the widget pages filling the part under their headers. At step 2 each page stays inside its cell, a frame behind at most, is cut at the top edge of the page area and never covers the tab strip or the address bar. At step 3 the pages grow with their cells and stay in them. At step 4 the cells become one column and the pages follow. At step 5 the menu lies along the header with the page under it untouched, Move down swaps the two cells and their pages, and Remove closes the page and the cell
+  Failure:   A page that stays still while the cell scrolls: the new tab's position report did not reach the browser. A page offset from its cell at a scaled display or a zoom: the zoom or the display scale was applied twice or not at all. A menu hidden behind a page: it opened over the place instead of along the header
+  Evidence:  A screen recording of steps 2 and 3, and screenshots of steps 4 and 5
+  Status:    open
+````
+
 ### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````
@@ -3888,5 +4007,20 @@ PT-FX-57-1  A burst of fetches of a declared library module takes the same time 
   Expected:  The total and median times of the two series differ by less than the spread within one series; the page of step 3 loads in about the time it takes with no burst running; the folder holds one .wasm file after each series
   Failure:   A series consistently slower or faster when the copy is held: the load path still does different work for the first requests and a page could tell. A second tab that stalls for the length of the burst: requests are still hashing the shared copy in the main process
   Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
+  Status:    open
+````
+
+### S5-12 The built-in Account answers the wallet codes, and each signature is asked on the tab that asked
+
+````
+PT-S5-12-1  Signing from two tabs at once queues sheets per tab, never mixes facts
+  Added:     2026-10-31, S5-12, branch wip/int-S5-12
+  Check:     With two tabs of two different sites each waiting for a signature at the same moment, each tab shows its own sheet with its own site and its own facts, answering one does not answer or change the other, a tab that is not in front is not pulled forward, and a signature is made only for the sheet that was confirmed
+  Why here:  The end-to-end specs and the unit tests drive one page at a time against a fake window registry; only a real window with several real tabs, real focus and a person pressing real buttons show that the sheet stays with the page that asked when the person switches tabs, reloads one, or closes one while its sheet is open
+  Setup:     The branch's build on a profile with the built-in Account and two pages of the tester's own on two loopback ports, each granted the sign group of ETH_0_1 and each calling signMessage with a different message the moment it loads
+  Steps:     1. Open both pages in two tabs and let each call signMessage. 2. Read the sheet on the tab in front and the site and message it shows. 3. Switch to the other tab and read its sheet. 4. Back on the first tab press Reject, then on the second press Confirm. 5. Repeat with the first page reloading while its sheet is open, and again with the second tab closed while its sheet is open
+  Expected:  Step 2 and 3: each sheet names its own site and shows its own message, and neither tab was brought forward by the other's sheet. Step 4: the first page's call fails as denied and the second page receives a signature that recovers to the address given to the second site. Step 5: a reload or a closed tab ends that tab's sheet and the call fails closed, and no signature is made for it
+  Failure:   A sheet that names the other site or shows the other message: the sheet was opened on a guessed tab. A signature on a page whose sheet was rejected, reloaded or closed: the answer was not checked again after Confirm
+  Evidence:  A screenshot of each sheet, the two pages' logs of what their calls came to, and the signing log lines of the run
   Status:    open
 ````

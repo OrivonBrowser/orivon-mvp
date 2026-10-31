@@ -323,6 +323,7 @@ export default defineConfig({
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
           'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
@@ -373,7 +374,6 @@ export default defineConfig({
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),
-          'page-extensions': resolve(root, 'src/renderer/pages/extensions/index.html'),
           'page-tasks': resolve(root, 'src/renderer/pages/tasks/index.html'),
           'page-report': resolve(root, 'src/renderer/pages/report/index.html'),
           'site-info': resolve(root, 'src/renderer/site-info/index.html'),

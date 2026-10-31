@@ -112,7 +112,8 @@ export interface TypeInfo {
 
 /** A type's list. A type without its own view in `TYPE_VIEWS` is drawn by the generic one. */
 export interface TypeView {
-  render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => void
+  /** `place` is the place the page shows, for a type that has places under its list. */
+  render: (root: HTMLElement, info: TypeInfo, ctx: PageContext, place: Place) => void
   /** Called when the page moves to another view. */
   leave?: () => void
 }
@@ -164,6 +165,7 @@ export interface DetailUse {
 export interface DetailGrant {
   readonly id: string
   readonly words: string
+  readonly detail?: string
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean

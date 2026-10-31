@@ -8,7 +8,10 @@ import type { ShellWindow } from '../window-registry.js'
 import { DOUBLE_PRESS_MS } from '../question/question-spec.js'
 import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
+import { createDeviceStrips } from './device-strip.js'
 import { needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
+import { roomForPanelSheet } from './panel-layout.js'
+import { createPanelPlacement } from './panel-placement.js'
 
 export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
 
@@ -98,17 +101,46 @@ function closeId (command: unknown): string | undefined {
 const WINDOW_EVENTS = ['focus', 'restore', 'show', 'leave-full-screen'] as const
 
 export function createConfirmSheet (now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
-  return ({ window, close, send }) => {
+  return ({ window, close, send, viewBounds, focusView }) => {
     let shownId: string | null = null
     let gate: ConfirmGate | null = null
     let unwatch: () => void = () => {}
 
     const rearm = (): void => {
+      strips.rearm()
       if (gate === null) return
       gate.rearm()
       send({ type: 'arm' })
     }
     sheets.set(window, { rearm })
+
+    /** The strip above an Account's panel, asked for by the panel's integration; it ends with the sheet, with Confirm and with another confirmation. */
+    const strips = createDeviceStrips({ now, send, rearm, ready: () => coverIsUp(window) })
+
+    /** An Account's panel in the body: the sheet only ever lets it reject, and it restarts the guard. */
+    const placement = createPanelPlacement({
+      parent: window.window,
+      viewBounds: () => viewBounds?.() ?? null,
+      roomFor: () => roomForPanelSheet(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
+      rearm,
+      leave: () => { focusView?.() },
+      chooseDevice: async (id, spec) => {
+        const entry = held.get(id)
+        // Only the confirmation on screen that still waits for its answer can be asked a question, and only one at a time.
+        return id === shownId && entry?.phase === 'ask' ? await strips.open(id, spec) : null
+      },
+      gone: () => {
+        if (shownId === null) return
+        send({ type: 'no-panel', id: shownId })
+        rearm()
+      },
+      reject: (id) => {
+        const entry = held.get(id)
+        if (entry === undefined || id !== shownId || entry.phase !== 'ask') return
+        entry.settle('reject')
+        close()
+      }
+    })
 
     /** The window coming back (focus, restore, leaving fullscreen) moves nothing, but the pointer may be anywhere. */
     function watchWindow (): void {
@@ -120,19 +152,27 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
     }
 
     return {
-      key: (key) => gate?.key(key) ?? false,
+      key: (key) => {
+        strips.key(key)
+        return gate?.key(key) ?? false
+      },
 
       show: (payload): ConfirmView | undefined => {
         const entry = held.get(idOf(payload) ?? '')
-        if (entry === undefined || entry.window !== window) { shownId = null; gate = null; return undefined }
+        if (entry === undefined || entry.window !== window) { shownId = null; gate = null; strips.end(); placement.end(); return undefined }
+        // A show draws the page afresh, which has no strip: a question still open is cancelled.
+        strips.end()
         shownId = entry.id
         gate = createConfirmGate({ now, doublePress: needsTwoPresses(entry.spec) })
         gate.show()
         watchWindow()
-        return viewOf(entry.id, entry.spec, entry.phase, entry.failure)
+        const planned = placement.begin(entry.id, entry.spec)
+        return viewOf(entry.id, { ...entry.spec, body: planned.body }, entry.phase, entry.failure, planned.panel)
       },
 
       request: (command) => {
+        if (placement.frame(command, shownId)) return undefined
+        if (strips.request(command)) return true
         const drawn = drawnId(command)
         if (drawn !== undefined) {
           if (drawn === shownId) gate?.drawn()
@@ -158,23 +198,30 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         if (outcome === 'first') send({ type: 'again', ms: DOUBLE_PRESS_MS })
         if (outcome !== 'answer') return undefined
         // The sheet stays up and says it waits for the Account; whoever asked closes it when the Account has answered.
+        strips.end()
         setConfirmationPhase(entry.id, 'waiting')
         entry.settle('confirm')
         return undefined
       },
 
-      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over.
-      moved: rearm,
+      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over, and the panel follows.
+      moved: () => { rearm(); placement.moved() },
+
+      restacked: placement.restacked,
 
       closed: (reason) => {
         shownId = null
         gate = null
+        strips.end()
+        placement.end()
         unwatch()
         unwatch = () => {}
         slotClosed(window, CONFIRM_SHEET_OVERLAY, reason)
       },
 
       disposed: () => {
+        strips.end()
+        placement.end()
         unwatch()
         sheets.delete(window)
         for (const entry of [...held.values()]) if (entry.window === window) entry.settle('cancelled')

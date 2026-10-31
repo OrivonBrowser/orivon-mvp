@@ -57,6 +57,9 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
+import { installWalletCodes } from './wallet/install-wallet-codes.js'
+import { shellPlaces } from './wallet/shell-places.js'
+import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
@@ -250,6 +253,9 @@ export function boot (runtime: Runtime): void {
     installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
+    // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
+    const wallet = walletServices()
+    if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, ...shellPlaces(shell.windows) })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
@@ -345,7 +351,7 @@ export function boot (runtime: Runtime): void {
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, () => ctx.dashboard)
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, () => ctx.dashboard, () => ctx.newTabWidgets)
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()

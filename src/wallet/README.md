@@ -13,7 +13,7 @@ derivation state and its edits, `triage-state.ts` reads the file that state is k
 Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
 Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
 the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and the PSBT and BIP-322 handler it signs through
-(`sign-payloads/btc.ts`). The design is in
+(`sign-payloads/btc.ts`). [`policy/`](policy/) holds `sign-screening.ts`: how loudly a signature is asked for, rated from the payload's own bytes and the asking origin, with the contract and the address that gains power over the person's assets that a sheet rates by. The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's

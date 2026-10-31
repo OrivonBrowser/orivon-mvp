@@ -39,6 +39,10 @@ export interface OverlayViewHandle {
   /** Hides and shows the view in one turn, keeping the keyboard where it was: what makes the chrome underneath it show again (README.md's Design notes). */
   reshow: () => void
   setBounds: (bounds: Rectangle) => void
+  /** Where the view sits in its window now, as the window holds it. */
+  getBounds: () => Rectangle
+  /** The zoom factor of the view's page. */
+  zoomFactor: () => number
   /** Focuses the page once it can take it, unless `wanted()` is false by then. */
   focusWhenReady: (wanted: () => boolean) => void
   send: (channel: string, message: unknown) => void
@@ -136,6 +140,8 @@ export function createOverlayView (spec: OverlayViewSpec): OverlayViewHandle {
       if (focused) contents.focus()
     },
     setBounds: (bounds) => { view.setBounds(bounds) },
+    getBounds: () => view.getBounds(),
+    zoomFactor: () => (contents.isDestroyed() ? 1 : contents.getZoomFactor()),
     focusWhenReady: (wanted) => {
       // A view that never held focus can never blur, so a blur-closed overlay would stay open forever.
       const focus = (): void => { if (wanted() && !contents.isDestroyed()) contents.focus() }

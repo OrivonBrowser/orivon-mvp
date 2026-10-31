@@ -251,7 +251,28 @@ export function addWidget (entries: readonly IntegrationEntry[], input: NewWidge
   const id = `${origin}#${key}`
   if (entries.some((entry) => entry.id === id)) return refuse('duplicate')
   const row: IntegrationEntry = { id, type: 'dashboard', key, origin, builtIn: false, name: widget.name, scope: BROWSER_SCOPE, state: 'on', order: 0, widget, installedAt: input.installedAt }
-  return done(commit(entries, 'dashboard', key, [row]))
+  // Two sites may give their widgets one id, which makes one key: the rows already under it stay.
+  return done(commit(entries, 'dashboard', key, [...entriesOf(entries, 'dashboard', key), row]))
+}
+
+const isWidgetRow = (row: IntegrationEntry): boolean => row.type === 'dashboard' && row.widget !== undefined
+
+/**
+ * Puts a widget in the place of another widget, whatever their keys; the widgets between them shift one place the other way. The
+ * widgets keep the places they held among the other rows, so nothing else moves, and the order the person sees is the order of the list.
+ */
+export function moveWidget (entries: readonly IntegrationEntry[], id: string, beside: string): RegistryEdit {
+  const moved = entries.find((entry) => entry.id === id)
+  const target = entries.find((entry) => entry.id === beside)
+  if (moved === undefined || target === undefined || !isWidgetRow(moved) || !isWidgetRow(target)) return refuse('unknown-entry')
+  if (moved === target) return refuse('invalid-position')
+  const slots = entries.flatMap((entry, index) => isWidgetRow(entry) ? [index] : [])
+  const sequence = slots.map((index) => entries[index] as IntegrationEntry)
+  sequence.splice(sequence.indexOf(moved), 1)
+  sequence.splice(sequence.indexOf(target) + (entries.indexOf(moved) < entries.indexOf(target) ? 1 : 0), 0, moved)
+  const next = [...entries]
+  slots.forEach((index, place) => { next[index] = sequence[place] as IntegrationEntry })
+  return done(next)
 }
 
 /** The key of every extension row: the Extension type keeps one list. */

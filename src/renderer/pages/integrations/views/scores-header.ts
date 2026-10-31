@@ -27,8 +27,8 @@ export function scoresHeader (ctx: PageContext): HTMLElement | null {
 }
 
 export const scoresView: TypeView = {
-  render: (root, info, ctx) => {
-    typeListView.render(root, info, ctx)
+  render: (root, info, ctx, place) => {
+    typeListView.render(root, info, ctx, place)
     const header = scoresHeader(ctx)
     if (header !== null) root.querySelector('.type-blurb')?.after(header)
   },

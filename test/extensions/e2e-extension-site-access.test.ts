@@ -10,7 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 import { html, launchShell, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionsPage, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const SITE_A = 'site-a.test'
@@ -54,10 +54,7 @@ async function loadedMatches (app: ElectronApplication, id: string): Promise<str
 
 /** Opens the extensions page in the tab in front and asks its domain, the way the page does. */
 async function ask (app: ElectronApplication, chrome: Page, command: object): Promise<unknown> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('extensions', '/') })
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://extensions')) as Page
-  await page.waitForLoadState('load')
+  const page = await openExtensionsPage(app, '/', chrome)
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 

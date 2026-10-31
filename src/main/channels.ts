@@ -27,6 +27,9 @@ export const NEWTAB_COMMAND_CHANNEL = 'orivon-newtab:command'
 /** Main -> a new-tab page: its picture changed, so it asks for it again. */
 export const NEWTAB_BACKGROUND_CHANGED_CHANNEL = 'orivon-newtab:background-changed'
 
+/** Main -> a new-tab page: the widgets the person added changed, so it asks for the list again. */
+export const NEWTAB_WIDGETS_CHANGED_CHANNEL = 'orivon-newtab:widgets-changed'
+
 // APPEND POINT: one const per channel, newest last.
 
 /** Ordinary tab -> broker: orivon.app.manifest/grants and orivon.fs.readFile/
@@ -262,3 +265,9 @@ export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
 
 /** Ordinary tab -> main, request and reply (`ipcRenderer.invoke`): a dev-only WebAuthn probe's create, get and cancel, answered as one JSON string by the probe authenticator (src/main/dev/webauthn-probe-authenticator.ts). Compiled out of an ordinary build. */
 export const WEBAUTHN_PROBE_CHANNEL = 'orivon-dev:webauthn-probe'
+
+/** The one channel an Account's panel in a confirmation speaks to the browser on (src/preload/integration-panel.ts): its calls, and the browser's notice that the confirmation is ending. */
+export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
+
+/** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
+export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='

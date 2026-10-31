@@ -31,3 +31,14 @@ describe('the page that made a call', () => {
     expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).not.toHaveProperty('page')
   })
 })
+
+describe('a provider that says the call is closed', () => {
+  it('is believed: the page reads closed and no next provider is asked', async () => {
+    const next = provider('next')
+    const closing: CodeProvider = { id: 'closing', name: 'closing', where: 'this computer', codes: [NET], async call () { throw Object.assign(new Error('the sheet ended'), { code: 'closed' }) } }
+    const router = createStandardRouter({ registry: createStandardRegistry([moduleJson() as StandardModule]).asView(), providers: { providersFor: () => [closing, next], coreFor: () => [] }, now: Date.now })
+    await expect(router.call(useCall(), never)).rejects.toMatchObject({ code: 'closed' })
+    expect(next.calls).toEqual([])
+  })
+})
+

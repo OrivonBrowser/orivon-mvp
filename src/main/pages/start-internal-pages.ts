@@ -96,6 +96,8 @@ import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
+import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
@@ -145,6 +147,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }
+  // The sheet that confirms a signature draws the signing Account's panel through this; it asks the registry each time, and the host is published after the pages start.
+  setConfirmPanelSource(createConfirmPanelSource(() => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }))
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -267,7 +274,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
       pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
-      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) }
+      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
       history: services.history,
@@ -334,20 +341,21 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
+  services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
-  // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
+  // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import', 'integrations']) })
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })

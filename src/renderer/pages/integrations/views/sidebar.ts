@@ -5,7 +5,8 @@ import { pathFor } from '../router.js'
 import type { Place } from '../router.js'
 import type { PageContext, SidebarItem } from '../types.js'
 
-const same = (a: Place, b: Place): boolean => pathFor(a) === pathFor(b)
+/** The Extensions type has places under its list; the sidebar marks it for all of them. */
+const same = (a: Place, b: Place): boolean => a.view === 'type' && b.view === 'type' ? a.type === b.type : pathFor(a) === pathFor(b)
 
 function link (item: SidebarItem, current: Place, ctx: PageContext): HTMLElement {
   const href = pathFor(item.place)

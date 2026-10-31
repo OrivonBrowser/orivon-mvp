@@ -1,5 +1,5 @@
 // What an extension keeps is removed with it: chrome.storage and the page's own localStorage are
-// there before the extension is removed on orivon://extensions, gone after, and an install of the
+// there before the extension is removed on the Extensions view of orivon://integrations, gone after, and an install of the
 // same extension afterwards (the same id) starts empty.
 //
 // Run with `npm run test:e2e`, or directly:
@@ -13,7 +13,7 @@ import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { answeringWith, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, rpc, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -61,8 +61,7 @@ it('removing an extension deletes its chrome.storage and localStorage, so instal
     // Removed on the extensions page, as a person does.
     const chrome = findChrome(app)
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-    const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+    const page = await waitForExtensionsPage(app)
     await page.waitForSelector('.ext-list')
     const removeButton = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: NAME }) }).locator('button', { hasText: 'Remove' })
     await removeButton.click()

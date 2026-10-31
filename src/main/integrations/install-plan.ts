@@ -15,7 +15,7 @@ import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
@@ -39,6 +39,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   'name-resolution': ['page', 'component'],
   'network-node': ['page', 'component'],
   'web3-score': ['data'],
+  extension: ['none'],
   catalogue: ['data'],
   search: ['data'],
   standard: ['data'],
@@ -185,7 +186,7 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-/** The paths in the site's bundle that the declaration needs at run time. */
+/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
 export function filesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
@@ -193,6 +194,7 @@ export function filesOf (declaration: Integration): readonly string[] {
     hosting === 'component' ? declaration.module : undefined,
     hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,
+    declaration.type === 'extension' ? declaration.crx : undefined,
     declaration.type === 'standard' ? declaration.module : undefined,
     declaration.panel
   ]
@@ -214,8 +216,11 @@ function grantsOf (declaration: Integration, standards: StandardsRead): readonly
   if (declaration.type === 'library') return []
   const own = integrationGrantRow(declaration.type)
   const sharing = sharingRisk(declaration, standards)
+  // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
+  const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
   return [
     { id: declaration.type, risk: own.risk, words: own.words, optional: false },
+    ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])
   ]

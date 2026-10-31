@@ -1,0 +1,77 @@
+// What one call of a wallet code resolves before it does anything: whom the router says it serves, the address that
+// caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
+// the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
+import { fail } from '../../broker/errors.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { AccountProvider } from '../../wallet/account.js'
+import { isChoicePrincipal } from '../../wallet/address-groups.js'
+import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
+import type { SiteAddress } from '../../wallet/triage.js'
+import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { rootOf } from './asking-place.js'
+import type { WalletService } from './wallet-service.js'
+
+export interface Session {
+  readonly parties: ServedParties
+  /** The calling Principal: whose address, choice and log line this is. */
+  readonly principal: string
+  /** The principal whose request the whole chain serves. */
+  readonly root: string
+  readonly address: SiteAddress
+  readonly account: AccountProvider
+  readonly publicKey: Uint8Array
+  /** The address, spelled as the Crypto spells it. */
+  readonly text: string
+  readonly source: SigningSource
+}
+
+export interface SessionDeps {
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf'>
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+}
+
+/** Throws when the call's answer is no longer wanted: its deadline came, or the page cancelled it. */
+export function mustBeWanted (context: ProviderContext): void {
+  if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
+}
+
+/** Whom a call serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. */
+export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext): ServedParties {
+  const parties = deps.partiesOf(context)
+  if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  if (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null) throw fail('denied', 'this call is not allowed')
+  return parties
+}
+
+export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
+  const parties = partiesOfCall(deps, context)
+  const principal = parties.caller
+  const found = await deps.service.siteAddress(principal, code)
+  mustBeWanted(context)
+  if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')
+  const { address } = found
+  const account = deps.service.accountOf(address.accountEntryId)
+  if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
+  mustBeWanted(context)
+  if (!key.ok) throw fail('unavailable', 'no provider can answer this call now')
+  const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
+  if (text === null) throw fail('unavailable', 'no provider can answer this call now')
+  return {
+    parties,
+    principal,
+    root: rootOf(parties),
+    address,
+    account,
+    publicKey: key.publicKey,
+    text,
+    source: { accountId: address.accountId, path: address.path, scheme: address.scheme, address: text }
+  }
+}
+
+/** Whether the Account still holds the same key at the path the person confirmed. */
+export async function holdsSameKey (session: Session): Promise<boolean> {
+  const { address } = session
+  const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
+  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at])
+}

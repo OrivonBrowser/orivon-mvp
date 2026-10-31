@@ -1,0 +1,153 @@
+// The sheet's overlay with an Account's panel in its body: what it hands the page, who ends the panel, and the one answer the panel has.
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GUARD_MS } from '../../question/question-spec.js'
+import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
+import { PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH } from '../panel-layout.js'
+import { setConfirmPanelSource } from '../panel-seam.js'
+import type { OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
+import { SPEC } from './confirm-support.js'
+
+vi.mock('../../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
+vi.mock('../confirm-cover-overlay.js', () => ({ coverIsUp: () => true, CONFIRM_COVER_OVERLAY: 'confirm-cover' }))
+
+const { createConfirmSheet, holdConfirmation, setConfirmationPhase } = await import('../confirm-sheet-overlay.js')
+
+const clock = { at: 100_000 }
+const WITH_PANEL = { ...SPEC, body: { kind: 'integration' as const, origin: 'https://ledger.example', path: '/panel.html' } }
+const SHEET: PanelBox = { x: 200, y: 60, width: PANEL_SHEET_WIDTH, height: PANEL_SHEET_HEIGHT }
+const REPORT = (id: string): unknown => ({ type: 'frame', id, rect: { x: 18, y: 300, width: 764, height: 150 } })
+
+interface Opened { opening: PanelOpening, panel: OpenedPanel & { closed: number, lifted: number } }
+
+function setup (room = true) {
+  const opened: Opened[] = []
+  setConfirmPanelSource({
+    resolve: () => ({
+      name: 'Ledger',
+      open: async (opening) => {
+        const panel = { closed: 0, lifted: 0, reposition: () => opening.placement() !== null, restack: () => { panel.lifted += 1 }, close: () => { panel.closed += 1 } }
+        opened.push({ opening, panel })
+        return panel
+      }
+    })
+  })
+  const base = Object.assign(new EventEmitter(), { getContentSize: () => [1200, room ? 800 : 500] })
+  const window = { window: base, chromeHeight: () => 104, overlays: { send: () => {} } }
+  const closes: number[] = []
+  const sent: Array<{ type?: string }> = []
+  const answers: string[] = []
+  const focused: number[] = []
+  const handler = createConfirmSheet(() => clock.at)({
+    window, services: {}, send: (message: { type?: string }) => { sent.push(message) }, close: () => { closes.push(clock.at) }, viewBounds: () => ({ bounds: SHEET, zoom: 1 }), focusView: () => { focused.push(clock.at) }
+  } as never)
+  const id = holdConfirmation(window as never, WITH_PANEL, (answer) => { answers.push(answer) })
+  const view = handler.show?.({ id }) as { body: { kind: string }, panel?: { name: string } } | undefined
+  return { handler, id, view, opened, closes, answers, focused, sent }
+}
+
+const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+
+beforeEach(() => { clock.at = 100_000 })
+afterEach(() => { setConfirmPanelSource(null) })
+
+describe('the sheet with an Account\'s panel in its body', () => {
+  it('hands the page the frame of the panel, and opens the panel only once the page reports where its box is', async () => {
+    const { handler, id, view, opened } = setup()
+    expect(view?.body.kind).toBe('integration')
+    expect(view?.panel?.name).toBe('Ledger')
+    expect(opened).toEqual([])
+    expect(handler.request(REPORT(id))).toBeUndefined()
+    await settle()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.opening.context).toEqual({ code: WITH_PANEL.code, facts: WITH_PANEL.facts, operationId: id })
+  })
+
+  it('draws the shell\'s own body, and opens nothing, when the window has no room for the full sheet', async () => {
+    const { handler, id, view, opened } = setup(false)
+    expect(view?.body.kind).toBe('shell')
+    expect(view?.panel).toBeUndefined()
+    handler.request(REPORT(id))
+    await settle()
+    expect(opened).toEqual([])
+  })
+
+  it('lifts the panel when the host puts the sheet back on top, and ends it when the sheet closes', async () => {
+    const { handler, id, opened } = setup()
+    handler.request(REPORT(id))
+    await settle()
+    handler.restacked?.()
+    expect(opened[0]?.panel.lifted).toBe(1)
+    handler.closed?.('request')
+    expect(opened[0]?.panel.closed).toBe(1)
+  })
+
+  it('ends the panel when the window goes', async () => {
+    const { handler, id, opened } = setup()
+    handler.request(REPORT(id))
+    await settle()
+    handler.disposed?.()
+    expect(opened[0]?.panel.closed).toBe(1)
+  })
+
+  it('answers a rejection from the panel and closes the sheet, and has no way to confirm', async () => {
+    const { handler, id, opened, closes, answers } = setup()
+    handler.request(REPORT(id))
+    await settle()
+    opened[0]?.opening.hooks.reject('no')
+    expect(answers).toEqual(['reject'])
+    expect(closes).toHaveLength(1)
+    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['chooseDevice', 'height', 'key', 'leave', 'reject'])
+  })
+
+  it('gives the keyboard to the sheet\'s own page when the person leaves the panel', async () => {
+    const { handler, id, opened, focused } = setup()
+    handler.request(REPORT(id))
+    await settle()
+    opened[0]?.opening.hooks.leave()
+    expect(focused).toHaveLength(1)
+  })
+
+  it('restarts the guard when a key is typed in the panel or it asks for a height', async () => {
+    const { handler, id, opened, answers } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    for (const hook of ['key', 'height'] as const) {
+      clock.at += GUARD_MS
+      opened[0]?.opening.hooks[hook](60)
+      handler.request({ type: 'press', id, button: 'reject' })
+      expect(answers).toEqual([])
+    }
+    clock.at += GUARD_MS
+    handler.request({ type: 'press', id, button: 'reject' })
+    expect(answers).toEqual(['reject'])
+  })
+})
+
+describe('the strip a panel asks for', () => {
+  it('is not drawn once the sheet waits for the Account, and is answered null', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    setConfirmationPhase(id, 'waiting')
+    expect(await opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] })).toBeNull()
+    expect(sent.some((message) => message.type === 'strip')).toBe(false)
+  })
+
+  it('ends unanswered when Confirm is pressed with it open', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    const answer = opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] })
+    expect(sent.some((message) => message.type === 'strip')).toBe(true)
+    clock.at += GUARD_MS
+    handler.request({ type: 'press', id, button: 'confirm' })
+    clock.at += MIN_SECOND_PRESS_MS
+    handler.request({ type: 'press', id, button: 'confirm' })
+    expect(await answer).toBeNull()
+    expect(sent.some((message) => message.type === 'strip-end')).toBe(true)
+  })
+})

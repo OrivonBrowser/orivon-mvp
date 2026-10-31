@@ -17,6 +17,8 @@ import { createStandardsService } from '../standards-service.js'
 
 const SITE = 'https://bisq.eth'
 const never = new AbortController().signal
+/** The cryptocurrencies the browser's own wallet answers, whose rows are on in every profile. */
+const BUILT_IN_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
 const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
 
 /** The two answers of the route hub that decide whether an origin is a routed app. */
@@ -194,17 +196,17 @@ describe('installing the standards', () => {
     integrations.change((entries) => setState(entries, ens, 'on'))
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
 
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
     integrations.seedBuiltIns([{ builtIn: true, id: 'builtin:test-xmr', type: 'crypto', key: 'XMR_0_1', name: 'Monero', installedAt: 0 }])
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(['XMR_0_1'])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...BUILT_IN_CRYPTOS, 'XMR_0_1'])
     integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
   })
 
   it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     expect(integrations.entries().some((row) => row.type === 'crypto' && row.key === 'PASSWORD_0_1' && row.state === 'on')).toBe(true)
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
     expect(standards.useRouter.hasProvider('PASSWORD_0_1', SITE)).toBe(false)
   })
 

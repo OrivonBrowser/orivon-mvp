@@ -61,6 +61,10 @@ export interface OverlayWindow extends WindowContext {
   close: () => void
   /** Makes a `never` overlay hold the keyboard from now until it closes, for one that shows a text box the person clicks into. Does nothing for one already taking focus. The host always supplies it; a test's fake window may leave it out. */
   takeFocus?: () => void
+  /** Gives the keyboard to this overlay's own page, whatever view holds it now: for a handler that placed a view of its own over it. Does nothing once it is closed. The host always supplies it; a test's fake window may leave it out. */
+  focusView?: () => void
+  /** Where this overlay's own view sits in the window, and its page's zoom factor; null when it has no view. For a handler that places a view of its own over it. The host always supplies it; a test's fake window may leave it out. */
+  viewBounds?: () => { readonly bounds: { readonly x: number, readonly y: number, readonly width: number, readonly height: number }, readonly zoom: number } | null
 }
 
 /** A key press seen by an overlay's own page before the page does. */
@@ -78,6 +82,8 @@ export interface OverlayHandler {
   focused?: () => void
   /** Runs after the host has repositioned this open overlay: a window resize, a chrome height change or HTML fullscreen that did not close it. */
   moved?: () => void
+  /** Runs each time the host has put this open overlay's view back on top of its layer, which it does whenever any overlay of the window is shown or joins: the place to lift a view of its own that must stay over the overlay (a panel an integration draws in a sheet's body). */
+  restacked?: () => void
   /** True while what is open must not be closed by a toggle (an unanswered question a button shares a name with): the toggle then does nothing. */
   holdsOnToggle?: () => boolean
   /** Runs once when the window is gone, whether or not the overlay was open: the place to drop a subscription to anything that outlives the window. */
