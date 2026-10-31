@@ -7,6 +7,7 @@ import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
+import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { clip, factsLine, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount } from './eth-known.js'
@@ -44,6 +45,8 @@ function transactionReading (tx: EthTransaction): EthReading {
   if (tx.data.length === 0) {
     return { kind: 'transfer', headline: `Send ${nativeAmount(tx.chainId, tx.value)} to ${shortAddress(to)}`, rows, warnings, ...chain }
   }
+  const swap = readThorchainRouterCall(to, tx.chainId, tx.value, tx.data)
+  if (swap !== null) return { ...swap, rows: [...swap.rows, feeRow(tx)], warnings: [...swap.warnings, ...warnings], ...chain }
   const call = readKnownCall(to, tx.chainId, tx.data)
   if (call !== null) {
     const extra: FactRow[] = tx.value > 0n ? [{ label: 'Also sends', value: nativeAmount(tx.chainId, tx.value) }] : []
