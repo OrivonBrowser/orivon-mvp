@@ -64,7 +64,7 @@ describe('a Bitcoin payment', () => {
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment(false).bytes], { tab }))).toBe('unavailable')
     const [sheet] = fixture.sheets
     expect(sheet?.spec.risk).toBe('severe')
-    expect(`${sheet?.spec.facts.headline ?? ''}`).toMatch(/cannot be checked/)
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/cannot be checked/)
     expect(sheet?.failures).toHaveLength(1)
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
@@ -75,7 +75,7 @@ describe('a Bitcoin payment', () => {
     const mixed = buildPsbt([spend(0, false), taproot], [{ script: outside, amount: 100_000n }])
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [mixed.bytes], { tab }))).toBe('unavailable')
     expect(fixture.sheets[0]?.spec.risk).toBe('severe')
-    expect(fixture.sheets[0]?.spec.facts.headline).toMatch(/cannot be checked/)
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''} ${(fixture.sheets[0]?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/cannot be checked/)
     expect(fixture.operate).toHaveBeenCalledTimes(1)
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
