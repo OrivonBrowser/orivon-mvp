@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
-import { ASK_EACH_TIME, ROUTED_SCHEMES, askEachTimeId, linkSchemesSource } from '../builtins/link-schemes.js'
+import { ASK_EACH_TIME, PAYMENT_SHEET_ID, PAYMENT_SHEET_NAME, ROUTED_SCHEMES, askEachTimeId, askEachTimeRow, linkSchemesSource } from '../builtins/link-schemes.js'
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
-import { chooseHandler } from '../link-scheme-rows.js'
+import { chooseHandler, forgetHandler } from '../link-scheme-rows.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 
@@ -21,26 +21,26 @@ const rows = (service: IntegrationsService, scheme: string): string[] => entries
 
 describe('the rows of asking each time', () => {
   it('has one for each scheme the browser routes', () => {
-    const described = linkSchemesSource(env())
-    expect(described.map((row) => row.key)).toEqual(ROUTED_SCHEMES)
-    expect(described.every((row) => row.id === askEachTimeId(row.key) && row.type === 'link-scheme' && row.name === ASK_EACH_TIME)).toBe(true)
-    expect(describeBuiltins(env()).filter((row) => row.type === 'link-scheme')).toHaveLength(ROUTED_SCHEMES.length)
+    const asking = linkSchemesSource(env()).filter((row) => row.id !== PAYMENT_SHEET_ID)
+    expect(asking.map((row) => row.key)).toEqual(ROUTED_SCHEMES)
+    expect(asking.every((row) => row.id === askEachTimeId(row.key) && row.type === 'link-scheme' && row.name === ASK_EACH_TIME)).toBe(true)
+    expect(describeBuiltins(env()).filter((row) => row.type === 'link-scheme')).toHaveLength(ROUTED_SCHEMES.length + 1)
   })
 
   it('gives each scheme an id of its own, spelling a plus or a dot as a hyphen', () => {
     expect(askEachTimeId('magnet')).toBe('builtin:ask-magnet')
     expect(askEachTimeId('web+app.x')).toBe('builtin:ask-web-app-x')
-    expect(new Set(linkSchemesSource(env()).map((row) => row.id)).size).toBe(ROUTED_SCHEMES.length)
+    expect(new Set(linkSchemesSource(env()).map((row) => row.id)).size).toBe(ROUTED_SCHEMES.length + 1)
   })
 
   it('adds a scheme the registry holds a row for, once', () => {
-    expect(linkSchemesSource(env({ linkSchemes: () => ['mailto', 'magnet'] })).map((row) => row.key)).toEqual([...ROUTED_SCHEMES, 'mailto'])
+    expect(linkSchemesSource(env({ linkSchemes: () => ['mailto', 'magnet'] })).filter((row) => row.id !== PAYMENT_SHEET_ID).map((row) => row.key)).toEqual([...ROUTED_SCHEMES, 'mailto'])
   })
 
-  it('is the active row of every scheme at the first start', () => {
+  it('is the active row of every scheme at the first start, except the one the browser takes itself', () => {
     const service = open(profile())
     start(service)
-    for (const scheme of ROUTED_SCHEMES) expect(rows(service, scheme)).toEqual([`${ASK_EACH_TIME}:on`])
+    for (const scheme of ROUTED_SCHEMES.filter((each) => each !== 'bitcoin')) expect(rows(service, scheme)).toEqual([`${ASK_EACH_TIME}:on`])
   })
 
   it('keeps an integration the person installs from becoming the app a link goes to by arriving', () => {
@@ -71,5 +71,32 @@ describe('the rows of asking each time', () => {
     const privateSession = open(dir, true)
     start(privateSession)
     expect(rows(privateSession, 'magnet')).toEqual([`${ASK_EACH_TIME}:on`])
+  })
+})
+
+describe('the payment sheet row of bitcoin: links', () => {
+  it('is the first row of the scheme and the active one at the first start, with asking each time one click away', () => {
+    const service = open(profile())
+    start(service)
+    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`])
+    expect(linkSchemesSource(env()).filter((row) => row.key === 'bitcoin').map((row) => row.id)).toEqual([PAYMENT_SHEET_ID, askEachTimeId('bitcoin')])
+  })
+
+  it('is idle while an app the person chose holds the scheme, and is the row the way back leads to', () => {
+    const service = open(profile())
+    start(service)
+    expect(service.change((entries) => chooseHandler(entries, { scheme: 'bitcoin', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
+    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:idle`, `${ASK_EACH_TIME}:idle`, 'torrent.example:on'])
+    expect(service.change((entries) => forgetHandler(entries, 'bitcoin')).ok).toBe(true)
+    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`])
+  })
+
+  it('leaves a profile that already holds Ask each time as the active row where it was', () => {
+    const dir = profile()
+    const earlier = open(dir)
+    earlier.seedBuiltIns([askEachTimeRow('bitcoin')])
+    const later = open(dir)
+    start(later)
+    expect(rows(later, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${PAYMENT_SHEET_NAME}:idle`])
   })
 })

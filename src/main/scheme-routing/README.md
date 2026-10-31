@@ -10,7 +10,8 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session) |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
-| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler` |
+| `builtin-handlers.ts` | The table from a built-in row's id to the handler that opens a link, and `activeBuiltinHandler`: the handler of the scheme's active row, when that row is a built-in with one |
+| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, and the hand-over to a built-in that holds the scheme |
 | `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
 | `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
@@ -18,7 +19,8 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 **What it depends on.** [`../sessions/external-links.ts`](../sessions/external-links.ts) (the gate's types and the scheme rules),
 [`../shell/`](../shell/) (`WindowRegistry`, the questions, `ShellServices`), [`../../broker/`](../../broker/) (types and origins),
 [`../registry.ts`](../registry.ts) (`publishSchemeHost`), and the registry of integrations: the type of its service and
-[`../integrations/link-scheme-rows.ts`](../integrations/link-scheme-rows.ts), which says what a row of a scheme means.
+[`../integrations/link-scheme-rows.ts`](../integrations/link-scheme-rows.ts), which says what a row of a scheme means, and
+[`../integrations/builtins/link-schemes.ts`](../integrations/builtins/link-schemes.ts) for the id of the built-in row that has a handler.
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 
@@ -40,6 +42,12 @@ earlier, and an app can lose its grant meanwhile.
 **One or two apps are buttons, more are a list.** The panel's row holds four buttons, so with more than two candidates the question
 is a single-choice list ([`../shell/external-link-prompt.ts`](../shell/external-link-prompt.ts)) with the system's app selected,
 and the box that makes the pick the default stays. The list holds seven apps. *Provisional*: see the ADR.
+
+**A built-in row can take a link instead of an app.** The payment sheet is the first built-in row of `bitcoin:`
+([ADR-TBD](../../../docs/decisions/ADR-TBD-a-bitcoin-link-opens-the-built-in-payment-sheet.md)). The gate asks `LinkRouting.builtIn`
+before it asks which app should open the link; the answer is no while an app is chosen, so a chosen app keeps its link, and no
+while the active row is Ask each time or has no handler. The handler is given the tab and the page's origin, and is told nothing
+else about the link than its text, which it reads with the same grammar the gate used.
 
 **A choice is a row, and taking it back is going to the built-in.** `SchemeChoices` keeps the calls the site deletion, the site
 archive, the permissions list and the grant watch were written against; each reads or changes the scheme's exclusive key in the
