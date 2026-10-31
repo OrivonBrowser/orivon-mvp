@@ -28,8 +28,8 @@ export interface VaultAccountRef {
 
 export interface PasswordsProviderOptions {
   readonly env: BuiltinEnvironment
-  /** The vault Accounts to ask now, in the order their logins are listed. Read at each call. */
-  readonly accounts: () => readonly VaultAccountRef[]
+  /** The vault Accounts to ask now, in the order their logins are listed. Read at each call; an installed Account has to be asked which accounts it holds. */
+  readonly accounts: () => Promise<readonly VaultAccountRef[]>
 }
 
 /** How long one vault Account may take to list: a slow one adds nothing, and the others are still listed. */
@@ -57,15 +57,15 @@ export function createPasswordsProvider ({ env, accounts }: PasswordsProviderOpt
   }
 
   /** The Account a call names, or a denial: an unknown handle is refused like one that cannot answer. */
-  function named (handle: string): VaultAccountRef {
-    const ref = accounts().find((candidate) => accountHandle(candidate) === handle)
+  async function named (handle: string): Promise<VaultAccountRef> {
+    const ref = (await accounts()).find((candidate) => accountHandle(candidate) === handle)
     if (ref === undefined) throw fail('denied', DENIED)
     return ref
   }
 
   /** The answer of the Account a call names; its failure is the call's denial, since a provider after this one must not be asked. */
   async function answerFrom<K extends EntryOperation['op']> (handle: string, operation: Extract<EntryOperation, { op: K }>): Promise<EntryAnswers[K]> {
-    const reply = await ask(named(handle), operation)
+    const reply = await ask(await named(handle), operation)
     if (reply === undefined) throw fail('denied', DENIED)
     return reply
   }
@@ -92,7 +92,7 @@ export function createPasswordsProvider ({ env, accounts }: PasswordsProviderOpt
       switch (fn) {
         case 'listForSite': {
           if (!isStorableOrigin(text(0))) throw fail('invalid', 'the origin is not a web address')
-          const logins = await Promise.all(accounts().map(async (ref) => await listed(ref, text(0))))
+          const logins = await Promise.all((await accounts()).map(async (ref) => await listed(ref, text(0))))
           return logins.flat().slice(0, MAX_LISTED)
         }
         case 'reveal': return await answerFrom(text(0), { op: 'reveal', origin: text(1), id: text(2) })

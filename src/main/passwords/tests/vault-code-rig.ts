@@ -37,7 +37,7 @@ export function vaultCodeRig (state: VaultState = 'ready', log: (message: string
   const vault = memoryVault(state)
   const refs: VaultAccountRef[] = [builtInRef(vault)]
   const env: BuiltinEnvironment = { now: Date.now, partiesOf: (context) => standards.router.partiesOf(context), routedApp: () => false }
-  standards.providers.add(createPasswordsProvider({ env, accounts: () => refs }))
+  standards.providers.add(createPasswordsProvider({ env, accounts: async () => refs }))
   return {
     standards,
     vault,

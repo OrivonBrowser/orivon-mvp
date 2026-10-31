@@ -74,7 +74,8 @@ function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
   return entry?.type === 'account' && entry.origin !== undefined && panel !== undefined ? { kind: 'integration', origin: entry.origin, path: panel } : { kind: 'shell' }
 }
 
-const refusalWords = (reason: AccountRefusal): string => `The account could not complete this request (${reason}).`
+const refusalWords = (reason: AccountRefusal): string =>
+  reason === 'bad-signature' ? 'Your account returned a signature that does not match its key.' : `The account could not complete this request (${reason}).`
 
 interface Work<T> {
   readonly session: Session
@@ -164,7 +165,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     place,
     entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: facts.headline },
     act: async () => {
-      const result = await session.account.accountOperate(session.address.accountId, request)
+      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result.signature } : result
     }
   })
@@ -185,7 +186,7 @@ export async function confirmAndCipher (deps: SignFlowDeps, job: CipherJob): Pro
     place,
     entry: { kind: 'cipher', operation: request.direction, scheme: request.scheme, path: request.path },
     act: async () => {
-      const result = await session.account.accountCipher(session.address.accountId, request)
+      const result = await session.account.accountCipher(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result } : result
     }
   })

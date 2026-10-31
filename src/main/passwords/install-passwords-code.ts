@@ -7,6 +7,7 @@ import type { BuiltinEnvironment } from '../standards/builtin-providers/environm
 import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
 import { createPasswordsProvider } from './passwords-provider.js'
 import type { VaultAccountRef } from './passwords-provider.js'
+import { installedAccountsOf } from '../wallet/installed-accounts.js'
 import { createVaultAccount, VAULT_ACCOUNT_ID, VAULT_SCHEME } from './vault-account.js'
 import type { PasswordVault } from './vault.js'
 
@@ -17,7 +18,8 @@ export function installPasswordsCode (ctx: SubsystemContext, vault: PasswordVaul
   const env: BuiltinEnvironment = { now, partiesOf: (context) => standards.router.partiesOf(context), routedApp: () => false }
   const account = createVaultAccount(vault)
   const builtIn: VaultAccountRef = { entryId: VAULT_ENTRY_ID, accountId: VAULT_ACCOUNT_ID, name: VAULT_ACCOUNT_NAME, scheme: VAULT_SCHEME, provider: account }
-  // Only the built-in vault is asked here; an installed vault Account joins this list when the wallet service lists the Accounts of the registry.
   const switchedOn = (): boolean => ctx.integrations?.entries().some((row) => row.id === VAULT_ENTRY_ID && row.state === 'on') === true
-  standards.providers.add(createPasswordsProvider({ env, accounts: () => switchedOn() ? [builtIn] : [] }))
+  // The built-in vault first, then the installed Accounts that hold logins, in the person's order; each is asked alone for what it holds.
+  const installed = installedAccountsOf(ctx)
+  standards.providers.add(createPasswordsProvider({ env, accounts: async () => [...(switchedOn() ? [builtIn] : []), ...await installed.vaults()] }))
 }

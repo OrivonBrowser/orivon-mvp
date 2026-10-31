@@ -8,7 +8,7 @@ Account can do is the contract's `AccountDescriptor` (`descriptor.ts` adds the c
 written in the one path grammar of `key-list.ts`, which every reader of a derivation path uses. `compatibility.ts`
 says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
 derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
-`compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
+`compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, `verify-signature.ts` checks a signature against the public key an Account first gave for a path (which payload types the browser can recompute the digest of, and which it refuses), `account-label.ts` makes a label an Account chose for an account safe to show, and
 `sign-payloads/index.ts` is the one list of payload types an Account signs, and `sign-payloads/handlers.ts` is the map from each type to the handler the signer process signs through (`digest.ts` signs 32 bytes nobody decoded, and refuses every path a built-in list serves). [`nostr/`](nostr/README.md) is the Nostr coin: the
 Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
 Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
