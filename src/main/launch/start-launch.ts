@@ -36,8 +36,8 @@ export interface Runtime {
   readonly inherit: readonly string[]
 }
 
-/** Where the data is, and whether the sandbox is on: what a peer must be told the way this process was. Nothing else on the command line is passed on (a debugger's port would collide). */
-const INHERITED_SWITCHES = ['--user-data-dir=', '--no-sandbox']
+/** Where the data is, whether the sandbox is on and which keyring backend seals secrets: what a peer must be told the way this process was. Nothing else on the command line is passed on (a debugger's port would collide). */
+const INHERITED_SWITCHES = ['--user-data-dir=', '--no-sandbox', '--password-store=']
 
 type LaunchApp = Pick<App, 'getPath' | 'setPath' | 'exit' | 'requestSingleInstanceLock' | 'releaseSingleInstanceLock' | 'isPackaged' | 'getAppPath' | 'commandLine' | 'setName' | 'setDesktopName'>
 
@@ -123,7 +123,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
       // reaches the lock in the moment before this release is handed to a process that does not listen, and is lost.
       app.releaseSingleInstanceLock()
       const sessionDir = createPrivateDir(dir, home, tmp)
-      launched = { kind: 'private', home, dir: sessionDir }
+      launched = { kind: 'private', home, dir: sessionDir, keystore: join(dir, 'wallet', 'keystore.json') }
       copyPrivateIntegrations(dir, sessionDir)
       extensionsFrom = dir
       dir = sessionDir

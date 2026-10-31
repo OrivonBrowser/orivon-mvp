@@ -3,12 +3,13 @@
 **What lives here.** A real chain for a spec to talk to, started from a Docker image and stopped when the spec ends, so
 a transaction a spec signs is mined, answered a receipt and spent, which a table of canned answers
 ([`eth-rpc-fixture.ts`](../eth-rpc-fixture.ts)) cannot show. A spec that needs one asks for it here and skips, naming
-the reason, when it cannot have it. A mock that runs in the spec's own process, such as the THORNode one, is no devnet and is not opt-in.
+the reason, when it cannot have it. A mock that runs in the spec's own process, such as the THORNode or the Boltz one, is no devnet and is not opt-in.
 
 | File | What it starts |
 |---|---|
 | [`anvil.ts`](anvil.ts) | Foundry's `anvil`: one Ethereum node on `127.0.0.1`, chain id 31337, ten funded accounts, every transaction mined at once. `startAnvil({ forkUrl })` forks a live chain instead, for a spec that needs a contract that is deployed there |
 | [`bitcoind-esplora.ts`](bitcoind-esplora.ts) | A Bitcoin regtest node with the Esplora explorer's REST API on `127.0.0.1` (Blockstream's all-in-one image; `ORIVON_ESPLORA_IMAGE` names another): `mine`, `fund` and the node's `cli` |
+| [`boltz-mock.ts`](boltz-mock.ts) | A Boltz API on loopback that answers the three routes the Boltz node asks (the submarine pair, the making of a swap, a swap's status) with a well formed swap and nothing more; it records every request with its body and can refuse swaps or be down. A mock in the process of the spec: no Docker, not opt-in |
 | [`thorchain-mock.ts`](thorchain-mock.ts) | A THORNode on loopback that prices a swap by a fixed rate and answers the three routes the THORChain node asks (`quote/swap`, `inbound_addresses`, `tx/status`); it records every request and can halt a chain or be down. A mock in the process of the spec: no Docker, not opt-in |
 
 **What it depends on.** The `docker` command and Docker's daemon; `viem` for a spec that signs. Nothing from `src/`. A mock that runs in the spec's own process needs only `node:http`.

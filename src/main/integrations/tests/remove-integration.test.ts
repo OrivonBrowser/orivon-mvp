@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
@@ -181,6 +182,21 @@ describe('the site\'s files held for its integrations', () => {
     expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: true })
     expect(existsSync(bundleDirectory(made))).toBe(false)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+  })
+})
+
+describe('a widget', () => {
+  it('is removed with its row alone: it holds no grant and no files of its own', async () => {
+    const made = await installed('search')
+    const widget = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget, installedAt: 5 })).ok).toBe(true)
+    const kept = existsSync(bundleDirectory(made))
+    const endHost = vi.fn(async () => {})
+    expect(await removeIntegration(depsOf(made, endHost), `${ORIGIN}#widget:weather`)).toEqual({ ok: true, bundleReleased: false })
+    expect(endHost).not.toHaveBeenCalled()
+    expect(made.integrations.entries().some((entry) => entry.widget !== undefined)).toBe(false)
+    expect(made.integrations.entries().some((entry) => entry.id === SEARCH)).toBe(true)
+    expect(existsSync(bundleDirectory(made))).toBe(kept)
   })
 })
 

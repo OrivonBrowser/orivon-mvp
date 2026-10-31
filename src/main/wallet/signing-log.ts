@@ -1,0 +1,149 @@
+// The record that a key was used: when, by whom, for what, and with which outcome, in <userData>/wallet/signing-log.jsonl.
+// A line is built field by field from what is handed in, so a payload, an entropy or a text that rides along is not kept.
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { SIGNING_OUTCOMES } from '../../wallet/signing-log-entry.js'
+import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
+
+export const SIGNING_LOG_FILE = 'signing-log.jsonl'
+export const MAX_LOG_LINES = 10_000
+/** The file may pass `maxLines` by this many before it is cut back, so a rewrite is not made for every signature. */
+export const ROTATE_EVERY = 100
+
+const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
+const PRINTABLE = /^[!-~]+$/
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+const MAX_HEADLINE = 200
+const MAX_NAME = 256
+const MAX_PATH = 256
+const DIRECTIONS: readonly string[] = ['encrypt', 'decrypt']
+
+export interface SigningLogOptions {
+  /** `<userData>/wallet`. Left out, the log is kept in memory and nothing is written: a private runtime. */
+  readonly dir?: string
+  readonly maxLines?: number
+  readonly rotateEvery?: number
+  readonly log?: (message: string) => void
+}
+
+const text = (value: unknown, limit: number): value is string => typeof value === 'string' && value !== '' && value.length <= limit && !HIDDEN.test(value)
+
+/** The line this entry becomes, or the name of the field that made it unfit. */
+function cleaned (entry: SigningLogEntry): SigningLogEntry | string {
+  if (typeof entry.at !== 'number' || !Number.isFinite(entry.at) || entry.at < 0) return 'at'
+  if (!text(entry.principal, 512)) return 'principal'
+  if (!text(entry.accountEntryId, MAX_NAME)) return 'accountEntryId'
+  if (!text(entry.accountId, 64)) return 'accountId'
+  if (entry.kind !== 'sign' && entry.kind !== 'cipher') return 'kind'
+  if (typeof entry.operation !== 'string' || (entry.kind === 'cipher' ? !DIRECTIONS.includes(entry.operation) : !/^[a-z0-9][a-z0-9-]{0,63}$/.test(entry.operation))) return 'operation'
+  if (typeof entry.scheme !== 'string' || !WORD.test(entry.scheme)) return 'scheme'
+  if (typeof entry.path !== 'string' || entry.path.length > MAX_PATH || !PRINTABLE.test(entry.path)) return 'path'
+  if (!(SIGNING_OUTCOMES as readonly string[]).includes(entry.outcome)) return 'outcome'
+  const headline = entry.kind === 'sign' && typeof entry.headline === 'string' ? entry.headline.replace(UNSAFE_TEXT, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_HEADLINE).trim() : ''
+  return {
+    at: entry.at, principal: entry.principal, accountEntryId: entry.accountEntryId, accountId: entry.accountId, kind: entry.kind,
+    operation: entry.operation, scheme: entry.scheme, path: entry.path, outcome: entry.outcome, ...(headline === '' ? {} : { headline })
+  }
+}
+
+function parsed (line: string): SigningLogEntry | undefined {
+  try {
+    const value: unknown = JSON.parse(line)
+    if (typeof value !== 'object' || value === null) return undefined
+    const result = cleaned(value as SigningLogEntry)
+    return typeof result === 'string' ? undefined : result
+  } catch {
+    return undefined
+  }
+}
+
+export class SigningLog {
+  readonly #path: string | undefined
+  readonly #dir: string | undefined
+  readonly #max: number
+  readonly #slack: number
+  readonly #memory: SigningLogEntry[] = []
+  readonly #warn: (message: string) => void
+  #count: number | undefined
+  #needsNewline = false
+
+  constructor (options: SigningLogOptions) {
+    this.#dir = options.dir
+    this.#path = options.dir === undefined ? undefined : join(options.dir, SIGNING_LOG_FILE)
+    this.#max = options.maxLines ?? MAX_LOG_LINES
+    this.#slack = options.rotateEvery ?? ROTATE_EVERY
+    this.#warn = options.log ?? ((message) => { console.warn(message) })
+  }
+
+  /** Whether lines reach a file. */
+  get persisted (): boolean {
+    return this.#path !== undefined
+  }
+
+  /** Keeps a line for `entry`; false when it is not a line this log keeps, or the file refused it. */
+  append (entry: SigningLogEntry): boolean {
+    const line = cleaned(entry)
+    if (typeof line === 'string') {
+      this.#warn(`[wallet] a signing-log line was refused: ${line} is not fit to keep`)
+      return false
+    }
+    if (this.#path === undefined || this.#dir === undefined) {
+      this.#memory.push(line)
+      if (this.#memory.length > this.#max) this.#memory.splice(0, this.#memory.length - this.#max)
+      return true
+    }
+    try {
+      this.#open(this.#path, this.#dir)
+      appendFileSync(this.#path, `${this.#needsNewline ? '\n' : ''}${JSON.stringify(line)}\n`, { mode: 0o600 })
+      this.#needsNewline = false
+      this.#count = (this.#count ?? 0) + 1
+    } catch (error) {
+      this.#warn(`[wallet] a signing-log line could not be written: ${String(error)}`)
+      return false
+    }
+    if ((this.#count ?? 0) >= this.#max + this.#slack) this.#rotate(this.#path)
+    return true
+  }
+
+  /** The newest lines first, at most `limit`. A line that cannot be read is skipped. */
+  recent (limit = this.#max): readonly SigningLogEntry[] {
+    if (this.#path === undefined) return this.#memory.slice(-limit).reverse()
+    return this.#lines(this.#path).flatMap((line) => parsed(line) ?? []).slice(-limit).reverse()
+  }
+
+  /** Makes the folder and learns what the file already holds, once. */
+  #open (path: string, dir: string): void {
+    if (this.#count !== undefined) return
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    let existing = ''
+    try {
+      existing = readFileSync(path, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    if (existing === '') writeFileSync(path, '', { mode: 0o600, flag: 'a' })
+    this.#count = existing.split('\n').filter((line) => line !== '').length
+    this.#needsNewline = existing !== '' && !existing.endsWith('\n')
+  }
+
+  #lines (path: string): string[] {
+    try {
+      return readFileSync(path, 'utf8').split('\n').filter((line) => line !== '')
+    } catch {
+      return []
+    }
+  }
+
+  /** Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. */
+  #rotate (path: string): void {
+    try {
+      const kept = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '').slice(-this.#max)
+      writeFileAtomic(path, `${kept.join('\n')}\n`, 0o600)
+      this.#count = kept.length
+    } catch (error) {
+      this.#warn(`[wallet] the signing log could not be cut back and is left as it is: ${String(error)}`)
+    }
+  }
+}

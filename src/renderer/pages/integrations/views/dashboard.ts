@@ -15,7 +15,7 @@ export function choiceWords (row: Pick<IntegrationRow, 'builtIn' | 'name' | 'sit
 
 /** The rows that can be the dashboard, built-in first, then in the person's order. */
 export function choicesOf (rows: readonly IntegrationRow[]): readonly IntegrationRow[] {
-  return rows.filter((row) => row.type === 'dashboard').sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.order - b.order)
+  return rows.filter((row) => row.type === 'dashboard' && row.widget !== true).sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.order - b.order)
 }
 
 export function dashboardChoice (ctx: PageContext): HTMLElement | null {

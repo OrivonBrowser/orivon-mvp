@@ -5,7 +5,8 @@
 // integrations a site added, which its Delete takes away. Plain TypeScript, no Electron.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
-import { privateWindow, typeWords } from './install-refusals.js'
+import { isWidgetKey } from '../../integrations/registry-model.js'
+import { WIDGET_WORDS, privateWindow, typeWords } from './install-refusals.js'
 import type { InstallRunRequest, InstallRunResult } from './install-runner.js'
 import type { IntegrationsService } from './integrations-service.js'
 
@@ -62,7 +63,7 @@ export function providedBy (integrations: Pick<IntegrationsService, 'entries' | 
   for (const entry of integrations.entries()) {
     if (entry.builtIn || entry.origin !== origin || seen.has(entry.id)) continue
     seen.add(entry.id)
-    provided.push({ id: entry.id, name: entry.name, typeWords: typeWords(entry.type) })
+    provided.push({ id: entry.id, name: entry.name, typeWords: entry.widget === undefined ? typeWords(entry.type) : WIDGET_WORDS })
   }
   return provided
 }
@@ -89,6 +90,8 @@ export interface InstallEntryPoints {
 export interface InstallEntryDeps {
   readonly install: { readonly install: (request: InstallRunRequest) => Promise<InstallRunResult> }
   readonly integrations: Pick<IntegrationsService, 'privateSession'>
+  /** Adds the widgets of a site, which are not declarations: an id that names one (`widget:<id>`) is theirs. */
+  readonly widgets?: { readonly add: (origin: string, rowId: string, caller?: DialogCaller) => Promise<AddOneReply> }
 }
 
 const FAILED_WORDS = 'Orivon could not add it.'
@@ -117,6 +120,7 @@ export function createInstallEntryPoints (deps: InstallEntryDeps): InstallEntryP
     },
     async addOne (origin, id, caller) {
       if (deps.integrations.privateSession) return { outcome: 'refused', words: privateWindow().words }
+      if (isWidgetKey(id)) return deps.widgets === undefined ? { outcome: 'refused', words: FAILED_WORDS } : await deps.widgets.add(origin, id, caller)
       const result = await run({ hintedUrl: `${origin}/`, ids: [id], ...(caller === undefined ? {} : { caller }) })
       if (result === undefined) return { outcome: 'refused', words: FAILED_WORDS }
       if (result.outcome === 'refused') return { outcome: 'refused', words: wordsOf(result) }

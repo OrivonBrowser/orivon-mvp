@@ -5,6 +5,7 @@
 
 import type { StandardModule } from '../module-format.js'
 import { createStandardRegistry, type StandardRegistry } from '../registry.js'
+import boltzNet from './boltz-net-0-1.json'
 import btc from './btc-0-1.json'
 import btcNet from './btc-net-0-1.json'
 import btcPrice from './btc-price-0-1.json'
@@ -21,15 +22,17 @@ import password from './password-0-1.json'
 import swarm from './swarm-0-1.json'
 import thornodeNet from './thornode-net-0-1.json'
 import web3Score from './web3-score-0-1.json'
+import widgets from './widgets-0-1.json'
 
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, integrationList
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
+  BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
   BTC_0_1: '9e979c7363dacd395a64ae4234bb63fb6757c7c5f5a260bcb93f03072fb200e4',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',
   BTC_PRICE_0_1: '96722ff59a2982ed90590e3a6c3815c4a392b05d3fa45ab1fda4b4b9de5f740b',
@@ -45,7 +48,8 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   SWARM_0_1: '9d188c5d16d02cf360ab14f36eda4a1a95bd807e4e81af65bb5801ef1078de20',
   THORNODE_NET_0_1: 'b62094ad887be2521b966949879d22a14bc2ab2a3faaec5f2bfcfceee323dfd4',
-  WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f'
+  WEB3_SCORE_0_1: 'c03a756772eaaf1b0894bb95a6bc2b63e3de4be91f3c6264005e3e25b8260f9f',
+  WIDGETS_0_1: '134267e2123e879cd71798d5ec79b5bb5f658a86155d52152ac240a7fa325aed'
 }
 
 /** A registry holding the official modules; throws when one does not validate. */

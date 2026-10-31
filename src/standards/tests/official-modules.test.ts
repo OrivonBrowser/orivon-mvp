@@ -207,6 +207,53 @@ describe('THORNODE_NET_0_1', () => {
   })
 })
 
+describe('BOLTZ_NET_0_1', () => {
+  const key = '02' + '11'.repeat(32)
+  const swap = { invoice: 'lnbc1p', refundPublicKey: key, pairHash: 'ab'.repeat(32) }
+  const check = (fn: string, args: unknown[]) => registry.checkCall('BOLTZ_NET_0_1', fn, args).ok
+  const leaf = { version: 192, output: 'a914' + '00'.repeat(20) + '88ac' }
+
+  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and no group is a page\'s', () => {
+    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(true)
+    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(true)
+  })
+
+  it('keeps the fees, the making of a swap and its status apart, the one that puts data on a network a write', () => {
+    expect([...registry.groupsFor('BOLTZ_NET_0_1')].sort()).toEqual(['quote', 'status', 'swap'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['quote'])]).toEqual(['pairs'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['swap'])]).toEqual(['createSubmarine'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['status'])]).toEqual(['swapStatus'])
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'quote')).toBe(2)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'swap')).toBe(4)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'status')).toBe(2)
+  })
+
+  it('takes the fees of the pair with nothing, a swap of exactly an invoice, a key and a hash, and a status of an id', () => {
+    expect(check('pairs', [])).toBe(true)
+    expect(check('pairs', [{ amount: '1' }])).toBe(false)
+    expect(check('createSubmarine', [swap])).toBe(true)
+    expect(check('createSubmarine', [{ ...swap, referralId: 'x' }])).toBe(false)
+    expect(check('createSubmarine', [{ invoice: 'lnbc1p', refundPublicKey: key }])).toBe(false)
+    expect(check('createSubmarine', [{ ...swap, invoice: 'l'.repeat(4097) }])).toBe(false)
+    expect(check('swapStatus', ['abcdefghijkl'])).toBe(true)
+    expect(check('swapStatus', ['a'.repeat(33)])).toBe(false)
+    expect(check('swapStatus', [])).toBe(false)
+  })
+
+  it('holds an amount as a whole number of satoshis, and a status as a swap or nothing', () => {
+    const pairs = { hash: 'ab'.repeat(32), minimalSats: 25_000, maximalSats: 25_000_000, feeMilliPercent: 100, minerFeeSats: 462 }
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', pairs).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', { ...pairs, feeMilliPercent: 0.1 }).ok).toBe(false)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', { ...pairs, minerFeeSats: '462' }).ok).toBe(false)
+    const created = { id: 'abcdefghijkl', bip21: 'bitcoin:bc1p' + 'q'.repeat(50) + '?amount=0.001', address: 'bc1p' + 'q'.repeat(50), swapTree: { claimLeaf: leaf, refundLeaf: leaf }, claimPublicKey: key, timeoutBlockHeight: 900_144, expectedAmount: 100_462 }
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'createSubmarine', created).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'createSubmarine', { ...created, expectedAmount: 0.001 }).ok).toBe(false)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', null).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', { status: 'invoice.paid' }).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', {}).ok).toBe(false)
+  })
+})
+
 describe('IPFS_0_1', () => {
   it('takes a file of 1 MiB to add, with the name left out, and no more', () => {
     expect(registry.checkCall('IPFS_0_1', 'add', [new Uint8Array(1_048_576)]).ok).toBe(true)

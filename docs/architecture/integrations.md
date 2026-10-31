@@ -112,15 +112,23 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard`, `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
-| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search` |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
 and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
 leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
 installed row.
+
+A widget a site offers is a row of the `dashboard` type keyed `widget:<id>`, with the id `<origin>#widget:<id>` and the widget as the
+site declared it when the person added it. It has no declaration, no principal and no files: it is a page of the site that runs as
+that site, so adding one asks a single low-risk question ('Show Weather from https://weather.eth on your new tab?') and grants nothing. The
+group is additive and its own, so a widget never becomes the active dashboard. A dashboard learns of the widgets through
+`WIDGETS_0_1`, which the browser answers itself, and places them in its own page: each is a view of the window laid over the
+dashboard's tab, kept inside the area the tab fills and below the browser's own panels. A private window shows only a widget the
+person let in there.
 
 A link scheme is keyed by the scheme, and its built-in row is 'Ask each time', active while no app is chosen: a link then
 asks which app should open it. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row

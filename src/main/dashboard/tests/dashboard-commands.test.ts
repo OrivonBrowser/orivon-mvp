@@ -4,6 +4,7 @@ import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { dashboardCommands, dashboardQuestion, INTEGRATION_LIST_CODE } from '../dashboard-commands.js'
 import { builtinRow, installedRow, SITE } from './dashboard-fixtures.js'
+import { widgetRow } from './widget-fixtures.js'
 
 const plan = (granted: boolean, known = true): CodeGrantPlan => ({
   origin: SITE,
@@ -11,8 +12,8 @@ const plan = (granted: boolean, known = true): CodeGrantPlan => ({
   unasked: !granted
 })
 
-function rig (options: { granted?: boolean, known?: boolean, answer?: number, turnedOff?: boolean, privateSession?: boolean } = {}) {
-  let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
+function rig (options: { granted?: boolean, known?: boolean, answer?: number, turnedOff?: boolean, privateSession?: boolean, extra?: readonly IntegrationEntry[] } = {}) {
+  let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' }), ...(options.extra ?? [])]
   const grant = vi.fn()
   const ask = vi.fn(async () => ({ response: options.answer ?? 1, checkboxChecked: false }))
   const settled = vi.fn(async () => {})
@@ -93,6 +94,14 @@ describe('choosing the dashboard', () => {
     const unknown = rig({ known: false })
     expect(await unknown.commands.use(DASH, CALLER)).toEqual({ ok: false, reason: 'unavailable' })
     expect(unknown.state()[0]).toBe('builtin:newtab:on')
+  })
+
+  it('never takes a widget for a dashboard', async () => {
+    const widget = widgetRow()
+    const { commands, ask, grant } = rig({ extra: [widget] })
+    expect(await commands.use({ id: widget.id, key: widget.key }, CALLER)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(ask).not.toHaveBeenCalled()
+    expect(grant).not.toHaveBeenCalled()
   })
 
   it('asks the dashboard to try again', () => {

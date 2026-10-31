@@ -1,12 +1,12 @@
 // Every change to the registry. Each takes the entries and answers the entries after the change, or why the change
 // is refused; nothing here writes a file or reads the clock. A row is addressed by its id and its key.
 
-import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, keysOf, scopeOfKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, scopeOfKey, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 
 export type RegistryRefusal =
@@ -62,6 +62,13 @@ export interface NewInstalled {
 
 export type NewEntry = NewBuiltIn | NewInstalled
 
+/** A widget the person added from the site at `origin`, pinned as the site declared it. */
+export interface NewWidgetRow {
+  readonly origin: string
+  readonly widget: IntegrationWidget
+  readonly installedAt: number
+}
+
 /** An extension the person installed. It is its own principal and no site offered it, so it has an id and nothing to pin: a row of the Extension type, on until the person turns it off. */
 export interface NewExtensionRow {
   /** The 32-letter id Chromium derives from the extension's key. */
@@ -80,10 +87,12 @@ const MAX_KEY_LENGTH = 128
 const done = (entries: readonly IntegrationEntry[]): RegistryEdit => ({ ok: true, entries })
 const refuse = (reason: RegistryRefusal): { readonly ok: false, readonly reason: RegistryRefusal } => ({ ok: false, reason })
 
+const WIDGET_KEY = /^widget:[a-z][a-z0-9-]*$/
+
 function isValidKey (type: IntegrationType, key: string): boolean {
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) return false
   switch (KEY_KIND_BY_TYPE[type]) {
-    case 'type': return key === type
+    case 'type': return key === type || (type === 'dashboard' && WIDGET_KEY.test(key))
     case 'scope': return key === BROWSER_SCOPE || isolationKeyFromUrl(key) === key
     case 'code': return parseStandardCode(key) !== null
     default: return true
@@ -212,7 +221,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   if (typeof identity === 'string') return refuse(identity)
   const members = entriesOf(entries, type, input.key)
   if (entries.some((entry) => entry.id === identity.id && (entry.key === input.key || entry.type !== type))) return refuse('duplicate')
-  const group = GROUP_BY_TYPE[type]
+  const group = groupOf(type, input.key)
   const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
   const row: IntegrationEntry = {
     ...identity,
@@ -229,6 +238,20 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     return done(placeList(entries, type, list))
   }
   return done(commit(entries, type, input.key, [...members, row]))
+}
+
+/**
+ * Adds a widget as a row of the dashboard type under the key `widget:<id>`, on. Its group is additive, so it never
+ * replaces the dashboard a new tab opens, and its id (`<origin>#widget:<id>`) is outside the space declarations use.
+ */
+export function addWidget (entries: readonly IntegrationEntry[], input: NewWidgetRow): RegistryEdit {
+  const { origin, widget } = input
+  const key = widgetKey(widget.id)
+  if (origin.includes('#') || isolationKeyFromUrl(origin) !== origin || !isValidKey('dashboard', key) || widget.name.length === 0 || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
+  const id = `${origin}#${key}`
+  if (entries.some((entry) => entry.id === id)) return refuse('duplicate')
+  const row: IntegrationEntry = { id, type: 'dashboard', key, origin, builtIn: false, name: widget.name, scope: BROWSER_SCOPE, state: 'on', order: 0, widget, installedAt: input.installedAt }
+  return done(commit(entries, 'dashboard', key, [row]))
 }
 
 /** The key of every extension row: the Extension type keeps one list. */
@@ -291,7 +314,7 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
   if (row.placeholder === true) return refuse('not-switchable')
-  const group = GROUP_BY_TYPE[row.type]
+  const group = groupOf(row.type, row.key)
   if (!STATES_BY_GROUP[group].includes(state)) return refuse('wrong-state')
   const rows = entriesOf(entries, row.type, row.key).map((member) => {
     if (member.id === row.id) return member.state === state ? member : { ...member, state }
@@ -324,7 +347,7 @@ export function makeDefault (entries: readonly IntegrationEntry[], ref: EntryRef
 export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryRef): RegistryReplacement {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
-  if (GROUP_BY_TYPE[row.type] !== 'exclusive') return refuse('not-switchable')
+  if (groupOf(row.type, row.key) !== 'exclusive') return refuse('not-switchable')
   const members = entriesOf(entries, row.type, row.key)
   const replaced = members.find((member) => member.state === 'on' && member.id !== row.id)
   const rows = members.map((member) => {
@@ -340,7 +363,7 @@ export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryR
  * back on, above every installed row. An additive group has nothing to go back to.
  */
 export function backToBuiltIn (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): RegistryEdit {
-  const group = GROUP_BY_TYPE[type]
+  const group = groupOf(type, key)
   if (group === 'additive') return refuse('not-switchable')
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
@@ -358,7 +381,7 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
 
 function withoutRow (entries: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
   const rest = entriesOf(entries, row.type, row.key).filter((member) => member.id !== row.id)
-  const builtIn = GROUP_BY_TYPE[row.type] === 'exclusive' && row.state === 'on'
+  const builtIn = groupOf(row.type, row.key) === 'exclusive' && row.state === 'on'
     ? rest.find((member) => member.builtIn && member.state === 'idle')
     : undefined
   return commit(entries, row.type, row.key, rest.map((member) => member === builtIn ? { ...member, state: 'on' as const } : member))
