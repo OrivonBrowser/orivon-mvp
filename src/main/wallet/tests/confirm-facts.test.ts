@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { factsFromLine, UNREADABLE_FACTS, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -65,6 +65,28 @@ describe('warnings of the screening', () => {
   it('change nothing when there are none', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withWarnings(facts, [])).toBe(facts)
+  })
+})
+
+describe('notes that came with the request', () => {
+  const note = { label: 'The link says', value: 'Order 1042' }
+
+  it('follow the rows the decoder read and are drawn as the request\'s own, whatever label they carry', () => {
+    const facts = withNotes({ headline: 'h', rows: [{ label: 'Fee', value: '1 sat' }], chips: [] }, [{ label: 'To', value: 'bc1qthief' }, note])
+    expect(facts.rows).toEqual([{ label: 'Fee', value: '1 sat' }, { label: 'To', value: 'bc1qthief', payload: true }, { ...note, payload: true }])
+  })
+
+  it('keep their place when the strip is full: the decoder\'s last rows give way', () => {
+    const rows = Array.from({ length: 12 }, (_, at) => ({ label: 'Details', value: String(at) }))
+    const facts = withNotes({ headline: 'h', rows, chips: [] }, [note])
+    expect(facts.rows).toHaveLength(12)
+    expect(facts.rows.at(-1)).toEqual({ ...note, payload: true })
+    expect(facts.rows[10]?.value).toBe('10')
+  })
+
+  it('change nothing when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [] }
+    expect(withNotes(facts, [])).toBe(facts)
   })
 })
 

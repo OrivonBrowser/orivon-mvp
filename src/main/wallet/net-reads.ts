@@ -12,6 +12,8 @@ import { rootOf } from './asking-place.js'
 export const WALLET_PRINCIPAL = 'internal:wallet'
 export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
+/** The full Bitcoin network code, which a payment the wallet itself starts is sent through: its broadcast is the one function the read code lacks. */
+export const BTC_NET_CODE = 'BTC_NET_0_1'
 
 /** Reads one site may cause in a window. A prepare makes at most five, and a build at most twenty-five. */
 export const READS_PER_SITE = 120
@@ -25,11 +27,18 @@ export interface NetReadDeps {
   readonly routedApp: (origin: string) => boolean
 }
 
+/** One call to BTC_NET_0_1_READONLY: the function name and its arguments. */
+export type BtcNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
+
 export interface NetReads {
   /** The Ethereum reads for a call served by `context`, made for `parties` and counted against the site they serve. */
   eth: (context: ProviderContext, parties: ServedParties) => EthNetCall
   /** The raw bytes of a Bitcoin transaction by id, or null; made for `parties` and counted against the site they serve. */
   transaction: (context: ProviderContext, parties: ServedParties) => (txid: string) => Promise<Uint8Array | null>
+  /** The Bitcoin reads (the fees, the coins of an address) for a payment the wallet builds, made for `parties` and counted against the site they serve. */
+  btc: (context: ProviderContext, parties: ServedParties) => BtcNetCall
+  /** Sends a signed Bitcoin transaction through the person's nodes and answers its id. Only a payment the person just confirmed is sent this way. */
+  broadcast: (context: ProviderContext, parties: ServedParties) => (transaction: Uint8Array) => Promise<unknown>
 }
 
 export function createNetReads (deps: NetReadDeps): NetReads {
@@ -69,6 +78,8 @@ export function createNetReads (deps: NetReadDeps): NetReads {
       const answer = await read(BTC_READ_CODE, 'getTransaction', [txid], context, parties)
       const raw = typeof answer === 'object' && answer !== null ? (answer as { raw?: unknown }).raw : undefined
       return raw instanceof Uint8Array ? raw : null
-    }
+    },
+    btc: (context, parties) => async (fn, args) => await read(BTC_READ_CODE, fn, args, context, parties),
+    broadcast: (context, parties) => async (transaction) => await read(BTC_NET_CODE, 'broadcastTransaction', [transaction], context, parties)
   }
 }
