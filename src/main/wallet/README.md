@@ -9,11 +9,13 @@ the Health view and the Available networks popup show (`Needs setup: no OS keyri
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
 `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
 providers of `code-providers.ts` sit on the router while an Account is ready, ask the person on the tab that asked
-(`sign-flow.ts`), and sign only on Confirm.
+(`sign-flow.ts`), and sign only on Confirm. `wallet-domain.ts` is what the `orivon://wallet` page may ask of the accounts: list,
+create, import, show and copy a phrase, mark backed up, rename and remove; `wallet-domain-runner.ts` gives it the clipboard,
+the question panel and the services.
 
 | File | Job |
 |---|---|
-| `keystore.ts` | `Keystore`: open, list (never opens a seal), create, import, `phraseOf`, and the one writer every change goes through |
+| `keystore.ts` | `Keystore`: open, list (never opens a seal), create, import, rename, mark backed up, remove, `phraseOf`, and the one writer every change goes through |
 | `first-launch-account.ts` | `createFirstLaunch`: decides, once per process, between private, a test account, an existing keystore, a new account and needs-setup |
 | `wallet-health.ts` | `accountHealth` (pure) and `walletHealth`, the object the registry's health reads and listens to |
 | `builtins.ts` | the Account's, the three Cryptos' and the address lists' registry rows |
@@ -39,15 +41,19 @@ providers of `code-providers.ts` sit on the router while an Account is ready, as
 | `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
+| `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
+| `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |
+| `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
+| `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
 
-**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem
-context, `utilityProcess`, `webContents`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
+**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts`, `shell-places.ts` and `wallet-domain-runner.ts` only (`safeStorage`, the subsystem
+context, `utilityProcess`, `webContents`, `app` and `clipboard`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
 folder and a fake keyring.
 
 **What it depends on.** [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike`, `hasRealKeyring`),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), [`../../wallet/keys/mnemonic.ts`](../../wallet/keys/mnemonic.ts)
 (the phrase's one canonical form and a new phrase), [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts) (the row's type),
-[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
+[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet page's domain also depends on [`../passwords/secret-clipboard.ts`](../passwords/secret-clipboard.ts) (the copy that clears itself), [`../passwords/vault-account.ts`](../passwords/vault-account.ts) and [`../integrations/builtins/passwords.ts`](../integrations/builtins/passwords.ts) (the Saved passwords card), [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's shape) and [`../shell/question/`](../shell/question/) (the questions). The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
 [`../shell/confirm-sheet/`](../shell/confirm-sheet/) (the sheet a call asks on), [`../shell/question/`](../shell/question/) (the notice `shell-places.ts` draws), [`../browsing/operation-score.ts`](../browsing/operation-score.ts) (the score of what a request does), and, for the `bitcoin:` handler, the types of [`../scheme-routing/builtin-handlers.ts`](../scheme-routing/builtin-handlers.ts) and [`../sessions/external-links.ts`](../sessions/external-links.ts) and the link grammar in [`../../protocols/links/`](../../protocols/links/).
 
 **What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name and the origin checks
@@ -88,6 +94,18 @@ signer and lists no account. With it on, the process that opened the session nam
 command line (`--orivon-private-keystore=`, accepted only by a private process, an absolute path), and the keystore opens
 it as `borrowed`: it reads the file and opens phrases through the keyring, and never writes, re-seals, sets aside, creates
 or imports. A lent file that cannot be read is left where it is and lists nothing.
+
+**A phrase reaches a page only after the person pressed twice, from main, and never comes back from it.** The page asks to
+show an account's phrase; `wallet-domain.ts` asks the question itself, on the tab the page is in, with a double-press
+button, and answers the words only after the press. A page cannot say that the person agreed, and a copy takes the account
+alone: main re-reads the words and puts them on the clipboard, cleared after thirty seconds. A new account's words are made
+in main and held under an id until the person says they wrote them down; only then are they saved, as backed up. An import
+takes the words once, and the account is marked backed up because the person holds them.
+
+**Removing an Account ends what it served, and keeps what was handed out.** The sites that chose the Account (or that no
+other Account answers the code before) lose their grant of the wallet code and their per-site choice, so a site never
+asks an Account that is gone. The groups and the counters stay, so importing the same phrase again does not hand an
+address out twice. The last Account removed leaves a keystore with no accounts, which is not a first start.
 
 **The Account keeps no secret between calls.** `mnemonic-account.ts` asks the keystore for a phrase, turns it to entropy,
 posts that to the signer once per unlock and drops it; it remembers only which accounts the signer holds, forgets that on

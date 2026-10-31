@@ -18,6 +18,7 @@ import { createWalletDecoder } from './wallet-decode.js'
 import { createWalletEvents } from './wallet-events.js'
 import { createWalletService } from './wallet-service.js'
 import type { WalletService } from './wallet-service.js'
+import { seatWalletService } from './wallet-service-seat.js'
 import type { WalletServices } from './wallet-subsystem.js'
 
 export interface WalletCodesDeps extends ShellPlaces {
@@ -83,5 +84,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   events.onChange(refresh)
   refresh()
+  seatWalletService(service)
   return { service, bitcoinLinks }
 }

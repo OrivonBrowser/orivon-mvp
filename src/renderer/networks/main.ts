@@ -13,7 +13,7 @@ interface OrivonNetworks {
   onChange: (listener: (view: NetworksView) => void) => void
   reportHeight: (height: number) => void
   openIntegrations: () => void
-  integrationAction: (id: string, action: 'review' | 'remove') => void
+  integrationAction: (id: string, action: 'review' | 'remove' | 'import-phrase') => void
   close: () => void
 }
 
