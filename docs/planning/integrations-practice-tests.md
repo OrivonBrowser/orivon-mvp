@@ -2778,12 +2778,12 @@ PT-S6-02-2  An Account in a private window signs with the same keys and loses th
 ````
 PT-S6-02-3  A slow or silent Account does not stall the wallet or the password chooser
   Added:     2026-10-31, S6-02, branch wip/int-S6-02
-  Check:     An installed Account whose host stops answering for a minute adds a few seconds to a connect question and to the saved-passwords chooser at most, the other Accounts and the built-in vault still answer, and the Account is counted against when it answers nothing it was asked
+  Check:     An installed Account whose host stops answering for a minute adds at most a second and a half to the first connect question and to the saved-passwords chooser, and nothing to the ones after it, the other Accounts and the built-in vault still answer, and the Account is counted against when it answers nothing it was asked
   Why here:  The specs use fake clocks and a promise that never settles; a host that is merely slow, a laptop that wakes from sleep with the host's page suspended, or a relay that answers late are what a real machine does
   Setup:     The fixture Account of test/apps/integrations/test-account/ installed beside the built-in Account, a login saved in the built-in vault, and the fixture host paused from its developer tools or by suspending its process
   Steps:     1. Pause the Account's host. 2. Open a page that connects NOSTR_0_1 and note how long the question takes to draw and what it lists. 3. Open a login form and press the password button; note how long the chooser takes and what it lists. 4. Resume the host and repeat both
-  Expected:  Steps 2 and 3 draw within about six seconds, list the built-in Account and the built-in vault's login and do not list the paused Account. Step 4 draws at once and lists both
-  Failure:   A question or chooser that waits for the paused host as long as the host is paused: the list deadline is not applied on that path. A paused Account that stays out after step 4: its last answer was cached for too long
+  Expected:  Step 2 draws within about two seconds, step 3 as soon as the built-in vault answers, and both list the built-in Account and the built-in vault's login and not the paused Account; asked again at once they draw at once. Step 4 lists both once a few seconds have passed
+  Failure:   A question or chooser that waits for the paused host as long as the host is paused, or every time the page asks: the first-read bound or the remembered silence is not applied on that path. A paused Account that stays out well after step 4: the silence was remembered for too long
   Evidence:  The two times of steps 2 and 3, what each listed, and the main log lines about the Account
   Status:    open
 ````

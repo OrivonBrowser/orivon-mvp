@@ -100,7 +100,7 @@ const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed by
 it('refuses an Account that keeps its keys here and asks for a code, and installs one that asks for nothing, with the one grant that names what it can do', async () => {
   const greedy = await installFrom(app, GREEDY_ORIGIN, ['keys'])
   expect(greedy.outcome).not.toBe('installed')
-  expect(JSON.stringify(greedy)).toMatch(/keeps its keys here|only the one transport/i)
+  expect(JSON.stringify(greedy)).toMatch(/keeps its keys on this computer/i)
 
   const installed = await installFrom(app, KEYS_ORIGIN, ['keys'])
   expect(installed.outcome).toBe('installed')
@@ -110,7 +110,7 @@ it('refuses an Account that keeps its keys here and asks for a code, and install
 it('asks a site which Account answers when two could, the default first and preselected, each named with where it is kept; the pick is that site\'s alone', async () => {
   const first = await newSite('accounts-default')
   const kept = await connectAs(first)
-  expect(kept.said.options.map((option) => option.message)).toEqual(['Main account', 'Fixture Keys'])
+  expect(kept.said.options.map((option) => option.message)).toEqual(['Main account (default)', 'Fixture Keys'])
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
   expect(kept.said.options[0]?.detail).toMatch(/^this computer/)
   expect(kept.said.options[1]?.detail).toMatch(/^keys\.eth/)

@@ -33,35 +33,56 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** Launches the shell on the rig, with the published test phrase in the built-in Account and loopback sites allowed. Nothing is installed yet. */
-export async function launchAccountRig (options: { readonly scheme?: 'light' | 'dark' } = {}): Promise<AccountRun> {
-  const rig = await startRig({
+/** The sites the rig serves: the Account alone, the Account beside a node, and an Account that asks for more than its transport. */
+async function accountSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+  return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
-  }, {})
-  let app: ElectronApplication | undefined
+  }
+}
+
+/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them. */
+export async function launchAccountApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
+  const app = await launchPhase(rig, {
+    names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy' },
+    ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
+    ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
+    ...(options.args === undefined ? {} : { args: [...options.args] }),
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
+  })
   try {
-    app = await launchPhase(rig, {
-      names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy' },
-      ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
-      env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
-    })
     for (const [origin, id] of [[KEYS_ORIGIN, 'keys'], [PAIR_ORIGIN, 'pair'], [GREEDY_ORIGIN, 'greedy']] as const) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
     }
   } catch (error) {
-    if (app !== undefined) await closeElectron(app)
+    await closeElectron(app)
+    throw error
+  }
+  return app
+}
+
+/** The sites of the rig, served and waiting for a launch. */
+export async function startAccountSites (): Promise<Rig> {
+  return await startRig(await accountSites(), {})
+}
+
+/** Launches the shell on a new rig. Nothing is installed yet. */
+export async function launchAccountRig (options: { readonly scheme?: 'light' | 'dark' } = {}): Promise<AccountRun> {
+  const rig = await startAccountSites()
+  let app: ElectronApplication
+  try {
+    app = await launchAccountApp(rig, options)
+  } catch (error) {
     await rig.close()
     throw error
   }
-  const running = app
   return {
-    app: running,
-    chrome: findChrome(running),
+    app,
+    chrome: findChrome(app),
     rig,
     close: async () => {
-      await closeElectron(running)
+      await closeElectron(app)
       await rig.close()
     }
   }

@@ -61,17 +61,17 @@ export function accountInstallQuestion (): QuestionSpec {
     type: 'account',
     grants: [{ id: 'account', risk: own.risk, words: own.words, optional: false, detail: ACCOUNT_DETAIL }],
     uses: [{
-      code: 'NOSTR_NET_0_1',
+      code: 'BTC_NET_0_1',
       optional: false,
       why: 'To reach the keys it holds for you.',
       defined: true,
       official: true,
       reachesKeys: false,
-      groups: [{ id: 'relay', words: 'Send and receive messages on Nostr relays', risk: 6, section: 'write', reach: 'free' }],
+      groups: [{ id: 'read', words: 'Read your Bitcoin balances and history', risk: 2, section: 'read', reach: 'free' }],
       flags: [],
-      answeredBy: [{ id: 'builtin:relay', name: 'Relays', where: 'this computer' }]
+      answeredBy: [{ id: 'builtin:btc-node', name: 'Bitcoin node', where: 'this computer' }]
     }],
-    titles: { NOSTR_NET_0_1: 'Nostr network' },
+    titles: { BTC_NET_0_1: 'Bitcoin network' },
     conformance: undefined
   }
   return describeInstall({ origin: 'https://keys.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question

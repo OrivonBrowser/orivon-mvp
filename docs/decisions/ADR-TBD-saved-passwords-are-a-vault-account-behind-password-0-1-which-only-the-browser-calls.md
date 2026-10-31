@@ -19,8 +19,8 @@ chooser and the fill ask for logins through the standard code `PASSWORD_0_1`, a 
 - **Four functions.** `listForSite(origin)`, `reveal(accountId, origin, id)`, `save(accountId, origin, username, password)` and
   `remove(accountId, id)`. A login is named by the Account that holds it and the id it has there; every vault Account of the
   registry is asked to list: the built-in one first, then each installed Account that is switched on and declares a symmetric
-  descriptor with `password-entry`, in the person's order. Each is asked alone, its list waited for a few seconds at most, so one
-  that does not answer cannot hold the others.
+  descriptor with `password-entry`, in the person's order. Each is asked alone, its list waited for a few seconds at most, and the
+  installed ones are looked for while the built-in vault is asked, so one that does not answer holds none of the others.
 - **A vault Account cannot be mistaken for a wallet Account.** Its descriptor is symmetric, scheme `os-keyring`, capability
   `password-entry`, with an empty key list and no derivation path, so the wallet never places it under a coin. It signs nothing,
   gives no key, refuses every request but its four operations, refuses to be removed (logins are removed one at a time in

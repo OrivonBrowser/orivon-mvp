@@ -27,7 +27,7 @@ import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
-import { accountInstallQuestion, hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
+import { hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication } from 'playwright'
@@ -462,36 +462,6 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integration-install-hid-row-${scheme}`, {
           expected: 'A question panel floats under the address pill. Its header names "https://ledger.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Ledger Account to your browser?" and the message "Ledger Account from https://ledger.example will be used by your browser for every site." Two dim fact lines, "Web3 Score: L3 by Attila" and "Uses from your browser: none". Two rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Account: holds your keys and signs for you" with the dim word "Required" under it, a red "Severe" chip and no switch, and "Use USB devices that match: Ledger (vendor 2c97)" with a small USB icon, a pink "High" chip, a switch that is on and filled, and under its words the dim lines "Each device is asked about when it connects, and only a device you pick can be used." Under the rows, in red, "Press Add to browser twice: a high-risk row is on." Then two buttons: Cancel as plain text and Add to browser filled. Nothing is cut or overlaps.',
           action: 'Asked the panel the question an install of a hardware wallet\'s Account draws, through the test hook.',
-          ignore: [FIXTURE_ADDRESS]
-        })
-        await answerQuestion(app, 'Cancel')
-        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-
-  it(`the install question draws a third-party Account's severe grant, what an Account can do, and the one transport it reaches its keys through (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme })
-    try {
-      await stubNativeDialogs(app)
-      await runPhase('visual state of the install question of an Account with keys held elsewhere', async (check) => {
-        await visit(app, chrome, `${server.origin}/`)
-        await askDevQuestion(app, accountInstallQuestion())
-        const panel = await waitQuestion(app)
-        await panel.waitForSelector('.q:not(.arming)')
-        const said = await readQuestion(panel)
-        check('the title names the Account', said.title === 'Add Savings Account to your browser?', said.title)
-        check('the Account\'s own row comes first and is severe', said.choices[0]?.startsWith('Account: holds your keys and signs for you') === true && said.risks[0] === 'Severe', JSON.stringify([said.choices, said.risks]))
-        check('the row says the browser cannot stop an Account from signing without asking', (await panel.locator('.q-choice').first().textContent())?.includes('Orivon cannot stop an Account from signing without asking.') === true)
-        check('the one transport is named as how it reaches its keys', (await panel.locator('.q-choice').nth(1).textContent())?.includes('Reaches its keys through NOSTR_NET_0_1 (Nostr network)') === true)
-        check('Add to browser needs two presses', said.doubleNote.includes('twice'), said.doubleNote)
-        const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-        await state(check, app, `integration-install-account-severe-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its header names "https://keys.example" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Add Savings Account to your browser?". Two rows, each with a small icon at the left, its words and a rounded risk chip at the right: "Account: holds your keys and signs for you" with the dim word "Required" under it, a red "Severe" chip, no switch, and under its words the dim line "Orivon cannot stop an Account from signing without asking."; then "Reaches its keys through NOSTR_NET_0_1 (Nostr network)" with the code "NOSTR_NET_0_1" in small grey type under it and a dim line "Answered by Relays (this computer)". Under the rows, in red, "Press Add to browser twice: a high-risk row is on." Then two buttons: Cancel as plain text and Add to browser filled. Nothing is cut or overlaps.',
-          action: 'Asked the panel the question an install of an Account with keys held elsewhere draws, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'Cancel')

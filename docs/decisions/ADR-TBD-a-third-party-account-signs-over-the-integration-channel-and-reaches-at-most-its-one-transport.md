@@ -19,7 +19,7 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   scheme and path is held for as long as the Account stays as installed; another one later ends the call and counts against the
   integration. A signature is verified against that key over the digest the browser computes from the payload it sent
   (`src/wallet/verify-signature.ts`), never one in the reply. A payload type the browser cannot recompute (a PSBT) is refused before
-  the person is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
+  the Account is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
   not match its key." and counts as a strike. This stands in for a conformance badge: an Account is checked by what it does, call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
   Keys held `elsewhere`: every descriptor names the same one network-node transport, and that code is the Account's only use.
@@ -34,8 +34,13 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   the built-in's name. The Account shown to the person is the Account kept for that site, even when it is the default.
 - **Installed vault Accounts feed the saved-passwords code.** An installed Account that declares a symmetric descriptor with
   `password-entry` is asked by `PASSWORD_0_1` beside the built-in vault, each alone.
-- **A silent Account cannot stall the wallet.** The list of an Account's accounts is waited for a few seconds and read again after a
-  few more; the last answer stands for one that does not come.
+- **A silent Account cannot stall the wallet.** The first read of an Account's accounts is waited for less than the wallet's part of
+  a question may take, and a read that timed out is remembered for a while. Once an answer is held it is given at once and the list is
+  read again in the background; a read that fails keeps the last answer. An Account whose list changes, late or not, tells the wallet,
+  so the wallet codes follow it.
+- **Not built: a rule that an Account holding USB devices is the only integration its site offers.** Each declaration has a session of
+  its own, and the device handler maps that session to exactly one principal, so a device grant cannot reach another integration of the
+  site. *Provisional:* it would be needed again if declarations of one origin came to share a session.
 
 ## Context
 
@@ -68,6 +73,9 @@ is used, instead of a case in each reader.
 - A payload type the browser cannot verify cannot be signed by an installed Account until a verifier for it exists.
 - The picker offers a choice only at the question; changing the Account of a connected site is done by connecting again.
   *Provisional:* a row on the site's wallet page for it waits for the first person who asks.
+- The picker appears only when a question asks for one wallet code. A site that asks for two is answered by the default Account, and
+  an installed Account cannot be chosen for it. *Provisional:* a picker per code would settle it, once a site is found that asks for
+  two codes and needs a choice.
 - An installed Account that goes quiet is counted against only for what it answers wrongly, not for being slow.
 
 ## Reversibility
