@@ -41,7 +41,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       provided: (origin) => standards.useRouter.hasProvider('ETH_0_1', origin),
       whyUnavailable: () => whyUnavailable(ctx),
       notice,
-      disconnected: (origin) => { wallet.connections.switchOff(origin, 'ETH_0_1') }
+      disconnected: (origin) => { for (const group of ['addresses', 'sign']) wallet.connections.switchOff(origin, 'ETH_0_1', group) }
     }
   }))
 }

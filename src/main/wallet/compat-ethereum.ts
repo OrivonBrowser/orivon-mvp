@@ -27,7 +27,7 @@ export interface EthereumCompatDeps {
   /** Why none does, from the window's runtime and the wallet's own state; asked only when `provided` is false. */
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
-  /** The origin took its connection back: the wallet keeps the mark that stops a Level 4 site connecting itself again. */
+  /** The origin took its connection back: the wallet keeps the mark that stops a Level 4 site connecting itself again until the person allows it. */
   readonly disconnected?: ((origin: string) => void) | undefined
 }
 

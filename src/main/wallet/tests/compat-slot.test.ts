@@ -43,3 +43,25 @@ describe('the shims main serves', () => {
     expect(() => { installCompat(ctx, { connections }) }).toThrow()
   })
 })
+
+describe('taking a connection back', () => {
+  it('marks the groups of ETH_0_1 the shim revoked, so a Level 4 site does not connect itself again until the person allows it', async () => {
+    const marked: Array<[string, string, string]> = []
+    const ctx = createSubsystemContext({} as unknown as App)
+    publishStandards(ctx, createStandardsService())
+    installCompat(ctx, { connections: { switchOff: (principal, code, group) => { marked.push([principal, code, group]) } } })
+    const revoked: string[] = []
+    const tools = {
+      abandoned: new AbortController().signal,
+      caller: { window: () => undefined, stillOn: () => true },
+      holds: () => true,
+      ask: async () => {},
+      call: async () => null,
+      revoke: (code: string, group: string) => { revoked.push(`${code}/${group}`); return true }
+    }
+    const reply = await ctx.compat?.ethereum?.('https://dapp.example', { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, tools)
+    expect(reply).toEqual({ ok: true, result: null })
+    expect(revoked).toHaveLength(4)
+    expect(marked).toEqual([['https://dapp.example', 'ETH_0_1', 'addresses'], ['https://dapp.example', 'ETH_0_1', 'sign']])
+  })
+})
