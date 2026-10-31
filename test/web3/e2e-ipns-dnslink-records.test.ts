@@ -42,9 +42,13 @@ async function unpublishedKeyBefore (published: string): Promise<string> {
   throw new Error('no key sorts before the published one')
 }
 
-/** A raw-leaf CID that no gateway holds, whose `/ipfs/` value sorts before `served`'s, as DNSLink's sort would put it first. */
+/**
+ * A raw-leaf CID that no gateway holds, whose `/ipfs/` value sorts before `served`'s, as DNSLink's sort would put it first.
+ * The served page's CID is fixed and sorts low: about one random CID in 130 sorts before it, so a few hundred draws can all
+ * miss, and the loop runs long enough that it cannot.
+ */
 async function unservedCidBefore (served: string): Promise<string> {
-  for (let n = 0; n < 200; n++) {
+  for (let n = 0; n < 20_000; n++) {
     const cid = CID.createV1(0x55, await sha256.digest(randomBytes(32))).toString()
     if (`/ipfs/${cid}` < `/ipfs/${served}`) return cid
   }
