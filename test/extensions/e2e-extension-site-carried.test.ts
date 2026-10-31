@@ -109,7 +109,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const page = await waitQuestion(app, 120_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
-      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” to Orivon?` && asked.buttons.join() === `${ADD},Cancel`)
+      check(`the question is the extension's own (${asked.title})`, asked.title === `Add “${NAME}” to Orivon?` && asked.buttons.join() === `Cancel,${ADD}`)
       check(`it names the one site it reaches, and no double press (${JSON.stringify(asked.choices)})`, asked.choices.length === 1 && asked.choices[0]?.includes('a.example') === true && !asked.warning && asked.doubleNote === '')
       check(`and the copy is not judged (${JSON.stringify(asked.facts)})`, asked.facts.join() === 'Web3 Score: not judged')
       await answerQuestion(app, ADD)

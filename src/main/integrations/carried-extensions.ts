@@ -125,7 +125,7 @@ export async function installCarried (deps: CarriedInstallDeps, plan: InstallPla
       if ('refusal' in read) return ended({ outcome: 'refused', refusals: [read.refusal] })
       const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }) }, request.caller)
       if (added.installed) ids.push(item.id)
-      else return ended(added.declined ? { outcome: 'cancelled' } : { outcome: 'refused', refusals: [extensionNotAdded(item.declaration.name, added.reason)] })
+      else return ended(added.declined ? { outcome: 'cancelled' } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
     }
     return { outcome: 'installed', ids }
   } finally {

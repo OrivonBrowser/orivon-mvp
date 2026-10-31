@@ -81,7 +81,7 @@ describe('adding an extension a site carries', () => {
     extensions.answer = { installed: false, declined: false, reason: 'install refused: blocker.crx is not the file https://app.example.com pinned: its hash is different' }
     const { install } = rigWith([extensionDeclaration()], extensions)
     const result = await install({ hintedUrl: `${ORIGIN}/` })
-    expect(result).toEqual({ outcome: 'refused', refusals: [{ code: 'extension-not-added', words: 'Blocker was not added. Blocker.crx is not the file https://app.example.com pinned: its hash is different' }] })
+    expect(result).toEqual({ outcome: 'refused', refusals: [{ code: 'extension-not-added', words: 'The package was refused: blocker.crx is not the file https://app.example.com pinned: its hash is different' }] })
   })
 
   it('is a cancel when the person declined the extension\'s question', async () => {
