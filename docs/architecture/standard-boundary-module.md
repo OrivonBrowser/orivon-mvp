@@ -321,6 +321,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `PAY_0_1` | core | `request` (payments, risk 1): `request` | `coreAnswered`, and no provider is registered for it: the group is the site's right to ask, drawn by `orivon.pay` through the question `orivon.use` draws, and `orivon.use` hands a page no handle for the code |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
 | `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |

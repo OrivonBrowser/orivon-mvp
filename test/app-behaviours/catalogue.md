@@ -366,6 +366,8 @@ Ports are named only where the compatibility pages already name them.
 | `nostr-0-1-signs-an-event-after-confirm` | `getPublicKey` on a `NOSTR_0_1` handle answers the key the browser derives for the site in hex and `npub`, and `signEvent` answers the event signed with it only after Confirm on a confirmation that shows the event; Reject answers `denied` | sites and apps that connect a wallet, sign in, pay or sign with the person's own keys | none | [`e2e-wallet-codes`](../integrations/e2e-wallet-codes.test.ts) |
 | `nostr-0-1-encrypts-with-nip44` | `nip44Encrypt` and `nip44Decrypt` need the `encrypt` group, a grant apart from signing, and each call asks on a high-risk confirmation: encrypting names the recipient and the text to be sealed, and reading never shows the plaintext before the person confirms | sites and apps that connect a wallet, sign in, pay or sign with the person's own keys | none | [`e2e-wallet-codes`](../integrations/e2e-wallet-codes.test.ts) |
 | `wallet-code-null-without-an-account` | A browser with no Account to answer answers `null` for `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` after the person allowed them, as for a code nothing provides, and draws no confirmation to sign | sites and apps that connect a wallet, sign in, pay or sign with the person's own keys | none | [`e2e-wallet-codes`](../integrations/e2e-wallet-codes.test.ts) |
+| `pay-needs-user-activation` | `orivon.pay` is answered `denied` with no question and no sheet unless the person's own click or key press in that tab started the call: a call from a script that no click started, a script's own `click()` and a page that rewrites its own `navigator.userActivation` are all refused alike, because the browser reads the input itself and not what the page says about it | sites and apps that ask the person to pay | none | [`e2e-pay-request`](../integrations/e2e-pay-request.test.ts) |
+| `pay-asks-the-pay-grant-once` | The first `orivon.pay` from a site draws one question, `Ask you for payments` under `PAY_0_1`, before any sheet and with the page told nothing while the person decides; a site the person turned away is answered `denied`, and one the person allowed gets a handle with an unguessable `id` and a `status()` that reads `asking` while the sheet is open, with later payments asking nothing more; a second payment from the same tab while one is open is answered `limit`; a payment the person closes unpaid ends `denied` with one fixed message for `done`, `closed` settles and `status()` reads `denied`, whatever the reason it was not made | sites and apps that ask the person to pay | none | [`e2e-pay-request`](../integrations/e2e-pay-request.test.ts) |
 
 ## Capability coverage
 
@@ -418,6 +420,7 @@ and the spec replaces the line.
 | `NAMES_0_1` | `names-code-resolves`, `integration-name-resolver-answers-code` |
 | `NOSTR_0_1` | `nostr-0-1-signs-an-event-after-confirm`, `nostr-0-1-encrypts-with-nip44`, `wallet-code-null-without-an-account` |
 | `PASSWORD_0_1` | not covered: browser-only, no page reaches it |
+| `PAY_0_1` | `pay-needs-user-activation`, `pay-asks-the-pay-grant-once` |
 | `SWARM_0_1` | `swarm-code-get` |
 | `THORNODE_NET_0_1` | `thornode-net-0-1-answers-a-quote` |
 | `WEB3_SCORE_0_1` | `web3-score-code-answers` |

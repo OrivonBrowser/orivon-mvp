@@ -99,6 +99,24 @@ exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invali
 in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
 call it began, and the two kinds never reach each other.
 
+### `pay.request` and `pay.status` ([`dispatch/pay.ts`](dispatch/pay.ts), [`pay-validation.ts`](pay-validation.ts), [`pay-host.ts`](pay-host.ts))
+
+`orivon.pay` crosses here as two methods and is decided in `src/main/payments/`. The transport checks the shape of the request
+(`isPayRequestParams`: the request and nothing else, an amount, one to eight ways to be paid, every string within a bound), derives the
+origin from the frame, and hands the host the sending WebContents, a `stillOn` for the page that asked, and a `grant` it calls once it
+has decided to show a sheet. The payload holds no origin, tab or permission, and a key it does not name is `invalid`.
+
+**The site's right to ask is drawn here and held by the host.** `grant` asks the person through the question `use.request` draws (one
+question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,
+then checks it as a call of the module's one function, so a refusal, a Not now and a taken-back right all read `denied`. What it
+returns holds the call's slot until the host releases it and aborts its signal when the right is taken back, so a sheet that is open is
+withdrawn unconfirmed. Registering a provider for `PAY_0_1` would let `use.call` reach the code with no click, no tab and no sheet, so none is
+registered and `use.request` hands out no handle for it.
+
+**`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
+cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
+missing host (`ControlCtx.payHost`) is `unavailable`.
+
 ### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
 
 `control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,
