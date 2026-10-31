@@ -22,6 +22,8 @@ export interface IntegrationHid {
   readonly select: (principal: string, deviceList: readonly unknown[], strip: DeviceStrip) => Promise<string>
   /** `HIDDevice.forget()`: the integration gives the device back. */
   readonly forget: (principal: string, device: unknown) => void
+  /** The names of the devices the person approved for the principal, for the integration's page. */
+  readonly approvedNames: (principal: string) => readonly string[]
 }
 
 let bound: IntegrationHid | undefined

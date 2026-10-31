@@ -4,6 +4,7 @@ import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes
 import type { SubsystemContext } from '../registry.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { restartLightClient } from '../verifier/verifier-subsystem.js'
+import { integrationHid } from '../sessions/integration-hid.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { detailFactsOf } from './detail-facts.js'
 import type { IntegrationsDomainDeps } from './integrations-domain.js'
@@ -17,6 +18,7 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       standards,
       healthOf: ctx.integrationHealth?.healthOf ?? defaultHealth,
       broker: ctx.broker,
+      approvedDevices: (principal) => integrationHid()?.approvedNames(principal) ?? [],
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
       restarts: new Map([

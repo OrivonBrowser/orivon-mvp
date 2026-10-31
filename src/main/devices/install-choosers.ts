@@ -44,7 +44,8 @@ export const installChoosers: ShellInstaller = {
     bindIntegrationHid(createIntegrationHid({
       gate,
       approve: (principal, device) => integrationApprovals.approve(principal, device),
-      forget: (principal, key) => { integrationApprovals.forget(principal, key) }
+      forget: (principal, key) => { integrationApprovals.forget(principal, key) },
+      approved: (principal) => integrationApprovals.list(principal)
     }))
 
     if (ctx.integrations !== undefined) forgetIntegrationDevicesWhenGrantEnds(ctx.integrations, integrationApprovals)

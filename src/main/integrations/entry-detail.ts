@@ -13,7 +13,7 @@ import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/re
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { siteOf } from './page-rows.js'
@@ -45,6 +45,8 @@ export interface DetailFacts {
   readonly revocationOf?: (entry: IntegrationEntry) => string | undefined
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** The names of the USB devices the person approved for an installed Account. */
+  readonly approvedDevices?: (principal: Principal) => readonly string[]
 }
 
 export interface DetailProvides {
@@ -55,6 +57,8 @@ export interface DetailProvides {
 export interface DetailGrant {
   readonly id: string
   readonly words: string
+  /** What the grant has been used for so far, when that is worth a line: the USB devices the person approved. */
+  readonly detail?: string
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
@@ -237,14 +241,19 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
   })
 }
 
-function grantsOf (type: IntegrationType, grant: IntegrationGrant | undefined): DetailGrant[] {
-  return (grant?.grants ?? []).map((item) => ({
-    id: item.id,
-    words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === type ? integrationGrantRow(type).words : item.id,
-    risk: item.risk,
-    optional: item.optional,
-    on: item.on
-  }))
+function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
+  return (grant?.grants ?? []).map((item) => {
+    const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
+    const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
+    return {
+      id: item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? integrationGrantRow(first.type).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
+      risk: item.risk,
+      optional: item.optional,
+      on: item.on
+    }
+  })
 }
 
 /** The sites holding a code grant that something this integration provides answers, one line for each site. */
@@ -308,7 +317,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
-    grants: grantsOf(first.type, grant),
+    grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts.titleOf),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },

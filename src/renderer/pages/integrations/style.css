@@ -123,6 +123,8 @@
 .entry-list > li:first-child { border-top: none; }
 .entry-list p { margin: 0; }
 .entry-list > .entry-grant, .entry-list > .entry-site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.entry-grant-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.entry-grant-detail { font-size: 12.5px; color: var(--wink-dim); }
 .entry-use-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .entry-use-line { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }

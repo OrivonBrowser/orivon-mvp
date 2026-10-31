@@ -19,7 +19,7 @@ function setup (patterns: readonly string[] | null = ['vendor=2c97'], approve = 
     requestAsk: vi.fn(),
     integrations: { approvals: { has: (_principal, key) => approved.includes(key) }, patterns: () => patterns ?? undefined }
   })
-  const hid = createIntegrationHid({ gate, approve: (_principal, device) => { if (approve) approved.push(integrationDeviceKey(device)); return approve }, forget })
+  const hid = createIntegrationHid({ gate, approved: () => [{ name: 'Nano X' }, {}], approve: (_principal, device) => { if (approve) approved.push(integrationDeviceKey(device)); return approve }, forget })
   return { hid, approved, forget }
 }
 
@@ -51,6 +51,12 @@ describe('select (requestDevice in a panel)', () => {
 
   it('cancels a pick whose approval could not be kept', async () => {
     expect(await setup(['vendor=2c97'], false).hid.select(LEDGER, [nano], async () => '0')).toBe('')
+  })
+})
+
+describe('approvedNames', () => {
+  it('names each approved device, and says USB device for one the store has no name for', () => {
+    expect(setup().hid.approvedNames(LEDGER)).toEqual(['Nano X', 'USB device'])
   })
 })
 

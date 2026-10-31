@@ -138,6 +138,7 @@ describe('openHostSession', () => {
         mayUse: (principal) => { asked.push(`use:${principal}`); return true },
         devicePermission: (principal) => { asked.push(`device:${principal}`); return true },
         select: async () => '',
+        approvedNames: () => [],
         forget: (principal, device) => { asked.push(`forget:${principal}:${String(device)}`) }
       }
     }

@@ -13,6 +13,8 @@ export interface IntegrationHidDeps {
   /** False when the approval could not be kept: the pick is then cancelled, because Chromium would not honour it. */
   readonly approve: (principal: string, device: HidDeviceInfo) => boolean
   readonly forget: (principal: string, key: string) => void
+  /** The devices approved for the principal, as the store lists them. */
+  readonly approved: (principal: string) => ReadonlyArray<{ readonly name?: string }>
 }
 
 export function createIntegrationHid (deps: IntegrationHidDeps): IntegrationHid {
@@ -34,6 +36,7 @@ export function createIntegrationHid (deps: IntegrationHidDeps): IntegrationHid 
     forget: (principal, device) => {
       const info = hidInfoOf(device)
       if (info !== null) deps.forget(principal, integrationDeviceKey(info))
-    }
+    },
+    approvedNames: (principal) => deps.approved(principal).map((device) => device.name ?? 'USB device')
   }
 }
