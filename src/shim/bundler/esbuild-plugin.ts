@@ -3,6 +3,7 @@
 // under Node's type stripping: erasable TypeScript only, node: imports only,
 // and the alias table read as JSON beside this file (README.md).
 
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -39,6 +40,7 @@ const REQUIRE_NAMESPACE = 'orivon-shim-require'
 /** The SQLite engine's browser build: the package's `node` export condition names a build that reads the disk with Node's own `fs`. */
 const SQLITE_ENGINE = `${NODE_MODULES_DIR}@sqlite.org${sep}sqlite-wasm${sep}dist${sep}index.mjs`
 const SQLITE_WASM = `${NODE_MODULES_DIR}@sqlite.org${sep}sqlite-wasm${sep}dist${sep}sqlite3.wasm`
+const SQLITE_PACKAGE_JSON = `${NODE_MODULES_DIR}@sqlite.org${sep}sqlite-wasm${sep}package.json`
 
 /** Specifiers a port imports by a name of the shim's own choosing. */
 const SHIM_SUBPATHS: Readonly<Record<string, string>> = {
@@ -50,9 +52,44 @@ const PACKAGE_REPLACEMENTS: Readonly<Record<string, string>> = {
   'better-sqlite3': join(SHIM_DIR, 'sqlite', 'better-sqlite3.ts')
 }
 
-/** Files a port copies next to its bundle: the engine fetches `sqlite3.wasm` relative to the module that holds its code. */
-export function shimAssets (): readonly { readonly name: string, readonly path: string }[] {
-  return [{ name: 'sqlite3.wasm', path: SQLITE_WASM }]
+/** The declaration a port's manifest carries so Orivon serves `sqlite3.wasm` from the one copy it keeps (a `library` of the manifest's `integrations`). */
+export interface SqliteLibraryDeclaration {
+  readonly type: 'library'
+  readonly id: string
+  readonly name: string
+  /** `lib.sqlite3@<version of the engine package>`. */
+  readonly library: string
+  /** The path of the file in the port's bundle. */
+  readonly module: string
+  /** SHA-256 of the engine's `sqlite3.wasm`, lower-case hexadecimal. */
+  readonly hash: string
+}
+
+let sqliteEngine: { readonly version: string, readonly hash: string } | undefined
+
+function sqliteEngineIdentity (): { readonly version: string, readonly hash: string } {
+  sqliteEngine ??= {
+    version: (JSON.parse(readFileSync(SQLITE_PACKAGE_JSON, 'utf8')) as { version: string }).version,
+    hash: createHash('sha256').update(readFileSync(SQLITE_WASM)).digest('hex')
+  }
+  return sqliteEngine
+}
+
+/**
+ * The `library` declaration for the engine's `sqlite3.wasm`, as the port's manifest states it. `module` is where the port
+ * serves the file in its bundle: beside the bundle, as `shimAssets()` places it, unless the port says otherwise.
+ */
+export function sqliteLibraryDeclaration (module = 'sqlite3.wasm'): SqliteLibraryDeclaration {
+  const { version, hash } = sqliteEngineIdentity()
+  return { type: 'library', id: 'sqlite3', name: 'SQLite (sqlite3.wasm)', library: `lib.sqlite3@${version}`, module, hash }
+}
+
+/**
+ * Files a port copies next to its bundle: the engine fetches `sqlite3.wasm` relative to the module that holds its code. A file
+ * that Orivon keeps once for every site that carries it also names the `library` declaration the port's manifest adds for it.
+ */
+export function shimAssets (): readonly { readonly name: string, readonly path: string, readonly library?: SqliteLibraryDeclaration }[] {
+  return [{ name: 'sqlite3.wasm', path: SQLITE_WASM, library: sqliteLibraryDeclaration('sqlite3.wasm') }]
 }
 
 /** Node's own escape for an npm package named like a builtin: `events/` is the package. */

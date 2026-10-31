@@ -77,6 +77,9 @@ export interface ContentAddress {
 /** The longest node id or name a pin records. */
 const MAX_NODE_NAME = 64
 
+/** The light client the verifier runs itself: the one node a pin believes proved its answer. */
+const PROVING_NODE_ID = 'helios'
+
 /** Control and format characters (bidi overrides, zero-width joiners): a node name is shown to the person, so it carries none. */
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
@@ -113,6 +116,8 @@ function parseAnsweredBy (raw: object): ContentAddress['answeredBy'] | null | un
   const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
   if (id === undefined || id.length === 0 || id.length > MAX_NODE_NAME || UNSHOWABLE.test(id)) return null
   if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
+  // A node that is not the light client cannot have proved anything, whatever the record says.
+  if (proven && id !== PROVING_NODE_ID) return null
   return { id, provider, proven }
 }
 

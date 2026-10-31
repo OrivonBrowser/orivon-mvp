@@ -2,8 +2,9 @@
 // and one record per group of rows (a type and a key) with its heading and whether it can go back to the built-in.
 // Pure over the registry's rows; the page decides nothing about what an integration may do.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { IntegrationType } from '../../contracts/index.js'
+import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { entryProvides } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
@@ -51,6 +52,34 @@ export interface PageRow {
   readonly turnedOff?: string
   /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
   readonly widget?: true
+  /** A few words after "Built in" on a built-in's row, such as the node it works through. */
+  readonly note?: string
+  /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
+  readonly blockList?: PageBlockList
+}
+
+export interface PageBlockList {
+  readonly on: boolean
+  /** "1,203 rules", "none published"; absent before the provider was asked. */
+  readonly note?: string
+}
+
+/** What the domain knows of the block lists of the Web3 Score providers. */
+export interface BlockListFacts {
+  readonly isOn: (id: string) => boolean
+  readonly noteOf: (id: string) => string | undefined
+}
+
+/** `list` with the block list of each Web3 Score provider's row. */
+export function withBlockLists (list: PageList, facts: BlockListFacts): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => {
+      if (row.type !== 'web3-score') return row
+      const note = facts.noteOf(row.id)
+      return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
+    })
+  }
 }
 
 export interface PageGroup {
@@ -63,13 +92,27 @@ export interface PageGroup {
   readonly heading: string | null
   /** A key the browser knows a code for and no row answers. */
   readonly empty: boolean
+  /** The name of the row, listed under another key, that answers this key, when this group has no row of its own. */
+  readonly answeredBy?: string
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+}
+
+/**
+ * The place a record type no source gathers yet holds in the load order. It is no row of any group: Loading draws it
+ * where `order` puts it among the data-gathering rows, until a source of its type is among them.
+ */
+export interface PageGap {
+  readonly id: string
+  readonly key: string
+  /** Its place in the list of every data-gathering row, as the rows' `order` counts. */
+  readonly order: number
 }
 
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
+  readonly gaps: readonly PageGap[]
   /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
   readonly scoreMix?: boolean
 }
@@ -139,6 +182,8 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
 function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[]): PageGroup {
   const rows = entriesOf(entries, type, key)
   const firstBuiltIn = rows.find((row) => row.builtIn)
+  // One row can answer several codes while standing under one key: its other codes are not unserved.
+  const elsewhere = rows.length > 0 ? undefined : entries.find((row) => row.type === type && row.key !== key && row.state !== 'off' && entryProvides(row).includes(key as StandardCode))
   const back = backToBuiltIn(entries, type, key)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
   // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
@@ -151,19 +196,21 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     kind: kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
     heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
-    empty: rows.length === 0,
+    empty: rows.length === 0 && elsewhere === undefined,
+    ...(rows.length === 0 && elsewhere !== undefined ? { answeredBy: elsewhere.name } : {}),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in'
   }
 }
 
-/** The rows of the registry in the order the page draws them, and the groups they fall into. */
+/** The rows of the registry in the order the page draws them, and the groups they fall into. A placeholder is none of them: it is a gap. */
 export function pageList (
-  entries: readonly IntegrationEntry[],
+  all: readonly IntegrationEntry[],
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined
 ): PageList {
+  const entries = all.filter((entry) => entry.placeholder !== true)
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
   for (const type of INTEGRATION_TYPES) {
@@ -187,8 +234,10 @@ export function pageList (
       health: pageHealth(health),
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
-      ...(turnedOff === undefined ? {} : { turnedOff })
+      ...(turnedOff === undefined ? {} : { turnedOff }),
+      ...(entry.note === undefined ? {} : { note: entry.note })
     }
   })
-  return { rows, groups }
+  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))
+  return { rows, groups, gaps }
 }

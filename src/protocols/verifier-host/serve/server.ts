@@ -21,6 +21,7 @@ import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
@@ -29,10 +30,10 @@ import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { SourceHeldNotice } from '../protocol.js'
-import { BUFFERED_RESPONSE_DEADLINE_MS, BufferBudget, FRAME_ANCESTORS_SELF_CSP, MAX_BUFFERED_BYTES, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
 
-export { BUFFERED_RESPONSE_DEADLINE_MS, MAX_BUFFERED_BYTES } from './send-body.js'
+export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
 
 /** A host with no port or the default one: every other port would be another origin for the same name. */
 const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
@@ -75,9 +76,12 @@ function isNavigation (req: IncomingMessage): boolean {
   return req.headers['sec-fetch-mode'] === 'navigate' && (dest === 'document' || dest === 'iframe' || dest === 'frame')
 }
 
-/** A page the person asked to open: a navigation the browser marked, or the request an app's loader makes for it and marks itself. */
+/**
+ * A page the person asked to open: a navigation of a tab's document the browser marked, or the request an app's loader makes for
+ * it and marks itself. A frame of the page is not one: a page puts its own site in a frame as often as it likes.
+ */
 function asksForPage (req: IncomingMessage): boolean {
-  return isNavigation(req) || req.headers[NAVIGATION_HEADER] === '1'
+  return (isNavigation(req) && req.headers['sec-fetch-dest'] === 'document') || req.headers[NAVIGATION_HEADER] === '1'
 }
 
 /** The path of an origin-form request target. `//x/y` would read as an authority, so it is refused, not reinterpreted. */
@@ -97,7 +101,7 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
 function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer): void {
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const detail = error instanceof Error ? error.message : String(error)
-  const page: ErrorPage = error instanceof SourceHeld ? 'held' : failure
+  const page: ErrorPage = error instanceof SourceHeld ? (error.node === undefined ? 'held' : 'held-node') : failure
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [])
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
@@ -109,7 +113,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
   if (failure === 'unverifiable' && !(error instanceof ResolutionError && error.sourceFault)) headers[FAILURE_HEADER] = failure
   // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
-  if (page === 'held') headers[FAILURE_HEADER] = HELD_FAILURE
+  if (page === 'held' || page === 'held-node') headers[FAILURE_HEADER] = HELD_FAILURE
   if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
   res.writeHead(status, headers).end(html)
 }
@@ -299,7 +303,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (res.headersSent) res.destroy()
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
-      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), navigation: asksForPage(req) })
+      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), navigation: asksForPage(req) })
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
   }

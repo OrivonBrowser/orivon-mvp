@@ -18,7 +18,7 @@ import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, instal
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from './code-support.js'
-import { registerBareSite } from './use-support.js'
+import { leaveBitcoinUnprovided, registerBareSite } from './use-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -53,6 +53,7 @@ type Launch = Parameters<typeof launchShell>[0]
 async function launch (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const shell = await launchShell(options)
   await describeBuiltIns(shell.app, BUILT_INS)
+  await leaveBitcoinUnprovided(shell.app)
   return shell
 }
 
@@ -239,7 +240,7 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     const page = await openEntry(app, chrome, HELIOS)
     expect(await page.locator('h2.type-title').textContent()).toBe('Ethereum light client')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
-    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ])
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L2 · Orivon')
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)
@@ -266,6 +267,30 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('reads the built-in Bitcoin node\'s page with the level Orivon gives it', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openEntry(app, chrome, 'builtin:esplora')
+    expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('reads the built-in THORChain node\'s page with the level Orivon gives it', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openEntry(app, chrome, 'builtin:thornode')
+    expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (ninerealms)')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
 
 it('reads the answer to Allow in private windows in a private window and changes nothing there', async () => {
   const home: { dir: string } = { dir: '' }

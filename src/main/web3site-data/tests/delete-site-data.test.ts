@@ -8,7 +8,8 @@ import type { Profile } from '../../route/site-partition.js'
 import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
-import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep } from '../delete-site-data.js'
+import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
+import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep } from '../delete-site-data.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -104,6 +105,36 @@ describe('the step that forgets where a site loads from', () => {
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(choices.get(ORIGIN).from).toBe('swarm-node')
+  })
+})
+
+describe('the step that forgets the integrations a site was let run for itself', () => {
+  const choice = (origin: string): Parameters<ReturnType<typeof createOnTheFlyChoices>['put']>[0] =>
+    ({ origin, declarationId: 'price', declarationHash: 'a'.repeat(64), name: 'Price', codes: ['BTC_PRICE_0_1'] })
+
+  it('waits for the host to end, forgets the site\'s choices and no other site\'s', async () => {
+    const choices = createOnTheFlyChoices(null)
+    choices.put(choice(ORIGIN))
+    choices.put(choice('https://other.example'))
+    const ended: string[] = []
+    const report = await deleteSiteData({ refusals: [], steps: [onTheFlyStep(async (origin) => { await Promise.resolve(); ended.push(origin); choices.forget(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(ended).toEqual([ORIGIN])
+    expect(choices.ofSite(ORIGIN)).toEqual([])
+    expect(choices.ofSite('https://other.example')).toHaveLength(1)
+  })
+
+  it('is named in the report when a host does not exit, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), onTheFlyStep(async () => { throw new Error('did not exit') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [onTheFlyStep(() => {}).name] })
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('is a step apart from the choice of where the site loads from', () => {
+    expect(onTheFlyStep(() => {}).name).not.toBe(loadChoicesStep(() => {}).name)
   })
 })
 

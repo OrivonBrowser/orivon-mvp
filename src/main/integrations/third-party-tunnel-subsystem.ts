@@ -38,6 +38,7 @@ export function thirdPartyTunnelsOf (integrations: Pick<IntegrationsService, 'en
       if (servers === undefined) throw new Error('the tunnel integration cannot be started')
       return await servers.endpoint(principal)
     },
+    installed: (principal) => integrations.entries().some((row) => row.principal === principal),
     onChange: (listener) => {
       const changed = (): void => {
         // A tunnel that is not the active one carries nothing: its server, and the connections through it, end with the choice.

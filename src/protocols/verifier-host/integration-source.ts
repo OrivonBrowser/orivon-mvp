@@ -19,7 +19,7 @@ import type { GatherAsker } from './gather-asker.js'
 import { partitionStoreKey } from './partition-key.js'
 import { inertContentType, servedContentType } from './record-source.js'
 import type { ByteBudget } from './record-source.js'
-import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/send-body.js'
+import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import {
   GATHER_RECORD_TYPES, MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID,
   clipMessage
@@ -211,14 +211,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
     id: source.row,
     checksDdoc: true,
     supports: (records) => record(records) !== undefined,
-    async mount (name, records, mountSignal, partition): Promise<MountedSite> {
+    async mount (name, records, mountSignal, partition, hints): Promise<MountedSite> {
       const named = record(records)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} is one ${source.name} loads`)
       const value = gatherValueOf(source.record, named.pointer) as string
       if (value.length > MAX_GATHER_VALUE) throw new ResolutionError('unsupported', `${name}'s ${source.record} record is longer than a source is asked about`)
       // A load with no profile space keeps nothing: a key that is new every time lets the source file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partition)
-      const party = partyOf(name)
+      const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
       const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal))

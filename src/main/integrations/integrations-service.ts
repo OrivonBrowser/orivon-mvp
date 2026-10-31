@@ -3,6 +3,7 @@
 // Plain TypeScript over the stores. A private session starts from the copies it was given, holds every change in memory,
 // and refuses the changes that would make it a different registry: installs, removals and the private-windows switch.
 import type { IntegrationType } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { findEntry, providersFor } from '../../integrations/registry-model.js'
@@ -30,6 +31,7 @@ export interface IntegrationsService {
   readonly privateSession: boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
+  /** The rows as everything else reads them: a row of an integration that waits for the person to accept its publisher is off whatever state the person left it in, and is back in that state once they accept. */
   entries: () => readonly IntegrationEntry[]
   /** The rows a call of this type and key walks, in the person's order. */
   providersFor: (type: IntegrationType, key: string) => IntegrationEntry[]
@@ -69,6 +71,12 @@ export interface IntegrationsOptions {
 
 const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 
+/** `rows` with each row of a stopped integration switched off; the same array when none is stopped. */
+function withStops (rows: readonly IntegrationEntry[], stops: ReadonlySet<Principal>): readonly IntegrationEntry[] {
+  if (stops.size === 0 || !rows.some((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off')) return rows
+  return rows.map((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off' ? { ...entry, state: 'off' as const } : entry)
+}
+
 /** Whether a change left the same rows, each with the same answer to the private-windows switch. */
 function sameRows (before: readonly IntegrationEntry[], after: readonly IntegrationEntry[]): boolean {
   return before.length === after.length && before.every((entry) => findEntry(after, entry)?.privateWindows === entry.privateWindows)
@@ -83,10 +91,16 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const asMap = (choices: readonly BuiltInChoice[]): ReadonlyMap<string, BuiltInChoice> => new Map(choices.map((choice) => [choiceKey(choice), choice]))
   let remembered = asMap(stored.choices)
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
-  let rows: readonly IntegrationEntry[] = repaired(stored.installed)
+  let rows: readonly IntegrationEntry[] = repaired(stored.installed, { closeLists: false })
   if (privateSession) rows = privateView(rows, stored.handBack)
   rows = turnOffRevoked(rows, revoked)
   const listeners = new Set<() => void>()
+  let seen: { readonly rows: readonly IntegrationEntry[], readonly stops: ReadonlySet<Principal>, readonly view: readonly IntegrationEntry[] } | undefined
+  const visible = (): readonly IntegrationEntry[] => {
+    const stops = grants.stopped()
+    if (seen?.rows !== rows || seen.stops !== stops) seen = { rows, stops, view: withStops(rows, stops) }
+    return seen.view
+  }
 
   const announce = (): void => {
     for (const listener of [...listeners]) {
@@ -120,11 +134,20 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return 'replaced' in edit ? { ok: true, entries: next, replaced: edit.replaced } : { ok: true, entries: next }
   }
 
+  // A record that gains or loses its stop changes what the rows read as, so whoever listens to the rows hears of it.
+  let stoppedNow = [...grants.stopped()].sort().join('\n')
+  grants.onChange(() => {
+    const now = [...grants.stopped()].sort().join('\n')
+    if (now === stoppedNow) return
+    stoppedNow = now
+    announce()
+  })
+
   return {
     privateSession,
     grants,
-    entries: () => rows,
-    providersFor: (type, key) => providersFor(rows, type, key),
+    entries: visible,
+    providersFor: (type, key) => providersFor(visible(), type, key),
     onChange: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

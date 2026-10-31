@@ -13,7 +13,7 @@ const { NETWORKS_CHANGED_CHANNEL, NETWORKS_COMMAND_CHANNEL } = await import('../
 const PANEL_URL = 'app://orivon/networks/index.html'
 const PANEL_FRAME = { url: PANEL_URL }
 const OTHER_FRAME = { url: PANEL_URL }
-const VIEW: NetworksView = { cards: [], dot: 'none' }
+const VIEW: NetworksView = { cards: [], integrations: [], dot: 'none' }
 
 function panelContents (send = vi.fn(), destroyed = false): import('electron').WebContents {
   return { mainFrame: PANEL_FRAME, isDestroyed: () => destroyed, send, ipc: { handle: (channel: string, fn: (event: unknown, command: unknown) => unknown) => { handlers.set(channel, fn) } } } as unknown as import('electron').WebContents
@@ -83,6 +83,40 @@ describe('registerNetworksIpc', () => {
     } finally {
       PANEL_FRAME.url = PANEL_URL
     }
+  })
+
+  it('opens the Integrations page after the reply, and only for the popup itself', async () => {
+    const open = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, open)
+    await dispatch({ type: 'openIntegrations' })
+    expect(open).not.toHaveBeenCalled()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(open).toHaveBeenCalledTimes(1)
+    await dispatch({ type: 'openIntegrations' }, OTHER_FRAME)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands Review and Remove on a card to main by the row id, after the reply, and only from the popup itself', async () => {
+    const act = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, () => {}, act)
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'review' })
+    expect(act).not.toHaveBeenCalled()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act.mock.calls).toEqual([['https://site.example#node', 'review']])
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'remove' }, OTHER_FRAME)
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not hand over an action it does not know, an id that is not text, or one that is too long', async () => {
+    const act = vi.fn()
+    registerNetworksIpc(panelContents(), PANEL_URL, fakeSource(), () => {}, () => {}, noTimers, () => {}, act)
+    await dispatch({ type: 'integrationAction', id: 'https://site.example#node', action: 'delete-everything' })
+    await dispatch({ type: 'integrationAction', id: 42, action: 'review' })
+    await dispatch({ type: 'integrationAction', id: 'x'.repeat(5000), action: 'review' })
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('resizes only to a finite height', async () => {

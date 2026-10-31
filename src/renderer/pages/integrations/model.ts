@@ -1,5 +1,6 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
@@ -15,9 +16,28 @@ export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly I
   return snapshot.groups.filter((group) => group.type === type)
 }
 
-/** The record types no source gathers yet, in the order main listed them: the groups of the load order that hold no row. */
-export function noSourceTypes (snapshot: Snapshot): string[] {
-  return snapshot.groups.filter((group) => group.type === 'data-gathering' && group.empty).map((group) => group.key)
+/** A data-gathering row as the load order reads it: a source, or the place of a record type no source gathers yet. */
+export type LoadSource = IntegrationRow & { readonly placeholder?: true }
+
+/**
+ * Every place of the load order the page holds, for the functions that read the table: the sources, and each place main
+ * keeps for a record type (`gaps`) as the placeholder it is. Which of those the table draws is for `loadSlotsOf` to say.
+ */
+export function loadSources (snapshot: Snapshot): LoadSource[] {
+  const places = snapshot.gaps.map((gap): LoadSource => ({
+    id: gap.id,
+    key: gap.key,
+    type: 'data-gathering',
+    name: recordTypeName(gap.key),
+    builtIn: true,
+    state: 'off',
+    order: gap.order,
+    isDefault: false,
+    health: { status: 'off' },
+    privateWindows: true,
+    placeholder: true
+  }))
+  return [...snapshot.rows, ...places]
 }
 
 /** The rows of one group, in the person's order. */
@@ -63,6 +83,7 @@ export function healthWords (health: RowHealth): string {
     case 'starting': return 'Starting'
     case 'off': return health.reason ?? 'Off'
     case 'needs-setup': return health.reason === undefined ? 'Needs setup' : `Needs setup: ${health.reason}`
+    case 'needs-ok': return health.reason === undefined ? 'Needs your OK' : `Needs your OK: ${health.reason}`
     case 'failing': return health.reason === undefined ? 'Failing' : `Failing: ${health.reason}`
   }
 }
@@ -83,6 +104,9 @@ export function refusalWords (reason: string, detail?: string): string {
     default: return 'That could not be done.'
   }
 }
+
+/** The switch on a Web3 Score provider's row that says whether the block list it publishes is used. */
+export const BLOCK_LIST_TITLE = 'Use its block list'
 
 /** The nouns the Health view names a row's type by: singular, as a person says it. */
 const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
@@ -108,12 +132,12 @@ export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
 
 /**
  * The integrations the Health view has a card for, each once however many keys it answers: one Orivon turned off, one that
- * fails, and one that cannot answer until the person acts. A row the person switched off is not a problem. Those Orivon turned
- * off come first, then the failing ones.
+ * fails, one stopped until the person says yes to its site's new publisher, and one that cannot answer until the person acts. A
+ * row the person switched off is not a problem. Those Orivon turned off come first, then the failing ones.
  */
 export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
-  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
   const first = new Map<string, IntegrationRow>()
   for (const row of snapshot.rows) {
     const held = first.get(row.id)

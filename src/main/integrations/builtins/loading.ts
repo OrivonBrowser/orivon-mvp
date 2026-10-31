@@ -8,8 +8,10 @@ import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import { RECORD_TYPES } from '../../../protocols/resolution/records.js'
 import type { RecordType } from '../../../protocols/resolution/records.js'
+import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../../standards/record-types/index.js'
 import { GATHER_RECORD_TYPES } from '../../../protocols/verifier-host/protocol.js'
 import type { EndpointSource, GatherRecordType, GatherSource } from '../../../protocols/verifier-host/protocol.js'
 import { effectiveHosting } from '../../../loader/manifest/integrations.js'
@@ -29,6 +31,37 @@ export const loadingSource = (): readonly NewBuiltIn[] =>
     position,
     installedAt: 0
   }))
+
+/** The id of the stand-in that holds the place of the record type `recordType` in the load order. */
+export const gapEntryId = (recordType: string): string => `builtin:no-source-${recordType}`
+
+/** The record types a server is trusted for: a row of one stands after every source whose bytes are checked. */
+const SERVER_TRUSTED: readonly string[] = ['https', 'http']
+
+/**
+ * A stand-in row for each record type no built-in source gathers (Arweave, Torrent), in the order the build lists the types.
+ * On a new profile each stands right before the first row a server is trusted for, so a source of its type that is checked
+ * is tried before HTTPS and HTTP; a profile that kept an order before it gains them after its rows (`withBuiltIns`).
+ * It is moved like a source; the row is not one, so the order the walk follows never has it. A source of its type
+ * installed later lands right after it, which takes its place.
+ */
+export const loadingGapsSource = (): readonly NewBuiltIn[] => {
+  const gathered = new Set<string>(BUILTIN_ROWS.map((row) => row.type))
+  const firstServer = BUILTIN_ROWS.findIndex((row) => SERVER_TRUSTED.includes(row.type))
+  return RECORD_TYPE_DEFINITIONS
+    .filter((definition) => !gathered.has(definition.recordType))
+    .map((definition, index) => ({
+      builtIn: true,
+      id: gapEntryId(definition.recordType),
+      type: 'data-gathering',
+      key: definition.recordType,
+      name: recordTypeName(definition.recordType),
+      state: 'off',
+      placeholder: true,
+      position: firstServer + index,
+      installedAt: 0
+    }))
+}
 
 /** The person's load order as the registry holds it: every source in its place, with its mode. */
 export const loadOrderOf = (entries: readonly IntegrationEntry[]): LoadRow[] => loadTableOf(entries).map((each) => each.row)
@@ -91,7 +124,7 @@ export function gatherSourceFacts (entries: readonly IntegrationEntry[], row: st
   const found = loadTableOf(entries).find((each) => each.row.id === row)
   if (found === undefined || found.source.state === 'off' || found.source.principal === undefined) return undefined
   const listed = gatherSourcesOf(entries).find((each) => each.row === row)
-  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record }
+  return listed === undefined ? undefined : { provider: found.source.principal, record: listed.record, state: found.source.state === 'on' ? 'on' : 'ask' }
 }
 
 /**

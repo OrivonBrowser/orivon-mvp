@@ -91,15 +91,17 @@ pay.
 - **A checkpoint is part of a release.** A shipped checkpoint older than the light client accepts, or a clock behind it,
   leaves that network off with the reason, as on mainnet, and `node scripts/refresh-eth-checkpoint.mjs --network
   <sepolia|hoodi> --write` makes a new one at release. The script asks the same servers the browser does.
-- **Provisional: the pinned Helios does not sync these networks yet.** Helios 0.11.1 refuses `hoodi` as a network
-  ("invalid network") and cannot read the bootstrap Sepolia's consensus server now answers. Helios 0.12.0 syncs Hoodi from
-  the shipped checkpoint in under two seconds and Sepolia from a checkpoint fetched a moment before, but Sepolia's server
-  (Lodestar) answers a bootstrap only for a checkpoint finalized in the last minutes, so a shipped Sepolia checkpoint
-  fails ("syncCommitteeWitness not available") whatever the release. Until Helios moves to a release that carries Hoodi
-  and Sepolia's current fork, and a test network's client takes a checkpoint from the two beacon servers when it starts
-  (as mainnet's does when its shipped one is old), a real test network client reports `unavailable` with the light
-  client's reason, and the reads are proven only through the test seam. What would settle it: that move of Helios, and the
-  run-time checkpoint for Sepolia.
+- **Provisional: Sepolia's light client syncs only in the minute after its server publishes a finality update.** Helios 0.12.0
+  syncs Hoodi in about a second, from the shipped checkpoint or a fresh one, and Sepolia in about a second from a checkpoint
+  fetched a moment before. Helios refuses a newest block over 60 seconds old, and its newest block is the attested header of the consensus
+  server's latest finality update. Hoodi's server (publicnode) publishes one every slot. Sepolia's (Lodestar, the only servers
+  found that serve light client data over https) publish one when finality moves, once an epoch of 6.4 minutes, so a client
+  started in the other five minutes fails with "out of sync" and starts again, within thirty seconds. The same server bootstraps
+  only the checkpoint finalized last ("syncCommitteeWitness not available" otherwise), so a client asks the shell for a new
+  checkpoint each time it starts or starts again, fetched by the rule that chose the config's, and a try in the minute after an
+  update can succeed. A test network's client on a tunnel route keeps its config's checkpoint, since the ask carries no route. A Sepolia read can therefore answer `unavailable` with the light client's reason for up to about six minutes.
+  What would settle it: a Sepolia consensus server that publishes every slot over https
+  (Nimbus' `unstable.sepolia.beacon-api.nimbus.team` does, over plain http only).
 - **Tested with a local chain.** The end-to-end specs answer a network from fixture endpoints, and an opt-in spec
   sends a signed transaction to anvil in Docker (`test/support/devnets/`), which is a real node that mines.
 

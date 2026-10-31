@@ -8,6 +8,7 @@ import type { InstalledExtension } from './registry.js'
 import { mediaPart } from './details-media.js'
 import { optionalPart } from './details-optional.js'
 import { privateWindowsPart } from './details-private-windows.js'
+import { siteAccessPart } from './details-site-access.js'
 import { shortcutsPart } from './shortcuts-page.js'
 
 export type ExtensionPart = (entry: InstalledExtension, facts: ExtensionFacts, deps: ExtensionsDomainDeps) => Record<string, unknown>
@@ -17,7 +18,8 @@ export const DETAIL_PARTS: ReadonlyArray<ExtensionPart> = [
   mediaPart,
   optionalPart,
   privateWindowsPart,
-  shortcutsPart
+  shortcutsPart,
+  siteAccessPart
 ]
 
 /** Merged into `ExtensionRow.parts` of every list row. One per line, alphabetical. */

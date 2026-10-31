@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { OrivonUse } from '../../../contracts/standards.js'
 import { createComponentHost } from '../integration-component-host.js'
 import type { ComponentWorker, ProvidedCallContext } from '../integration-component-host.js'
@@ -21,7 +21,7 @@ class FakeWorker implements ComponentWorker {
 
 const settled = async (): Promise<void> => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve() }
 
-function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, network: { egress?: () => Promise<boolean>, net?: () => NetSession } = {}): {
+function rig (use: OrivonUse = (async () => null) as unknown as OrivonUse, network: { egress?: () => Promise<boolean>, net?: () => NetSession, offline?: boolean } = {}): {
   workers: FakeWorker[]
   host: ReturnType<typeof createComponentHost>
   context: (overrides?: Partial<ProvidedCallContext>) => ProvidedCallContext
@@ -200,6 +200,18 @@ describe('the host document\'s half of a component', () => {
     expect(workers).toHaveLength(2)
   })
 
+  it('logs why a component did not start, naming what it lacks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { host, workers, context } = rig()
+      const result = host.call('C', 'add', [1, 1], context())
+      await settled()
+      workers[0]!.emit({ type: 'component-failed', reason: 'its code links lib.hash@0.1.0, which its site declares no library for' })
+      await expect(result).rejects.toMatchObject({ code: 'unavailable' })
+      expect(warn.mock.calls.flat().join(' ')).toContain('lib.hash@0.1.0')
+    } finally { warn.mockRestore() }
+  })
+
   it('rejects the call in flight when the Worker fails', async () => {
     const { host, workers, context } = rig()
     const result = host.call('C', 'add', [1, 1], context())
@@ -351,6 +363,22 @@ describe('a component that holds the network', () => {
     host.call('C', 'add', [1, 1], context()).catch(() => undefined)
     await settled()
     expect(workers[0]!.posted[0]).toMatchObject({ egress: false })
+  })
+
+  it('tells a Worker of a run before any grant exists that it is offline, and a Worker that holds the network that it is not', async () => {
+    const offline = rig(undefined, { offline: true })
+    offline.host.call('C', 'add', [1, 1], offline.context()).catch(() => undefined)
+    await settled()
+    expect(offline.workers[0]!.posted[0]).toMatchObject({ type: 'integration-component', egress: false, offline: true })
+    const granted = rig(undefined, { offline: true, egress: async () => true, net: () => fakeSession() })
+    granted.host.call('C', 'add', [1, 1], granted.context()).catch(() => undefined)
+    await settled()
+    expect(granted.workers[0]!.posted[0]).toMatchObject({ egress: true })
+    expect(granted.workers[0]!.posted[0]).not.toHaveProperty('offline')
+    const ordinary = rig()
+    ordinary.host.call('C', 'add', [1, 1], ordinary.context()).catch(() => undefined)
+    await settled()
+    expect(ordinary.workers[0]!.posted[0]).not.toHaveProperty('offline')
   })
 
   it('starts socketless when the question cannot be answered', async () => {

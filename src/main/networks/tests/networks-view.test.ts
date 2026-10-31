@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
-import { buildNetworksView, bytesWords, dotOf, processMetrics } from '../networks-view.js'
-import type { NetworkFacts } from '../networks-view.js'
+import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
+import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 
 const NOW = 1_000_000_000_000
@@ -10,6 +10,7 @@ const VIEW = (over: Partial<LightClientView> = {}): LightClientView => ({ state:
 function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
   return {
     now: NOW,
+    integrations: [],
     lightClient: { view: VIEW(), enabled: true, forcedOff: false },
     ipfs: { enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
     swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } },
@@ -146,6 +147,26 @@ describe('the Nym card', () => {
   })
 })
 
+describe('the Nym card while the default tunnel is not Nym', () => {
+  const unused = (over: Partial<NetworkFacts['nym']>): NetworkFacts['nym'] => ({ enabled: true, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 }, ...over })
+
+  it('names the person\'s proxy, and the tunnel they installed only when one is active', () => {
+    expect(card(buildNetworksView(facts({ nym: unused({}) })), 'nym')?.note).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.')
+    expect(card(buildNetworksView(facts({ nym: unused({ alongside: 'Relay tunnel' }) })), 'nym')?.note).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Relay tunnel, the tunnel you installed, carries the sites that chose it. Choose Nym under Tunnels in Settings to use it.')
+  })
+
+  it('names the tunnel they installed on the card of a Nym that carries sites, too', () => {
+    const inUse = card(buildNetworksView(facts({ nym: { enabled: true, inUse: true, alongside: 'Relay tunnel', state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } })), 'nym')
+    expect(inUse?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
+  })
+
+  it('names the tunnel they installed when that is the default, never the proxy', () => {
+    const note = card(buildNetworksView(facts({ nym: unused({ instead: 'Relay tunnel, the tunnel you installed' }) })), 'nym')?.note
+    expect(note).toBe('Nym is not in use: your tunnel is Relay tunnel, the tunnel you installed. Choose Nym under Tunnels in Settings to use it.')
+    expect(note).not.toContain('SOCKS5')
+  })
+})
+
 describe('the Nym card of a private window that always goes through Nym', () => {
   it('has its switch on and fixed, and says why', () => {
     const held = card(buildNetworksView(facts({ nym: { enabled: true, held: true, inUse: true, state: { state: 'ready' }, tunnels: { connecting: 0, ready: 1 } } })), 'nym')
@@ -194,7 +215,7 @@ describe('the words for sizes and processes', () => {
 })
 
 describe('a node while the whole browser is on a tunnel', () => {
-  const through = (over: Partial<NetworkFacts['ipfs']>): NetworkFacts['ipfs'] => ({ enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, through: 'Nym', ...over })
+  const through = (over: Partial<NetworkFacts['ipfs']>): NetworkFacts['ipfs'] => ({ enabled: true, gatewaysOn: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, through: { name: 'Nym', seen: "Nym's exit" }, ...over })
 
   it('says it runs through Nym and why that is slower, in plain words', () => {
     const view = buildNetworksView(facts({ ipfs: through({ state: { state: 'ready', peers: 0 } }) }))
@@ -207,8 +228,13 @@ describe('a node while the whole browser is on a tunnel', () => {
   })
 
   it('names the person\'s own tunnel when that is the one', () => {
-    const view = buildNetworksView(facts({ ipfs: through({ through: 'your tunnel', state: { state: 'ready', peers: 0 } }) }))
+    const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'your tunnel', seen: 'your tunnel' }, state: { state: 'ready', peers: 0 } }) }))
     expect(card(view, 'ipfs')?.note).toMatch(/^Connected through your tunnel: /)
+  })
+
+  it('names the tunnel the person installed, as its peers see it', () => {
+    const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'Relay tunnel', seen: 'Relay tunnel' }, state: { state: 'ready', peers: 0 } }) }))
+    expect(card(view, 'ipfs')?.note).toBe('Connected through Relay tunnel: its peers see Relay tunnel, not your address. This is slower than a direct connection.')
   })
 
   it('keeps the reason it is off or failed, and says nothing of a tunnel when the node connects directly', () => {
@@ -216,5 +242,46 @@ describe('a node while the whole browser is on a tunnel', () => {
     expect(card(buildNetworksView(facts({ ipfs: through({ state: { state: 'failed', reason: 'it stopped' } }) })), 'ipfs')).toMatchObject({ status: 'Not running', note: 'it stopped.' })
     const direct = { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 0 } as const, traffic: { active: 0, bytes: 0 } }
     expect(card(buildNetworksView(facts({ ipfs: direct })), 'ipfs')?.note).toBeUndefined()
+  })
+})
+
+describe('the integrations that do not work', () => {
+  const fact = (id: string, health: IntegrationFacts['health']): IntegrationFacts => ({ id, name: `Row ${id}`, typeWords: 'Ethereum node', health })
+
+  it('has no card while every integration works, is starting or is turned off', () => {
+    expect(integrationCards([fact('a', { status: 'working' }), fact('b', { status: 'starting' }), fact('c', { status: 'off' })])).toEqual([])
+    expect(buildNetworksView(facts()).integrations).toEqual([])
+  })
+
+  it('names a failing one with why, and one that waits for the person with what it needs', () => {
+    const cards = integrationCards([
+      fact('a', { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }),
+      fact('b', { status: 'needs-setup', reason: 'no Bitcoin node' })
+    ])
+    expect(cards).toEqual([
+      { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad' },
+      { id: 'b', name: 'Row b', typeWords: 'Ethereum node', state: 'Needs setup: no Bitcoin node', tone: 'busy' }
+    ])
+  })
+
+  it('names an integration that waits for the person to accept its publisher, with the two buttons that answer it', () => {
+    expect(integrationCards([fact('a', { status: 'needs-ok', reason: 'new publisher' })])).toEqual([
+      { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Needs your OK: new publisher', tone: 'busy', needsOk: true }
+    ])
+    expect(buildNetworksView(facts({ integrations: [fact('a', { status: 'needs-ok', reason: 'publisher not recorded' })] })).dot).toBe('amber')
+  })
+
+  it('draws a declaration once, however many codes it answers', () => {
+    const health = { status: 'failing', reason: 'stopped 3 times', since: 1, strikes: 3 } as const
+    expect(integrationCards([fact('a', health), fact('a', health)])).toHaveLength(1)
+  })
+
+  it('turns the toolbar dot amber while any card shows, and leaves red to a node that failed', () => {
+    const waiting = [fact('a', { status: 'needs-setup', reason: 'no Bitcoin node' })]
+    expect(buildNetworksView(facts({ integrations: waiting })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('amber')
+    expect(buildNetworksView(facts({ integrations: waiting, ipfs: { enabled: true, gatewaysOn: false, state: { state: 'failed', reason: 'x' }, traffic: { active: 0, bytes: 0 } } })).dot).toBe('red')
+    expect(dotOf([], [{}])).toBe('amber')
+    expect(dotOf([])).toBe('none')
   })
 })

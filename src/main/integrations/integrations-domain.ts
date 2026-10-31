@@ -1,6 +1,6 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
-// them (move, switch, make default, go back to the built-in, remove, add from a site) and whether the Web3 Score providers
-// are mixed. Every request is data from a
+// them (move, switch, make default, go back to the built-in, remove, add from a site), whether the Web3 Score providers
+// are mixed and whether each one's block list is used. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -23,8 +23,8 @@ import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
-import { defaultHealth, pageList } from './page-rows.js'
-import type { ModuleFacts } from './page-rows.js'
+import { defaultHealth, pageList, withBlockLists } from './page-rows.js'
+import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
 const MAX_ID_LENGTH = 1024
@@ -61,10 +61,17 @@ export interface IntegrationsDomainDeps {
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
+  /** The node runner of an installed network node: whether an integration has one the browser can open now, and opening it in a sheet over the page that asked. Without it the page offers none. */
+  readonly runner?: {
+    readonly has: (id: string) => boolean
+    readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
+  }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
   readonly libraries?: LibrariesFacts
+  /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
+  readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
 
 interface Request {
@@ -143,12 +150,22 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindOne: deps.findOne !== undefined,
             canFindSource: deps.findSource !== undefined
           }
-        case 'list':
-          return { ...pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+        case 'list': {
+          const listed = pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
+        }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
           if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
           return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
+        case 'setScoreFilter': {
+          if (!isText(request.id, MAX_ID_LENGTH) || typeof request.on !== 'boolean') return INVALID
+          if (deps.scoreFilters === undefined) return { ok: false, reason: 'unavailable' }
+          const { id, on } = request
+          // Only a Web3 Score provider's row has a block list.
+          if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
+          return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
         }
         case 'move': {
           const ref = refOf(request)
@@ -251,6 +268,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
           deps.findOne(request.code, caller)
           return { ok: true }
+        }
+        case 'runner':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, runner: deps.runner?.has(request.id) === true } : INVALID
+        case 'openRunner': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
+          return await deps.runner.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

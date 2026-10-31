@@ -1,17 +1,18 @@
-// How an install tests a page node before anything of it is written: the host is started over the bundle the install just
-// pinned, with no network and no grant, and the vectors of each code reach the node through the channel of that host, below the
-// router and its collapse of every failure to `unavailable`, so the code the node reports is the code a vector reads. The host is
-// the integration's alone and is ended, with its session cleared, before the install goes on. No Electron.
+// How an install tests a network node it is adding, a page or a component (a page node, or a data source that runs as a page, is a
+// page), before anything of it is written: the host is started over the bundle the install just pinned, with no network and no
+// grant, and the vectors of each code reach the node through the channel of that host, below the router and its collapse of every
+// failure to `unavailable`, so the code the node reports is the code a vector reads. The host is the integration's alone and is
+// ended, with its session cleared, before the install goes on. No Electron.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { Integration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { topLevel } from '../../standards/call-context.js'
-import type { StandardRegistryView } from '../../standards/registry.js'
-import type { NodeHosting } from '../integrations/node-hosting.js'
+import type { NodeHosting, NodeRegistry } from '../integrations/node-hosting.js'
 import type { ChannelHub } from './channel-hub.js'
 import type { AcquireResult, HostSpec } from './host-pool.js'
-import { checkedHostSpec, functionsAnsweredBy } from './installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, libraryLinks } from './installed-host-spec.js'
 
 /** How long a vector may wait when its function names no deadline of its own. */
 const DEFAULT_DEADLINE_MS = 10_000
@@ -22,7 +23,9 @@ export interface NodeHostingDeps {
   readonly hub: () => Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined
   /** Where the host reads the origin's pinned bundle. */
   readonly storage: (origin: string) => LoaderStorage
-  readonly registry: Pick<StandardRegistryView, 'lookup' | 'groupsFor' | 'functionsFor' | 'isCoreAnswered'>
+  /** The libraries the origin has added already, which a component under test links as it would once added. */
+  readonly libraries?: (origin: string) => readonly Integration[]
+  readonly registry: NodeRegistry
   readonly now?: () => number
 }
 
@@ -31,14 +34,14 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   const now = deps.now ?? Date.now
   return {
-    async start ({ origin, declaration, bundleHash }) {
+    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], underTest = false }) {
       const host = deps.host()
       const hub = deps.hub()
-      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(deps.registry))
+      const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]), underTest)
       if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
-      const withdraw = hub.expecting(principal, { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) })
+      const withdraw = hub.expecting(principal, { provides: providesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
       const leaving = new AbortController()
       const end = async (): Promise<void> => {
         leaving.abort()
@@ -56,7 +59,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
           ok: true,
           invokeFor: (code) => async (fn, args) => {
             const started = now()
-            const deadlineMs = deps.registry.lookup(code)?.functions[fn]?.deadlineMs ?? DEFAULT_DEADLINE_MS
+            const deadlineMs = registry.lookup(code)?.functions[fn]?.deadlineMs ?? DEFAULT_DEADLINE_MS
             const serves = topLevel(principal, started, deadlineMs)
             return await channel.call({ code: moduleCodeOf(code) ?? code, fn, args, depth: serves.depth, deadlineAt: serves.deadlineAt, signal: leaving.signal, serves })
           },

@@ -34,6 +34,13 @@ export interface EthTestSeam {
   readonly ethRpc?: string
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
+  /** The test networks' light clients ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
+  readonly liveTestnetCheckpoints?: true
+}
+
+/** Whether the beacon servers are asked for a test network's checkpoint: always in an ordinary build, in a test build only when a suite opts in. */
+export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
+  return seam === undefined || seam.liveTestnetCheckpoints === true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -78,7 +85,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
@@ -119,6 +126,11 @@ export function parseUpdateWatchMs (env: Readonly<Record<string, string | undefi
   return Number.isFinite(every) && every >= 100 ? every : undefined
 }
 
+/** When the sites integrations were added from are first looked at after the start: `ordinary` in an ordinary build, never in a test build, where a spec asks for the look it wants. */
+export function firstLookDelayMs (ordinary: number): number | undefined {
+  return SEAM_ENABLED ? undefined : ordinary
+}
+
 /** Test builds only: how often the apps open in tabs are looked at again; undefined in an ordinary build. */
 export function updateWatchMs (): number | undefined {
   return SEAM_ENABLED ? parseUpdateWatchMs(process.env) : undefined
@@ -143,6 +155,19 @@ export function scoreAnswerKeptMs (): number | undefined {
   return Number.isFinite(kept) && kept >= 100 ? kept : undefined
 }
 
+/**
+ * How long after the browser starts the block lists of the Web3 Score providers are first asked for. An ordinary build waits 20
+ * seconds, so the ask never competes with the first window. A test build asks for none unless a suite sets
+ * `ORIVON_TEST_SCORE_FILTERS_DELAY_MS`, so a launch of a suite that is not about them never goes out to the official provider.
+ */
+export function scoreFilterStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_FILTERS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
 /** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
 export function testBeaconApis (): readonly string[] | undefined {
   return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined
@@ -153,4 +178,22 @@ export function shippedCheckpointAgeDays (): number | undefined {
   if (!SEAM_ENABLED) return undefined
   const days = Number(process.env['ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS'])
   return Number.isFinite(days) && days >= 0 ? days : undefined
+}
+
+/** Test builds only: the Esplora servers the Bitcoin node asks in place of mempool.space and blockstream.info (`ORIVON_TEST_ESPLORA_URL`, comma separated, each a loopback http origin). */
+export function esploraTestUrls (): readonly string[] | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const urls = list(process.env['ORIVON_TEST_ESPLORA_URL'])
+  if (urls === undefined) return undefined
+  if (!urls.every((url) => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url))) throw new Error('ORIVON_TEST_ESPLORA_URL must be loopback http://127.0.0.1:<port> origins, comma separated')
+  return urls
+}
+
+/** Test builds only: the THORNode origin the THORChain node asks in place of thornode.ninerealms.com (`ORIVON_TEST_THORNODE_URL`, a loopback http origin). */
+export function thornodeTestUrl (): string | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const url = process.env['ORIVON_TEST_THORNODE_URL']?.trim()
+  if (url === undefined || url === '') return undefined
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_THORNODE_URL must be a loopback http://127.0.0.1:<port> origin')
+  return url
 }

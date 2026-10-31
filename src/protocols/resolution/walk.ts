@@ -4,6 +4,7 @@
 
 import { rowTypeOf } from './load-order.js'
 import type { InstalledRows, LoadMode, LoadRow } from './load-order.js'
+import { unprovenNodeOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
 
 /** The row-level type of a record: what decides the rows that may load it. A contenthash takes the type of what it points at; undefined when no row could, because this build does not know the codec. */
@@ -38,17 +39,28 @@ export function pointerKey (pointer: ContentPointer): string {
 }
 
 export type WalkStep =
-  /** `checked`: the source can check what it serves against a DDOC record of the name. Only an `https` or `http` row can lack one. */
-  | { readonly kind: 'try', readonly row: string, readonly record: NameRecord, readonly checked: boolean }
+  /** `checked`: the source can check what it serves against what the name says. An `https` or `http` row can lack that, and so is any row's record that an Ethereum node said without proving it (`unprovenBy`, the node's name). */
+  | { readonly kind: 'try', readonly row: string, readonly record: NameRecord, readonly checked: boolean, readonly unprovenBy?: string }
   /** The row is set to Ask: the walk stops here, and the person is offered the row. */
   | { readonly kind: 'ask', readonly row: string, readonly records: readonly NameRecord[] }
 
-/** The transports a web server's files arrive over, in the order the shell stamps them: a hold on sources nothing can check, and a person's confirmation to keep a grant, are each for one of them. */
-export const HELD_TRANSPORTS = ['https', 'http'] as const
+/**
+ * The transports a load nothing can check arrives over, in the order the shell stamps them: a hold on sources nothing can check, and a
+ * person's confirmation to keep a grant, are each for one of them. `node` is a load whose first pointer an Ethereum node said without
+ * proving it, over whatever row, for the node chose what the files are checked against.
+ */
+export const HELD_TRANSPORTS = ['https', 'http', 'node'] as const
 export type HeldTransport = typeof HELD_TRANSPORTS[number]
 
-/** Whether a hold on the transports `held` stops the walk at `step`: nothing can check what its source serves, and the source is a web server over one of them. */
-export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: readonly HeldTransport[] = []): boolean => !step.checked && held.some((transport) => transport === step.row)
+/** The transport an unchecked `step` arrives over: the node that chose it when one did, else the web server's scheme; none for a row that is neither. */
+export const heldTransportOf = (step: Extract<WalkStep, { kind: 'try' }>): HeldTransport | undefined =>
+  step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : undefined
+
+/** Whether a hold on the transports `held` stops the walk at `step`: nothing can check what its source serves, and it arrives over one of them. */
+export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: readonly HeldTransport[] = []): boolean => {
+  const transport = heldTransportOf(step)
+  return transport !== undefined && held.includes(transport)
+}
 
 /**
  * Whether the walk stops at `step` to offer it: a plain `http` row nothing can check, for a site that keeps data in this browser. The
@@ -57,8 +69,19 @@ export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: reado
  */
 export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: boolean | undefined): boolean => keepsData === true && !step.checked && step.row === 'http'
 
-/** Whether the files a row of record type `type` serves can be checked against what the name says: only a web server's cannot, and then only when the name has no DDOC record. */
-export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean): boolean => (type !== 'https' && type !== 'http') || hasDdoc
+/**
+ * Whether the files a row of record type `type` serves can be checked against what the name says. A web server's cannot unless the name
+ * has a DDOC record. Nothing can when an Ethereum node that does not prove its answers is what said where `record` points: it chose
+ * the content, so its hash or its DDOC record proves nothing about the name.
+ */
+export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, record?: NameRecord): boolean =>
+  (record === undefined || unprovenNodeOf(record.provenance) === undefined) && ((type !== 'https' && type !== 'http') || hasDdoc)
+
+/** The step that loads `record` through the row `row` of record type `type`, `hasDdoc` saying whether the name has a DDOC record. */
+export function tryStep (row: string, type: RecordType | undefined, record: NameRecord, hasDdoc: boolean): Extract<WalkStep, { kind: 'try' }> {
+  const unprovenBy = unprovenNodeOf(record.provenance)
+  return { kind: 'try', row, record, checked: isCheckedSource(type, hasDdoc, record), ...(unprovenBy !== undefined && { unprovenBy }) }
+}
 
 export interface WalkPlan {
   readonly steps: readonly WalkStep[]
@@ -115,7 +138,7 @@ export function planWalk (records: readonly NameRecord[], order: readonly LoadRo
     if (tried.has(key)) return
     tried.add(key)
     candidates.push({ row: row.id, record })
-    if (!ended) steps.push({ kind: 'try', row: row.id, record, checked: isCheckedSource(row.type, hasDdoc) })
+    if (!ended) steps.push(tryStep(row.id, row.type, record, hasDdoc))
   }
   const ask = (row: { id: string, type: RecordType }): void => {
     const offered = new Map<string, NameRecord>()

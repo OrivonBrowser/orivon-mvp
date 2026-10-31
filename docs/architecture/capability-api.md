@@ -360,8 +360,9 @@ orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 // --- identity: named identities (cross-origin BY CONSENT) ---
 orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
 // IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
-// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the broker serialises and
-//   screens `kind`. Kinds 1/6/7 sign silently; 0, 3, 5, 22242 and any delegation PROMPT.
+// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
+//   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
+//   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
 
 // --- secrets: one origin-bound, keyring-backed secret (ADR-0033) ---
 orivon.secrets.available()           // => Promise<boolean>  false if ungranted, or the seed is session-only
@@ -522,7 +523,9 @@ if (net) {
   `'invalid'` for a malformed code or more than 8 codes.
 - From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running. Workers keep running, a `blob:` or `data:` one too.
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
-  every code not already granted, whatever its spelling, with no question. One frame has one question open at
+  every code not already granted, whatever its spelling, with no question. A group the question offered and
+  the person switched off is declined the same way, for that group alone, until the page's last document closes:
+  asking for it again resolves without it, `null` when nothing else of the code is granted, and draws no question. One frame has one question open at
   a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
 - A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
   standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
@@ -766,14 +769,15 @@ spellings of one of them are two different identities, permanently.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
 
-The connect rule for named identities, wallet accounts included, once they are built (they are
-not: A111): they connect automatically only on a site at Web3 Score Level 4 (trustless); on any
-other site a one-click or broker grant is asked first; a value-bearing action (a signature that
-moves money, a send) always prompts, on every site.
+The connect rule for named identities, wallet accounts included: they connect automatically only on a site at Web3
+Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
+signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics, once named identities are built: injected in ordinary tabs; first
-`getPublicKey()` per site connects under the rule above; after connecting, signing is silent for that site (per-event prompts would
-make Nostr unusable). Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
+`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
+confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
+events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
 extension; the *data* is what sits behind consent (`security-model.md` T16).
 
 ### Deliberately **not** built

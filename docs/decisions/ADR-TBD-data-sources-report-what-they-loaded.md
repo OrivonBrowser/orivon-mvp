@@ -36,7 +36,7 @@ another site's judgement.
   page's files were checked, is put to the person again with the site's broad capability grants the first time the site loads
   from a source nothing can check, as [the earlier decision](ADR-TBD-a-site-holding-broad-grants-is-asked-again-before-it-loads-from-a-server-nothing-can-check.md)
   does for capabilities. The code-grant ledger now records, for each grant, whether the page was loaded from a checked source
-  when it was given (`givenUnder`); a grant given while the page was already unchecked is not asked again, and one with no
+  when it was given (`givenUnder`); a grant given while the page was already unchecked is not asked again over the transport it was given under or a stronger one (it is when the site next loads over plain HTTP, having been given over HTTPS), and one with no
   record is treated as given under a checked source. A load counts as unchecked when its first pointer was answered by a node
   that proves nothing, or its files are checked against nothing.
 

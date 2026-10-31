@@ -3,7 +3,7 @@ import type { SiteInfo } from '../../main/permissions/site-info.js'
 import { grantIcon } from '../grant-icons.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
-import { ADD_LABEL, addLabel, BRINGS_HEADING, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { ADD_LABEL, addLabel, BRINGS_HEADING, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, and below them what the
 // browser chose for the site that is not a switch, each with the page that changes it, and the integrations the site brings
@@ -85,7 +85,9 @@ function renderBringsRow (row: BringsRow, onAdd: UsesPageCallbacks['onAdd']): HT
   text.className = 'brings-text'
   const head = document.createElement('span')
   head.className = 'brings-head'
-  head.append(span('brings-name', row.name), span('brings-type', ` · ${row.typeWords}`))
+  // A row the site lets run for itself says which code it answers and where it runs, in place of the kind of integration.
+  if (row.onTheFly === undefined) head.append(span('brings-name', row.name), span('brings-type', ` · ${row.typeWords}`))
+  else head.append(span('brings-name', row.name), span('brings-type', ` · ${row.onTheFly.code}`), span('brings-scope', ` · ${ON_THE_FLY_WORDS}`))
   text.append(head)
   li.append(text)
   if (row.addable) {

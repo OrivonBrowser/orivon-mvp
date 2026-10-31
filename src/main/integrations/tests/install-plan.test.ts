@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { integrationGrantRow } from '../../../standards/risk-table.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { sharingModuleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
@@ -15,6 +17,7 @@ const catalogue: Integration = { type: 'catalogue', id: 'cat', name: 'Catalogue'
 const standard: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'TRADE_0_1@site.example', module: 'std.json', hash: SHA }
 const pageNode: Integration = { ...nodeDeclaration('page', ['BTC_NET_0_1']), entry: 'node.html' }
 const componentNode: Integration = { ...nodeDeclaration('wasm', ['BTC_NET_0_1']), hosting: 'component', module: 'node.wasm', hash: SHA }
+const gatheringComponent: Integration = { type: 'data-gathering', id: 'gather', name: 'Gather', records: ['arw'], hosting: 'component', module: 'gather.wasm', hash: SHA }
 
 async function planOf (integrations: readonly Integration[] | undefined, ids?: readonly string[]): Promise<InstallPlan> {
   const result = await buildInstallPlan(planDeps(manifestRead(integrations)).deps, { hintedUrl: ORIGIN, ids })
@@ -45,6 +48,29 @@ describe('the plan of a site that offers integrations', () => {
     expect(plan.items.map((item) => item.declaration.id)).toEqual(['score', 'cat'])
   })
 
+  describe('a component added on its own', () => {
+    const library: Integration = { type: 'library', id: 'hash', name: 'Hash', library: 'lib.hash@0.1.0', module: 'hash.wasm', hash: SHA }
+    const component: Integration = { ...componentNode, id: 'digest' }
+    const held = (id: string) => ({ id: `${ORIGIN}#${id}`, builtIn: false, origin: ORIGIN, type: 'library', declaration: { ...library, id } }) as never
+
+    it('brings the libraries its site declares that the registry does not hold', async () => {
+      const plan = await planOf([library, component, score], ['digest'])
+      expect(plan.items.map((item) => item.declaration.id)).toEqual(['hash', 'digest'])
+      expect(plan.items[0]?.refusals).toEqual([])
+    })
+
+    it('leaves out a library the registry holds, which a second add would refuse', async () => {
+      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
+      if (!result.ok) throw new Error(result.refusal.words)
+      expect(result.plan.items.map((item) => item.declaration.id)).toEqual(['digest'])
+    })
+
+    it('adds no library for something that is not a component', async () => {
+      const plan = await planOf([library, score], ['score'])
+      expect(plan.items.map((item) => item.declaration.id)).toEqual(['score'])
+    })
+  })
+
   it('lists the grant of the type from the risk table, mandatory, and background as an optional one', async () => {
     const plan = await planOf([score, { ...search, background: true }])
     expect(plan.items[0]?.grants).toEqual([{ id: 'web3-score', ...integrationGrantRow('web3-score'), optional: false }])
@@ -52,6 +78,34 @@ describe('the plan of a site that offers integrations', () => {
       { id: 'search', ...integrationGrantRow('search'), optional: false },
       { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
     ])
+  })
+
+  describe('the grant to share resources', () => {
+    const sharing = { ...sharingModuleJson(), profiles: { READONLY: ['read'] } } as unknown as StandardModule
+    const grantsOf = async (declaration: Integration): Promise<InstallPlan['items'][number]['grants']> => {
+      const result = await buildInstallPlan(planDeps(manifestRead([declaration]), { standards: standardsWith([sharing]) }).deps, { hintedUrl: ORIGIN })
+      if (!result.ok) throw new Error(result.refusal.words)
+      return result.plan.items[0]?.grants ?? []
+    }
+
+    it('is its own fixed line beside the type\'s when a code the node answers defines the group share, at the floor of its section', async () => {
+      expect(await grantsOf(nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth']))).toEqual([
+        { id: 'network-node', ...integrationGrantRow('network-node'), optional: false },
+        { id: 'share', risk: 4, words: 'Shares your bandwidth and storage with the network', optional: false }
+      ])
+    })
+
+    it('is asked once for a node that answers several such codes, at the highest risk among them', async () => {
+      const second = { ...sharingModuleJson('SEED_PIN_0_1@seeds.eth'), groups: { ...sharingModuleJson().groups, share: { ...sharingModuleJson().groups.share, risk: 7 } } } as unknown as StandardModule
+      const result = await buildInstallPlan(planDeps(manifestRead([nodeDeclaration('seed', ['SEED_NET_0_1@seeds.eth', 'SEED_PIN_0_1@seeds.eth'])]), { standards: standardsWith([sharing, second]) }).deps, { hintedUrl: ORIGIN })
+      expect(result.ok && result.plan.items[0]?.grants.filter((grant) => grant.id === 'share')).toEqual([{ id: 'share', risk: 7, words: 'Shares your bandwidth and storage with the network', optional: false }])
+    })
+
+    it('is not asked of a node whose profile leaves the group out, of a code without the group, or of a type that is not a network node', async () => {
+      expect((await grantsOf(nodeDeclaration('seed', ['SEED_NET_0_1_READONLY@seeds.eth']))).map((grant) => grant.id)).toEqual(['network-node'])
+      expect((await grantsOf(nodeDeclaration('plain', ['BTC_NET_0_1']))).map((grant) => grant.id)).toEqual(['network-node'])
+      expect((await grantsOf(search)).map((grant) => grant.id)).toEqual(['search'])
+    })
   })
 
   it('carries the root the declarations were read at, and the manifest read there', async () => {
@@ -89,7 +143,8 @@ describe('the declarations that need files at run time', () => {
   it('asks for the bundle only when an item that can be installed needs a file', async () => {
     expect((await planOf([{ ...score, panel: 'panel.html' }])).needsBundle).toBe(true)
     expect((await planOf([score, search])).needsBundle).toBe(false)
-    expect((await planOf([componentNode])).needsBundle).toBe(false)
+    expect((await planOf([componentNode])).needsBundle).toBe(true)
+    expect((await planOf([gatheringComponent])).needsBundle).toBe(false)
     expect((await planOf([pageNode])).needsBundle).toBe(true)
   })
 })
@@ -158,14 +213,20 @@ describe('the uses a declaration lists', () => {
 
 describe('the refusals on an item', () => {
   it('sit on the item that earns them, and leave the others installable', async () => {
-    const plan = await planOf([score, componentNode, withUses(search, 'XMR_0_1')])
+    const plan = await planOf([score, gatheringComponent, withUses(search, 'XMR_0_1')])
     expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
   })
 
-  it('lets a network node that runs as a page in, and keeps one that runs as a component out with the words of the gate', async () => {
-    const plan = await planOf([pageNode, componentNode, { ...pageNode, id: 'other', hosting: 'page' }])
-    expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], ['not-runnable'], []])
-    expect(plan.items[1]?.refusals[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  it('lets a network node in whether it runs as a page or as a component, and keeps out one hosted as data', async () => {
+    const plan = await planOf([pageNode, componentNode, { ...pageNode, id: 'other', hosting: 'page' }, { ...componentNode, id: 'fed', hosting: 'data' }])
+    expect(plan.items.map((item) => item.refusals.map((refusal) => refusal.code))).toEqual([[], [], [], ['not-runnable']])
+    expect(plan.items[3]?.refusals[0]?.words).toBe('This version of Orivon cannot run network node integrations yet.')
+  })
+
+  it('keeps out a data gatherer that runs as a component, which provides no code to test, with the words of the gate', async () => {
+    const plan = await planOf([gatheringComponent])
+    expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
+    expect(plan.items[0]?.refusals[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
   })
 
   it('refuses a network node that runs as a page and names no page, whatever a test build skips', async () => {
@@ -182,7 +243,7 @@ describe('the refusals on an item', () => {
   })
 
   it('leaves out the check that this build can run the hosting when a test build asks, and no other', async () => {
-    const page = componentNode
+    const page = gatheringComponent
     const refusals = async (over: { skipRunnableGate?: boolean }): Promise<string[]> => {
       const result = await buildInstallPlan(planDeps(manifestRead([page, withUses({ ...score, id: 'asking' }, 'WEB3_SCORE_0_1')]), over).deps, { hintedUrl: ORIGIN })
       if (!result.ok) throw new Error(result.refusal.words)
@@ -196,8 +257,13 @@ describe('the refusals on an item', () => {
     const gatherer = (over: Record<string, unknown> = {}): Integration => ({ type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'], ...over }) as Integration
     const codes = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items.flatMap((item) => item.refusals.map((refusal) => refusal.code))
 
-    it('still refuses one that runs as a page, until the install can run its page and put the module\'s vectors to it', async () => {
-      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual(['not-runnable'])
+    it('lets one that runs as a page be installed, since the install runs its page and puts the module\'s vectors to it', async () => {
+      expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
+    })
+
+    it('refuses one that is a page and names none, and not one that asks a server', async () => {
+      expect(await codes(gatherer({ hosting: 'page' }))).toEqual(['no-page'])
+      expect(await codes(gatherer({ hosting: 'page', endpoint: 'https://store.example' }))).toEqual([])
     })
 
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {

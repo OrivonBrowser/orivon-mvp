@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import type { Integration } from '../../../contracts/index.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -353,6 +354,72 @@ describe('the integrations domain: mixing several Web3 Score providers', () => {
   it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
     expect(await domainOver(open())({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await domainOver(open(), { scoreMix: switchOf(true, false) })({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
+describe('the integrations domain: the block list of each Web3 Score provider', () => {
+  const ATTILA = builtIn('attila', 'web3-score', 'web3-score')
+  const KANN: Integration = { type: 'web3-score', id: 'kann', name: 'Kann', address: 'https://kann.example/score' }
+  const KANN_ID = 'https://site.example#kann'
+
+  /** A registry with two providers, and the switch state a settings key would hold. */
+  function providers () {
+    const service = open()
+    service.seedBuiltIns([ATTILA])
+    expect(service.install(installed(KANN, 'web3-score')).ok).toBe(true)
+    const off = new Set<string>()
+    const notes = new Map<string, string>([['builtin:attila', '1,203 rules']])
+    const scoreFilters = {
+      isOn: (id: string) => !off.has(id),
+      noteOf: (id: string) => notes.get(id),
+      set: vi.fn((id: string, on: boolean) => { if (on) off.delete(id); else off.add(id); return true })
+    }
+    return { service, scoreFilters, off }
+  }
+  const rowOf = (list: PageList, id: string) => list.rows.find((row) => row.id === id)
+
+  it('lists whether each provider\'s block list is used, with what the browser holds of it, and nothing on any other row', async () => {
+    const { service, scoreFilters, off } = providers()
+    off.add(KANN_ID)
+    const list = await listOf(domainOver(service, { scoreFilters }))
+    expect(rowOf(list, 'builtin:attila')).toMatchObject({ blockList: { on: true, note: '1,203 rules' } })
+    expect(rowOf(list, KANN_ID)?.blockList).toEqual({ on: false })
+    expect(list.rows.filter((row) => row.type !== 'web3-score').some((row) => 'blockList' in row)).toBe(false)
+  })
+
+  it('lists no switch in a build without it', async () => {
+    const { service } = providers()
+    const row = rowOf(await listOf(domainOver(service)), 'builtin:attila')
+    expect(row).toBeDefined()
+    expect('blockList' in row!).toBe(false)
+  })
+
+  it('turns a provider\'s block list off and on, and lists it as it was set', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: true })
+    expect(scoreFilters.set).toHaveBeenCalledWith(KANN_ID, false)
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(false)
+    expect(await ask({ type: 'setScoreFilter', id: KANN_ID, on: true })).toEqual({ ok: true })
+    expect(rowOf(await listOf(ask), KANN_ID)?.blockList?.on).toBe(true)
+  })
+
+  it('refuses a request that names no provider\'s row, or a value that is not true or false, and changes nothing', async () => {
+    const { service, scoreFilters } = providers()
+    const ask = domainOver(service, { scoreFilters })
+    for (const body of [{ id: KANN_ID }, { id: KANN_ID, on: 'false' }, { id: '', on: false }, { id: 7, on: false }, { on: false }]) {
+      expect(await ask({ type: 'setScoreFilter', ...body })).toEqual({ ok: false, reason: 'invalid-request' })
+    }
+    expect(await ask({ type: 'setScoreFilter', id: 'builtin:ipfs-node', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(await ask({ type: 'setScoreFilter', id: 'https://nobody.example#gone', on: false })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(scoreFilters.set).not.toHaveBeenCalled()
+  })
+
+  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
+    const { service, scoreFilters } = providers()
+    expect(await domainOver(service)({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'unavailable' })
+    scoreFilters.set.mockReturnValue(false)
+    expect(await domainOver(service, { scoreFilters })({ type: 'setScoreFilter', id: KANN_ID, on: false })).toEqual({ ok: false, reason: 'failed' })
   })
 })
 

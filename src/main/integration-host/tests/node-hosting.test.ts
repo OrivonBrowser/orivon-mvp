@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import type { NetworkNodeIntegration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+import type { NodeRegistry } from '../../integrations/node-hosting.js'
 import { ORIGIN } from '../../integrations/tests/support.js'
 import type { ChannelHub } from '../channel-hub.js'
 import type { InboundCall, IntegrationChannel } from '../channel.js'
@@ -24,11 +25,13 @@ interface Rig {
   readonly hosting: ReturnType<typeof createNodeHosting>
   readonly events: string[]
   readonly calls: InboundCall[]
+  readonly functionsRead: Array<readonly string[]>
 }
 
 function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown> } = {}): Rig {
   const events: string[] = []
   const calls: InboundCall[] = []
+  const functionsRead: Array<readonly string[]> = []
   const channel: IntegrationChannel = {
     call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
     receive: () => {},
@@ -36,7 +39,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     provided: () => []
   }
   const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
-    expecting: (who, declared) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); return () => { events.push('withdraw') } },
+    expecting: (who, declared, functionsOf) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); functionsRead.push(...declared.provides.map((code) => functionsOf?.(code) ?? [])); return () => { events.push('withdraw') } },
     channelFor: async (who) => { events.push(`channel ${who}`); return await (over.channel ?? (async () => channel))() }
   }
   const hosting = createNodeHosting({
@@ -49,8 +52,48 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     registry,
     now: () => 1_000
   })
-  return { hosting, events, calls }
+  return { hosting, events, calls, functionsRead }
 }
+
+const CALC = 'CALC_0_1@site.example'
+const calcModule = {
+  code: CALC,
+  groups: { compute: { words: 'x', risk: 1, section: 'read', learns: 'x', privacy: 'x' } },
+  functions: { add: { group: 'compute', args: [], result: { kind: 'integer', min: 0, max: 9 }, deadlineMs: 1_234, effect: 'none' } }
+}
+const componentNode: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CALC], hosting: 'component', module: 'node/calc.wasm', hash: 'b'.repeat(64) }
+
+describe('a component node started for the tests of an install', () => {
+  /** What the browser reads the code from when the site defines it in the same step: not the registry the node hosting was made with. */
+  const siteRegistry = { lookup: () => calcModule, groupsFor: () => ['compute'], functionsFor: () => ['add'], isCoreAnswered: () => false } as unknown as NodeRegistry
+
+  it('is started from the host\'s own document with no network, and is not started for a code the browser knows no function of', async () => {
+    const { hosting, events } = rig()
+    expect(await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH })).toEqual({ ok: false, reason: 'no host can be started for it' })
+    expect(events).toEqual([])
+    const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    expect(started.ok).toBe(true)
+    expect(events).toEqual([
+      `expect ${integrationPrincipal(ORIGIN, 'wasm')} ${CALC} | `,
+      `start install-check ${ORIGIN}/.orivon-integration/component.html egress=false`,
+      `channel ${integrationPrincipal(ORIGIN, 'wasm')}`
+    ])
+  })
+
+  it('gives the channel the functions the site\'s own registry names, not the browser\'s', async () => {
+    const { hosting, functionsRead } = rig()
+    await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    expect(functionsRead).toEqual([['add']])
+  })
+
+  it('reads the deadline of a function from the registry it was started with', async () => {
+    const { hosting, calls } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
+    if (!started.ok) throw new Error('not started')
+    await started.invokeFor(CALC)('add', [])
+    expect(calls[0]).toMatchObject({ code: CALC, fn: 'add', deadlineAt: 1_000 + 1_234 })
+  })
+})
 
 describe('a page node started for the tests of an install', () => {
   it('is expected before its host is forked, started from the declared entry with no network, and reached through its channel', async () => {
@@ -118,5 +161,41 @@ describe('a page node started for the tests of an install', () => {
     expect(await hosting.start({ origin: ORIGIN, declaration: bare, bundleHash: HASH })).toMatchObject({ ok: false })
     const none = createNodeHosting({ host: () => undefined, hub: () => undefined, storage: () => STORAGE, registry })
     expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toMatchObject({ ok: false })
+  })
+})
+
+describe('a data source that runs as a page, started for the tests of an install', () => {
+  const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
+  const sourcePrincipal = integrationPrincipal(ORIGIN, 'source') as Principal
+
+  it('is started the same way: expected before the fork, from the declared entry, with no network', async () => {
+    const { hosting, events } = rig()
+    expect((await hosting.start({ origin: ORIGIN, declaration: source, bundleHash: HASH })).ok).toBe(true)
+    expect(events).toEqual([
+      `expect ${sourcePrincipal} DATA_GATHERING_0_1 | `,
+      `start install-check ${ORIGIN}/source.html egress=false`,
+      `channel ${sourcePrincipal}`
+    ])
+  })
+
+  it('reaches mount through the channel with the deadline the module gives it, and hands the vector the code the page reported', async () => {
+    const { hosting, calls } = rig({ answer: async () => { throw fail('invalid', 'not a transaction id') } })
+    const started = await hosting.start({ origin: ORIGIN, declaration: source, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    await expect(started.invokeFor('DATA_GATHERING_0_1')('mount', ['arw', 'not a transaction id', 'k'])).rejects.toMatchObject({ code: 'invalid' })
+    expect(calls[0]).toMatchObject({ code: 'DATA_GATHERING_0_1', fn: 'mount', depth: 1, deadlineAt: 1_000 + 30_000 })
+  })
+})
+
+describe('a node started for the tests of an update', () => {
+  it('runs and ends under an identity of its own, so the installed node\'s principal is never ended', async () => {
+    const { hosting, events } = rig()
+    const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH, underTest: true })
+    expect(started.ok).toBe(true)
+    if (started.ok) await started.end()
+    const own = integrationPrincipal(ORIGIN, 'node.under-test')
+    expect(own).not.toBeNull()
+    expect(events).toContain(`end ${String(own)}`)
+    expect(events).not.toContain(`end ${principal}`)
   })
 })

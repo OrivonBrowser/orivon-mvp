@@ -28,10 +28,6 @@ async function run () {
 run()
 `
 
-/**
- * @param {{ version?: string, name?: string }} [options]
- * @returns {Record<string, string>} path -> content
- */
 /** The address the page's link leads to: another site, which a tab in the dashboard's sealed session must be able to reach. */
 export const AWAY_ADDRESS = AWAY
 
@@ -40,6 +36,10 @@ export function awaySiteFiles () {
   return { 'index.html': '<!doctype html><meta charset="utf-8"><title>Away site</title><body>Away site</body>' }
 }
 
+/**
+ * @param {{ version?: string, name?: string }} [options]
+ * @returns {Record<string, string>} path -> content
+ */
 export function dashboardSiteFiles (options = {}) {
   const { version = '1.0.0', name = 'Fixture dashboard' } = options
   return {

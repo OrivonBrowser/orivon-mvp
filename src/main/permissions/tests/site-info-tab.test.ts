@@ -62,3 +62,18 @@ describe('the tunnel switches of a tab', () => {
     expect(tabTunnel(facts({ blocked: { socks5: 'no-proxy' }, proxy, unreadable: true }))).toMatchObject({ blocked: { socks5: 'no-proxy' }, proxy, unreadable: true })
   })
 })
+
+describe('a tab and the tunnel integration', () => {
+  const RELAY = { name: 'Relay', origin: 'relay.example' }
+
+  it('lists the active tunnel integration as a third tunnel and keeps a tab\'s choice of it', () => {
+    expect(tabTunnel(facts({ choice: 'integration', integration: RELAY }))).toMatchObject({ via: 'integration', following: false, tabChoice: 'integration', integration: RELAY })
+    expect(tabTunnel(facts()).integration).toBeUndefined()
+  })
+
+  it('names a tunnel the way the controller says, so a tab that chose an integration no longer active reads as the built-in tunnel that carries it', () => {
+    const asBuiltIn = (kind: string): 'nym' | 'socks5' | 'integration' => kind === 'integration' ? 'socks5' : kind as 'nym'
+    expect(tabTunnel(facts({ choice: 'integration', defaultKind: 'integration' }), asBuiltIn)).toMatchObject({ via: 'socks5', defaultKind: 'socks5', tabChoice: 'integration' })
+    expect(tabTunnel(facts({ choice: 'nym' }), asBuiltIn)).toMatchObject({ via: 'nym' })
+  })
+})

@@ -20,7 +20,10 @@ export async function whileAskingEthereum<T> (post: (message: FromHost) => void,
   }
 }
 
-/** `resolver`, with the wait on Ethereum reported around each of its resolutions. */
-export function reportingEthWait (resolver: NameResolver, post: (message: FromHost) => void): NameResolver {
-  return { ...resolver, resolve: async (name, signal) => await whileAskingEthereum(post, name, async () => await resolver.resolve(name, signal)) }
+/**
+ * `resolver`, with the wait on Ethereum reported around each of its resolutions. Only while `reporting` holds: a node main reaches is
+ * waited on as a call through the standards, which main records itself, and the same wait would then be counted twice.
+ */
+export function reportingEthWait (resolver: NameResolver, post: (message: FromHost) => void, reporting: () => boolean = () => true): NameResolver {
+  return { ...resolver, resolve: async (name, signal) => reporting() ? await whileAskingEthereum(post, name, async () => await resolver.resolve(name, signal)) : await resolver.resolve(name, signal) }
 }

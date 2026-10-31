@@ -14,7 +14,7 @@ import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } f
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
 import type { ReportCheck } from '../standards/record-identity.js'
-import { isCheckedSource, isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from './resolution/walk.js'
+import { isDataStep, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs, tryStep } from './resolution/walk.js'
 import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 
 export interface ResolvedName {
@@ -62,6 +62,15 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
+/** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node pointed at is held whatever the row, and the question names the node. */
+function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
+  const server = serverOf([step.record])
+  if (step.unprovenBy !== undefined) {
+    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and the Ethereum node ${step.unprovenBy}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy)
+  }
+  return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
+}
+
 export interface WalkRequest {
   readonly order: readonly LoadRow[]
   /** The whole load's end: aborting it stops the walk. */
@@ -79,6 +88,10 @@ export interface WalkRequest {
   readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
+  /** Whom the load is for, in the words of a progress line, when it is not a load of the name: handed to every source as `MountHints.party`. */
+  readonly party?: string
+  /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
+  readonly checkedOnly?: true
 }
 
 export interface WalkedSite {
@@ -138,7 +151,7 @@ export class ProtocolRegistry {
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
-    return this.resolvers.filter((r) => r.namespaces.includes(namespace))
+    return this.resolvers.filter((r) => r.namespaces.includes(namespace) && r.available?.() !== false)
   }
 
   /** Whether any resolver answers the namespace this host is in. */
@@ -163,7 +176,7 @@ export class ProtocolRegistry {
     for (const resolver of candidates) {
       try {
         const records = await resolver.resolve(served.name, signal)
-        if (records.length > 0) return { name: served.name, resolver: resolver.id, records }
+        if (records.length > 0) return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
       } catch (error) {
         attempts.push(attemptOf(resolver.id, error))
@@ -196,11 +209,8 @@ export class ProtocolRegistry {
     const gatherer = this.sourceByRow.get(candidate.row)
     if (gatherer === undefined) throw new ResolutionError('unsupported', `no source loads through ${rowNameOf(candidate.row, this.installed)}`)
     const type = this.typeOfRow(candidate.row)
-    const checked = isCheckedSource(type, records.some((record) => record.type === 'ddoc'))
-    const step = { kind: 'try' as const, row: candidate.row, record: candidate.record, checked }
-    if (isHeldStep(step, request.holdUnchecked)) {
-      throw new SourceHeld(candidate.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, serverOf([candidate.record]))
-    }
+    const step = tryStep(candidate.row, type, candidate.record, records.some((record) => record.type === 'ddoc'))
+    if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step)
     if (isDataStep(step, request.holdsSiteData)) {
       throw new SourceHeld(candidate.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check, so it is not read for a comparison`, serverOf([candidate.record]))
     }
@@ -258,9 +268,7 @@ export class ProtocolRegistry {
         throw ranOut()
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
-      if (isHeldStep(step, request.holdUnchecked)) {
-        throw new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, serverOf([step.record]))
-      }
+      if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step)
       // A site that keeps data is offered a plain http row nothing can check, as it is offered a row set to Ask: one yes lets it load once.
       if (keepsData(step) && request.prefer !== step.row && !consented.has(step.row)) {
         if (request.consent?.(step.row) !== true) {
@@ -277,10 +285,12 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback }), timed.timeout)
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback, ...(request.party !== undefined && { party: request.party }) }), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
+        const checks = checksOf(mounted.root, type, report)
+        if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
-        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks: checksOf(mounted.root, type, report), ...(reason !== undefined && { reason }), failed }
+        const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {
         const attempt = attemptOf(step.row, error)

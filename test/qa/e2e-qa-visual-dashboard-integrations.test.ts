@@ -73,6 +73,13 @@ for (const scheme of SCHEMES) {
         // The page of the tab in front: a page of a tab behind has the banner too, and is not painted.
         const banner = (): Promise<boolean> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.evaluate(() => document.visibilityState === 'visible' && document.getElementById('dashboard-notice')?.hidden === false).catch(() => false))).then((each) => each.includes(true))
         check('the banner is shown', await waitFor(banner, 30_000))
+        // Two new-tab pages share one address and the window capture pairs a page with a view by address, so it would shoot the page of the tab behind. The first tab is closed, and the capture holds the page of the one left.
+        const tabs = chrome.getByRole('tab')
+        await runCommand(chrome, 'tab.previous')
+        check('the first tab is in front', await waitFor(async () => await tabs.first().getAttribute('aria-selected') === 'true', 10_000))
+        await runCommand(chrome, 'tab.close')
+        check('one tab is left', await waitFor(async () => await tabs.count() === 1, 10_000))
+        check('the banner is shown on the tab that is left', await waitFor(banner, 30_000))
         await state(check, app, `integrations-dashboard-banner-${scheme}`, {
           expected: 'Orivon\'s own new tab in the window: the search box and the featured apps as on any start. Above them a banner in the page\'s own surface colour across the content width with the words "Your dashboard (site.example) could not load. Showing Orivon\'s new tab." at the left and two small buttons at the right, "Try again" and "Change". The banner is not red or yellow, does not cover the search box, and its words are not cut. Nothing overlaps or is cut at a side, the dim text is readable in this colour scheme, and nothing is lit as if the pointer were on it.',
           action: 'Started with a chosen dashboard whose files are not on disk and opened a new tab.'

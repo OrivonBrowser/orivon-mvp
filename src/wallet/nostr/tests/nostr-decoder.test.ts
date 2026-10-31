@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
+import { screenEvent } from '../../../nostr/kind-screening.js'
+import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
+import { decodeNostr, nostrCipherFactsPayload, nostrTone, nostrTonePayload } from '../nostr-decoder.js'
+import { npubOf } from '../npub.js'
+
+const event = (kind: number, content = 'hello', tags: string[][] = []): Uint8Array =>
+  encodeNostrEvent({ created_at: 1_700_000_000, kind, tags, content }) ?? new Uint8Array()
+const facts = (payload: Uint8Array): string => {
+  const outcome = decodeBuiltin('nostr-0-1', payload)
+  if (!outcome.ok) throw new Error(`no facts: ${outcome.reason}`)
+  return outcome.facts
+}
+const PEER = Uint8Array.from({ length: 32 }, (_, i) => i + 1)
+
+describe('the tone of a signature', () => {
+  it('is high for the kinds that change who a key is, medium for private messages, low for what a person says', () => {
+    for (const kind of [0, 3, 5, 10_002, 22_242]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('high')
+    for (const kind of [4, 14]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('medium')
+    for (const kind of [1, 6, 7]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('low')
+  })
+
+  it('is at least medium for a kind it does not know', () => {
+    for (const kind of [2, 8, 9735, 30_023, 65_535]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('medium')
+  })
+
+  it('is high for a delegation on any kind', () => {
+    for (const kind of [1, 6, 7, 4, 30_023]) expect(nostrTone({ kind, tags: [['p', 'x'], ['delegation', 'a', 'kind=1', 'b']] }), String(kind)).toBe('high')
+  })
+
+  it('reads the payload and nothing else', () => {
+    expect(nostrTonePayload(event(1))).toBe('low')
+    expect(nostrTonePayload(event(0))).toBe('high')
+    expect(nostrTonePayload(new TextEncoder().encode('{"kind":0}'))).toBeNull()
+  })
+
+  it('calls low exactly the kinds the older screening table lets through, so the two cannot drift', () => {
+    for (let kind = 0; kind <= 65_535; kind += 1) {
+      expect(nostrTone({ kind, tags: [] }) === 'low', String(kind)).toBe(screenEvent({ kind, tags: [] }) === 'silent')
+    }
+    expect(nostrTone({ kind: 1, tags: [['delegation']] }) === 'low').toBe(screenEvent({ kind: 1, tags: [['delegation']] }) === 'silent')
+  })
+})
+
+describe('the facts of an event', () => {
+  it('name the kind, the text and the tags', () => {
+    expect(facts(event(1, 'hello nostr', [['e', 'abc'], ['p', 'x'], ['p', 'y']]))).toBe('Sign a note (kind 1). Text: "hello nostr". Tags: e x1, p x2.')
+    expect(facts(event(7, '+'))).toBe('Sign a reaction (kind 7). Text: "+".')
+    expect(facts(event(1, ''))).toBe('Sign a note (kind 1).')
+  })
+
+  it('say what the high kinds do', () => {
+    expect(facts(event(0, '{"name":"a"}'))).toBe('Sign a profile update (kind 0). It replaces the profile others see for this key. Text: "{\\"name\\":\\"a\\"}".')
+    expect(facts(event(3))).toContain('replaces the list of accounts this key follows')
+    expect(facts(event(5))).toContain('asks relays to delete events')
+    expect(facts(event(10_002))).toContain('replaces the relays others use to reach this key')
+    expect(facts(event(22_242, '', [['relay', 'wss://r.example/'], ['challenge', 'c']]))).toContain('proves to a relay that this key is yours')
+  })
+
+  it('name a kind they do not know by its number', () => {
+    expect(facts(event(30_023, 'long'))).toBe('Sign an event (kind 30023). Text: "long".')
+  })
+
+  it('warn about a delegation, on any kind', () => {
+    expect(facts(event(1, 'hi', [['delegation', 'a', 'kind=1', 'b']]))).toBe('Sign a note (kind 1). It lets another key sign for this key. Text: "hi". Tags: delegati x1.')
+  })
+
+  it('do not show the text of an encrypted message', () => {
+    const text = facts(event(4, `AAECAwQF?iv=${'B'.repeat(22)}==`))
+    expect(text).toBe('Sign an old-style private message (kind 4). Its text is encrypted.')
+  })
+
+  it('show the text of a kind 4 event that is not NIP-04 ciphertext', () => {
+    expect(facts(event(4, 'plain words'))).toBe('Sign an old-style private message (kind 4). Text: "plain words".')
+  })
+
+  it('show the start of a long text on one line, with nothing that hides or reorders', () => {
+    const text = facts(event(1, `line one\nline\ttwo ‮evil​ ${'x'.repeat(200)}`))
+    expect(text).toMatch(/^Sign a note \(kind 1\)\. Text: "line one line two evil x+\.\.\."\.$/)
+    expect(text).not.toMatch(/[\p{Cc}\p{Cf}]/u)
+    expect(facts(event(1, 'a b'))).toBe('Sign a note (kind 1). Text: "a b".')
+  })
+
+  it('show at most six tag names, cut short, and stay within the line the decoder allows', () => {
+    const tags = Array.from({ length: 20 }, (_, i) => [`tag-${i}-${'n'.repeat(30)}`, 'v'])
+    expect(facts(event(1, 'x', tags))).toContain('Tags: tag-0-nn x1, tag-1-nn x1, tag-2-nn x1, tag-3-nn x1, tag-4-nn x1, tag-5-nn x1, ....')
+    const worst = event(10_002, '"'.repeat(500), [['delegation', 'a', 'b', 'c'], ...Array.from({ length: 2000 }, (_, i) => [`${i}${'q'.repeat(30)}`])])
+    const line = facts(worst)
+    expect(line.length).toBeLessThanOrEqual(500)
+    const names = Array.from({ length: 6 }, (_, n) => `${String.fromCodePoint(0x1f600 + n).repeat(16)}`)
+    const emoji = names.flatMap((name) => Array.from({ length: 100 }, () => [name, 'v']))
+    const login = facts(event(22_242, '"'.repeat(500), [...emoji, ['delegation', 'a', 'b', 'c']]))
+    expect(login.length).toBeLessThanOrEqual(500)
+    expect(login).toContain('It proves to a relay that this key is yours.')
+    expect(login).toContain('It lets another key sign for this key.')
+  })
+
+  it('are unreadable for bytes that are not exactly an event', () => {
+    for (const bytes of [new Uint8Array(), new TextEncoder().encode('hello'), new TextEncoder().encode('{"created_at":1,"kind":1,"tags":[],"content":"x", "pubkey":"a"}'), Uint8Array.of(0xff, 0xfe)]) {
+      expect(decodeNostr(bytes)).toBeNull()
+      expect(decodeBuiltin('nostr-0-1', bytes)).toEqual({ ok: false, reason: 'invalid' })
+    }
+  })
+})
+
+describe('the facts of a private message', () => {
+  const npub = npubOf(PEER) ?? ''
+
+  it('name the person it is for, and show the text to be encrypted', () => {
+    const payload = nostrCipherFactsPayload('encrypt', PEER, new TextEncoder().encode('see you at 6')) ?? new Uint8Array()
+    expect(facts(payload)).toBe(`Encrypt a private message to ${npub}. Text: "see you at 6".`)
+  })
+
+  it('name the person it is from when one is read, and show nothing of the text', () => {
+    const payload = nostrCipherFactsPayload('decrypt', PEER, new TextEncoder().encode('A'.repeat(200))) ?? new Uint8Array()
+    expect(facts(payload)).toBe(`Read a private message from ${npub}. Its text stays hidden until it is read.`)
+  })
+
+  it('are unreadable for no text, text that is not UTF-8, a payload that cannot be one, or a peer that is not 32 bytes', () => {
+    const read = (direction: 'encrypt' | 'decrypt', text: Uint8Array): string | null => decodeNostr(nostrCipherFactsPayload(direction, PEER, text) ?? new Uint8Array())
+    expect(read('encrypt', new Uint8Array())).toBeNull()
+    expect(read('encrypt', Uint8Array.of(0xc3, 0x28))).toBeNull()
+    expect(read('decrypt', new TextEncoder().encode('short'))).toBeNull()
+    expect(nostrCipherFactsPayload('decrypt', PEER.subarray(1), new Uint8Array(200))).toBeNull()
+  })
+
+  it('never read like an event, whatever the text says', () => {
+    const lookalike = new TextEncoder().encode('{"created_at":1,"kind":0,"tags":[],"content":""}')
+    expect(facts(nostrCipherFactsPayload('encrypt', PEER, lookalike) ?? new Uint8Array())).toMatch(/^Encrypt a private message to npub1/)
+  })
+})

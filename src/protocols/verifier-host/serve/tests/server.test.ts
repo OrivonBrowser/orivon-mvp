@@ -14,7 +14,8 @@ import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
-import { MAX_BUFFERED_BYTES, createVerifierServer } from '../server.js'
+import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
+import { createVerifierServer } from '../server.js'
 import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 import type { SourceHeldNotice } from '../../protocol.js'
@@ -669,6 +670,7 @@ describe('the loopback server, for a site held back from a source nothing can ch
   const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
   const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
     mounted.push({ host, hold: choice?.holdUnchecked })
+    if (choice?.holdUnchecked?.includes('node') === true) throw new SourceHeld('ipfs-node', 'dRPC does not prove its answer', undefined, 'dRPC')
     if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
     return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   }
@@ -712,6 +714,16 @@ describe('the loopback server, for a site held back from a source nothing can ch
     expect(notices).toEqual([{ host: 'site.eth', row: 'https', server: 'pick.example.org', navigation: true }])
   })
 
+  it('serves its own holding page when an Ethereum node that does not prove its answers pointed at the site, and tells the shell which node', async () => {
+    notices.length = 0
+    const reply = await getHeld({ 'x-orivon-hold-unchecked': 'node', ...NAVIGATE })
+    expect(reply.status).toBe(503)
+    expect(reply.headers['x-orivon-failure']).toBe('held')
+    expect(reply.text).toContain('An Ethereum node you use said where this name points')
+    expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
+    expect(notices).toEqual([{ host: 'site.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }])
+  })
+
   it('mounts the site under the transports the shell stamped, so a hold over http alone is not a hold over https', async () => {
     mounted.length = 0
     await getHeld({ 'x-orivon-hold-unchecked': 'http', ...NAVIGATE })
@@ -748,6 +760,12 @@ describe('the loopback server, for a site held back from a source nothing can ch
   it('offers no source on the holding page', async () => {
     const reply = await getHeld({ ...HOLD, ...NAVIGATE })
     expect(reply.text).not.toContain('load-through')
+  })
+
+  it('says a frame inside a page is not a page load, though the page is held all the same', async () => {
+    notices.length = 0
+    for (const dest of ['iframe', 'frame']) expect((await getHeld({ ...HOLD, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': dest })).status, dest).toBe(503)
+    expect(notices.map((notice) => notice.navigation)).toEqual([false, false])
   })
 
   it('says a file asked for is not a page load', async () => {

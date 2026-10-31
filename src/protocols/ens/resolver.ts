@@ -10,9 +10,11 @@ import { namehash, packetToBytes } from 'viem/ens'
 import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
+import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
+import { subDeadlineMs } from '../resolution/walk.js'
 import { decodeContenthash } from './contenthash.js'
 import { answeredBy } from './eth-net-selection.js'
-import type { Eip1193Provider, EthNetEntry, EthNetSelection } from './eth-net-selection.js'
+import type { Eip1193Provider, Eip1193Request, EthNetEntry, EthNetSelection } from './eth-net-selection.js'
 import { ensNameFromHost } from './name.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
 import type { TextRecordType } from './record-keys.js'
@@ -94,6 +96,8 @@ export interface EnsResolverOptions {
   /** The Ethereum nodes that may answer, in the person's order: the first that can is used. */
   readonly ethNet: EthNetSelection
   readonly ccipRequest: CcipRequest
+  /** How long one resolution may take in all, read at each resolution: each node but the last gets a share of what is left, so one that never answers still leaves the next time. Default: 45 s. */
+  readonly budgetMs?: () => number
   readonly universalResolver?: Address
   /** Told when the records are read one call each because the resolver did not answer them as one. */
   readonly log?: (message: string) => void
@@ -113,7 +117,7 @@ export function causes (error: unknown): unknown[] {
 }
 
 /** A ResolutionError the provider threw (the verifier host reports "not synced" and failed proofs that way) survives viem's wrapping. */
-function failureOf (error: unknown): ResolutionError {
+export function failureOf (error: unknown): ResolutionError {
   const own = causes(error).find((e): e is ResolutionError => e instanceof ResolutionError)
   if (own !== undefined) return own
   if (error instanceof BaseError) {
@@ -136,8 +140,8 @@ function failureOf (error: unknown): ResolutionError {
  * recent blocks, so a call there fails whenever finality lags past the
  * RPC's proof window. README.md's Design notes say what that trades away.
  */
-async function provenBlock (provider: Eip1193Provider): Promise<bigint> {
-  const block = await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+export async function provenBlock (provider: Eip1193Provider, call: CallOptions): Promise<bigint> {
+  const block = await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false], ...call })
   const number = (block as { number?: unknown } | null)?.number
   if (typeof number !== 'string' || !/^0x[0-9a-f]+$/i.test(number)) throw new ResolutionError('unavailable', 'the provider returned no verified block')
   return BigInt(number)
@@ -149,15 +153,29 @@ async function provenBlock (provider: Eip1193Provider): Promise<bigint> {
  * a gateway's answer would be checked against different state from the
  * block the record claims.
  */
-export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: AbortSignal): Eip1193Provider {
+export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: AbortSignal, call: Omit<CallOptions, 'signal'> = {}): Eip1193Provider {
   const tag = toHex(block)
   return {
     request: async ({ method, params }) => {
       signal.throwIfAborted()
-      if (method !== 'eth_call' || !Array.isArray(params)) return await provider.request({ method, params })
-      return await provider.request({ method, params: [params[0], tag, ...params.slice(2)] })
+      if (method !== 'eth_call' || !Array.isArray(params)) return await provider.request({ method, params, signal, ...call })
+      return await provider.request({ method, params: [params[0], tag, ...params.slice(2)], signal, ...call })
     }
   }
+}
+
+/** What every request of one resolution through one node carries: when to stop waiting, and when it ends. */
+type CallOptions = Pick<Eip1193Request, 'signal' | 'deadlineAt' | 'ccipRead'>
+
+/** The selector of `OffchainLookup(address,string[],bytes,bytes4,bytes)`. */
+const OFFCHAIN_LOOKUP = '0x556f1830'
+
+/** Whether a node's call reverted with an EIP-3668 lookup, which a node told not to follow one answers with the revert data. */
+function isOffchainLookup (error: unknown): boolean {
+  return causes(error).some((e) => {
+    const data = (e as { data?: unknown } | null)?.data
+    return typeof data === 'string' && data.toLowerCase().startsWith(OFFCHAIN_LOOKUP)
+  })
 }
 
 /** The name and arguments of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
@@ -217,16 +235,31 @@ async function readTogether (resolveAll: (data: Hex) => Promise<Hex>, node: Hex)
   return ITEMS.map((item, i) => outcomeOf(item, answers[i]!))
 }
 
-async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Promise<Outcome[]> {
-  return await Promise.all(ITEMS.map(async (item): Promise<Outcome> => {
-    try {
-      return outcomeOf(item, await resolveAll(callFor(item, node)))
-    } catch (error) {
-      const revert = revertOf(error)
-      if (revert === undefined || aboutWholeName(revert)) throw error
-      return revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+/** How many records a node is asked for at once: a name's records are not all sent together, since one node serves every name being resolved. */
+const NODE_READS_AT_ONCE = 4
+
+async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex, atOnce: number): Promise<Outcome[]> {
+  const outcomes: Outcome[] = new Array<Outcome>(ITEMS.length)
+  let next = 0
+  let failed = false
+  const worker = async (): Promise<void> => {
+    while (next < ITEMS.length && !failed) {
+      const index = next++
+      const item = ITEMS[index]!
+      try {
+        outcomes[index] = outcomeOf(item, await resolveAll(callFor(item, node)))
+      } catch (error) {
+        const revert = revertOf(error)
+        if (revert === undefined || aboutWholeName(revert)) {
+          failed = true
+          throw error
+        }
+        outcomes[index] = revert.name === 'UnsupportedResolverProfile' ? 'absent' : 'failed'
+      }
     }
-  }))
+  }
+  await Promise.all(Array.from({ length: Math.min(atOnce, ITEMS.length) }, worker))
+  return outcomes
 }
 
 /**
@@ -235,7 +268,7 @@ async function readEach (resolveAll: (data: Hex) => Promise<Hex>, node: Hex): Pr
  * missing, or that the resolver could not answer, leaves the others; a name none of whose
  * records could be read, because some failed to answer, is unavailable, never absent.
  */
-async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: string, log: (message: string) => void): Promise<Outcome[]> {
+async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: string, log: (message: string) => void, resolveEach: (data: Hex) => Promise<Hex> = resolveAll, eachAtOnce = ITEMS.length): Promise<Outcome[]> {
   const node = namehash(name)
   try {
     return await readTogether(resolveAll, node)
@@ -244,45 +277,68 @@ async function readOutcomes (resolveAll: (data: Hex) => Promise<Hex>, name: stri
     if (!(error instanceof MulticallUnreadable) && (revert === undefined || aboutWholeName(revert))) throw error
     const why = error instanceof MulticallUnreadable ? error.message : `it reverted with ${revert?.name ?? 'an unknown error'}`
     log(`the Universal Resolver did not answer ${name} as one multicall (${why}); reading each record on its own`)
-    return await readEach(resolveAll, node)
+    return await readEach(resolveEach, node, eachAtOnce)
   }
 }
 
 /** A node that did not answer (`unavailable`, `not-synced`) passes the name to the next of the person's order. Every other failure is final: an answer about the name itself (`not-found`, `invalid-name`, `unsupported`), and a failed proof (`unverifiable`), which is a detected lie that answering from the next node would hide. */
-const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
+export const PASSES_TO_NEXT: ReadonlySet<ResolutionFailure> = new Set<ResolutionFailure>(['unavailable', 'not-synced'])
+
+/** How long a resolution may take when its caller names no budget: the wait for one mount on a direct connection. */
+const RESOLUTION_BUDGET_MS = 45_000
 
 export function createEnsResolver (options: EnsResolverOptions): NameResolver {
   const universalResolver = options.universalResolver ?? UNIVERSAL_RESOLVER
   const log = options.log ?? (() => {})
 
-  /** One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole resolution, whichever node asks. */
-  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }): Promise<NameRecord[]> {
+  /**
+   * One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole
+   * resolution, whichever node asks. A node that follows offchain lookups itself is first asked not to, for all the records in one
+   * call; when that call needs a lookup it is asked for each record in a call of its own and told to follow, so that no call of it
+   * needs more lookups than a node follows for one call.
+   */
+  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number): Promise<NameRecord[]> {
+    const viaNode = entry.followsOffchain === true
     let offchain = false
     signal.throwIfAborted()
-    const block = await provenBlock(entry.provider)
-    const client = createPublicClient({
-      // The provider is local; it retries its own upstream requests, and a
-      // retry here would only delay a revert viem cannot tell from a fault.
-      transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }),
-      ccipRead: {
-        request: async (parameters) => {
-          offchain = true
-          signal.throwIfAborted()
-          if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
-          return await options.ccipRequest(parameters, signal)
-        }
-      }
-    })
-    const resolveAll = async (data: Hex): Promise<Hex> => {
-      const [result] = await client.readContract({
-        address: universalResolver,
-        abi: universalResolverAbi,
-        functionName: 'resolveWithGateways',
-        args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
+    const block = await provenBlock(entry.provider, { signal, deadlineAt })
+    const resolverCall = (follow: boolean) => {
+      const client = createPublicClient({
+        // The provider is local; it retries its own upstream requests, and a
+        // retry here would only delay a revert viem cannot tell from a fault.
+        transport: custom(pinnedTo(entry.provider, block, signal, { deadlineAt, ...(viaNode && { ccipRead: follow }) }), { retryCount: 0 }),
+        ccipRead: viaNode
+          ? false
+          : {
+              request: async (parameters) => {
+                offchain = true
+                signal.throwIfAborted()
+                if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
+                return await options.ccipRequest(parameters, signal)
+              }
+            }
       })
-      return result
+      return async (data: Hex): Promise<Hex> => {
+        const [result] = await client.readContract({
+          address: universalResolver,
+          abi: universalResolverAbi,
+          functionName: 'resolveWithGateways',
+          args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
+        })
+        return result
+      }
     }
-    const outcomes = await readOutcomes(resolveAll, name, log)
+    const together = resolverCall(false)
+    const outcomes = viaNode
+      ? await readOutcomes(async (data) => {
+        try {
+          return await together(data)
+        } catch (error) {
+          if (isOffchainLookup(error)) offchain = true
+          throw error
+        }
+      }, name, log, resolverCall(true), NODE_READS_AT_ONCE)
+      : await readOutcomes(together, name, log)
     const provenance = { via: 'chain', block: Number(block), offchain, answeredBy: answeredBy(entry) } as const
     const records: NameRecord[] = []
     ITEMS.forEach((item, i) => {
@@ -305,19 +361,28 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
     namespaces: ['.eth'],
     async resolve (host, signal = new AbortController().signal) {
       const name = ensNameFromHost(host)
-      const nodes = options.ethNet()
+      const nodes = options.ethNet({ host })
       if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
+      const deadlineAt = Date.now() + (options.budgetMs?.() ?? RESOLUTION_BUDGET_MS)
       const budget = { queries: 0 }
       const failures: ResolutionError[] = []
-      for (const entry of nodes) {
+      for (const [index, entry] of nodes.entries()) {
+        // The last node has what is left of the time; one before it has a share, so a node that never answers leaves the next some.
+        const left = nodes.length - index
+        const share = left <= 1 ? undefined : subDeadlineMs(deadlineAt - Date.now(), left)
+        const limited = share === undefined ? undefined : deadlineSignal(signal, share)
         try {
-          return await resolveVia(entry, name, signal, budget)
+          const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share)
+          return await (limited === undefined ? work : unlessAborted(work, limited.timeout))
         } catch (error) {
-          const failure = failureOf(error)
+          const timedOut = limited?.timeout.aborted === true && !signal.aborted
+          const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error)
           // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
           if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure)) throw failure
           log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
           failures.push(failure)
+        } finally {
+          limited?.dispose()
         }
       }
       const kind = mostSpecificFailure(failures.map((failure) => failure.failure))

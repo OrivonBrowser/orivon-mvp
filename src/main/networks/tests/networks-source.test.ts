@@ -6,6 +6,7 @@ import type { NymState } from '../../route/nym-status.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 import { createNetworksSource, isNetworkId, switchSetting } from '../networks-source.js'
 import type { NetworksEnv, ProcessMetric } from '../networks-source.js'
+import type { IntegrationFacts } from '../networks-view.js'
 
 interface Rig {
   readonly env: NetworksEnv
@@ -220,6 +221,52 @@ describe('moving a card\'s switch', () => {
     expect(redraw).toHaveBeenCalled()
   })
 
+  describe('with a tunnel integration the person installed', () => {
+    const tunnelRig = (saved: string, read: { kind: 'nym' | 'socks5' | 'integration' | undefined, name: string | undefined }) => {
+      const r = rig()
+      r.values['network.route.kind'] = saved
+      r.values['network.tunnel.everywhere'] = true
+      r.values['network.tunnel.nodes'] = true
+      r.ipfsState = { state: 'ready', peers: 0 }
+      const listeners = new Set<() => void>()
+      const env: NetworksEnv = { ...r.env, tunnel: { defaultKind: () => read.kind, integrationName: () => read.name, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } } }
+      return { env, source: createNetworksSource(env), listeners }
+    }
+    const note = (source: ReturnType<typeof createNetworksSource>, id: string): string | undefined => source.view().cards.find((one) => one.id === id)?.note
+
+    it('names the tunnel the nodes go through when that is the one, and the nodes\' peers see it by that name', () => {
+      const { source } = tunnelRig('integration', { kind: 'integration', name: 'Relay tunnel' })
+      expect(note(source, 'ipfs')).toMatch(/^Connected through Relay tunnel: its peers see Relay tunnel, not your address\./)
+      expect(note(source, 'nym'), 'and Nym says it is not in use, naming it instead of the proxy').toBe('Nym is not in use: your tunnel is Relay tunnel, the tunnel you installed. Choose Nym under Tunnels in Settings to use it.')
+    })
+
+    it('says Nym after the tunnel went away: the saved choice stays, and the nodes follow Nym, not "your tunnel"', () => {
+      const { source } = tunnelRig('integration', { kind: 'nym', name: undefined })
+      expect(note(source, 'ipfs')).toMatch(/^Connected through Nym: its peers see Nym's exit/)
+      expect(source.view().cards.find((one) => one.id === 'nym')).toMatchObject({ disabled: false })
+    })
+
+    it('shows both facts while the setting is Nym and an installed tunnel is active', () => {
+      const { source } = tunnelRig('nym', { kind: 'nym', name: 'Relay tunnel' })
+      expect(source.view().cards.find((one) => one.id === 'nym')?.does).toContain('Relay tunnel, the tunnel you installed, carries the sites that chose it.')
+    })
+
+    it('shows both facts while the setting is the proxy and an installed tunnel is active: the proxy is the default, the installed one carries the sites that chose it', () => {
+      const { source } = tunnelRig('socks5', { kind: 'socks5', name: 'Relay tunnel' })
+      expect(note(source, 'ipfs')).toMatch(/^Connected through your tunnel: /)
+      expect(note(source, 'nym')).toBe('Nym is not in use: your tunnel is your own SOCKS5 address. Relay tunnel, the tunnel you installed, carries the sites that chose it. Choose Nym under Tunnels in Settings to use it.')
+    })
+
+    it('redraws when the tunnel integration changes, and falls back to the saved choice before the routes are published', () => {
+      const { source, listeners } = tunnelRig('socks5', { kind: undefined, name: undefined })
+      expect(note(source, 'ipfs'), 'the saved choice stands').toMatch(/^Connected through your tunnel/)
+      const redraw = vi.fn()
+      source.onChange(redraw)
+      for (const listener of listeners) listener()
+      expect(redraw).toHaveBeenCalled()
+    })
+  })
+
   it('reports a setting that refused the value', () => {
     const r = rig()
     const source = createNetworksSource({ ...r.env, settings: { ...r.env.settings, set: () => ({ ok: false, reason: 'invalid-value' }) } })
@@ -253,5 +300,33 @@ describe('what wakes a listener', () => {
     r.emit.setting('web3.lightClient')
     r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('the integrations in the view', () => {
+  it('shows an installed integration that fails, and the dot goes amber and back as it recovers', () => {
+    const r = rig()
+    let health: IntegrationFacts['health'] = { status: 'working' }
+    const listeners = new Set<() => void>()
+    const source = createNetworksSource({ ...r.env, integrations: {
+      list: () => [{ id: 'https://x.eth#node', name: 'X node', typeWords: 'Ethereum node', health }],
+      onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+    } })
+    expect(source.view().integrations).toEqual([])
+    const heard = vi.fn()
+    source.onChange(heard)
+    expect(source.dot()).toBe('none')
+    health = { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }
+    for (const listener of listeners) listener()
+    expect(heard).toHaveBeenCalled()
+    expect(source.view().integrations).toEqual([{ id: 'https://x.eth#node', name: 'X node', typeWords: 'Ethereum node', state: 'Failing: did not answer 3 times', tone: 'bad' }])
+    expect(source.dot()).toBe('amber')
+    health = { status: 'working' }
+    for (const listener of listeners) listener()
+    expect(source.dot()).toBe('none')
+  })
+
+  it('draws none when the build keeps no integrations', () => {
+    expect(createNetworksSource(rig().env).view().integrations).toEqual([])
   })
 })

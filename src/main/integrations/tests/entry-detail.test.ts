@@ -178,6 +178,11 @@ describe('Allow in private windows', () => {
     expect(theirs).toContain('a key created there is lost')
   })
 
+  it('says the saved passwords are not offered there, not that it signs', () => {
+    const all = seeded(builtIn('saved-passwords', 'account', 'account'))
+    expect(detailOf(all, 'builtin:saved-passwords').privateWindows.words).toBe('Saved passwords are not offered in a private window.')
+  })
+
   it('is not a switch for a payment, which a private window never has', () => {
     const all = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
     expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })

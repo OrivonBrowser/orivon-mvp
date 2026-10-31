@@ -21,6 +21,8 @@ export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
   readonly onBehalfOf?: string
+  /** The web contents of the page that started the chain, when a page did: the tab whose tunnel choice the chain's reads follow. */
+  readonly sender?: number
   /** 1 for a call a page made, one more for each call made inside it. */
   readonly depth: number
   /** Milliseconds since the epoch at which the call must have answered. */
@@ -34,9 +36,9 @@ export type NestedCall =
   | { readonly ok: false, readonly code: 'limit' | 'timeout' }
 
 /** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer. */
-export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string): CallContext {
+export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number): CallContext {
   const allowed = Math.min(deadlineMs, USE_LIMITS.maxCallMs)
-  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), depth: 1, deadlineAt: now + allowed }
+  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), depth: 1, deadlineAt: now + allowed }
 }
 
 /**
@@ -53,6 +55,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
     context: {
       caller,
       ...(parent.onBehalfOf === undefined ? {} : { onBehalfOf: parent.onBehalfOf }),
+      ...(parent.sender === undefined ? {} : { sender: parent.sender }),
       depth: parent.depth + 1,
       deadlineAt
     }

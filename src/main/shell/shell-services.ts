@@ -20,6 +20,9 @@ import type { UpdateOffer } from '../install/app-updates.js'
 import { createBrowserUpdate } from '../self-update/update-check-runner.js'
 import type { UpdateNotice } from '../self-update/update-notice.js'
 import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import { createScoreFilterLists } from '../browsing/score-filter-lists.js'
+import type { ScoreFilterLists } from '../browsing/score-filter-lists.js'
+import { FILTER_OFF_SETTING, filterOffIds } from '../browsing/score-filter-switch.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { createScoreSources } from '../integrations/builtins/scores.js'
@@ -35,6 +38,8 @@ import { openHistory } from '../history/open-history.js'
 import { ProfilesService } from '../launch/profiles-service.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { openVault } from '../passwords/open-vault.js'
+import { createPasswordCode } from '../passwords/password-code.js'
+import type { PasswordCode } from '../passwords/password-code.js'
 import type { PasswordVault } from '../passwords/vault.js'
 import { SiteSettingsStore } from '../site-settings/site-settings-store.js'
 import type { Runtime } from '../launch/start-launch.js'
@@ -104,6 +109,8 @@ export interface ShellServices {
   readonly kiosk: boolean
   /** The saved logins; this process's own memory until an encrypted store replaces it. */
   readonly passwords: PasswordVault
+  /** The browser's door to `PASSWORD_0_1`: the logins every vault Account holds for a page, and a password read to fill one. */
+  readonly passwordCode: PasswordCode
   readonly profiles: ProfilesService
   /** The open windows, kept in `session.json`; a private session writes nothing. */
   /** The engines a keyword searches: the built-in ones and the person's own; a private session reads the list and never changes it. */
@@ -113,6 +120,8 @@ export interface ShellServices {
   /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
   readonly scoreProvider: MixedScoreClient
   readonly scoreSources: ScoreSources
+  /** The block lists of the Web3 Score providers that are on, kept for every window and every session. */
+  readonly scoreFilters: ScoreFilterLists
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -209,11 +218,13 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     isPrivate: runtime.isPrivate,
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
+    passwordCode: createPasswordCode(() => ctx.standards?.router),
     profiles: new ProfilesService(runtime, undefined, kiosk),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
     scoreSources,
+    scoreFilters: createScoreFilterLists({ sources: scoreSources.list, off: () => filterOffIds(settings.get(FILTER_OFF_SETTING)), isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
     scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),

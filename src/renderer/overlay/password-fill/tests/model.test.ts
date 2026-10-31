@@ -3,14 +3,15 @@ import { chooserFrom, DOTS, selectionFrom, stepFor } from '../model.js'
 
 describe('chooserFrom', () => {
   it('reads the rows and the generated password of a show', () => {
-    expect(chooserFrom({ logins: [{ id: 'a', username: 'ada' }, { id: 'b', username: '' }], generated: 'Xy-12' })).toEqual({
-      logins: [{ id: 'a', username: 'ada' }, { id: 'b', username: '' }], generated: 'Xy-12', mode: 'button'
-    })
+    const ada = { accountId: 'v ada', account: 'Saved passwords (this computer)', id: 'a', username: 'ada' }
+    const none = { accountId: 'v ada', account: 'Saved passwords (this computer)', id: 'b', username: '' }
+    expect(chooserFrom({ logins: [ada, none], generated: 'Xy-12' })).toEqual({ logins: [ada, none], generated: 'Xy-12', mode: 'button' })
   })
 
-  it('drops a row that is not an id and a username, and an empty or non-string generated value', () => {
-    expect(chooserFrom({ logins: [{ id: 1, username: 'x' }, null, 'row', { id: 'a' }, { username: 'u' }, { id: 'ok', username: 'fine' }], generated: '' }))
-      .toEqual({ logins: [{ id: 'ok', username: 'fine' }], generated: null, mode: 'button' })
+  it('drops a row that is not an Account, an account name, an id and a username, and an empty or non-string generated value', () => {
+    const ok = { accountId: 'v', account: 'Vault', id: 'ok', username: 'fine' }
+    expect(chooserFrom({ logins: [{ ...ok, id: 1 }, null, 'row', { id: 'a' }, { username: 'u' }, { id: 'a', username: 'x' }, { ...ok, accountId: undefined }, { ...ok, account: 4 }, ok], generated: '' }))
+      .toEqual({ logins: [ok], generated: null, mode: 'button' })
     expect(chooserFrom({ logins: [], generated: 7 }).generated).toBeNull()
   })
 

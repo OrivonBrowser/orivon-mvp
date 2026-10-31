@@ -7,7 +7,7 @@ the type the address names. `main.ts` draws the header, the sidebar and the curr
 dragged. `types.ts` says what a view, an integration's section and a sidebar line are, and `registry.ts` lists them:
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
-back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`), the
+back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
 Health view (`health.ts`) and the Loading view (`loading.ts`). The words the page puts around what main sends are in
 `entry-words.ts`. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
@@ -31,8 +31,8 @@ need more than a name, a state and a switch (Accounts, Crypto, Address lists) ge
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
-`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, and for one integration's page `entry`, `override`,
-`setGrant`, `setPrivateWindows`, `restart`) and main validates each field again and answers
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setScoreFilter`, and for one integration's page `entry`, `override`,
+`setGrant`, `setPrivateWindows`, `restart`, `runner`, `openRunner`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 
@@ -87,6 +87,9 @@ them from the page's snapshot (`registryTable`) and sends each change, a mode (`
 arrangement (`arrangeLoading`), to the integrations domain, which is where the order is kept. `LoadingSettings` follows the two
 settings its notes depend on (the Swarm node's switch and the lookup service's) and writes none, because they are also changed
 from Settings and from the toolbar's Available networks. A redraw that arrives while a row is dragged waits for the drop, as it
-does in a type's list. A record type no row gathers arrives as an empty group of the type (`noSourceTypes`), and the table draws it
-after the sources as a 'No source yet' row, which is not a source: it has no grip, no mode and no place. Its 'Find one' sends
-`findSource` when this build has the sheet (`canFindSource`), and the row is gone once a source for the type is installed.
+does in a type's list. A record type no row gathers keeps a place in the list, which main sends as a gap beside the rows
+(`Snapshot.gaps`, put with the rows by `loadSources`), and the table draws it where it stands as a 'No source yet' row. The row is
+not a source, so it has a grip and no mode, and it moves like any other: the place a drop names counts the rows as drawn, and
+`listIndexFor` turns it into the registry's own count, which also holds the places of types a source gathers now and the table
+does not draw. Its 'Find one' sends `findSource` when this build has the sheet (`canFindSource`), and a source for the type that is
+installed takes the row's place.

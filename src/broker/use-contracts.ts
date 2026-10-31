@@ -18,6 +18,8 @@ export interface PlanGroup {
   readonly risk: number
   readonly section: Section
   readonly alreadyGranted: boolean
+  /** The person switched this group off in a question this visit, so it is not asked again until the visit ends. Absent when not. */
+  readonly declined?: boolean
 }
 
 export interface PlanCode {
@@ -71,7 +73,7 @@ export interface CodeGrantCaller {
 
 /**
  * Main's prompt. Resolves the answer; rejects when the person never answers. `caller` is the page that asked: the question is
- * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. `abandoned`
+ * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. For a page nobody sees (an app's forked child) the asker draws the question in the site's own tab and ends it with that tab's page (`src/main/consent/hidden-page-caller.ts`); the dispatcher's check then covers only the hidden page. `abandoned`
  * aborts at the request's own budget, and the asker must settle then, because the frame's question place is held until it does;
  * it settles when the page leaves too, as that page no longer wants an answer. When a queued question's turn comes, re-run
  * `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile); the
@@ -83,6 +85,8 @@ export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, caller: CodeG
 export interface GrantContext {
   readonly askedAtInstall?: boolean
   readonly givenUnder?: GivenUnder
+  /** The answer is the person's to an `orivon.use` question: a group it offered that the answer leaves off is declined for the visit. */
+  readonly declineLeftOff?: boolean
 }
 
 /** One call to a code's function, with everything the browser (never the page) decided about it. */
@@ -136,8 +140,15 @@ export interface BrokerUseMethods {
   /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
-   * Every row any site or integration holds on `code`, for a standard whose definition is removed: a grant remembered on it
-   * would otherwise meet whatever module later defines the same code. Main's alone, no transport calls it.
+   * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
+   * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.
+   */
+  endIntegrationVisit (principal: Principal): void
+  /**
+   * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
+   * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
+   * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
+   * refused one or could not list the stored ones, and a second call finishes the rest.
    */
   forgetCodeEverywhere (code: string): void
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */

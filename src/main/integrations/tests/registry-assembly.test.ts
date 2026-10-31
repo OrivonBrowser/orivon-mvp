@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { replaceActive, setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
+import { moveInList, replaceActive, setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
+import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../../integrations/registry-model.js'
-import { privateView } from '../registry-assembly.js'
+import { loadingGapsSource, loadingSource } from '../builtins/loading.js'
+import { choiceOf } from '../entry-codec.js'
+import type { BuiltInChoice } from '../entry-codec.js'
+import { choiceKey, privateView, withBuiltIns } from '../registry-assembly.js'
 import { builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const BTC = { type: 'crypto', key: 'BTC_0_1' } as const
@@ -77,5 +81,31 @@ describe('the private view of an exclusive group', () => {
   it('serves a built-in that is the active row as it is', () => {
     const rows = seeded(builtIn('btc', 'crypto', 'BTC_0_1'), installed(wallet, 'BTC_0_1'))
     expect(states(privateView(rows, [BTC]))).toEqual(['builtin:btc:on'])
+  })
+})
+
+describe('the places of the record types no built-in source gathers, in the load order', () => {
+  const described = [...loadingSource(), ...loadingGapsSource()]
+  const idsOf = (rows: readonly IntegrationEntry[]): string[] => entriesOfType(rows, 'data-gathering').map((row) => row.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
+  const keptBy = (rows: readonly IntegrationEntry[]): Map<string, BuiltInChoice> => new Map(rows.filter((row) => row.builtIn).map((row) => [choiceKey(row), choiceOf(row)]))
+
+  it('stand before the rows a server is trusted for on a profile with no order yet, Arweave before Torrent', () => {
+    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http'])
+  })
+
+  it('are added after the rows of a profile that kept an order without them, which nothing else moves', () => {
+    const before = withBuiltIns([], loadingSource(), new Map(), () => {})
+    const moved = moveInList(before, { id: 'builtin:load-https', key: 'https' }, 0)
+    if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
+    const kept = idsOf(moved.entries)
+    expect(kept).toEqual(['https', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual([...kept, 'gap:arw', 'gap:magnet'])
+  })
+
+  it('keep the place a profile stored for them', () => {
+    const first = withBuiltIns([], described, new Map(), () => {})
+    const moved = moveInList(first, { id: 'builtin:no-source-arw', key: 'arw' }, 0)
+    if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
+    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:magnet', 'https', 'http'])
   })
 })

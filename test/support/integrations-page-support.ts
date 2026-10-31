@@ -16,7 +16,7 @@ export const SITE = 'https://site.example'
 export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
   ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
 
-/** The code the specs list rows under: a price feed, which the browser ships no provider of, so a spec's rows are alone in their group. */
+/** The code the specs list rows under: a price feed whose group holds no row of the browser's own (Chainlink prices is listed with the Ether price), so a spec's rows are alone in their group. */
 export const CODE = 'BTC_PRICE_0_1'
 /** What the page heads that group with: the title of the code's module, then the code. */
 export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
@@ -71,6 +71,16 @@ export async function describeBuiltIns (app: ElectronApplication, builtIns: read
   }, builtIns)
 }
 
+/** Installs a row into the running browser as the last step of an install does, which is what puts it in the registry's order. */
+export async function installRow (app: ElectronApplication, row: NewInstalled): Promise<void> {
+  const took = await app.evaluate((_, input) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { install: (row: unknown) => boolean } }).__orivonDevIntegrations
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    return hook.install(input)
+  }, row)
+  expect(took, 'the registry took the row').toBe(true)
+}
+
 /** Marks rows as turned off by Orivon, by id with the reason, as a revocation list would; the page shows it when it draws again. */
 export async function turnOff (app: ElectronApplication, reasons: Readonly<Record<string, string>>): Promise<void> {
   await app.evaluate((_, marked) => {
@@ -109,6 +119,9 @@ export async function namesUnder (page: Page, heading: string): Promise<string[]
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
+  await page.locator('.irow', { hasText: name }).scrollIntoViewIfNeeded()
+  await page.locator('.irow', { hasText: onto }).scrollIntoViewIfNeeded()
   const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
   const target = await page.locator('.irow', { hasText: onto }).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')

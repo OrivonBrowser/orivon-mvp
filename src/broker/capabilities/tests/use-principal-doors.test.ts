@@ -73,11 +73,24 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(SITE, NET, 'read')).toBe(true)
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
+  it('ends the grants of an integration given only this time at the end of its visit, and not its site\'s or the remembered ones', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
+    use.endIntegrationVisit(INTEGRATION)
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
+    expect(ledger.has(SITE, NET, 'read')).toBe(true)
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), allowRead)
+    use.endIntegrationVisit(INTEGRATION)
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(true)
+  })
+
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])
     expect(() => { use.grantPrincipal(principal, plan, allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => { use.forgetPrincipal(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { use.endIntegrationVisit(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
   })
 
   it('leaves the door for a site closed to an integration: grant still refuses the principal of one', () => {
@@ -178,7 +191,7 @@ describe('the doors that read and authorize as an integration', () => {
     use.authorizePrincipal(INTEGRATION, NET, 'getBlockHeight', [], 'https://a.example').release()
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j', (principal) => {
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j', (principal) => {
     const { use } = build()
     expect(() => use.handleForPrincipal(principal, NET, { provided: true })).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => use.authorizePrincipal(principal, NET, 'getBlockHeight', [])).toThrow(expect.objectContaining({ code: 'internal' }))
@@ -205,7 +218,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|forgetCodeEverywhere|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })
