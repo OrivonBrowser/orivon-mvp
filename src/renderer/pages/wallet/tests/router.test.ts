@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pathFor, placeFor } from '../router.js'
 import { WALLET_VIEWS, SIDEBAR } from '../registry.js'
-import { refusalWords } from '../words.js'
+import { SITE_REASONS, refusalWords } from '../words.js'
 
 describe('placeFor', () => {
   it.each([['/'], [''], ['/accounts']])('reads %j as the accounts', (path) => {
@@ -22,10 +22,12 @@ describe('placeFor', () => {
     expect(placeFor('/import')).toEqual({ place: { view: 'import' }, canonical: null })
   })
 
+  it.each([['addresses'], ['connections'], ['activity']] as const)('reads /%s as its own place, and the address as it is', (view) => {
+    expect(placeFor(`/${view}`)).toEqual({ place: { view }, canonical: null })
+    expect(placeFor(`/${view}/extra`)).toEqual({ place: { view }, canonical: `/${view}` })
+  })
+
   it.each([
-    ['/activity'],
-    ['/addresses'],
-    ['/connections'],
     ['/somewhere/else'],
     ['/accounts/%E0%A4%A'],
     [`/accounts/${'x'.repeat(65)}`]
@@ -33,8 +35,9 @@ describe('placeFor', () => {
     expect(placeFor(path)).toEqual({ place: { view: 'accounts' }, canonical: '/accounts' })
   })
 
-  it('shows the accounts for the anchor address of a view that is not here yet, without reading anything of it', () => {
-    expect(placeFor('/activity', '?filter=sent', '#row-3')).toEqual({ place: { view: 'accounts' }, canonical: '/accounts' })
+  it('reads nothing from the query or the hash of the activity address, the one a confirmation with no tab is asked over', () => {
+    expect(placeFor('/activity', '?filter=sent&site=https://evil.example', '#row-3')).toEqual({ place: { view: 'activity' }, canonical: '/activity' })
+    expect(placeFor('/connections', '?turnOff=https://a.example')).toEqual({ place: { view: 'connections' }, canonical: '/connections' })
   })
 
   it('reads nothing from a query or a hash: an import address never fills a phrase in, and loses the text it carried', () => {
@@ -68,6 +71,9 @@ describe('pathFor', () => {
   it.each([
     [{ view: 'accounts' } as const, '/accounts'],
     [{ view: 'import' } as const, '/import'],
+    [{ view: 'addresses' } as const, '/addresses'],
+    [{ view: 'connections' } as const, '/connections'],
+    [{ view: 'activity' } as const, '/activity'],
     [{ view: 'account', id: 'a b' } as const, '/accounts/a%20b']
   ])('writes the address of %j', (place, path) => {
     expect(pathFor(place)).toBe(path)
@@ -77,9 +83,11 @@ describe('pathFor', () => {
 
 describe('the registry', () => {
   it('has a view for every place and a sidebar line that stays marked for the places under it', () => {
-    expect(Object.keys(WALLET_VIEWS).sort()).toEqual(['account', 'accounts', 'import'])
-    expect(SIDEBAR.map((item) => item.label)).toEqual(['Accounts'])
+    expect(Object.keys(WALLET_VIEWS).sort()).toEqual(['account', 'accounts', 'activity', 'addresses', 'connections', 'import'])
+    expect(SIDEBAR.map((item) => item.label)).toEqual(['Accounts', 'Addresses', 'Connections', 'Activity'])
     expect(SIDEBAR[0]?.views).toEqual(['accounts', 'account', 'import'])
+    for (const item of SIDEBAR.slice(1)) expect(item.views).toEqual([item.place.view])
+    expect(SIDEBAR.flatMap((item) => item.views).sort()).toEqual(Object.keys(WALLET_VIEWS).sort())
   })
 })
 
@@ -96,5 +104,13 @@ describe('refusalWords', () => {
     expect(refusalWords({ ok: false, reason: 'cancelled' })).toBe('')
     expect(refusalWords({ ok: false, reason: 'toString' })).toBe('Something went wrong. Nothing was changed.')
     expect(refusalWords({ ok: false })).toBe('Something went wrong. Nothing was changed.')
+  })
+
+  it('says a view of the sites\' addresses own words where they differ, and the page\'s for the rest', () => {
+    expect(refusalWords({ ok: false, reason: 'not-saved' }, SITE_REASONS)).toBe('Your change could not be saved, so nothing was changed.')
+    expect(refusalWords({ ok: false, reason: 'invalid-label' }, SITE_REASONS)).toBe('That name cannot be used. Use one line of 1 to 60 characters.')
+    expect(refusalWords({ ok: false, reason: 'not-connected' }, SITE_REASONS)).toBe('That site is no longer connected.')
+    expect(refusalWords({ ok: false, reason: 'toString' }, SITE_REASONS)).toBe('Something went wrong. Nothing was changed.')
+    expect(refusalWords({ ok: false, reason: 'not-saved' })).toBe('The account could not be saved, so nothing was changed.')
   })
 })

@@ -5,6 +5,7 @@ export const PRIVATE_HOW = 'To use it here, turn on Allow in private windows for
 export const PRIVATE_READ_ONLY = 'Accounts are created, shown and removed in a normal window.'
 export const NO_KEYRING = 'This computer has no OS keyring: this account lasts until you close Orivon.'
 export const INVALID_PHRASE = 'Not a valid recovery phrase'
+export const SITES_PRIVATE = 'Addresses, connections and activity are kept in a normal window. Open the wallet there to see them.'
 
 const REASONS: Readonly<Record<string, string>> = {
   private: PRIVATE_WORDS,
@@ -19,13 +20,25 @@ const REASONS: Readonly<Record<string, string>> = {
   'unknown-account': 'That account is no longer here.',
   'unknown-create': 'That new account was not kept. Start again.',
   'no-phrase': 'This account holds no recovery phrase.',
+  unavailable: 'The wallet is not ready yet. Try again in a moment.',
+  'invalid-request': 'Something went wrong. Nothing was changed.',
+  'not-connected': 'That site is no longer connected.',
+  'unknown-list': 'That path is not one this account can use.',
+  'unknown-group': 'That group is no longer here.',
   cancelled: ''
 }
 
+/** What a view of the sites' addresses says where its own words differ from the accounts'. */
+export const SITE_REASONS: Readonly<Record<string, string>> = {
+  'not-saved': 'Your change could not be saved, so nothing was changed.',
+  'invalid-label': 'That name cannot be used. Use one line of 1 to 60 characters.'
+}
+
 /** The line for a refusal reply, or null when the reply is not one. An empty line means nothing is to be said. */
-export function refusalWords (reply: unknown): string | null {
+export function refusalWords (reply: unknown, own: Readonly<Record<string, string>> = {}): string | null {
   if (typeof reply !== 'object' || reply === null || (reply as { ok?: unknown }).ok !== false) return null
   const reason = (reply as { reason?: unknown }).reason
+  if (typeof reason === 'string' && Object.hasOwn(own, reason)) return own[reason] as string
   return typeof reason === 'string' && Object.hasOwn(REASONS, reason) ? REASONS[reason] as string : 'Something went wrong. Nothing was changed.'
 }
 

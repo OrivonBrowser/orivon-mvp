@@ -16,6 +16,7 @@ export class PageState {
   available = true
   keyring = true
   accounts: readonly AccountRow[] = []
+  version = 0
   private readonly listeners = new Set<() => void>()
 
   constructor (readonly bridge: OrivonInternal = internalBridge()) {}
@@ -61,6 +62,7 @@ export class PageState {
   }
 
   private notify (): void {
+    this.version += 1
     for (const listener of this.listeners) listener()
   }
 }
