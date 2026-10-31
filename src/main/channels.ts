@@ -95,6 +95,12 @@ export const SITE_INFO_COMMAND_CHANNEL = 'orivon-site-info:command'
  */
 export const NETWORKS_CHANGED_CHANNEL = 'orivon-networks:changed'
 
+/** The wallet popover's own WebContentsView -> main: its view, a copy, an account or network choice, and the buttons that lead into the wallet page (`./wallet/wallet-popover-ipc.ts`). Its own channel and its own sender check, as the Available networks popup has. */
+export const WALLET_POPOVER_COMMAND_CHANNEL = 'orivon-wallet-popover:command'
+
+/** Main to the wallet popover only: its view again, sent when a balance lands, while the popover is open. */
+export const WALLET_POPOVER_CHANGED_CHANNEL = 'orivon-wallet-popover:changed'
+
 /**
  * A page an app shows inside itself -> main (ADR-0039): the shell's own
  * preload in that page asks for the script its app set with

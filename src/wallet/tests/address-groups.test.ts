@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAIN_GROUP_ID, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
+  MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
   isValidLabel, renameGroup, setSiteChoice
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
@@ -45,14 +45,14 @@ describe('group indexes are never reused', () => {
   it('gives the main group the first index of a code, whichever group asks first', () => {
     const state = group(emptyTriageState(), 'persona', [ETH])
     expect(indexOf(groupOf(state, MAIN_GROUP_ID) as never, ETH)).toBe(0)
-    expect(indexOf(groupOf(state, 'persona') as never, ETH)).toBe(1)
-    expect(counterOf(state, ETH)).toBe(2)
+    expect(indexOf(groupOf(state, 'persona') as never, ETH)).toBe(MAX_ADDRESSES)
+    expect(counterOf(state, ETH)).toBe(MAX_ADDRESSES + 1)
   })
 
   it('counts each code on its own, and gives one group an index for each code it is made for', () => {
     const state = group(group(emptyTriageState(), 'a', [ETH, BTC]), 'b', [ETH, NOSTR])
-    expect(groupOf(state, 'a')?.indexes).toEqual({ [ETH]: 1, [BTC]: 1 })
-    expect(groupOf(state, 'b')?.indexes).toEqual({ [ETH]: 2, [NOSTR]: 1 })
+    expect(groupOf(state, 'a')?.indexes).toEqual({ [ETH]: MAX_ADDRESSES, [BTC]: MAX_ADDRESSES })
+    expect(groupOf(state, 'b')?.indexes).toEqual({ [ETH]: MAX_ADDRESSES + 1, [NOSTR]: MAX_ADDRESSES })
     expect(groupOf(state, MAIN_GROUP_ID)?.indexes).toEqual({ [ETH]: 0, [BTC]: 0, [NOSTR]: 0 })
     expect(sharedIndexes(state)).toEqual([])
   })
@@ -65,8 +65,8 @@ describe('group indexes are never reused', () => {
   it('takes a later index for a code a group was not made for, and keeps the others where they were', () => {
     const made = group(emptyTriageState(), 'a', [ETH])
     const grown = ok(ensureIndex(made, 'a', BTC))
-    expect(groupOf(grown, 'a')?.indexes).toEqual({ [ETH]: 1, [BTC]: 1 })
-    expect(counterOf(grown, BTC)).toBe(2)
+    expect(groupOf(grown, 'a')?.indexes).toEqual({ [ETH]: MAX_ADDRESSES, [BTC]: MAX_ADDRESSES })
+    expect(counterOf(grown, BTC)).toBe(MAX_ADDRESSES + 1)
   })
 
   it('never hands out an index again after the choice that held it is forgotten', () => {
@@ -185,12 +185,12 @@ describe('setSiteChoice', () => {
     state = ok(setSiteChoice(state, { principal: SITE, code: ETH, groupId: 'a', listId: 'builtin:eth-ledger-live' }))
     state = ok(setSiteChoice(state, { principal: SITE, code: ETH, groupId: 'a', listId: 'builtin:eth-ledger-live', accountEntryId: 'x', accountId: 'y' }))
     expect(indexOf(groupOf(state, 'a') as never, ETH)).toBe(held)
-    expect(counterOf(state, ETH)).toBe(2)
+    expect(counterOf(state, ETH)).toBe(MAX_ADDRESSES + 1)
   })
 
   it('gives the chosen group an index for a code it lacks', () => {
     const state = ok(setSiteChoice(group(emptyTriageState(), 'a', [ETH]), { principal: SITE, code: BTC, groupId: 'a' }))
-    expect(indexOf(groupOf(state, 'a') as never, BTC)).toBe(1)
+    expect(indexOf(groupOf(state, 'a') as never, BTC)).toBe(MAX_ADDRESSES)
     expect(indexOf(groupOf(state, MAIN_GROUP_ID) as never, BTC)).toBe(0)
   })
 
