@@ -30,13 +30,15 @@ providers of `code-providers.ts` sit on the router while an Account is ready, as
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); memory only in a private session |
-| `net-reads.ts` | `createNetReads`: the Crypto's chain and transaction reads under `internal:wallet`, bound to the read-only codes and capped per site |
+| `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
 | `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
-| `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips |
-| `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, and adds or removes each provider as an Account appears or goes |
-| `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
+| `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
+| `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
+| `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
+| `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
+| `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
 
 **Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem
 context, `utilityProcess`, `webContents`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
@@ -46,7 +48,7 @@ folder and a fake keyring.
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), [`../../wallet/keys/mnemonic.ts`](../../wallet/keys/mnemonic.ts)
 (the phrase's one canonical form and a new phrase), [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts) (the row's type),
 [`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
-[`../shell/confirm-sheet/`](../shell/confirm-sheet/) (the sheet a call asks on) and [`../browsing/operation-score.ts`](../browsing/operation-score.ts) (the score of what a request does).
+[`../shell/confirm-sheet/`](../shell/confirm-sheet/) (the sheet a call asks on), [`../shell/question/`](../shell/question/) (the notice `shell-places.ts` draws), [`../browsing/operation-score.ts`](../browsing/operation-score.ts) (the score of what a request does), and, for the `bitcoin:` handler, the types of [`../scheme-routing/builtin-handlers.ts`](../scheme-routing/builtin-handlers.ts) and [`../sessions/external-links.ts`](../sessions/external-links.ts) and the link grammar in [`../../protocols/links/`](../../protocols/links/).
 
 **What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name and the origin checks
 (`isLoopbackHost` in `triage-store.ts`, `callerKeyFromSenderFrame` in `shell-places.ts`), or anything that opens a
@@ -109,6 +111,13 @@ nothing and writes nothing to the signing log.
 when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos and the
 address lists are registered in a private window; the built-in Account is registered there only while its Allow in private windows
 switch is on, and a private window with the switch off has no Account to answer for the codes.
+
+**A `bitcoin:` link is paid from the same sheet a page's call asks on.** `bitcoin-link.ts` calls the Bitcoin Crypto's own build,
+prepare and finish, so the facts, the screening and the check after Confirm are the ones a page's `signTransaction` gets. The
+asker is the page that holds the link. The link's label and message reach the sheet only as a row of the request's own box,
+`The link says`; the address and the amount are read from the link and shown as facts of the bytes. Only confirmed coins of the
+receive and change address of the site's index are spent. The transaction is sent after Confirm and not before, through
+`NetReads.broadcast`, and a private window reads nothing and says payments are not available there.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.
