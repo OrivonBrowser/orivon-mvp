@@ -2,6 +2,7 @@ import type { Bookmark } from '../../main/browsing/bookmarks.js'
 import { closeIcon, faviconElement, path, svg } from '../icons.js'
 import { FEATURED, iconUrl } from './featured.js'
 import { pictureUrlOf, readBackground, type PageBackground } from './background-model.js'
+import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
 
 // The dashboard's whole job: a search box, the featured apps and real bookmark tiles -- see
@@ -15,6 +16,9 @@ interface OrivonNewTab {
   unpinFeatured: (id: string) => Promise<unknown>
   showHiddenFeatured: () => Promise<unknown>
   getBackground: () => Promise<unknown>
+  getDashboardNotice: () => Promise<unknown>
+  tryDashboardAgain: () => void
+  changeDashboard: () => void
   onBackgroundChanged: (listener: () => void) => void
 }
 
@@ -72,6 +76,8 @@ if (shell !== undefined) {
     reportBugButton.addEventListener('click', () => { shell.navigate(REPORT_URL) })
   }
 
+  showDashboardNotice(shell)
+
   // Every row that main fills in; the page says it is settled once each has answered, or failed to.
   const drawing: Array<Promise<unknown>> = []
   drawing.push(startBackground(shell))
@@ -85,6 +91,22 @@ if (shell !== undefined) {
   void Promise.allSettled(drawing).then(() => {
     document.documentElement.dataset[SETTLED_ATTRIBUTE] = '1'
     document.dispatchEvent(new CustomEvent(SETTLED_EVENT))
+  })
+}
+
+/** Says why the page the person chose is not the one a new tab shows, when main has a reason, with the two things they can do about it. */
+function showDashboardNotice (shell: OrivonNewTab): void {
+  const banner = document.querySelector<HTMLElement>('#dashboard-notice')
+  const text = document.querySelector<HTMLElement>('#dashboard-notice-text')
+  const again = document.querySelector<HTMLButtonElement>('#dashboard-notice-again')
+  const change = document.querySelector<HTMLButtonElement>('#dashboard-notice-change')
+  if (banner === null || text === null || again === null || change === null) return
+  again.addEventListener('click', () => { shell.tryDashboardAgain() })
+  change.addEventListener('click', () => { shell.changeDashboard() })
+  void shell.getDashboardNotice().then(readNotice, () => null).then((notice) => {
+    if (notice === null) return
+    text.textContent = noticeWords(notice)
+    banner.hidden = false
   })
 }
 

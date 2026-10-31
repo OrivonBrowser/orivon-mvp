@@ -109,6 +109,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   const declaration = first?.declaration
   if (first === undefined || declaration === undefined || rows.every((row) => row.state === 'off')) return null
   if (integrationPrincipal(parsed.origin, parsed.declarationId) !== principal || first.origin !== parsed.origin || declaration.id !== parsed.declarationId) return null
+  // A dashboard's page is shown in a tab of its own (src/main/dashboard/), never run hidden.
+  if (first.type === 'dashboard') return null
   const hosting = effectiveHosting(declaration)
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
@@ -135,6 +137,11 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash } }
 }
 
+const TEST_ID_SUFFIX = '.under-test'
+
+/** The id a test host of an installed integration runs under, so that its principal and partition are its own and ending it clears nothing the installed one stored. */
+const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.length)}${TEST_ID_SUFFIX}`
+
 /**
  * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
@@ -143,13 +150,14 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
  * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
  * can serve or provides a code the browser knows no function of.
  */
-export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES): HostSpec | null {
-  const principal = integrationPrincipal(origin, declaration.id)
+export function checkedHostSpec (origin: string, declaration: PageIntegration, bundles: LoaderStorage, bundleHash: string, functionsOf: FunctionsOf = () => [], libraries: LibraryLinks = NO_LIBRARIES, underTest = false): HostSpec | null {
+  const declarationId = underTest ? testIdOf(declaration.id) : declaration.id
+  const principal = integrationPrincipal(origin, declarationId)
   if (principal === null) return null
   const common = {
     principal,
     origin,
-    declarationId: declaration.id,
+    declarationId,
     kind: 'install-check' as const,
     allowedInPrivate: false,
     background: false,

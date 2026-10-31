@@ -10,6 +10,8 @@ import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { librariesFacts } from '../libraries/library-rows.js'
 import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
@@ -236,6 +238,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
+      useDashboard: dashboardCommands({
+        service: integrations,
+        dashboard: () => ctx.dashboard,
+        broker: () => ctx.broker,
+        ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
+        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+      }).use,
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },

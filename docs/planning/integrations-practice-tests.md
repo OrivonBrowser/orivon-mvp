@@ -503,21 +503,6 @@ PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Status:    open
 ````
 
-### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
-
-````
-PT-P2-12-1  Drag feel in Integrations > Loading
-  Added:     2026-10-26, P2-12, branch wip/int-P2-12
-  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
-  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
-  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
-  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
-  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
-  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
-  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
-  Status:    open
-````
-
 ### P2-13 Serve https and http records under the name
 
 ````
@@ -2266,6 +2251,19 @@ PT-S4-13a-2  A hand-edited installed file cannot unmap a host or claim a delegat
 
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
+````
+PT-S4-13b-1  A real name resolver integration for another namespace loads a known site
+  Added:     2026-10-29, S4-13b, branch wip/int-S4-13b
+  Check:     A real SNS or HNS name resolver integration, installed from its published address, opens a site whose name in that namespace is known to point at content, and the site info says the resolver said so and that it is not proven
+  Why here:  The unit and end-to-end tests use a fixture resolver that answers from a table. Only a real resolver shows that the answers of a program written by someone else, reading the name system it was built for, pass the parsers, the address fence and the words
+  Setup:     A real build (npm run build) on a machine with internet, an ordinary profile, the resolver integration of a name system other than ENS installed from Integrations (its row on, the browser restarted once as the install asks), and a site that name system is known to serve over IPFS
+  Steps:     1. Type the known name in the address bar. 2. Open the site info and read the line about the name. 3. Open the same name in a private window, then in a second window on another site that embeds it. 4. Turn the resolver off in Integrations and open the name again
+  Expected:  The site opens. The site info says the resolver's name said it and that it is not proven, and the level is lower than for the same content opened by an ENS name. The private window and the embedding page each ask the resolver again. With the resolver off, the name does not open and the page says no resolver is on for it
+  Failure:   A site that does not open: the resolver's answer was refused by a parser or by the address fence; read the reason on the page. A line that says the name was verified or proven: the provenance is wrong. A name opening with the resolver off: a cached answer outlived the change
+  Evidence:  Screenshots of the site info before and after turning the resolver off, the resolver's name as Integrations shows it, and the page's reason text
+  Status:    open
+````
+
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
 
 ````
@@ -3446,6 +3444,35 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Status:    open
 ````
 
+### S10-01 The new tab is the built-in dashboard, and an integration dashboard can replace it
+
+````
+PT-S10-01-1  An integration dashboard survives session restore, on Windows and macOS, and a window that is restored opens Orivon's new tab when the dashboard cannot be shown
+  Added:     2026-10-29, S10-01, branch wip/int-S10-01
+  Check:     A dashboard the person chose is the page the first tab and each new tab open after the browser quits and starts again, with the list of installed integrations drawn from the browser; and when its files are missing at that start, the tab shows Orivon's new tab with the reason
+  Why here:  The end-to-end spec restarts on Linux; whether the sealed session of the dashboard is ready before the first tab of a restored window asks for its page, and what a window restored from the previous session shows, differs by system and by how long the system takes to start the process
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/dashboard-fixture/ served as a fixture .eth name (the spec test/integrations/e2e-dashboard-replace.test.ts shows how), added with the test build's install seam
+  Steps:     1. Open orivon://integrations/type/dashboard, pick the fixture dashboard, press Use and press the second button twice in the question. 2. Open a new tab and read the page's JSON. 3. Quit Orivon with the dashboard tab open and start it again on the same profile; look at the first tab and open a new one. 4. Quit, delete the pinned home.html under integrations/bundles/<sha256 of the origin>/, start again and open a new tab
+  Expected:  Step 2 shows orivon as object, newTab as undefined and a list with Orivon's new tab and the fixture dashboard. Step 3 shows the fixture page in the first tab (or Orivon's new tab there, then the page in the new one) and never an empty tab. Step 4 shows Orivon's new tab with "Your dashboard (<site>) could not load. Showing Orivon's new tab." and the two buttons
+  Failure:   A blank first tab at step 3: the session was not ready when the tab asked, and nothing replaced the view when it was. A banner at step 3 with the files present: a load failure was kept across the start. No banner at step 4: the missing page was shown as a document
+  Evidence:  The page's JSON at step 2, a screenshot of the first tab at step 3 and of the banner at step 4
+  Status:    open
+````
+
+### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
+
+````
+PT-P2-12-1  Drag feel in Integrations > Loading
+  Added:     2026-10-26, P2-12, branch wip/int-P2-12
+  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
+  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
+  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
+  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
 ### FX-42 A network node packaged as a component passes its tests at install, then runs
 
 ````

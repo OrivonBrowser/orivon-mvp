@@ -73,6 +73,7 @@ describe('buildHostConfig', () => {
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
+    nameResolvers: () => [],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
@@ -106,6 +107,14 @@ describe('buildHostConfig', () => {
   it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
     expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
     expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
+  })
+
+  it('hands the host the installed name resolvers as main lists them, read once for each start', async () => {
+    const list = [{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }]
+    const nameResolvers = vi.fn(() => list)
+    expect((await buildHostConfig({ ...inputs('node'), nameResolvers })).nameResolvers).toEqual(list)
+    expect(nameResolvers).toHaveBeenCalledTimes(1)
+    expect((await buildHostConfig(inputs('node'))).nameResolvers).toEqual([])
   })
 
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {

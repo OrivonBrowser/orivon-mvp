@@ -14,6 +14,7 @@ import dataGathering from './data-gathering-0-1.json'
 import eth from './eth-0-1.json'
 import ethNet from './eth-net-0-1.json'
 import ethPrice from './eth-price-0-1.json'
+import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
 import names from './names-0-1.json'
 import nostr from './nostr-0-1.json'
@@ -25,7 +26,7 @@ import web3Score from './web3-score-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, swarm, ethNet, btcNet, btcPrice, ethPrice, names, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet
+  eth, btc, password, thornodeNet, boltzNet, integrationList
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -39,6 +40,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ETH_0_1: '0d7dc2e26f6d30efb01ef4a2549da6901fe6d2dcc0a329967637b748a97f3bc4',
   ETH_NET_0_1: 'b66fd4d4274291ccee57a67462a8a60fec9f67cb441a099610e1a2cfc06fc90a',
   ETH_PRICE_0_1: '5156c857229af237b8a91fa124420c47fc01cc1219f9e8a970f777265586614d',
+  INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '1d59aa7bb074f406e3419157e58db5be6fa5d9181fe8bd7703554ab1b5ca12d5',
   NAMES_0_1: 'af1cf7e2a5ef9fe03bb61eadff3a25d396cd58ef91ad83df76704fe69d514d05',
   NOSTR_0_1: '3e6959a1ffd665b0e63ce96455b0ab3bd864bce7b8fd281a6a629fd87da77eb9',

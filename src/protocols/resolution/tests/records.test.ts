@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, ResolutionError, SourceOffered, rootId } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
 
 describe('rootId', () => {
   it('is the CID of an IPFS or Swarm root', () => {
@@ -34,5 +34,26 @@ describe('SourceOffered', () => {
     expect(offered.row).toBe('ipfs-gateways')
     expect(offered.failure).toBe('unavailable')
     expect(offered.offersGateways).toBe(true)
+  })
+})
+
+describe('integrationSourceName', () => {
+  it('is the name of the resolver row, cleaned and cut', () => {
+    expect(integrationSourceName('Fixture names')).toBe('Fixture names')
+    expect(integrationSourceName('  Fix\u202eture\u200b names  ')).toBe('Fixture names')
+    expect(integrationSourceName('x'.repeat(200)).length).toBeLessThanOrEqual(MAX_NODE_NAME)
+    expect(integrationSourceName(' \u200b ')).toBe('Name resolver')
+  })
+
+  it.each(['Helios', 'helios', 'HELIOS', ' H e l i o s ', 'Hel\u00ADios', 'Orivon', "Orivon's ENS resolver", 'DNS', 'the address'])('qualifies %j, which would pass for one of Orivon\'s own sources', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(true)
+    const shown = integrationSourceName(name)
+    expect(shown).toMatch(/ \(installed resolver\)$/)
+    expect(shown.length).toBeLessThanOrEqual(MAX_NODE_NAME)
+    expect(isBuiltinSourceName(shown)).toBe(false)
+  })
+
+  it('leaves a name that only contains one alone', () => {
+    expect(integrationSourceName('Helios Pro')).toBe('Helios Pro')
   })
 })
