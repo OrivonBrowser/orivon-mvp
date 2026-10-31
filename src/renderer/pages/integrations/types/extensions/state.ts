@@ -10,6 +10,8 @@ export interface ExtensionRow {
   readonly version: string
   readonly description: string
   readonly enabled: boolean
+  /** The build ships it: it has a switch and no Remove. */
+  readonly builtIn: boolean
   readonly iconDataUrl: string | undefined
   /** What each feature added for its own badge, keyed by the feature. */
   readonly parts: Readonly<Record<string, unknown>>

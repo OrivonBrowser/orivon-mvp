@@ -6,6 +6,7 @@ import { extensionsMenuOverlay, createExtensionsMenu } from '../extensions-menu-
 import type { ExtensionsMenuDeps } from '../extensions-menu-deps.js'
 import { setExtensionsMenuDeps } from '../extensions-menu-deps.js'
 import type { MenuPayload } from '../extensions-menu-model.js'
+import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
 import * as points from '../extensions-menu-points.js'
 
 const A = 'a'.repeat(32)
@@ -224,6 +225,14 @@ describe('options, manage, manage-all and remove', () => {
     expect(r.uninstall).toHaveBeenCalledWith(B)
     expect(r.published).toHaveBeenCalledWith('extensions.changed', undefined, ['integrations'])
     expect(after.rows.map((row) => row.id)).toEqual([A])
+  })
+})
+
+describe('a built-in extension', () => {
+  it('is never removed from the menu', async () => {
+    const r = rig({ enabled: [UBLOCK_EXTENSION_ID] })
+    await expect(r.handler.request({ type: 'remove', id: UBLOCK_EXTENSION_ID })).resolves.toBeUndefined()
+    expect(r.uninstall).not.toHaveBeenCalled()
   })
 })
 

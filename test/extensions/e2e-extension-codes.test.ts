@@ -113,6 +113,13 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
     expect(stored).toContain(READONLY)
     expect(stored).toContain(`chrome-extension://${id}`)
 
+    // Its details on the Extensions view link to its page in the registry, which lists the codes it holds.
+    const details = await openExtensionsPage(app, `/details?id=${id}`)
+    await details.locator('a', { hasText: 'Open its Integrations page' }).click()
+    await details.waitForFunction(() => location.href.includes('/entry/'))
+    await details.locator('h3', { hasText: 'Uses from your browser' }).waitFor()
+    expect(await details.locator('body').textContent()).toContain('Ethereum network')
+
     // Its own page is handed the handle of the code it asked for and no way to send, and null for a code it did not ask for.
     const report = await runOwnPage(app, id)
     expect(report.keys).toEqual(['use', 'version'])

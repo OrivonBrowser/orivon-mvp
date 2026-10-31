@@ -8,7 +8,7 @@ import type { WebContents } from 'electron'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import type { ShellServices } from '../shell/shell-services.js'
-import { absentBuiltIns } from '../integrations/builtins/extensions.js'
+import { absentBuiltIns, isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { buildExtensionDetails, buildExtensionRow, findExtension } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
 import { DETAIL_PARTS, mergeParts, ROW_PARTS } from './extensions-detail-parts.js'
@@ -85,7 +85,7 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
         }
         case 'remove': {
           const entry = findExtension(entries(), request.id)
-          if (deps.isPrivate || entry === undefined) return undefined
+          if (deps.isPrivate || entry === undefined || isBuiltInExtension(entry.id)) return undefined
           await deps.extensions.uninstall(entry.id)
           deps.notify()
           return { ok: true }

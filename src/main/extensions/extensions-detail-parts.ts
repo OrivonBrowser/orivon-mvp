@@ -5,6 +5,8 @@
 import type { ExtensionFacts } from './extensions-view.js'
 import type { ExtensionsDomainDeps } from './extensions-domain.js'
 import type { InstalledExtension } from './registry.js'
+import { principalOf } from './extension-entries.js'
+import { builtInRowOf } from '../integrations/builtins/extensions.js'
 import { mediaPart } from './details-media.js'
 import { optionalPart } from './details-optional.js'
 import { privateWindowsPart } from './details-private-windows.js'
@@ -12,10 +14,14 @@ import { siteAccessPart } from './details-site-access.js'
 import { summaryPart } from './extensions-summary.js'
 import { shortcutsPart } from './shortcuts-page.js'
 
+/** The row of the Integrations registry that stands for the extension, for the link to its page. */
+const integrationPart: ExtensionPart = (entry) => ({ integration: { rowId: builtInRowOf(entry.id)?.id ?? principalOf(entry.id) } })
+
 export type ExtensionPart = (entry: InstalledExtension, facts: ExtensionFacts, deps: ExtensionsDomainDeps) => Record<string, unknown>
 
 /** Merged into `ExtensionDetails.parts` of the details reply. One per line, alphabetical. */
 export const DETAIL_PARTS: ReadonlyArray<ExtensionPart> = [
+  integrationPart,
   mediaPart,
   optionalPart,
   privateWindowsPart,

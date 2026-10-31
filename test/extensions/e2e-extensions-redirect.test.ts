@@ -70,7 +70,7 @@ it('answers a typed orivon://extensions, below it and with a query, and chrome:/
   }
 }, TEST_TIMEOUT_MS)
 
-it('brings back a tab a session saved on the old Extensions page at the Extensions type, keeping the place below it', async () => {
+it('brings back a tab saved on orivon://extensions at the Extensions type, keeping the place below it', async () => {
   const session = JSON.stringify({
     version: 1,
     clean: true,

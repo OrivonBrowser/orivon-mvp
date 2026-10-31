@@ -3,6 +3,7 @@
 // Add a line to the list that fits, in order; no other file changes.
 import type { CardBadge, DetailSection, ExtensionView } from './types.js'
 import type { ViewName } from './router.js'
+import { integrationLinkSection } from './sections/integration-link.js'
 import { shortcutsLinkSection } from './sections/shortcuts-link.js'
 import { aboutSection } from './views/details-about.js'
 import { detailsView } from './views/details.js'
@@ -19,6 +20,7 @@ export type { CardBadge, DetailSection, ExtensionView, PageContext } from './typ
 /** One per line; shown sorted by `order`. */
 export const DETAIL_SECTIONS: readonly DetailSection[] = [
   aboutSection,
+  integrationLinkSection,
   siteAccessSection,
   mediaSection,
   optionalSection,

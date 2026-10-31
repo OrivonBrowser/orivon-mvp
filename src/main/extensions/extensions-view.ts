@@ -7,6 +7,7 @@ import {
   describeHostAccess, describeStrippedPermissions, GRANTED_APPS_CLAUSE, GRANTS_STAY_WITH_APPS
 } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
+import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { describeUpdater } from './registry.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
@@ -20,6 +21,8 @@ export interface ExtensionRow {
   readonly version: string
   readonly description: string
   readonly enabled: boolean
+  /** The build ships this extension: it can be turned off and is never removed. */
+  readonly builtIn: boolean
   /** A `data:` URL, or undefined when the manifest names no icon `extensions-view-runner.ts` could read. */
   readonly iconDataUrl: string | undefined
   /** What each feature adds for its own card badge, keyed by the feature (extensions-detail-parts.ts's `ROW_PARTS`). */
@@ -129,6 +132,7 @@ export function buildExtensionRow (entry: InstalledExtension, facts: ExtensionFa
     version: entry.version,
     description: facts.resolvedDescription ?? '',
     enabled: entry.enabled,
+    builtIn: isBuiltInExtension(entry.id),
     iconDataUrl: facts.iconDataUrl,
     parts: {}
   }

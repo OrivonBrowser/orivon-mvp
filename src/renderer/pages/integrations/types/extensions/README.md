@@ -41,12 +41,12 @@ of an import cycle.
 judged it arrive in the row's `parts.chips` with a tone; `views/chips.ts` draws them as the kit's badges, so the access
 chip is the colour of the install question.
 
-**A built-in extension that was taken away stays in the list, off.** The list reply carries the built-ins the build ships
+**A built-in extension has a switch and no Remove, and one that is not installed stays in the list, off.** A row from main carries `builtIn`, which leaves Remove off its card and its details; the list reply carries the built-ins the build ships
 that are not installed (`absent`), and each is drawn as 'Off.' with a 'Turn on' press that is the row's own switch on the
-Integrations registry (`turnOnBuiltIn` in the context), so the person is never without a way to have it back. A private
+Integrations registry (`turnOnBuiltIn` in the context), so the person is never without a way to have it back. The details section 'Permissions and uses' links to the extension's own page in the registry (`parts.integration.rowId`). A private
 window lists none, since it installs nothing.
 
-**The view draws itself again when main says so.** The page's state tells `view.ts` when the registry or Developer mode
+**The view draws itself again when its own data changed.** An Integrations change that is not about an extension (the snapshot's extension rows are compared) leaves the view as it is, so an open select or a message stays. The page's state tells `view.ts` when the registry or Developer mode
 changed (`extensions.changed`, `settings.changed`); the view asks the page to draw, and each view fetches its data again
 while keeping what is on screen until it arrives.
 

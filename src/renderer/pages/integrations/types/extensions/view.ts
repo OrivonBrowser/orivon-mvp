@@ -31,6 +31,10 @@ let mounted: Mounted | null = null
 let stopListening: (() => void) | undefined
 /** The context of the latest draw, for a change main announces between two draws. */
 let latest: IntegrationsContext | undefined
+/** Whether something this view shows may have changed since its last draw: the extensions domain announced it, or a press asked for it. */
+let dirty = true
+/** The extension rows of the snapshot at the last draw, so a change to another type does not redraw the view. */
+let drawnRows = ''
 /** Counts the draws, so one that waited for the page's state does not paint over a later one. */
 let turn = 0
 
@@ -47,15 +51,21 @@ function loaded (): Promise<void> {
   return ready
 }
 
+const extensionRowsOf = (ctx: IntegrationsContext): string =>
+  JSON.stringify(ctx.snapshot.rows.filter((row) => row.type === 'extension').map((row) => [row.id, row.key, row.state, row.turnedOff]))
+
 function extensionContext (): PageContext {
   const page = stateOf()
   return {
     request: async <T>(type: string, body?: object) => await page.request<T>(type, body),
     navigate: (path) => { latest?.navigate(path) },
-    refresh: () => { latest?.repaint() },
+    refresh: () => { dirty = true; latest?.repaint() },
     developerMode: page.developerMode,
     isPrivate: page.isPrivate,
-    turnOnBuiltIn: (id, key) => { if (latest !== undefined) command(latest, 'setState', { id, key, state: 'on' }) },
+    turnOnBuiltIn: (id, key) => {
+      dirty = true
+      if (latest !== undefined) command(latest, 'setState', { id, key, state: 'on' })
+    },
     turnedOff: (id, key) => latest?.snapshot.rows.find((row) => row.id === id && row.key === key)?.turnedOff
   }
 }
@@ -89,7 +99,7 @@ function markTabs (links: readonly HTMLAnchorElement[], place: ExtensionPlace): 
 }
 
 function listen (): void {
-  stopListening ??= stateOf().onChange(() => { latest?.repaint() })
+  stopListening ??= stateOf().onChange(() => { dirty = true; latest?.repaint() })
 }
 
 function leave (): void {
@@ -98,6 +108,7 @@ function leave (): void {
   stopListening = undefined
   if (mounted !== null) EXTENSION_VIEWS[mounted.view].leave?.()
   mounted = null
+  dirty = true
 }
 
 export const extensionsView: TypeView = {
@@ -105,6 +116,14 @@ export const extensionsView: TypeView = {
     latest = ctx
     const asked: ExtensionPlace = place.view === 'type' && place.extension !== undefined ? place.extension : LIST
     const key = pathFor(asked.view, asked.id ?? undefined)
+    const rows = extensionRowsOf(ctx)
+    // Another type's change repaints the whole page; this view redraws only for what it shows, so an open select or a message stays.
+    if (mounted !== null && mounted.key === key && !dirty && rows === drawnRows) {
+      markTabs(mounted.links, asked)
+      return
+    }
+    dirty = false
+    drawnRows = rows
     // A new place starts empty; a redraw of the same one keeps what is on screen until its data arrives.
     if (mounted === null || mounted.key !== key) {
       if (mounted !== null) EXTENSION_VIEWS[mounted.view].leave?.()

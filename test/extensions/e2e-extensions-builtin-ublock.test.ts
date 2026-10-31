@@ -1,6 +1,6 @@
-// uBlock Origin is the built-in entry of the Extension type: its row follows the extension's switch, the person can remove the
-// extension and the next starts do not bring it back, the row stays (off, never removed), and turning the row on installs
-// the extension again from the copy a new profile gets, with no question. An extension a profile held before the registry of
+// uBlock Origin is the built-in entry of the Extension type: its row follows the extension's switch, the person has a switch
+// and no Remove for it, every way to remove it is refused, a profile that lacks it lists it off and the next starts do not
+// bring it back, and turning the row on installs the extension again from the copy a new profile gets, with no question. An extension a profile held before the registry of
 // integrations existed has a row after the first start, and uBlock Origin there has no second one.
 //
 // Needs the fetched package (`node scripts/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
@@ -10,12 +10,12 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { readRegistry } from '../../src/main/extensions/registry-runner.js'
+import { readRegistry, writeRegistry } from '../../src/main/extensions/registry-runner.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { BUNDLED_UBLOCK_ORIGIN, seedExtensions, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { openExtensionsPage, waitForExtensionsPage } from './extensions-e2e-helpers.js'
+import { openExtensionsPage } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
@@ -54,14 +54,22 @@ async function askIntegrations (app: ElectronApplication, command: object): Prom
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 }
 
-/** Removes the extension named `name` on the extensions page, as a person does. */
-async function removeOnExtensionsPage (app: ElectronApplication, name: string): Promise<void> {
-  await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-  const page = await waitForExtensionsPage(app)
-  await page.waitForSelector('.ext-list')
-  const remove = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: name }) }).locator('button', { hasText: 'Remove' })
-  await remove.click()
-  await remove.click()
+/** What the Extensions view draws for uBlock Origin while it is installed: its switch, and every Remove on the list and on its details. */
+async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, listRemoves: number, detailsRemoves: number }> {
+  const list = await openExtensionsPage(app)
+  const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
+  await card.waitFor()
+  const switches = await card.locator('.switch').count()
+  const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
+  await card.locator('a', { hasText: 'Details' }).click()
+  await list.locator('.d-head').waitFor()
+  return { switches, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
+}
+
+/** Asks the extensions domain, as the Extensions view does. */
+async function askExtensions (app: ElectronApplication, command: object): Promise<unknown> {
+  const page = await openExtensionsPage(app)
+  return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 
 /** The card the Extensions list keeps for the built-in extension that is not installed: its text and whether it offers to turn it on. */
@@ -72,7 +80,7 @@ async function offCardOf (app: ElectronApplication): Promise<{ description: stri
   return { description: (await card.locator('.ext-desc').textContent()) ?? '', turnOn: await card.locator('button', { hasText: 'Turn on' }).count() }
 }
 
-it('is removed by the person and stays removed through every start, keeps its row off, and comes back when the row is turned on', async () => {
+it('has a switch and no Remove, refuses every removal, is listed off in a profile that lacks it, and comes back when the row is turned on', async () => {
   expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/fetch-bundled-extensions.mjs').toBe(true)
 
   // A new profile starts with the extension, and its row is on.
@@ -83,17 +91,27 @@ it('is removed by the person and stays removed through every start, keeps its ro
     expect(await waitFor(async () => (await ublockRow(first))?.state === 'on')).toBe(true)
     expect(await rowsOf(first)).toMatchObject([{ id: UBLOCK_ROW.id, builtIn: true, state: 'on' }])
 
-    // Removed on the extensions page: the extension goes, the row stays and reads off.
-    await removeOnExtensionsPage(first, 'uBlock Origin')
-    expect(await waitFor(() => !installedIds(dir).includes(UBLOCK_ORIGIN_ID))).toBe(true)
-    expect(await waitFor(async () => (await ublockRow(first))?.state === 'off')).toBe(true)
-    expect(await loadedIds(first)).not.toContain(UBLOCK_ORIGIN_ID)
-    // The built-in is never removed from the list: the Extensions view keeps it off, with the press that turns it on, and no Remove.
-    expect(await offCardOf(first)).toEqual({ description: 'Off.', turnOn: 1 })
+    // The views give it a switch and no Remove, and the removals that remain are refused.
+    expect(await installedViewsOf(first)).toEqual({ switches: 1, listRemoves: 0, detailsRemoves: 0 })
+    expect(await askExtensions(first, { type: 'remove', id: UBLOCK_ORIGIN_ID })).toBeUndefined()
     expect(await askIntegrations(first, { type: 'remove', id: UBLOCK_ROW.id })).toMatchObject({ ok: false, reason: 'built-in' })
-    expect(await ublockRow(first)).toMatchObject({ builtIn: true, state: 'off' })
+    expect(installedIds(dir)).toContain(UBLOCK_ORIGIN_ID)
+    expect(await ublockRow(first)).toMatchObject({ builtIn: true, state: 'on' })
   } finally {
     await closeElectron(first, { keepProfile: true })
+  }
+
+  // A profile whose registry lacks the extension: the row stays, off, and the view offers the press that turns it on.
+  writeRegistry(dir, readRegistry(dir).filter((entry) => entry.id !== UBLOCK_ORIGIN_ID))
+  const lacking = await launched({ defaultProfile: true, reuseProfile: dir })
+  try {
+    expect(await waitFor(async () => (await ublockRow(lacking))?.state === 'off')).toBe(true)
+    expect(await loadedIds(lacking)).not.toContain(UBLOCK_ORIGIN_ID)
+    expect(await offCardOf(lacking)).toEqual({ description: 'Off.', turnOn: 1 })
+    expect(await askIntegrations(lacking, { type: 'remove', id: UBLOCK_ROW.id })).toMatchObject({ ok: false, reason: 'built-in' })
+    expect(await ublockRow(lacking)).toMatchObject({ builtIn: true, state: 'off' })
+  } finally {
+    await closeElectron(lacking, { keepProfile: true })
   }
 
   // Two starts later it is still not back, and the row is still listed, off.

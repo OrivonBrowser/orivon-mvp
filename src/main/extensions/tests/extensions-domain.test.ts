@@ -61,7 +61,7 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 }
 
 describe('extensionsDomain', () => {
-  it('is for the extensions page and no other', () => {
+  it('is for the Integrations page and no other', () => {
     expect(extensionsDomain(buildDeps().deps).pages).toEqual(['integrations'])
   })
 
@@ -168,18 +168,28 @@ describe('extensionsDomain', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1)
   })
 
-  it('removes a built-in extension and never its row: the list then offers the row to turn on', async () => {
+  it('refuses to remove a built-in extension, marks its row built in, and offers the row to turn on once it is absent', async () => {
     const ublock: InstalledExtension = { ...UNPACKED, id: UBLOCK_EXTENSION_ID }
     const installed = [ublock]
     const { deps } = buildDeps()
-    const { handle } = extensionsDomain({
-      ...deps,
-      extensions: { ...deps.extensions, list: () => installed, uninstall: vi.fn(async (id: string) => { installed.splice(installed.findIndex((entry) => entry.id === id), 1) }) }
-    })
-    expect(await handle({ type: 'remove', id: UBLOCK_EXTENSION_ID }, caller)).toEqual({ ok: true })
+    const { handle } = extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => installed } })
+    expect(await handle({ type: 'remove', id: UBLOCK_EXTENSION_ID }, caller)).toBeUndefined()
+    expect(deps.extensions.uninstall).not.toHaveBeenCalled()
+    const listed = await handle({ type: 'list' }, caller) as { rows: Array<{ builtIn: boolean }>, absent: unknown[] }
+    expect(listed.rows.map((row) => row.builtIn)).toEqual([true])
+    expect(listed.absent).toEqual([])
+    installed.splice(0)
     const reply = await handle({ type: 'list' }, caller) as { rows: unknown[], absent: unknown[] }
     expect(reply.rows).toEqual([])
     expect(reply.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin' }])
+  })
+
+  it('names the row of the Integrations registry that stands for an extension, for the link to its page', async () => {
+    const { deps } = buildDeps()
+    const { handle } = extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => [UNPACKED, { ...UNPACKED, id: UBLOCK_EXTENSION_ID }] } })
+    const rowOf = async (id: string): Promise<unknown> => ((await handle({ type: 'details', id }, caller)) as { details: { parts: Record<string, unknown> } }).details.parts['integration']
+    expect(await rowOf(UNPACKED.id)).toEqual({ rowId: `chrome-extension://${UNPACKED.id}` })
+    expect(await rowOf(UBLOCK_EXTENSION_ID)).toEqual({ rowId: 'builtin:ublock' })
   })
 
   it('loadUnpacked is refused with Developer mode off, and never opens the picker', async () => {

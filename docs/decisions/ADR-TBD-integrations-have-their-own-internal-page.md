@@ -34,8 +34,10 @@ page, not a section of Settings and not a tab of the Extensions page.
 - **The Extensions page is the Extensions type of this page.** Its list, an extension's details and the keyboard shortcuts
   are views at `/type/extension`, `/type/extension/details?id=` and `/type/extension/shortcuts`, and `orivon://extensions`
   and `chrome://extensions` are read as those places (a table of moved pages, applied by the address bar, a link and a saved
-  tab alike). A built-in extension that was uninstalled stays in the list as 'Off.' with a Turn on press,
-  never as a removed row, and a test drives the uninstall, the domain command and the list that follows.
+  tab alike). A built-in extension is listed with a switch and no Remove, on its card and on its details; the extensions
+  domain's `remove` and the toolbar menu's remove refuse it. One that is not installed (a profile that never held it, or lost
+  it) stays in the list as 'Off.' with a Turn on press, never as a removed row. An extension's details link to its page in
+  the registry, where the codes it holds, what uses it, its updates and its health are kept.
 - **A row Orivon turned off is told in words, with no way back on.** Its health reads 'Turned off by Orivon: <reason>'
   in full strength, it has no switch, Default or Make default, and an installed one shows Remove on the row itself
   (two presses). `setState` to on and `makeDefault` refuse it with their own words, so a person cannot undo a

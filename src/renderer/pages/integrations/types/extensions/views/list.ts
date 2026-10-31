@@ -39,14 +39,14 @@ function card (ext: ExtensionRow, ctx: PageContext, badges: readonly CardBadge[]
         ext.description === '' ? null : h('p', { className: 'ext-desc', textContent: ext.description }),
         details),
       ctx.isPrivate ? null : enabledSwitch(ext, ctx),
-      ctx.isPrivate ? null : removeButton(ext, ctx, ctx.refresh)))
+      ctx.isPrivate || ext.builtIn ? null : removeButton(ext, ctx, ctx.refresh)))
 }
 
 /** A built-in extension that was taken away: it stays listed, off, with the press that installs it again. */
 function absentCard (item: AbsentBuiltIn, ctx: PageContext): HTMLElement {
   const turnedOff = ctx.turnedOff(item.id, item.key)
   const turnOn = turnedOff === undefined
-    ? h('button', { className: 'btn small', type: 'button', textContent: 'Turn on', onclick: () => { ctx.turnOnBuiltIn(item.id, item.key) } })
+    ? h('button', { className: 'btn small', type: 'button', textContent: 'Turn on', onclick: (event: MouseEvent) => { (event.currentTarget as HTMLButtonElement).disabled = true; ctx.turnOnBuiltIn(item.id, item.key) } })
     : null
   turnOn?.setAttribute('aria-label', `Turn on ${item.name}`)
   if (turnOn !== null) turnOn.dataset['focus'] = `${item.id}:turn-on`

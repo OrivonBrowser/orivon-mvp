@@ -153,7 +153,7 @@ line shows it only when the bytes installed hash to that value.
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
 extension; `restoreExtensionEntries` puts every row back after a start from this directory's registry, which stays the record of what
 is installed. The row is the extension's own principal (`chrome-extension://<id>`) under the key `extension`, and is not written to
-the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row, which stays when the extension is removed. A refused
+the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page or the toolbar menu, and the row is off while it is not installed. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
 ## The suffix rule, applied here
