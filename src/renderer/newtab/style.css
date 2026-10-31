@@ -369,6 +369,8 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   position: absolute;
   top: 6px;
   right: 6px;
+  /* Above the menu strip, which lies along the whole header, so the button that closes it stays reachable. */
+  z-index: 1;
   width: 24px;
   height: 24px;
   padding: 4px;

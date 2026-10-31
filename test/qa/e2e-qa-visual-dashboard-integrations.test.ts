@@ -10,13 +10,13 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
-import { addWidget, replaceActive } from '../../src/integrations/registry-edit.js'
+import { replaceActive } from '../../src/integrations/registry-edit.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { runCommand } from '../support/auth-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, SITE, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { registerBareSite, startAppServer } from '../integrations/use-support.js'
-import { CLOCK, WEATHER, inContents, stackOf, widgetSiteRoutes } from '../integrations/widget-support.js'
+import { CLOCK, WEATHER, addWidget, inContents, stackOf, widgetSiteRoutes } from '../integrations/widget-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
@@ -47,13 +47,6 @@ function seed (dir: string, chosen: boolean): void {
   seedGrant(dir, HOME, { bundleHash: 'ab'.repeat(32) })
   const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
   expect(service.change((entries) => replaceActive(entries, { id: `${SITE}#${HOME.id}`, key: KEY })).ok).toBe(true)
-}
-
-/** The new tab and two widgets of a site at `origin`, added as the person's Add would have left them. */
-function seedWidgets (dir: string, origin: string): void {
-  seedInstalled(dir, [], [], ALL_BUILT_INS)
-  const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
-  for (const [at, widget] of [WEATHER, CLOCK].entries()) expect(service.change((entries) => addWidget(entries, { origin, widget, installedAt: at + 1 })).ok).toBe(true)
 }
 
 for (const scheme of SCHEMES) {
@@ -102,9 +95,12 @@ for (const scheme of SCHEMES) {
 
   it(`Orivon's new tab draws the Widgets row with two added widgets laid over their cells, and the menu of one (${scheme})`, async () => {
     const site = await startAppServer(widgetSiteRoutes())
-    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedWidgets(dir, site.origin) } })
+    const { app, chrome } = await launchShell({ scheme })
     try {
+      // A row of a loopback site is never written to the profile, so the widgets are added to the running browser, as the person's Add would.
       await registerBareSite(app, site.origin, 'app.orivon.widgets.site')
+      expect(await addWidget(app, site.origin, WEATHER)).toBe(true)
+      expect(await addWidget(app, site.origin, CLOCK)).toBe(true)
       await runPhase('visual state of the Widgets row of the new tab', async (check) => {
         const prefix = `${site.origin}/widgets/`
         const shown = (): Promise<Page | undefined> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.evaluate(() => document.visibilityState === 'visible' && document.documentElement.dataset['settled'] === '1' && document.querySelectorAll('#widgets-grid .widget').length === 2).catch(() => false) ? window : undefined)).then((each) => each.find((window) => window !== undefined))
@@ -118,7 +114,7 @@ for (const scheme of SCHEMES) {
         const ignore = origins.map((each) => ({ x: Math.floor(tab.x + each.x) - 1, y: Math.floor(tab.y + each.y) - 1, width: Math.ceil(each.width) + 2, height: Math.ceil(each.height) + 2 }))
         await state(check, app, `newtab-widgets-${scheme}`, {
           expected: 'Orivon\'s own new tab in the window: wallpaper, the Orivon mark and name, the search box and the "Orivon Featured" row as on any start. Under the row a small heading "Widgets" and two boxed cells side by side in the page\'s own surface colour with rounded corners. Each cell has a one-line header: the widget name at the left in bold ("Weather" in the left cell, "Clock" in the right), the address of its site beside it in dimmer text, and at the right end a small button with three dots. Under each header the widget\'s own page fills the rest of the cell inside a small margin: a light blue-grey page with the widget name as a large heading ("Weather", "Clock"). The widget pages do not cover the headers, are cut at no side and stay inside their cells. The "Report a bug" pill is in the bottom right corner. Nothing is lit as if the pointer were on it and the dim text is readable in this colour scheme.',
-          action: 'Started with two widgets of a loopback site added and waited for both widget pages to run over the new tab.',
+          action: 'Added two widgets of a loopback site to the running browser and waited for both widget pages to run over the new tab.',
           ignore
         })
         await (page as Page).locator('#widgets-grid .widget').first().locator('.widget-menu-button').click()
