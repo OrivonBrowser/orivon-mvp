@@ -1,0 +1,74 @@
+// What the browser checks of THORChain's answers, before a quote is shown and again before a deposit is built. The node is asked and
+// never believed: the vault it lists must be one this build can pay, the router must be the one pinned for the chain, the fee must be
+// in the asset asked for, and the memo it wrote must be the swap the browser would have written.
+
+import { decodeAddress } from '../../wallet/btc/btc-address.js'
+import type { BtcNetwork } from '../../wallet/btc/btc-address.js'
+import { isPinnedRouter, pinnedRouter } from '../../wallet/eth/decoders/thorchain-router.js'
+import { isPinnedContract, MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
+import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
+import type { InboundAddress, SwapQuote } from '../clients/thornode.js'
+import type { ThorAsset } from './thorchain-assets.js'
+import { memoMismatch } from './thorchain-memo.js'
+
+export type VaultRead = { readonly vault: InboundAddress & { readonly address: string } } | { readonly refusal: string }
+
+const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
+/** The vault of the chain `asset` is deposited on, or why there is none this build pays: the chain is halted or paused, or the vault or router is not one it can use. */
+export function vaultFor (list: readonly InboundAddress[], asset: ThorAsset, network: BtcNetwork): VaultRead {
+  const vault = list.find((entry) => entry.chain === asset.chain)
+  if (vault === undefined) return { refusal: 'THORChain lists no vault for this chain' }
+  if (vault.halted || vault.globalTradingPaused || vault.chainTradingPaused) return { refusal: 'THORChain has paused trading on this chain' }
+  const address = vault.address
+  if (address === null) return { refusal: 'THORChain lists no vault address for this chain' }
+  if (asset.chain === 'BTC') {
+    const decoded = decodeAddress(address)
+    if (decoded === null || decoded.network !== network || decoded.legacy) return { refusal: 'THORChain listed a vault that is not a Bitcoin address of this network' }
+  } else {
+    const bytes = parseAddress(address)
+    if (bytes === null || bytes.every((byte) => byte === 0) || isPinnedContract(address)) return { refusal: 'THORChain listed a vault that is not an Ethereum address' }
+    if (vault.router === null || !isPinnedRouter(MAINNET_CHAIN_ID, vault.router)) return { refusal: 'THORChain named a router that is not the one the browser trusts' }
+  }
+  return { vault: { ...vault, address } }
+}
+
+/** The vault of the chain a swap is deposited on, and the refusal if either chain of the pair is paused: a payout on a halted chain is held back. */
+export function vaultsFor (list: readonly InboundAddress[], pair: { readonly from: ThorAsset, readonly to: ThorAsset }, network: BtcNetwork): VaultRead {
+  const out = vaultFor(list, pair.to, network)
+  const into = vaultFor(list, pair.from, network)
+  return 'refusal' in into ? into : 'refusal' in out ? out : into
+}
+
+/** The least THORChain takes in: below its dust threshold a deposit is ignored and lost, below its recommended minimum it is refunded less fees, if at all. */
+export function minimumIn (quote: SwapQuote, vault: InboundAddress): bigint {
+  return [quote.dustThreshold, quote.recommendedMinAmountIn, vault.dustThreshold].reduce<bigint>((most, value) => value !== null && value > most ? value : most, 0n)
+}
+
+export interface QuoteAsk {
+  readonly from: ThorAsset
+  readonly to: ThorAsset
+  /** THORChain units of `from`. */
+  readonly amount: bigint
+  /** Present for the final quote, which carries the memo to compare. */
+  readonly destination?: string
+  readonly now: number
+}
+
+/** Why a quote cannot be used for the swap asked, or undefined. */
+export function quoteRefusal (quote: SwapQuote, ask: QuoteAsk, vault: InboundAddress): string | undefined {
+  if (quote.fees.asset !== ask.to.notation) return 'the node priced the fee in another asset'
+  if (quote.expectedAmountOut <= 0n) return 'the node quoted nothing to pay out'
+  if (quote.expiresAt <= ask.now) return 'the quote has lapsed'
+  if (ask.amount < minimumIn(quote, vault)) return 'the amount is below what THORChain takes in'
+  if (quote.inboundAddress !== null && vault.address !== null && !sameAddress(quote.inboundAddress, vault.address)) return 'the quote names another vault than the vaults list'
+  if (ask.from.chain === 'ETH' && quote.router !== null && !isPinnedRouter(MAINNET_CHAIN_ID, quote.router)) return 'the quote names a router that is not the one the browser trusts'
+  if (ask.destination !== undefined) {
+    if (quote.memo === null) return 'the node wrote no memo'
+    return memoMismatch(quote.memo, ask.to, ask.destination)
+  }
+  return undefined
+}
+
+/** The router the browser deposits to on Ethereum. */
+export const ethereumRouter = (): string => pinnedRouter(MAINNET_CHAIN_ID)?.contract ?? ''
