@@ -3981,3 +3981,18 @@ PT-FX-57-1  A burst of fetches of a declared library module takes the same time 
   Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
   Status:    open
 ````
+
+### S5-12 The built-in Account answers the wallet codes, and each signature is asked on the tab that asked
+
+````
+PT-S5-12-1  Signing from two tabs at once queues sheets per tab, never mixes facts
+  Added:     2026-10-31, S5-12, branch wip/int-S5-12
+  Check:     With two tabs of two different sites each waiting for a signature at the same moment, each tab shows its own sheet with its own site and its own facts, answering one does not answer or change the other, a tab that is not in front is not pulled forward, and a signature is made only for the sheet that was confirmed
+  Why here:  The end-to-end specs and the unit tests drive one page at a time against a fake window registry; only a real window with several real tabs, real focus and a person pressing real buttons show that the sheet stays with the page that asked when the person switches tabs, reloads one, or closes one while its sheet is open
+  Setup:     The branch's build on a profile with the built-in Account and two pages of the tester's own on two loopback ports, each granted the sign group of ETH_0_1 and each calling signMessage with a different message the moment it loads
+  Steps:     1. Open both pages in two tabs and let each call signMessage. 2. Read the sheet on the tab in front and the site and message it shows. 3. Switch to the other tab and read its sheet. 4. Back on the first tab press Reject, then on the second press Confirm. 5. Repeat with the first page reloading while its sheet is open, and again with the second tab closed while its sheet is open
+  Expected:  Step 2 and 3: each sheet names its own site and shows its own message, and neither tab was brought forward by the other's sheet. Step 4: the first page's call fails as denied and the second page receives a signature that recovers to the address given to the second site. Step 5: a reload or a closed tab ends that tab's sheet and the call fails closed, and no signature is made for it
+  Failure:   A sheet that names the other site or shows the other message: the sheet was opened on a guessed tab. A signature on a page whose sheet was rejected, reloaded or closed: the answer was not checked again after Confirm
+  Evidence:  A screenshot of each sheet, the two pages' logs of what their calls came to, and the signing log lines of the run
+  Status:    open
+````

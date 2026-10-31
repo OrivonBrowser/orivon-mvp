@@ -1,0 +1,118 @@
+import { hex } from '@scure/base'
+import { describe, expect, it } from 'vitest'
+import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
+import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { BTC_ADDRESS_0, codeOf, walletFixture } from './wallet-fixture.js'
+import type { WalletFixture } from './wallet-fixture.js'
+
+const outside = hex.decode('0014' + '11'.repeat(20))
+const own = (index: number): Uint8Array => ownScript(BIP84(index), 'p2wpkh')
+
+const spend = (index: number, proof: boolean) => ({ script: own(index), amount: 100_000n, path: BIP84(index), fingerprint: MASTER_FINGERPRINT, proof })
+
+/** A payment of 90,000 sats out of one coin of the main address, with its 9,000 sat change coming back. */
+function payment (proof: boolean) {
+  return buildPsbt([spend(0, proof)], [{ script: outside, amount: 90_000n }, { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }])
+}
+
+async function ready (): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
+  const fixture = await walletFixture()
+  fixture.auto.answer = 'confirm'
+  return { fixture, tab: fixture.newTab(1) }
+}
+
+describe('the addresses of BTC_0_1', () => {
+  it('answers the native segwit address of the first account, and the lists a site may choose', async () => {
+    const { fixture, tab } = await ready()
+    await expect(fixture.call('BTC_0_1', 'getAddresses', [], { tab })).resolves.toEqual([BTC_ADDRESS_0])
+    const lists = await fixture.call('BTC_0_1', 'getAddressLists', [], { tab }) as Array<{ id: string, isDefault: boolean }>
+    expect(lists.map((list) => list.id)).toEqual(['builtin:btc-bip84', 'builtin:btc-bip86'])
+    expect(lists.filter((list) => list.isDefault).map((list) => list.id)).toEqual(['builtin:btc-bip84'])
+  })
+})
+
+describe('a Bitcoin payment', () => {
+  it('is signed after Confirm when the input carries the transaction that proves its amount, with its change shown as the person\'s own', async () => {
+    const { fixture, tab } = await ready()
+    const built = payment(true)
+    const signed = await fixture.call('BTC_0_1', 'signTransaction', [built.bytes], { tab }) as { psbt: Uint8Array, txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    const [sheet] = fixture.sheets
+    expect(sheet?.spec.verb).toBe('sign a Bitcoin payment')
+    expect(sheet?.spec.risk).toBe('high')
+    const shown = `${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`
+    expect(shown).toContain('0.0009 BTC')
+    expect(shown).toContain('0.00009 BTC comes back to you')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-psbt', outcome: 'signed', path: BIP84(0) })
+  })
+
+  it('reads the proof of an input from the network, bound to the read-only code, when the page supplied none', async () => {
+    const { fixture, tab } = await ready()
+    const made = funding([{ script: own(0), amount: 100_000n }], 1)
+    fixture.reply.btc = (fn, args) => fn === 'getTransaction' && args[0] === made.txid ? { raw: made.raw, height: null, confirmations: 0 } : null
+    const built = payment(false)
+    // The input is the one the made funding pays, so the read finds its proof.
+    const bare = buildPsbt([{ ...spend(0, false), txid: made.txid }], [{ script: outside, amount: 90_000n }])
+    await fixture.call('BTC_0_1', 'signTransaction', [bare.bytes], { tab })
+    expect(fixture.netCalls.filter((entry) => entry.fn === 'getTransaction')).toEqual([{ code: 'BTC_NET_0_1', fn: 'getTransaction' }])
+    expect(readPsbt(built.bytes)).not.toBeNull()
+    expect(fixture.sheets[0]?.spec.risk).toBe('high')
+  })
+
+  it('is refused by the Account, with the reason on the sheet, when nothing proves the amount of an input', async () => {
+    const { fixture, tab } = await ready()
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment(false).bytes], { tab }))).toBe('unavailable')
+    const [sheet] = fixture.sheets
+    expect(sheet?.spec.risk).toBe('severe')
+    expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/cannot be checked/)
+    expect(sheet?.failures).toHaveLength(1)
+    expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
+  })
+
+  it('reads a mix of native segwit and taproot inputs with no proof as unchecked and severe, and the Account signs none of it', async () => {
+    const { fixture, tab } = await ready()
+    const taproot = { script: ownScript(BIP86(0), 'p2tr'), amount: 5000n, path: BIP86(0), kind: 'p2tr' as const, fingerprint: MASTER_FINGERPRINT }
+    const mixed = buildPsbt([spend(0, false), taproot], [{ script: outside, amount: 100_000n }])
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [mixed.bytes], { tab }))).toBe('unavailable')
+    expect(fixture.sheets[0]?.spec.risk).toBe('severe')
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''} ${(fixture.sheets[0]?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/cannot be checked/)
+    expect(fixture.operate).toHaveBeenCalledTimes(1)
+    expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
+  })
+
+  it('signs a mix whose native segwit input is proven on its taproot input\'s witness amount alone, while the sheet still reads the fee as unchecked and severe', async () => {
+    const { fixture, tab } = await ready()
+    const taproot = { script: ownScript(BIP86(0), 'p2tr'), amount: 5000n, path: BIP86(0), kind: 'p2tr' as const, fingerprint: MASTER_FINGERPRINT }
+    const mixed = buildPsbt([spend(0, true), taproot], [{ script: outside, amount: 100_000n }])
+    const signed = await fixture.call('BTC_0_1', 'signTransaction', [mixed.bytes], { tab }) as { psbt: Uint8Array }
+    expect(signed.psbt.length).toBeGreaterThan(0)
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''} ${(fixture.sheets[0]?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/fee cannot be checked/)
+    expect(fixture.sheets[0]?.spec.risk).toBe('severe')
+  })
+
+  it('builds a transaction from the coins the page lists, reading the keys of the caller\'s own account', async () => {
+    const { fixture, tab } = await ready()
+    const made = funding([{ script: own(0), amount: 100_000n }], 1)
+    const built = await fixture.call('BTC_0_1', 'buildTransaction', [[{ address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', amountSats: 50_000 }], 2, [{ txid: made.txid, index: 0, sats: 100_000, address: BTC_ADDRESS_0 }]], { tab }) as { psbt: Uint8Array, feeSats: number }
+    expect(built.feeSats).toBeGreaterThan(0)
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('signs a message after Confirm and answers the BIP-322 text', async () => {
+    const { fixture, tab } = await ready()
+    const signature = await fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }) as string
+    expect(signature.length).toBeGreaterThan(40)
+    expect(fixture.sheets[0]?.spec.verb).toBe('sign a message')
+    expect(fixture.sheets[0]?.spec.risk).toBe('medium')
+    expect(fixture.sheets[0]?.spec.facts.headline).not.toContain('prove it')
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
+  })
+
+  it('logs neither the message nor what the person was shown when the person rejects', async () => {
+    const { fixture, tab } = await ready()
+    fixture.auto.answer = 'reject'
+    expect(await codeOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))).toBe('denied')
+    expect(fixture.log.recent()).toHaveLength(1)
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
+  })
+})

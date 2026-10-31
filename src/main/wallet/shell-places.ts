@@ -1,0 +1,47 @@
+// The two things the wallet asks of the shell's windows: the web contents behind a call, and what the person's Web3 Score
+// says of the site that asks. The only file of the wallet's calls that touches `electron`, so the rest runs under plain vitest.
+import { webContents } from 'electron'
+import type { WebContents } from 'electron'
+import { callerKeyFromSenderFrame } from '../../broker/policy/origin.js'
+import { isScoreLevel } from '../../trust/website-level.js'
+import type { WindowRegistry } from '../shell/window-registry.js'
+import type { PlaceDeps, SiteScore } from './asking-place.js'
+
+/** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
+export const SITE_SCORE_WAIT_MS = 1500
+
+/** `read`, or `fallback` when it has not answered in `ms`. */
+async function within<T> (read: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<T>((resolve) => { timer = setTimeout(() => { resolve(fallback) }, ms) })
+  try {
+    return await Promise.race([read, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export interface ShellPlaces {
+  readonly places: PlaceDeps
+  readonly siteScore: (contents: unknown, origin: string) => Promise<SiteScore>
+}
+
+export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPlaces {
+  return {
+    places: {
+      contentsById: (id) => webContents.fromId(id),
+      stillOnContents: (contents, key) => {
+        const live = contents as WebContents
+        return !live.isDestroyed() && callerKeyFromSenderFrame(live.mainFrame) === key
+      }
+    },
+    async siteScore (contents, origin) {
+      const place = windows.findTab(contents as WebContents)
+      const url = place?.window.tabs.getState().tabs.find((tab) => tab.id === place.tabId)?.url
+      const trust = url === undefined ? null : await within(Promise.resolve(place?.window.siteTrustFor?.(url)), SITE_SCORE_WAIT_MS, null)
+      if (trust === null || trust === undefined || new URL(url ?? origin).origin !== origin) return { level: null }
+      const level = trust.level.level
+      return { level: isScoreLevel(level) ? level : null, ...(trust.judged.status === 'judged' ? { provider: trust.judged.provider.name } : {}) }
+    }
+  }
+}

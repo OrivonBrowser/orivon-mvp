@@ -1,0 +1,192 @@
+// The part of a signature or a private-message call after the request is prepared and before the Crypto finishes it:
+// read what it says, rate it, ask the person on the right tab, and only on Confirm, for a call somebody still waits on,
+// let the Account use the key and write that it did. The facts and the rating are read from the bytes the Account will
+// hash and from nothing a Crypto or a page said. Nothing is signed for an answer that came after the call ended.
+import { fail } from '../../broker/errors.js'
+import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
+import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
+import { screenPayload } from '../../wallet/policy/sign-screening.js'
+import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
+import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
+import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
+import type { ConfirmBody, ConfirmFacts, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { ProviderContext } from '../standards/standard-router.js'
+import { askingFor, originOf, placeOf } from './asking-place.js'
+import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
+import { factsFromLine, UNREADABLE_FACTS, withWarnings } from './confirm-facts.js'
+import type { FactsStyle } from './confirm-facts.js'
+import { rateOperation } from './operation-rating.js'
+import type { ScoreOf } from './operation-rating.js'
+import type { DecodeRequest } from './wallet-decode.js'
+import { holdsSameKey, mustBeWanted } from './wallet-session.js'
+import type { Session } from './wallet-session.js'
+
+/** What the `encrypt` group of the NOSTR_0_1 module is rated at (`risk: 8`), which is also its confirmation's level. */
+export const CIPHER_RISK = riskLevelOf(8)
+
+export interface SignFlowDeps {
+  readonly decode: DecodeRequest
+  readonly scoreOf: ScoreOf
+  readonly places: PlaceDeps
+  readonly openForContents: OpenForContents
+  readonly askAnchored: AskAnchored
+  readonly siteScore: (contents: unknown, origin: string) => Promise<SiteScore>
+  /** The registry row of an Account provider, whose panel the sheet may draw. */
+  readonly entryOf: (entryId: string) => IntegrationEntry | undefined
+  readonly log: { append: (entry: SigningLogEntry) => boolean }
+  readonly now: () => number
+}
+
+interface Common {
+  readonly session: Session
+  readonly context: ProviderContext
+  readonly code: string
+  /** What the person is asked to do, finishing "asks you to". */
+  readonly verb: string
+  readonly confirmLabel?: string
+}
+
+export interface SignJob extends Common {
+  readonly request: SignRequest
+  readonly style: FactsStyle
+  /** What only the wallet knows about a Bitcoin payment. */
+  readonly btc?: BtcDecoderContext
+}
+
+export interface CipherJob extends Common {
+  readonly request: CipherRequest
+  /** The facts of the call, from the Nostr decoder's own reading of it. */
+  readonly factsPayload: Uint8Array
+}
+
+type Sheet = Confirmation | AnchoredConfirmation
+
+/** A place the person can be asked at. */
+type AskPlace = Exclude<Place, { readonly kind: 'none' }>
+
+/** The panel of the Account that will answer, when its row declared one; every other participant has the shell's own body. */
+function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
+  const declaration = entry?.declaration
+  const panel = declaration !== undefined && 'panel' in declaration ? declaration.panel : undefined
+  return entry?.type === 'account' && entry.origin !== undefined && panel !== undefined ? { kind: 'integration', origin: entry.origin, path: panel } : { kind: 'shell' }
+}
+
+const refusalWords = (reason: AccountRefusal): string => `The account could not complete this request (${reason}).`
+
+interface Work<T> {
+  readonly session: Session
+  readonly context: ProviderContext
+  readonly spec: ConfirmSpec
+  readonly place: AskPlace
+  readonly entry: Pick<SigningLogEntry, 'kind' | 'operation' | 'scheme' | 'path' | 'headline'>
+  /** What the Account does once the person confirmed. */
+  readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
+}
+
+/** Asks, and acts on Confirm alone, as long as the call is still wanted at each step. */
+async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
+  const { session, context, place } = work
+  const sheet: Sheet = place.kind === 'tab'
+    ? deps.openForContents(place.contents, work.spec, { signal: context.signal })
+    : deps.askAnchored(work.spec, { kind: 'integration', principal: place.principal })
+  // An anchored sheet takes no signal: the call ending closes it.
+  const end = (): void => { sheet.finish() }
+  context.signal.addEventListener('abort', end, { once: true })
+  const record = (outcome: SigningLogEntry['outcome']): void => {
+    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+  }
+  try {
+    const answer = await sheet.answer
+    if (answer === 'unavailable') throw fail('unavailable', 'no provider can answer this call now')
+    if (answer === 'reject') {
+      if (!context.signal.aborted) record('rejected')
+      throw fail('denied', 'this call is not allowed')
+    }
+    if (answer !== 'confirm') throw fail('closed', 'the call is no longer wanted')
+    mustBeWanted(context)
+    if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
+    if (!(await holdsSameKey(session))) throw fail('unavailable', 'no provider can answer this call now')
+    // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
+    mustBeWanted(context)
+    const result = await work.act()
+    if (!result.ok) {
+      record('failed')
+      await sheet.failed(refusalWords(result.reason))
+      throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')
+    }
+    record('signed')
+    return result.value
+  } finally {
+    context.signal.removeEventListener('abort', end)
+    sheet.finish()
+  }
+}
+
+async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+  const { session, context } = common
+  mustBeWanted(context)
+  const place = placeOf(session.parties, deps.places)
+  if (place.kind === 'none' || (place.kind === 'tab' && !place.stillOn())) throw fail('closed', 'the page that asked has left')
+  const asking = await askingFor(place, session.parties, deps.siteScore)
+  mustBeWanted(context)
+  return {
+    place,
+    spec: {
+      asker: asking.asker,
+      ...(asking.onBehalfOf === undefined ? {} : { onBehalfOf: asking.onBehalfOf }),
+      verb: common.verb,
+      code: common.code,
+      facts,
+      operationScore,
+      risk,
+      body: bodyOf(deps.entryOf(session.address.accountEntryId)),
+      ...(common.confirmLabel === undefined ? {} : { confirmLabel: common.confirmLabel })
+    }
+  }
+}
+
+/** The signature of a prepared request, once the person confirmed it. */
+export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
+  const { session, context, request } = job
+  const outcome = await deps.decode(job.code, request.payload, job.btc)
+  mustBeWanted(context)
+  const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
+  const facts = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : UNREADABLE_FACTS
+  const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
+  const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)
+  const signature = await confirmed(deps, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: facts.headline },
+    act: async () => {
+      const result = await session.account.accountOperate(session.address.accountId, request)
+      return result.ok ? { ok: true, value: result.signature } : result
+    }
+  })
+  return signature
+}
+
+/** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */
+export async function confirmAndCipher (deps: SignFlowDeps, job: CipherJob): Promise<Extract<CipherResult, { ok: true }>> {
+  const { session, context, request } = job
+  const outcome = await deps.decode(job.code, job.factsPayload)
+  mustBeWanted(context)
+  const facts = outcome.ok ? factsFromLine(outcome.facts, 'sentences') : UNREADABLE_FACTS
+  const { spec, place } = await frame(deps, job, facts, outcome.ok ? CIPHER_RISK : 'severe', 'not rated')
+  return await confirmed(deps, {
+    session,
+    context,
+    spec,
+    place,
+    entry: { kind: 'cipher', operation: request.direction, scheme: request.scheme, path: request.path },
+    act: async () => {
+      const result = await session.account.accountCipher(session.address.accountId, request)
+      return result.ok ? { ok: true, value: result } : result
+    }
+  })
+}
