@@ -67,7 +67,7 @@ function table (): HTMLElement {
     h('td', { textContent: row.site }),
     h('td', { textContent: row.account }),
     h('td', { textContent: row.what }),
-    h('td', null, h('span', { className: `result ${row.result.toLowerCase()}`, textContent: row.result }))))
+    h('td', { className: 'result-cell' }, h('span', { className: `result ${row.result.toLowerCase()}`, textContent: row.result }))))
   const grid = h('table', { className: 'atable log' },
     h('thead', null, h('tr', null, ...['Time', 'Site', 'Account', 'What', 'Result'].map((name) => h('th', { scope: 'col', textContent: name })))),
     h('tbody', null, ...body))

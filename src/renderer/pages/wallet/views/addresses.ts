@@ -87,7 +87,7 @@ function addressCell (row: AddressRow, panel: CryptoPanel, ctx: PageContext): HT
       setTimeout(() => { copy.textContent = 'Copy' }, 1500)
     })
   })
-  return h('td', { className: 'addr-cell' }, h('span', { className: 'addr', textContent: text }), copy)
+  return h('td', { className: 'addr-cell' }, h('div', { className: 'addr-line' }, h('span', { className: 'addr', textContent: text }), copy))
 }
 
 function tableView (panel: CryptoPanel, listId: string, table: Table, ctx: PageContext): HTMLElement {

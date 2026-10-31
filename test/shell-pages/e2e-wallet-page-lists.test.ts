@@ -253,7 +253,8 @@ it('switches a site off: its handle fails, its next request is asked even at Lev
   const row = siteCard(page, off.origin)
   await row.waitFor()
   expect(await row.textContent()).toContain('Connected without a question because its Web3 Score is Level 4.')
-  await row.locator('.site-switch', { hasText: 'Connected' }).locator('input').uncheck()
+  // A click, not uncheck(): the card is gone once the switch is off, and uncheck() waits to read the state of the element it pressed.
+  await row.locator('.site-switch', { hasText: 'Connected' }).locator('input').click()
   expect(await waitFor(async () => (await siteCard(page, off.origin).count()) === 0)).toBe(true)
   expect(await siteCard(page, stays.origin).count()).toBe(1)
 

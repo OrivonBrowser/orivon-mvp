@@ -40,7 +40,7 @@ function toggle (label: string, on: boolean, focus: string, onchange: (on: boole
 }
 
 function icon (row: ConnectionRow): HTMLElement {
-  if (row.favicon === null) return letterTile(row.display, 'site-icon')
+  if (row.favicon === null) return letterTile(row.display.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), 'site-icon')
   const image = h('img', { className: 'site-icon', src: row.favicon, alt: '' })
   image.setAttribute('aria-hidden', 'true')
   return image

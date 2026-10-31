@@ -88,12 +88,15 @@ a.acard-name:hover { text-decoration: underline; }
 .table-wrap { overflow-x: auto; display: grid; gap: 10px; justify-items: start; }
 .atable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .atable th { padding: 6px 10px; border-bottom: 1px solid var(--wborder); color: var(--wink-dim); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
-.atable td { padding: 7px 10px; border-bottom: 1px solid var(--wborder); color: var(--wink); vertical-align: middle; }
+.atable td { padding: 7px 10px; border-bottom: 1px solid var(--wborder); color: var(--wink); vertical-align: middle; overflow-wrap: anywhere; }
 .atable tr:last-child td { border-bottom: 0; }
 .atable .num { width: 1%; color: var(--wink-dim); font-variant-numeric: tabular-nums; }
 .atable .path, .addr { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; white-space: nowrap; }
-.atable .when { white-space: nowrap; color: var(--wink-dim); }
-.addr-cell { display: flex; align-items: center; gap: 10px; }
+.atable .when, .atable .result-cell { white-space: nowrap; }
+.atable .when { color: var(--wink-dim); }
+.addr-cell { min-width: 230px; }
+.addr-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.addr-line .addr { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .addr { color: var(--wink-strong); }
 .result { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
 .result.signed { background: var(--wok-wash); color: var(--wok-text); }
