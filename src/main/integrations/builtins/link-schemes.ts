@@ -24,7 +24,7 @@ const BUILT_INS_OF: Readonly<Record<string, readonly NewBuiltIn[]>> = {
   bitcoin: [{ builtIn: true, id: PAYMENT_SHEET_ID, type: 'link-scheme', key: 'bitcoin', name: PAYMENT_SHEET_NAME, installedAt: 0 }, askEachTimeRow('bitcoin')]
 }
 
-const rowsOf = (scheme: string): readonly NewBuiltIn[] => Object.hasOwn(BUILT_INS_OF, scheme) ? BUILT_INS_OF[scheme] : [askEachTimeRow(scheme)]
+const rowsOf = (scheme: string): readonly NewBuiltIn[] => Object.hasOwn(BUILT_INS_OF, scheme) ? BUILT_INS_OF[scheme] as readonly NewBuiltIn[] : [askEachTimeRow(scheme)]
 
 /** A row for each routed scheme, and for any other scheme the registry already holds a row for, so a scheme an app was chosen for is asked about again once the app is taken away. */
 export const linkSchemesSource = (env: BuiltinEnv): readonly NewBuiltIn[] =>
