@@ -5,8 +5,8 @@ import { nymRouteLine } from '../pages/shared/nym-words.js'
 // The words the tunnels page says for an origin the person routed through their tunnel, and when the tunnel is not
 // answering. Composed here, never from anything a site wrote. A Web3site kept offline and a website read alike: both are a site.
 
-/** Whose traffic the line is about: a site, or a tab (every website opened in it). */
-export type RouteSubject = 'site' | 'tab'
+/** Whose traffic the line is about: a site, a tab (every website opened in it) or the whole browser. */
+export type RouteSubject = 'site' | 'tab' | 'browser'
 
 export function routeLineWords (route: SiteRoute, nym?: NymState, noun: RouteSubject = 'site'): string {
   if (route === 'moving') return `This ${noun} is not on your tunnel yet, so its traffic is stopped. If this stays, reload the page.`

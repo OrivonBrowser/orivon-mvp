@@ -37,7 +37,7 @@ function routesFor (options: Options = {}): { readonly routes: Routes, readonly 
 
 const tunnelOf = (options: Options, isCachedApp = false) => {
   const { routes, asked } = routesFor(options)
-  return { tunnel: tunnelFor({ routes, isCachedApp: () => isCachedApp, proxyAddress: () => '' }, SITE), asked }
+  return { tunnel: tunnelFor({ routes, isCachedApp: () => isCachedApp, proxyAddress: () => '', proxyTabs: () => 0 }, SITE), asked }
 }
 
 describe('the tunnel integration as a third tunnel of a site', () => {

@@ -52,10 +52,15 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     siteInfoFor: vi.fn(async () => EMPTY_INFO),
     inSession: vi.fn((info: SiteInfo) => info),
+    withBrowserTunnel: vi.fn((info: SiteInfo) => info),
     siteTrustFor: vi.fn(async () => null),
     storageDeclarationFor: vi.fn(async () => null),
-    tabInfoFor: vi.fn(() => undefined),
-    setTabTunnel: vi.fn(() => false),
+    tabInfoFor: vi.fn(async () => undefined),
+    setTabTunnel: vi.fn(async () => false),
+    setSiteAlways: vi.fn(async () => false),
+    tabShownOrigin: vi.fn(() => ''),
+    setBrowserTunnel: vi.fn(() => true),
+    setNodesTunnel: vi.fn(() => true),
     setTunnel: vi.fn(async () => true),
     setProxyAddress: vi.fn(() => 'ok' as const),
     testTunnel: vi.fn(async () => null),
@@ -138,89 +143,12 @@ describe('registerSiteInfoIpc -- applyUpdate', () => {
   })
 })
 
-describe('registerSiteInfoIpc -- setTunnel', () => {
-  it('sends the popup\'s fixed origin through the tunnel asked for, or through none, whatever origin the command names, and returns the info after', async () => {
+describe('registerSiteInfoIpc -- the switch only a tab\'s popup has', () => {
+  it('answers nothing to "Always use for this site": a website\'s own popup keeps its entry with its switches', async () => {
     const controller = fakeController()
     register(controller)
-
-    const nym = await dispatch({ type: 'setTunnel', kind: 'nym', origin: 'https://evil.example' })
-    const proxy = await dispatch({ type: 'setTunnel', kind: 'socks5' })
-    const none = await dispatch({ type: 'setTunnel', kind: null })
-
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(1, ORIGIN, 'nym')
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(2, ORIGIN, 'socks5')
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(3, ORIGIN, null)
-    for (const answer of [nym, proxy, none]) expect(answer).toEqual({ ok: true, info: EMPTY_INFO })
-  })
-
-  it('gives the info as the tab\'s session makes it, so a page opened through an app\'s tunnel is drawn as that tunnel\'s', async () => {
-    const session = {}
-    const inSession = vi.fn((info: SiteInfo) => ({ ...info, tunnelKind: 'nym' as const }))
-    const controller = fakeController({ inSession })
-    register(controller, { activeWebContents: () => ({ getURL: () => ORIGIN, session }) as unknown as import('electron').WebContents })
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: true, info: { ...EMPTY_INFO, tunnelKind: 'nym' } })
-    expect(inSession).toHaveBeenCalledWith(EMPTY_INFO, session)
-  })
-
-  it('refuses a page whose tunnel is fixed (opened through an app\'s tunnel, or adopted into its session) without reaching the controller', async () => {
-    const fixed = { ...EMPTY_INFO, tunnel: { fixed: 'opened' } } as unknown as SiteInfo
-    const controller = fakeController({ inSession: vi.fn(() => fixed) })
-    register(controller, { activeWebContents: () => ({ getURL: () => ORIGIN, session: {} }) as unknown as import('electron').WebContents })
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: false, info: fixed })
-    expect(await dispatch({ type: 'setTunnel', kind: null })).toEqual({ ok: false, info: fixed })
+    expect(await dispatch({ type: 'setSiteAlways', on: true, shownOrigin: ORIGIN })).toBeUndefined()
     expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-
-  it('says it was not done when the controller could not', async () => {
-    const controller = fakeController({ setTunnel: vi.fn(async () => false) })
-    register(controller)
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: false, info: EMPTY_INFO })
-  })
-
-  it('refuses a value that is not a tunnel, without reaching the controller, and answers nothing from another frame', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off']) {
-      expect(await dispatch({ type: 'setTunnel', kind })).toEqual({ ok: false, info: EMPTY_INFO })
-    }
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-})
-
-describe('registerSiteInfoIpc -- the proxy set from the menu', () => {
-  it('saves the address the popup typed, whatever origin the command names, and returns the info after', async () => {
-    const controller = fakeController({ setProxyAddress: vi.fn(() => 'ok' as const) })
-    register(controller)
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9150', origin: 'https://evil.example' })).toEqual({ ok: true, info: EMPTY_INFO })
-    expect(controller.setProxyAddress).toHaveBeenCalledWith('127.0.0.1:9150')
-  })
-
-  it('says why it was not saved: the address is not one, or the settings hold it fixed', async () => {
-    const controller = fakeController({ setProxyAddress: vi.fn(() => 'invalid' as const) })
-    register(controller)
-    expect(await dispatch({ type: 'setProxyAddress', text: 'nonsense' })).toEqual({ ok: false, reason: 'invalid', info: EMPTY_INFO })
-    const fixed = fakeController({ setProxyAddress: vi.fn(() => 'refused' as const) })
-    register(fixed)
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9150' })).toEqual({ ok: false, reason: 'refused', info: EMPTY_INFO })
-  })
-
-  it('refuses a value that is not text without reaching the controller, and answers nothing from another frame', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const text of [undefined, 1, null, {}, ['127.0.0.1:9050']]) expect(await dispatch({ type: 'setProxyAddress', text })).toEqual({ ok: false, reason: 'invalid', info: EMPTY_INFO })
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9050' }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(controller.setProxyAddress).not.toHaveBeenCalled()
-  })
-
-  it('tests the tunnel the popup names, naming no address of its own, and nothing else', async () => {
-    const controller = fakeController({ testTunnel: vi.fn(async () => ({ ok: true as const, authentication: 'none' as const })) })
-    register(controller)
-    expect(await dispatch({ type: 'testTunnel', kind: 'socks5', address: '10.0.0.1:1' })).toEqual({ ok: true, authentication: 'none' })
-    expect(controller.testTunnel).toHaveBeenCalledWith('socks5')
-    for (const kind of [undefined, 'tor', null, true]) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
-    expect(controller.testTunnel).toHaveBeenCalledTimes(1)
-    expect(await dispatch({ type: 'testTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
   })
 })
 

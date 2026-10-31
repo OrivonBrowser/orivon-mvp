@@ -18,6 +18,7 @@ import { runnerSheetOverlay } from '../integration-host/runner-sheet.js'
 import { screenshotOverlay, toastOverlay } from '../page-tools/page-overlays.js'
 import { shortcutOverlay } from '../os/shortcut-real.js'
 import { httpsWarningOverlay } from '../privacy/https-warning-overlay.js'
+import { linkStatusOverlay } from '../link-status/link-status-overlay.js'
 import { loadErrorOverlay } from '../sad-tab/load-error-overlay.js'
 import { loadingScreenOverlay } from '../loading-screen/loading-screen-overlay.js'
 import { qrOverlay } from '../qr/qr-real.js'
@@ -55,6 +56,7 @@ export const OVERLAYS: readonly OverlayDef[] = [
   extensionsMenuOverlay,
   findOverlay,
   httpsWarningOverlay,
+  linkStatusOverlay,
   loadErrorOverlay,
   loadingScreenOverlay,
   menuOverlay,
