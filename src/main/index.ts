@@ -255,7 +255,7 @@ export function boot (runtime: Runtime): void {
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
     const wallet = walletServices()
-    if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, ...shellPlaces(shell.windows) })
+    if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
