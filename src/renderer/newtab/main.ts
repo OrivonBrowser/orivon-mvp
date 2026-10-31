@@ -4,11 +4,12 @@ import { FEATURED, iconUrl } from './featured.js'
 import { pictureUrlOf, readBackground, type PageBackground } from './background-model.js'
 import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
+import { startWidgets, type WidgetsShell } from './widgets.js'
 
 // The dashboard's whole job: a search box, the featured apps and real bookmark tiles -- see
 // index.html's own header for the scope note.
 
-interface OrivonNewTab {
+interface OrivonNewTab extends WidgetsShell {
   getBookmarks: () => Promise<Bookmark[]>
   navigate: (input: string) => void
   getFeatured: () => Promise<unknown>
@@ -46,6 +47,9 @@ const bookmarksSection = document.querySelector<HTMLElement>('#bookmarks-section
 const bookmarksGrid = document.querySelector<HTMLDivElement>('#bookmarks-grid')
 const featuredGrid = document.querySelector<HTMLDivElement>('#featured-grid')
 const showHiddenButton = document.querySelector<HTMLButtonElement>('#featured-show-hidden')
+const widgetsSection = document.querySelector<HTMLElement>('#widgets-section')
+const widgetsGrid = document.querySelector<HTMLElement>('#widgets-grid')
+const widgetsEmpty = document.querySelector<HTMLElement>('#widgets-empty')
 const reportBugButton = document.querySelector<HTMLButtonElement>('#report-bug')
 
 /** The page the "Report a bug" button opens: main shows it in a tab of its own, or brings the one already open to the front. */
@@ -82,6 +86,10 @@ if (shell !== undefined) {
   const drawing: Array<Promise<unknown>> = []
   drawing.push(startBackground(shell))
   if (featuredGrid !== null && showHiddenButton !== null) drawing.push(startFeatured(shell, featuredGrid, showHiddenButton))
+
+  if (widgetsSection !== null && widgetsGrid !== null && widgetsEmpty !== null) {
+    drawing.push(startWidgets(shell, { section: widgetsSection, grid: widgetsGrid, empty: widgetsEmpty }, () => { searchInput?.focus() }))
+  }
 
   if (bookmarksSection !== null && bookmarksGrid !== null) {
     drawing.push(renderBookmarks(shell, bookmarksSection, bookmarksGrid))

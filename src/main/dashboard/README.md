@@ -2,7 +2,8 @@
 
 **What lives here.** The choice between Orivon's own new tab and the dashboard an integration offers, the session that serves
 that dashboard's page, `INTEGRATION_LIST_0_1`, the one standard the dashboard reads to draw what the person installed, and the
-widgets: the pages of other Web3sites the person added, and `WIDGETS_0_1`, through which a dashboard places them.
+widgets: the pages of other Web3sites the person added, `WIDGETS_0_1`, through which a dashboard places them, and what Orivon's own new tab
+asks to show them in its Widgets row.
 Orivon's new tab is the built-in dashboard and is always the answer when the person's own cannot be shown: its integration
 is failing, its page did not load, its session could not be made, it is not allowed in a private window, or it was removed.
 
@@ -17,7 +18,8 @@ is failing, its page did not load, its session could not be made, it is not allo
 | `widget-placement.ts` | The rectangle arithmetic (`readRect`, `inWindow`, `clampToArea`, `meetsMinimum`), `samePage`, and `PlacementBook`, which holds each page's placements and the limit of eight. No Electron |
 | `widget-provider.ts` | `createWidgetsProvider`: the core provider that answers `WIDGETS_0_1`. `place`, `move` and `remove` need the tab behind the call and refuse a page that has left the origin holding the grant. No Electron |
 | `widget-host.ts` | `createWidgetHost`: a `WebContentsView` for each placement, laid directly over the tab that placed it, cut to the area the tab fills, moved when the page reports a new position, shown only while the tab is in front, and closed with the placement. Covered by the end-to-end spec, not by plain vitest |
-| `install-widgets.ts` | The shell installer that makes the host and adds the provider once the window registry exists |
+| `newtab-widgets.ts` | `createNewTabWidgets`: what Orivon's own new tab asks about the widgets (`ctx.newTabWidgets`): the list in the person's order, `place`, `move` and `unplace` for the tab that asked, and moving or removing a widget. Checks every field the page sends. No Electron |
+| `install-widgets.ts` | The shell installer that makes the host, adds the provider and publishes `ctx.newTabWidgets` once the window registry exists |
 | `dashboard-subsystem.ts` | Publishes `ctx.dashboard`: the service over this process's registry, and the sealed session of the chosen dashboard made ready before a tab asks |
 
 **Tied to Electron?** Every file but `dashboard-subsystem.ts`, `dashboard-sessions.ts`, `widget-host.ts` and `install-widgets.ts` runs under plain vitest. The session is
@@ -58,6 +60,14 @@ tab, so no tab list, history or session restore sees it.
 **A placement is bound to the tab that made the call.** The router hands only the browser's own providers the page behind a call,
 and `place`, `move` and `remove` refuse a call whose page has left the origin that holds the grant. The host ends a tab's placements
 when the tab's main frame starts a new document, when the tab is destroyed, and when no window holds it.
+
+**Orivon's own new tab places widgets through the same host, as the tab that asked.** It is no integration and holds no grant, so it
+asks over its own channel ([`../ipc/newtab-ipc.ts`](../ipc/newtab-ipc.ts), which checks the sender is the new tab's own top frame on every
+call) and `newtab-widgets.ts` answers with the same checks `WIDGETS_0_1` makes: a widget the list shows, a rectangle that is one, room for
+what the widget needs. The owner of a placement is the web contents the call came from and never a value the page sends. The page can
+move a widget past the one beside it in the list and remove one, and cannot name any other row of the registry. The list is cut at
+eight, the most a page may place; a private window lists only what the person let in and changes nothing. A widget is moved past a
+neighbour the page shows, not past a row that is off, so one press always changes what the person sees.
 
 **The view goes directly over its tab.** The question panel, the sheets and the popovers are put at the top of the window's children
 each time they open, so a widget placed just above its tab stays below them. The host puts the views back whenever the tab list, the

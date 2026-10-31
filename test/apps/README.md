@@ -7,6 +7,7 @@
 name away from, and [`webauthn-rp/`](webauthn-rp/), a relying party that registers a passkey and signs in with it, checking every
 step with WebCrypto. Each carries its own `README.md`. The folders under [`integrations/`](integrations/) are the sites and
 components the Integrations specs serve: among them [`dashboard-fixture/`](integrations/dashboard-fixture/), a site that offers a dashboard,
+[`widget-fixture/`](integrations/widget-fixture/), a site that offers two widgets (and a long page that places one), shown in a dashboard's page and in Orivon's own new tab,
 [`libraries/`](integrations/libraries/), the shared `add` module and a component that links a library (a SHA-256 component and the integration that imports it),
 and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare `add`, and
 [`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine.
