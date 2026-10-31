@@ -1,21 +1,39 @@
 // `window.ethereum` and its EIP-6963 announce, from a real page in the real shell. The provider is a compatibility shim over the
-// wallet codes: it exists in an ordinary tab's top frame before the page's first script runs, and in no frame below it.
+// wallet codes: it exists in an ordinary tab's top frame before the page's first script runs, and in no frame below it; connecting
+// asks the ordinary code question, a signature draws the confirm sheet, and a transaction reaches the execution server once. The Account holds the
+// published BIP-39 test phrase, and the chain is a JSON-RPC fixture.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-provider.test.ts
+import { recoverMessageAddress, recoverTransactionAddress } from 'viem'
+import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
+import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { delay } from '../support/smoke-helpers.mjs'
+import { request, refused } from './ethereum-support.js'
+import type { Dapp } from './ethereum-support.js'
+import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
+const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+const RECIPIENT = '0x1111111111111111111111111111111111111111'
+const PRIVATE_WORDS = 'The Orivon wallet is not available in a private window.'
+
 let app: ElectronApplication
 let chrome: Page
+let rpc: RunningEthRpcFixture
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  const launched = await launchShell()
+  rpc = await startEthRpcFixture()
+  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -24,6 +42,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
+  await rpc.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -81,3 +100,160 @@ it('[app:ethereum-provider-announces-orivon] gives a frame below the top frame n
   })
   expect(below).toEqual({ ethereum: 'undefined', orivon: 'undefined' })
 }, QA_TEST_TIMEOUT_MS)
+
+type Where = Dapp
+
+/** Connects the page through the ordinary question and returns the words of that question. */
+async function connect (where: Where): Promise<Awaited<ReturnType<typeof readQuestion>>> {
+  const pending = request(where, 'eth_requestAccounts')
+  const said = await answerAccepting(app)
+  expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
+  return said
+}
+
+it('[app:ethereum-request-accounts-asks-to-connect] answers no account until the person allows it: eth_accounts never asks, eth_requestAccounts asks once and a decline is 4001', async () => {
+  const where = await dapp()
+
+  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [] })
+  expect(await request(where, 'wallet_getPermissions')).toEqual({ ok: true, result: [] })
+  expect(await request(where, 'eth_chainId')).toEqual({ ok: true, result: '0x1' })
+  expect(await request(where, 'net_version')).toEqual({ ok: true, result: '1' })
+  expect(await questionGone(app)).toBe(true)
+
+  const declined = request(where, 'eth_requestAccounts')
+  const question = await waitQuestion(app)
+  const said = await readQuestion(question)
+  expect(said.origin).toContain(new URL(where.server.origin).host)
+  await answerQuestion(app, 'Not now')
+  expect(await declined).toEqual(refused(4001))
+  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [] })
+
+  await connect(where)
+  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
+  expect(await request(where, 'wallet_getPermissions')).toEqual({ ok: true, result: [{ invoker: where.server.origin, parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [ADDRESS] }] }] })
+  expect(await request(where, 'eth_requestAccounts')).toEqual({ ok: true, result: [ADDRESS] })
+  expect(await questionGone(app)).toBe(true)
+
+  expect(await request(where, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [] })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:ethereum-eth-sign-refused] answers 4200 to the methods it will not serve, and -32601 to one it does not know, without a question', async () => {
+  const where = await dapp()
+  for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
+    expect(await request(where, method, []), method).toEqual(refused(4200))
+  }
+  expect(await request(where, 'eth_somethingElse', [])).toEqual(refused(-32601))
+  expect(await questionGone(app)).toBe(true)
+  expect(await confirmGone(app)).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ethereum-chain-switch-refused-off-mainnet] switches to mainnet and answers 4902 for any other chain, without a question', async () => {
+  const where = await dapp()
+  expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: '0x1' }])).toEqual({ ok: true, result: null })
+  expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: '0xaa36a7' }])).toEqual(refused(4902))
+  expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: '0x89' }])).toEqual(refused(4902))
+  expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: 'one' }])).toEqual(refused(-32602))
+  expect(await questionGone(app)).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the sign question and a Confirm, with a signature that recovers to the address the page was given, signs nothing after Reject, and refuses an address the page was not given', async () => {
+  const where = await dapp()
+  const message = 'Log in to the exchange at 14:02'
+  const hexMessage = `0x${Buffer.from(message).toString('hex')}`
+  expect(await request(where, 'personal_sign', [hexMessage, ADDRESS])).toEqual(refused(4100))
+  expect(await questionGone(app)).toBe(true)
+
+  await connect(where)
+  expect(await request(where, 'personal_sign', [hexMessage, RECIPIENT])).toEqual(refused(4100))
+  expect(await questionGone(app)).toBe(true)
+
+  const signing = request(where, 'personal_sign', [hexMessage, ADDRESS.toLowerCase()])
+  await answerAccepting(app)
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  expect(read.headline).toBe('Sign a message')
+  expect(read.payloadRows.join(' ')).toContain(message)
+  await pressConfirm(sheet)
+  const signed = await signing
+  expect(signed.ok).toBe(true)
+  expect(await recoverMessageAddress({ message, signature: (signed as { result: Hex }).result })).toBe(ADDRESS)
+
+  const rejected = request(where, 'personal_sign', [hexMessage, ADDRESS])
+  await pressReject(await waitConfirm(app))
+  expect(await rejected).toEqual(refused(4001))
+  expect(await questionGone(app)).toBe(true)
+
+  const typed = request(where, 'eth_signTypedData_v4', [ADDRESS, JSON.stringify({ types: { EIP712Domain: [{ name: 'name', type: 'string' }], Mail: [{ name: 'contents', type: 'string' }] }, primaryType: 'Mail', domain: { name: 'Ether Mail' }, message: { contents: 'Hello' } })])
+  await pressReject(await waitConfirm(app))
+  expect(await typed).toEqual(refused(4001))
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign and broadcast rows in one question, signs on a Confirm as the address the page was given, and the execution server receives the transaction once; a Reject sends nothing', async () => {
+  const where = await dapp()
+  await connect(where)
+  const before = rpc.sends.length
+
+  const sending = request(where, 'eth_sendTransaction', [{ to: RECIPIENT, value: '0xde0b6b3a7640000' }])
+  const asked = await answerAccepting(app)
+  expect(asked.origin).toContain(new URL(where.server.origin).host)
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  expect(read.asker).toContain(new URL(where.server.origin).host)
+  expect(read.payloadRows.join(' ')).toContain(RECIPIENT.toLowerCase().slice(0, 6))
+  await pressConfirm(sheet)
+  const sent = await sending
+  expect(sent.ok).toBe(true)
+
+  const raw = rpc.sends[before]
+  expect(rpc.sends).toHaveLength(before + 1)
+  expect((sent as { result: string }).result).toBe(hashOfRaw(raw as string))
+  expect(await recoverTransactionAddress({ serializedTransaction: raw as `0x02${string}` })).toBe(ADDRESS)
+
+  const refused4001 = request(where, 'eth_sendTransaction', [{ from: ADDRESS, to: RECIPIENT, value: '0x1' }])
+  await pressReject(await waitConfirm(app))
+  expect(await refused4001).toEqual(refused(4001))
+  expect(rpc.sends).toHaveLength(before + 1)
+
+  expect(await request(where, 'eth_sendTransaction', [{ from: RECIPIENT, to: RECIPIENT, value: '0x1' }])).toEqual(refused(4100))
+  expect(await confirmGone(app)).toBe(true)
+  expect(rpc.sends).toHaveLength(before + 1)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:ethereum-connect-in-private-window-shows-notice] shows the notice in a private window with no Account, answers 4001 only once the person closes it, and joins a second request to the same notice', async () => {
+  const launched = await launchShell({ args: ['--orivon-private'], env: { ORIVON_TEST_ETH_RPC: rpc.url } })
+  try {
+    const privateApp = launched.app
+    await stubNativeDialogs(privateApp)
+    const server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>dapp</title><body>dapp</body>' } })
+    servers.push(server)
+    const view = await visit(privateApp, launched.chrome, `${server.origin}/`)
+
+    const pending = pageCall(server, view, async (): Promise<Array<number | string | undefined>> => {
+      const mark = window as unknown as { __settled?: number, ethereum: { request: (args: unknown) => Promise<unknown> } }
+      mark.__settled = 0
+      const ask = async (): Promise<number | string | undefined> => {
+        try { await mark.ethereum.request({ method: 'eth_requestAccounts' }); return 'accounts' } catch (error) { return (error as { code?: number }).code } finally { mark.__settled = (mark.__settled ?? 0) + 1 }
+      }
+      return await Promise.all([ask(), ask()])
+    })
+
+    const panel = await waitQuestion(privateApp)
+    const said = await readQuestion(panel)
+    expect(said.message).toBe(PRIVATE_WORDS)
+    expect(said.detail).toContain('Allow in private windows')
+    expect(said.buttons).toEqual(['Close'])
+    await delay(1_500)
+    expect(await view.evaluate(() => (window as unknown as { __settled?: number }).__settled), 'no answer reaches the page before Close').toBe(0)
+
+    await answerQuestion(privateApp, 'Close')
+    expect(await pending).toEqual([4001, 4001])
+    expect(await questionGone(privateApp)).toBe(true)
+    expect(await noNativeDialogs(privateApp)).toEqual([])
+  } finally {
+    await closeElectron(launched.app).catch(() => {})
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

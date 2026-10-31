@@ -2669,6 +2669,41 @@ PT-S5-13-1  A Level 4 site is connected without a question, every other site is 
 
 ### S5-14a window.ethereum shim part 1: EIP-1193 mapping, connect and sign over codes, EIP-6963
 
+````
+PT-S5-14a-1  A real dApp lists Orivon through EIP-6963, connects, and a signature is confirmed on the sheet, on Windows and macOS
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.uniswap.org (or another current dApp that follows EIP-6963) lists "Orivon" with Orivon's icon among its wallets, connecting asks the ordinary question once, and a message or a swap is confirmed on the browser's own sheet
+  Why here:  The end-to-end specs use a page of their own that calls window.ethereum directly. Only a real dApp's wallet picker shows whether its library reads the announce, the icon and the name as written, whether it treats a wallet with no isMetaMask as usable, and which methods it calls first
+  Setup:     A test build on a Windows and a macOS computer with a fresh profile, run through the headless launcher, the built-in Account created from a test phrase (ORIVON_TEST_WALLET_MNEMONIC) and the light client on. A browser-driven script (Playwright) that opens the dApp and records the requests the page makes of window.ethereum (wrap request in a page script added before the dApp's own)
+  Steps:     1. Open the dApp and open its wallet picker. 2. Choose Orivon. 3. Answer the question as Allow. 4. Ask the dApp to sign a message (a "sign in", or a swap quote that asks for a signature) and read the sheet. 5. Reject once, then confirm once
+  Expected:  Step 1: a row named Orivon with the Orivon icon, and no row for MetaMask. Step 3: the dApp shows the address of the Account. Step 4: the sheet names the dApp's address and shows the message. Step 5: after Reject the dApp shows that the request was rejected and is not stuck; after Confirm it continues. The recorded requests contain no method the shim answers 4200 or -32601 that stops the dApp from working
+  Failure:   No Orivon row: the announce is not reaching the dApp's listener (timing against the page's own script). A stuck "waiting for wallet": an error code the library does not read as a rejection. A method the dApp needs that is answered -32601: the read methods are part 2 of the shim (S5-14b), record which
+  Evidence:  A screenshot of the picker, the log of requests and answers (method, code), and the sheet
+  Status:    open
+
+PT-S5-14a-2  The ENS manager app reads and signs through the shim
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     app.ens.domains connects with Orivon and reaches the point where it asks to sign (a registration or a records change) with the sheet showing the transaction as the browser decoded it
+  Why here:  The ENS manager reads the chain through the provider with methods the shim does not answer yet (S5-14b), so only a real run says which of its first requests stop it; the e2e specs cannot stand for its library
+  Setup:     As PT-S5-14a-1, with a Mainnet Account that owns no name, so nothing is sent
+  Steps:     1. Open the app and connect with Orivon. 2. Search for a name that is free and start a registration to the point where it asks the wallet to send. 3. Read the sheet and Reject
+  Expected:  The app connects. If it asks for a read method the shim does not serve, the log shows which; the sheet for the send names the app, the recipient contract and the value, and Reject leaves the app on an error it can recover from
+  Failure:   The app cannot connect: note the first method answered -32601 or 4200. A transaction on the chain after Reject: the shim sent after a rejection
+  Evidence:  The request log and the sheet
+  Status:    open
+
+PT-S5-14a-3  A dApp inside an iframe (a Safe app) sees no provider, and a top page that embeds one is unaffected
+  Added:     2026-10-31, S5-14a, branch wip/int-S5-14a
+  Check:     A page that embeds a dApp in an iframe has window.ethereum itself, the iframe has none and hears no announce, and the embedded dApp reports that no wallet was found instead of failing silently
+  Why here:  The spec checks the property on a fixture frame; how real dApps behave when the frame has no provider (they usually expect to be given one by the page that embeds them) is only visible in a real Safe app
+  Setup:     A test build as PT-S5-14a-1; the Safe web app (app.safe.global) and a Safe app from its list
+  Steps:     1. Open the Safe web app and connect with Orivon. 2. Open a Safe app from its list, which loads in an iframe. 3. Record what the frame sees: typeof window.ethereum and an eip6963:requestProvider event
+  Expected:  Step 1: the Safe app connects. Step 3: the frame sees no provider and no announce. The Safe app talks to its host page through the Safe messaging protocol, as in other browsers
+  Failure:   A provider or an announce in the frame: the installer ran below the top frame. The Safe web app cannot connect: record the first request answered with an error
+  Evidence:  The request log of the top page and the frame's two readings
+  Status:    open
+````
+
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
 
 ### S5-15 window.nostr re-pointed to NOSTR_0_1 and orivon.id.requestIdentity as its alias
