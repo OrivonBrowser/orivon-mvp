@@ -9,12 +9,14 @@ import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integ
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
-import { createIntegrationBundles } from '../integrations/integration-bundles.js'
+import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
+import { createWidgetAdder } from '../dashboard/widget-entries.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
@@ -26,7 +28,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { verifierDnslinkValues, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -46,13 +48,13 @@ export const integrationInstallSubsystem: Subsystem = {
       console.error('[integrations] adding integrations is not available: the loader, the broker, the standards or the registry did not start')
       return
     }
-    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now() })
+    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
-    const publisher = createPublisherReader({ nameOwner: verifierNameOwner })
+    const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
     const installDeps = {
       loader,
       integrations,
@@ -68,7 +70,7 @@ export const integrationInstallSubsystem: Subsystem = {
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
-      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), registry: standards.view }),
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
       connectionOf: async (bundleHash) => {
         const id = connectionIdOf(bundleHash)
@@ -83,8 +85,10 @@ export const integrationInstallSubsystem: Subsystem = {
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
+    const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     const install = createIntegrationInstall({
       ...installDeps,
+      widgets,
       updateExtras: {
         hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
         relaunch: async () => { await ctx.integrationHost?.launch() },
@@ -98,6 +102,10 @@ export const integrationInstallSubsystem: Subsystem = {
         }
       }
     })
+    // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
+    for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
+      await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
+    }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     publishIntegrationInstall(ctx, install)
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.

@@ -185,6 +185,78 @@ describe('use.grant', () => {
   })
 })
 
+describe('use.grant, answering a question that offered groups', () => {
+  const asked = { declineLeftOff: true } as const
+
+  it('declines a group the question offered and the answer left off, so the next ask for the code is not a question again', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]), asked)
+    const again = use.plan(SITE, [NET])
+    expect(again.unasked).toBe(false)
+    expect(again.codes[0]?.groups.map((group) => [group.id, group.alreadyGranted, group.declined === true])).toEqual([['read', true, false], ['broadcast', false, true]])
+    expect(ledger.has(SITE, NET, 'broadcast')).toBe(false)
+    expect(use.handleFor(SITE, NET, { provided: true })).toMatchObject({ code: NET, functions: expect.not.arrayContaining(['broadcastTransaction']) })
+  })
+
+  it('declines every offered group when Only this time leaves them all off', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('this-time'), asked)
+    expect(use.plan(SITE, [NET]).unasked).toBe(false)
+  })
+
+  it('declines only what the page was offered, so a group it asks for later is still a question', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET], ['read']), allow('remembered'), asked)
+    expect(use.plan(SITE, [NET], ['read']).unasked).toBe(false)
+    expect(use.plan(SITE, [NET], ['broadcast']).unasked).toBe(true)
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+
+  it('leaves another code of the same ask, and other sites, alone', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET, NAMES]), allow('remembered', [NAMES, ['resolve']]), asked)
+    expect(use.plan(SITE, [NAMES]).unasked).toBe(false)
+    expect(use.plan(SITE, [NET]).unasked).toBe(false)
+    expect(use.plan('https://other.eth', [NET]).unasked).toBe(true)
+    expect(use.plan(integrationPrincipal(SITE, 'wallet') ?? '', [NET]).unasked).toBe(true)
+  })
+
+  it('asks again once the visit ends', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]), asked)
+    ledger.dropOrigin(SITE)
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+
+  it('asks again for the group when it was allowed another way and then taken back', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]), asked)
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
+    expect(use.plan(SITE, [NET]).unasked).toBe(false)
+    use.revoke(SITE, NET, 'broadcast')
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+
+  it('declines nothing for an answer that does not say it answers a question', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(ledger.isGroupDeclined(SITE, NET, 'broadcast')).toBe(false)
+    expect(use.plan(SITE, [NET]).unasked).toBe(true)
+  })
+
+  it('declines nothing a browser-only group, an already granted group or a Not now stands for', () => {
+    const { use, ledger } = build()
+    ledger.grant(SITE, NET, ['read'], { duration: 'remembered' })
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered'), asked)
+    expect(ledger.isGroupDeclined(SITE, NET, 'read')).toBe(false)
+    expect(ledger.isGroupDeclined(SITE, NET, 'broadcast')).toBe(true)
+    const other = build()
+    other.use.grant(SITE, other.use.plan(SITE, [NAMES]), allow('not-now'), asked)
+    expect(other.ledger.isGroupDeclined(SITE, NAMES, 'resolve')).toBe(false)
+    expect(other.ledger.isVisitDeclined(SITE)).toBe(true)
+  })
+})
+
 describe('use.plan after a Not now', () => {
   function declined () {
     const world = build()

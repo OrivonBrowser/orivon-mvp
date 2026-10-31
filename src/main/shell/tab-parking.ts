@@ -112,6 +112,7 @@ export function repartitionView (
   record.view = newView
   record.partition = nextPartition
   record.isDashboardTab = dashboard
+  delete record.dashboardUrl
   record.internalPage = null
   if (parked === undefined) wireView(id, record)
   else applyTabSignals(id, record)

@@ -21,7 +21,7 @@ import type { LiveRegistry } from '../../standards/live-registry.js'
 import { ADD_TO_BROWSER } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunDeps, InstallRunner } from '../install-runner.js'
-import { createIntegrationBundles } from '../integration-bundles.js'
+import { bundlesNamedBy, createIntegrationBundles } from '../integration-bundles.js'
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -117,8 +117,8 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   serve({})
   const fetch = stubFetch(routes)
   const reader = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
-  const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5 })
   const integrations = createIntegrationsService({ userData, privateSession: over.privateSession ?? false, log: () => {} })
+  const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5, named: () => bundlesNamedBy(integrations.grants) })
   const registry = createLiveRegistry()
   const ledger = new CodeGrantLedger({ now: () => 1000 })
   const use = createUseCapability({ ledger, standards: registry.view, now: () => 1000, canonical })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPublisher, judgePublisher } from '../publisher.js'
+import { isPublisher, judgePublisher, publisherWords } from '../publisher.js'
 import type { Publisher, PublisherRead } from '../publisher.js'
 
 const A = `0x${'a'.repeat(40)}`
@@ -36,12 +36,36 @@ describe('comparing the publisher read now with the one recorded', () => {
   })
 })
 
+describe('comparing the key a DNSLink names', () => {
+  const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+  const OTHER = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+
+  it('is the same for the same key and changed for another', () => {
+    expect(judgePublisher({ kind: 'dnslink', key: KEY }, proven({ kind: 'dnslink', key: KEY }))).toBe('same')
+    expect(judgePublisher({ kind: 'dnslink', key: KEY }, proven({ kind: 'dnslink', key: OTHER }))).toBe('changed')
+  })
+
+  it('counts a DNSLink that names no key any more, or one that began to, as a change, and has no verdict on a lookup that failed', () => {
+    expect(judgePublisher({ kind: 'dnslink', key: KEY }, proven({ kind: 'unobservable' }))).toBe('changed')
+    expect(judgePublisher({ kind: 'unobservable' }, proven({ kind: 'dnslink', key: KEY }))).toBe('changed')
+    expect(judgePublisher({ kind: 'dnslink', key: KEY }, unread)).toBe('unread')
+  })
+
+  it('is told to the person as a key DNS names and does not prove', () => {
+    const words = publisherWords({ kind: 'dnslink', key: KEY })
+    expect(words).toContain('DNS')
+    expect(words).toContain('does not prove')
+    expect(words).not.toMatch(/\bproven\b/)
+  })
+})
+
 describe('what is accepted as a recorded publisher', () => {
   it('takes the kinds this module writes and nothing else', () => {
     expect(isPublisher({ kind: 'ens', owner: A })).toBe(true)
     expect(isPublisher({ kind: 'ens', owner: A, key: 'k51qzi5uqu5dj' })).toBe(true)
     expect(isPublisher({ kind: 'fixed' })).toBe(true)
     expect(isPublisher({ kind: 'unobservable' })).toBe(true)
+    expect(isPublisher({ kind: 'dnslink', key: 'k51qzi5uqu5dj8' })).toBe(true)
   })
 
   it('refuses an owner that is not a lower-case address, a key that is not bounded text, an extra member and a kind it does not know', () => {
@@ -52,6 +76,8 @@ describe('what is accepted as a recorded publisher', () => {
     expect(isPublisher({ kind: 'ens', owner: A, extra: 1 })).toBe(false)
     expect(isPublisher({ kind: 'fixed', owner: A })).toBe(false)
     expect(isPublisher({ kind: 'dnslink' })).toBe(false)
+    expect(isPublisher({ kind: 'dnslink', key: 'a b' })).toBe(false)
+    expect(isPublisher({ kind: 'dnslink', key: 'k51', owner: A })).toBe(false)
     expect(isPublisher(null)).toBe(false)
     expect(isPublisher('ens')).toBe(false)
   })

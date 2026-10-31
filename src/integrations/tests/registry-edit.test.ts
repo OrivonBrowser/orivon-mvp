@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { add, backToBuiltIn, makeDefault, move, moveInList, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
-import { activeFor, defaultFor, entriesOf, entriesOfType } from '../registry-model.js'
+import { add, addExtension, addWidget, backToBuiltIn, makeDefault, move, moveInList, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
+import { activeFor, defaultFor, entriesOf, entriesOfType, findEntry } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { HASH, ORIGIN, accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, orElse, seeded } from './fixtures.js'
 
@@ -429,6 +429,54 @@ describe('setPrivateWindows', () => {
   })
 })
 
+describe('a widget row', () => {
+  const WIDGET = { id: 'weather', name: 'Weather', entry: 'widget.html' }
+  const home = installed({ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }, 'dashboard')
+  const withWidget = (entries: readonly IntegrationEntry[], widget = WIDGET, origin = ORIGIN): readonly IntegrationEntry[] => accepted(addWidget(entries, { origin, widget, installedAt: 3 }))
+
+  it('is added on, under the key widget:<id>, with an id outside the declarations\' and no principal or declaration', () => {
+    const entries = withWidget(seeded(builtIn('newtab', 'dashboard', 'dashboard')))
+    const row = entriesOf(entries, 'dashboard', 'widget:weather')[0]
+    expect(row).toMatchObject({ id: `${ORIGIN}#widget:weather`, type: 'dashboard', key: 'widget:weather', origin: ORIGIN, builtIn: false, name: 'Weather', state: 'on', order: 0, widget: WIDGET })
+    expect(row?.principal).toBeUndefined()
+    expect(row?.declaration).toBeUndefined()
+  })
+
+  it('never becomes the active dashboard, and never replaces it: the group of a widget is additive', () => {
+    const before = seeded(builtIn('newtab', 'dashboard', 'dashboard'), home)
+    const after = withWidget(before)
+    expect(activeFor(after, 'dashboard', 'dashboard')?.id).toBe('builtin:newtab')
+    expect(rowsOf(after, 'dashboard', 'dashboard')).toEqual(rowsOf(before, 'dashboard', 'dashboard'))
+    const row = { id: `${ORIGIN}#widget:weather`, key: 'widget:weather' }
+    const replaced = replaceActive(after, row)
+    expect(replaced.ok ? '' : replaced.reason).toBe('not-switchable')
+    expect(activeFor(accepted(setState(after, row, 'off')), 'dashboard', 'dashboard')?.id).toBe('builtin:newtab')
+    expect(accepted(setState(after, row, 'off')).find((entry) => entry.key === 'widget:weather')?.state).toBe('off')
+    expect(setState(after, row, 'idle')).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+
+  it('removing the active widget changes nothing about the dashboard', () => {
+    const after = withWidget(seeded(builtIn('newtab', 'dashboard', 'dashboard'), home))
+    const gone = accepted(removeIntegration(after, `${ORIGIN}#widget:weather`))
+    expect(gone.map((entry) => `${entry.id}:${entry.state}`)).toEqual(seeded(builtIn('newtab', 'dashboard', 'dashboard'), home).map((entry) => `${entry.id}:${entry.state}`))
+  })
+
+  it('refuses a repeat, an origin that is not one, a name that is empty and a key that is not a widget\'s', () => {
+    const once = withWidget([])
+    expect(addWidget(once, { origin: ORIGIN, widget: WIDGET, installedAt: 3 })).toEqual({ ok: false, reason: 'duplicate' })
+    expect(addWidget([], { origin: 'https://site.example#x', widget: WIDGET, installedAt: 3 })).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(addWidget([], { origin: ORIGIN, widget: { ...WIDGET, name: '' }, installedAt: 3 })).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(addWidget([], { origin: ORIGIN, widget: { ...WIDGET, id: 'Weather:x' }, installedAt: 3 })).toEqual({ ok: false, reason: 'invalid-entry' })
+    expect(add([], installed({ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' }, 'widget:home'))).toEqual({ ok: false, reason: 'invalid-entry' })
+  })
+
+  it('keeps a widget and a dashboard declaration of the same id apart', () => {
+    const entries = withWidget(seeded(home), { ...WIDGET, id: 'home' })
+    expect(entries.map((entry) => entry.id).sort()).toEqual([`${ORIGIN}#home`, `${ORIGIN}#widget:home`])
+    expect(accepted(removeIntegration(entries, `${ORIGIN}#home`)).map((entry) => entry.id)).toEqual([`${ORIGIN}#widget:home`])
+  })
+})
+
 describe('a one-list type (data gathering)', () => {
   const source = (name: string, key: string, extra = {}) => builtIn(name, 'data-gathering', key, extra)
   /** The type's rows as 'name' in the one list. */
@@ -485,6 +533,63 @@ describe('a one-list type (data gathering)', () => {
     const removed = accepted(removeIntegration(entries, installedId('second')))
     expect(listOf(removed)).toEqual(['OWNER', 'NODE', 'SWARM', 'GATEWAYS', 'HTTPS', 'HTTP'])
     expect(entriesOfType(removed, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
+  })
+})
+
+describe('addExtension', () => {
+  const ID = 'abcdefghijklmnopabcdefghijklmnop'
+  const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba'
+  const PRINCIPAL = `chrome-extension://${ID}`
+  const input = { id: ID, name: 'Blocker', uses: [{ code: ETH }], installedAt: 5 }
+
+  it('adds a row that stands for the extension: its principal is its id, it has no site and no declaration, and it is on', () => {
+    const after = accepted(addExtension(seeded(builtIn('helios', 'network-node', ETH)), input))
+    expect(findEntry(after, { id: PRINCIPAL, key: 'extension' })).toEqual({
+      id: PRINCIPAL,
+      principal: PRINCIPAL,
+      type: 'extension',
+      key: 'extension',
+      builtIn: false,
+      name: 'Blocker',
+      scope: 'browser',
+      state: 'on',
+      order: 0,
+      uses: [{ code: ETH }],
+      installedAt: 5
+    })
+  })
+
+  it('lands below the rows of the type, moving none, and keeps other types where they are', () => {
+    const before = seeded(builtIn('ublock', 'extension', 'extension'), builtIn('helios', 'network-node', ETH))
+    const after = accepted(addExtension(accepted(addExtension(before, input)), { ...input, id: OTHER, name: 'Reader' }))
+    expect(rowsOf(after, 'extension', 'extension')).toEqual(['UBLOCK:on', 'Blocker:on', 'Reader:on'])
+    expect(entriesOf(after, 'network-node', ETH)).toEqual(entriesOf(before, 'network-node', ETH))
+  })
+
+  it('is the same row again for the same extension: an update renames it and changes what it uses, and moves nothing', () => {
+    const first = accepted(addExtension(seeded(), input))
+    const second = accepted(addExtension(first, { ...input, name: 'Blocker 2', uses: [], installedAt: 99 }))
+    expect(second).toHaveLength(1)
+    expect(second[0]).toMatchObject({ name: 'Blocker 2', uses: [], installedAt: 5, order: 0 })
+  })
+
+  it('refuses what is not an extension id, an empty name, and a time that is not a time', () => {
+    for (const bad of [{ ...input, id: 'not an id' }, { ...input, id: ID.toUpperCase() }, { ...input, name: '' }, { ...input, installedAt: Number.NaN }]) {
+      expect(addExtension(seeded(), bad)).toEqual({ ok: false, reason: 'invalid-entry' })
+    }
+  })
+
+  it('is taken away by remove, and by nothing that takes a site\'s integrations', () => {
+    const rows = accepted(addExtension(seeded(), input))
+    expect(accepted(remove(rows, { id: PRINCIPAL, key: 'extension' }))).toEqual([])
+    expect(accepted(removeIntegration(rows, PRINCIPAL))).toEqual([])
+  })
+
+  it('follows its switch like any additive row', () => {
+    const rows = accepted(addExtension(seeded(), input))
+    const off = accepted(setState(rows, { id: PRINCIPAL, key: 'extension' }, 'off'))
+    expect(off[0]?.state).toBe('off')
+    expect(setState(rows, { id: PRINCIPAL, key: 'extension' }, 'idle')).toEqual({ ok: false, reason: 'wrong-state' })
   })
 })
 

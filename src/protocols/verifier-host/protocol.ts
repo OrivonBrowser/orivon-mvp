@@ -10,13 +10,15 @@ import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { NameOwnerAnswer } from './name-owner-protocol.js'
+import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
+import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
+export * from './name-resolver-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -134,7 +136,7 @@ export interface EndpointSource {
   readonly name: string
 }
 
-export interface HostConfig {
+export interface HostConfig extends NameResolverConfig {
   readonly port: number
   /**
    * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
@@ -401,8 +403,7 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
-  /** Who controls a `.eth` name and the IPNS key its contenthash names, read at the newest block the light client of the route has verified: what the shell records when an integration is added and compares at each check. */
-  | { readonly kind: 'name-owner', readonly name: string, readonly route?: TunnelRoute }
+  | PublisherRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -424,6 +425,7 @@ export interface HostReplies {
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-owner': CodeReply<NameOwnerAnswer>
+  'dnslink-values': CodeReply<DnslinkValuesAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string
@@ -444,6 +446,7 @@ export type ToHost =
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   | EthProvidersMessage
+  | NameResolversMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }

@@ -1,7 +1,7 @@
 # `src/loader/serve/`: answering a request against the pinned bundle
 
 **What lives here.** `serve.ts` (`createAppRequestHandler`, `fetchThirdParty`,
-`verifiedManifestFor`), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
+`verifiedManifestFor`), `page-loads.ts` (the main-frame loads a tab started, kept for the one request each makes, which is how `live-serve.ts` marks a page load for the verifier), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
 path to a pinned asset), `verify.ts` (re-verifies the whole tree), `range.ts` (Range header
 parsing), `content-type.ts` (Content-Type from the file extension), `csp.ts` (builds the CSP
 header), `pin-coverage.ts` (per-session pin coverage counters), `live-serve.ts` (answers an app not yet
@@ -101,11 +101,18 @@ therefore carries the same `policyHeaders` and content type the entry carries. T
 `serve.ts` and `live-serve.ts` are the only places the loader issues a redirect; a third-party hop is passed through
 as the host sent it.
 
-**A declared library module is served from the shared copy only after the site's own file has proved the same bytes.**
-[`library-route.ts`](library-route.ts) hashes the pinned file a manifest names as a library module, once for each handler,
-whether or not a shared copy is held, and serves the shared one only when the hash is the declared one. At a load, a site that
-declares a hash it does not ship therefore learns nothing of what this computer holds (a kept site can learn it from a download, see the
-decision record's Consequences), and a load costs the same local
-read either way. When no copy is held, the site's own file is served and then offered to the store; once the store holds
-it, the site's pinned file is replaced by a link to the store's file (`../cache/library-link.ts`), so the bytes are on disk
-once. A handler built without a store (a private session) serves every file as pinned.
+**A declared library module is served from the shared copy only after the site's own file has proved the same bytes, and no request waits
+on the shared copy.** [`library-route.ts`](library-route.ts) hashes the pinned file a manifest names as a library module, once for
+each handler, whether or not a shared copy is held. A site that declares a hash it does not ship therefore learns nothing of what
+this computer holds (a kept site can learn it from a download, see the decision record's Consequences). Only then is the shared copy
+looked for, in the background and once for each module: it is opened and hashed, or, when none is held, the site's own file is offered
+to the store and the copy it becomes is hashed. Until that has found the copy intact, every request is answered from the site's own file,
+so the first answers are the same work, with the same bytes and headers, held or not, and a page that fetches the module in a loop drives
+a fixed number of hashes for each handler and none for each fetch. Afterwards a request opens the shared copy to describe it and serves it unhashed; a copy
+that is no longer the file that was hashed (replaced, or removed) sends the request to the site's own file and starts the search again.
+What remains visible to a page is the main process's load while that search runs: one hash of a file of at most 64 MiB when the copy is
+held, and a verified write of it into the store plus one hash when none is held, once for each module and handler. A copy found unsound is removed and replaced by the site's own
+file. A copy held when the handler is built is linked at once, before any response exists; one found later is linked when it is first served, and a
+response built from the site's own file before then is read from the linked file (`ownFile`). The link replaces the pinned file with the
+store's file (`../cache/library-link.ts`), so the bytes are on disk once. A search that ends with no copy to be had (the store refused the file) is not repeated by that handler. A
+handler built without a store (a private session) serves every file as pinned.

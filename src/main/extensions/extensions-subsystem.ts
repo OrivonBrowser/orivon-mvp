@@ -14,7 +14,7 @@ import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { seedBundledExtensions } from './seed-bundled.js'
+import { restoreBundledExtension, seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { createExtensionInstallPrompt } from './extension-install-prompt.js'
@@ -42,6 +42,8 @@ import type { ExtensionCommandKeys } from './extension-commands-runner.js'
 import { installDnrWebRequestHandlers } from './dnr-webrequest.js'
 import { closeSidePanels } from './side-panel-runner.js'
 import { createExtensionCodeGrants } from './extension-code-grants.js'
+import { createExtensionEntries } from './extension-entries.js'
+import { codeFactsOf } from '../consent/code-grant-facts.js'
 import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
 
 export interface ExtensionsApi {
@@ -64,6 +66,8 @@ export interface ExtensionsApi {
   /** Installs an update a check held back for consent (registry.ts's
    * `ExtensionUpdater.pendingUpdate`), prompting first. */
   readonly updateFromStore: (id: string) => Promise<InstallOutcome>
+  /** Installs again the extension the build ships with this id, which the person removed, from the copy a new profile gets and with no question. */
+  readonly restoreBundled: (id: string) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -191,7 +195,7 @@ export const extensionsSubsystem: Subsystem = {
     // windows; every install route refuses there, and the store page's hook still starts (below).
     await loadEnabledExtensions(userDataPath)
 
-    const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, undefined, forgetCodeFiles) }
+    const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
     if (seeds) await seedBundledExtensions(install, currentDefaultProfileDir())
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
     // Started in every runtime: a store tab in a private window must never reach the native
@@ -208,6 +212,7 @@ export const extensionsSubsystem: Subsystem = {
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
       updateFromStore: store.updateFromStore,
+      restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,
       applyManifest: manifests.applyManifest

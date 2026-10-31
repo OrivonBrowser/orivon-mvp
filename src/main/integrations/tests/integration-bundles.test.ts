@@ -23,10 +23,10 @@ const routes = (version = '1.0.0', module = '{"v":1}'): Record<string, RouteSpec
   [`${ORIGIN}${DDOC_PATH}`]: { status: 404, body: utf8('') }
 })
 
-async function setup (site = routes()) {
+async function setup (site = routes(), named: ReadonlySet<string> = new Set()) {
   const userData = profile()
   const fetch = stubFetch(site)
-  const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5 })
+  const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5, named: () => named })
   const reader: Loader = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
   const read = await reader.readManifest(ORIGIN)
   if (read.kind !== 'app') throw new Error('expected an app')
@@ -108,7 +108,7 @@ describe('the integration bundle of an offering site', () => {
     const { userData, bundles, read } = await setup()
     await bundles.pin(await fetched(bundles, read))
     const root = join(userData, 'integrations', 'on-the-fly-bundles')
-    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(routes()), resolve: PUBLIC_RESOLVER, now: () => 6 })
+    const apart = createIntegrationBundles({ userData, root, fetch: stubFetch(routes()), resolve: PUBLIC_RESOLVER, now: () => 6, named: () => new Set() })
     expect(await apart.pinnedHash(ORIGIN)).toBeUndefined()
     await apart.pin(await fetched(apart, read))
     expect(existsSync(join(root, appRootDirectoryName(ORIGIN)))).toBe(true)
@@ -123,7 +123,7 @@ describe('the integration bundle of an offering site', () => {
     const first = await fetched(bundles, read)
     await bundles.pin(first)
     const fetch = stubFetch(routes('2.0.0', '{"v":2}'))
-    const next = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 6 })
+    const next = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 6, named: () => new Set() })
     const reader = createLoader({ fetch, storage: memoryStorage(), now: () => 6, resolve: PUBLIC_RESOLVER })
     const nextRead = await reader.readManifest(ORIGIN)
     if (nextRead.kind !== 'app') throw new Error('expected an app')
@@ -138,5 +138,121 @@ describe('the integration bundle of an offering site', () => {
     const { bundles, read } = await setup({ ...routes(), [`${ORIGIN}/panel.html`]: { status: 500, body: utf8('') } })
     const result = await bundles.stage(read, ORIGIN)
     expect(result.ok).toBe(false)
+  })
+})
+
+describe('the earlier files of an origin\'s bundle', () => {
+  const second = routes('2.0.0', '{"v":2}')
+  const third = routes('3.0.0', '{"v":3}')
+
+  /** The store, as another version of the site is pinned over it: the same profile, another network. */
+  function storeOf (userData: string, site: Record<string, RouteSpec>, named: ReadonlySet<string>) {
+    const fetch = stubFetch(site)
+    return createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 6, named: () => named })
+  }
+
+  async function pinned (userData: string, site: Record<string, RouteSpec>, named: ReadonlySet<string>): Promise<{ store: ReturnType<typeof storeOf>, hash: string }> {
+    const store = storeOf(userData, site, named)
+    const reader = createLoader({ fetch: stubFetch(site), storage: memoryStorage(), now: () => 6, resolve: PUBLIC_RESOLVER })
+    const read = await reader.readManifest(ORIGIN)
+    if (read.kind !== 'app') throw new Error('expected an app')
+    const bundle = await fetched(store, read)
+    const result = await store.pin(bundle)
+    if (!result.ok) throw new Error(result.reason)
+    return { store, hash: result.bundleHash }
+  }
+
+  const keptFolder = (userData: string): string => join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN), 'kept')
+
+  it('stay on disk when a newer bundle is pinned while a record names them, and can be pinned again', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store, hash } = await pinned(userData, second, named)
+    expect(hash).not.toBe(first.tree.root)
+    expect(text(await store.readFile(ORIGIN, 'std/module.json'))).toBe('{"v":2}')
+    expect(await store.restore(ORIGIN, first.tree.root)).toBe(true)
+    expect(await store.pinnedHash(ORIGIN)).toBe(first.tree.root)
+    expect(text(await store.readFile(ORIGIN, 'std/module.json'))).toBe('{"v":1}')
+    expect(existsSync(keptFolder(userData))).toBe(false)
+  })
+
+  it('are not kept when no record names them', async () => {
+    const { userData, bundles, read } = await setup()
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    const { store } = await pinned(userData, second, new Set())
+    expect(existsSync(keptFolder(userData))).toBe(false)
+    expect(await store.restore(ORIGIN, first.tree.root)).toBe(false)
+    expect(text(await store.readFile(ORIGIN, 'std/module.json'))).toBe('{"v":2}')
+  })
+
+  it('go once no record names them', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store, hash } = await pinned(userData, second, named)
+    expect(existsSync(keptFolder(userData))).toBe(true)
+    named.clear()
+    named.add(hash)
+    await store.prune(ORIGIN)
+    expect(existsSync(keptFolder(userData))).toBe(false)
+    expect(await store.restore(ORIGIN, first.tree.root)).toBe(false)
+  })
+
+  it('are cleared by the next pin when the records have moved on', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { hash: middle } = await pinned(userData, second, named)
+    named.clear()
+    named.add(middle)
+    const { store, hash } = await pinned(userData, third, named)
+    expect(hash).not.toBe(middle)
+    expect(await store.restore(ORIGIN, first.tree.root)).toBe(false)
+    expect(await store.restore(ORIGIN, middle)).toBe(true)
+  })
+
+  it('are put back at the start when the records name them and another bundle is pinned', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store } = await pinned(userData, second, named)
+    await store.settle(ORIGIN)
+    expect(await store.pinnedHash(ORIGIN)).toBe(first.tree.root)
+    expect(text(await store.readFile(ORIGIN, 'std/module.json'))).toBe('{"v":1}')
+  })
+
+  it('are dropped at the start when the records name the pinned bundle', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store, hash } = await pinned(userData, second, named)
+    named.clear()
+    named.add(hash)
+    await store.settle(ORIGIN)
+    expect(await store.pinnedHash(ORIGIN)).toBe(hash)
+    expect(existsSync(keptFolder(userData))).toBe(false)
+  })
+
+  it('go with the bundle when it is released', async () => {
+    const named = new Set<string>()
+    const { userData, bundles, read } = await setup(routes(), named)
+    const first = await fetched(bundles, read)
+    await bundles.pin(first)
+    named.add(first.tree.root)
+    const { store } = await pinned(userData, second, named)
+    await store.release(ORIGIN)
+    expect(existsSync(join(userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN)))).toBe(false)
   })
 })

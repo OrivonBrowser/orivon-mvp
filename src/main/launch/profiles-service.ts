@@ -6,6 +6,7 @@ import { copyPrivateExtensions, hasPrivateExtensions } from './private-extension
 import { copyPrivateIntegrations } from './private-integrations.js'
 import { copyPrivatePicture, hasPrivatePicture } from './private-picture.js'
 import { removePrivateDir, createPrivateDir } from './private-session.js'
+import { join } from 'node:path'
 import { flagsFor, urlsFromArgv, DEFAULT_PROFILE_ID } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
 import { spawnPeer } from './peer-spawn.js'
@@ -110,6 +111,12 @@ export class ProfilesService {
     return this.startPrivate(url, 'nym')
   }
 
+  /** The keystore file a private session started from here may sign from: this profile's, or the one this private session was itself lent, or none. */
+  private keystoreToLend (): string | undefined {
+    if (this.runtime.launch.kind === 'private') return this.runtime.launch.keystore
+    return join(this.runtime.dir, 'wallet', 'keystore.json')
+  }
+
   private startPrivate (url: string | readonly string[] | undefined, tunnel: PrivateTunnel | undefined): boolean {
     if (this.kiosk) return false
     let dir: string | null = null
@@ -119,7 +126,8 @@ export class ProfilesService {
       copyPrivateIntegrations(this.runtime.dir, made)
       const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
       const start = (): void => {
-        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }) }), ...address])
+        const keystore = this.keystoreToLend()
+        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }), ...(keystore === undefined ? {} : { keystore }) }), ...address])
         console.log(`[private] started a private session, process ${String(child.pid)}`)
         child.once('exit', (code, signal) => {
           console.log(`[private] a private session ended (code ${String(code)}, signal ${String(signal)})`)

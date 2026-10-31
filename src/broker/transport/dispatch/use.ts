@@ -35,7 +35,7 @@ export async function dispatchUse (
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
-      return await call(broker, origin, payload, ctx, abandoned, cancelled, event.sender.id)
+      return await call(broker, origin, payload, ctx, abandoned, cancelled, caller, event.sender.id)
     }
     case 'use.cancel': {
       if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
@@ -87,7 +87,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
       release()
     }
     if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
-    broker.use.grant(origin, plan, answer, answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder })
+    broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
   const router = ctx?.standards?.useRouter
@@ -100,6 +100,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
 /**
  * One call to a granted function. The caller is the principal the broker derived from the sending frame, the depth is the
  * page's own call, and the deadline is the one `authorize` computed from the module: nothing in the payload sets any of them.
+ * The tab that sent it goes with the call, built from the sending WebContents, for the browser's own providers (`partiesOf`), and so does that WebContents' id, which the chain's reads follow to the tab's tunnel choice.
  * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
  */
 async function call (
@@ -109,6 +110,7 @@ async function call (
   ctx: UseCtx | undefined,
   abandoned: AbortSignal,
   cancelled: AbortSignal | undefined,
+  caller: CodeGrantCaller,
   sender?: number
 ): Promise<unknown> {
   const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
@@ -116,7 +118,9 @@ async function call (
     const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args], ...(sender === undefined ? {} : { sender })
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args],
+      page: { contents: () => caller.contents?.(), stillOn: caller.stillOn },
+      ...(sender === undefined ? {} : { sender })
     }
     let value: unknown
     try {

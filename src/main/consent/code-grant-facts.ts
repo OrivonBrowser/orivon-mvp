@@ -37,7 +37,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
 /** How long a question waits for the score providers to rate a connection before it is drawn as it stands. */
 const CONNECTION_WAIT_MS = 1500
 
-/** Asks the score providers about the first provider of each group of the codes, so the facts read in the same question carry a settled level. A curated provider asks no one; never rejects. */
+/** Asks the score providers about the first provider of each group of the codes, a question that waits for it draws a settled level, and `code-grant-prompt.ts` does not wait, so its next question draws it. A curated provider asks no one; never rejects. */
 export function connectionsRefresherOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): (codes: readonly string[]) => Promise<void> {
   return async (codes) => {
     const ids = new Set<string>()

@@ -27,7 +27,9 @@ checks the profile folder for `history.db` (every ordinary launch creates it), `
 before the first run. The bookmark store and the extension subsystem ask `startsFromDefaultProfile()` instead of
 looking at their own file, since a store's file is written only by its first change: an existing profile that never
 bookmarked anything or never installed an extension is not new, and a damaged registry file still counts as a
-file. A person who empties the bar, or removes uBlock Origin, is never given them back.
+file. A person who empties the bar, or removes uBlock Origin, is never given them back by a start. uBlock Origin has a way back that is
+not a start: the person turns its row on in Integrations, and `restoreBundledExtension` (`../extensions/seed-bundled.ts`) installs it from the
+same signed file, with no question.
 
 **`ORIVON_DEFAULT_PROFILE=off` skips both seeds.** The end-to-end suite sets it so a spec starts from a
 blank profile; `npm run dev` leaves it on. The setting defaults (Web3 Score provider, Extensions button) are

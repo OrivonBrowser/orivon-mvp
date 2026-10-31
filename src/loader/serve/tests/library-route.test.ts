@@ -32,17 +32,21 @@ async function siteWith (files: Record<string, Uint8Array>, overrides: Record<st
   return storage
 }
 
-/** The shared copies, held in a storage of their own; `keeps` waits for a copy being stored. */
-function sharedCopies (held: Record<string, Uint8Array> = {}): { source: LibrarySource, storage: MemoryStorage, kept: Array<{ ref: LibraryRef, origin: string }>, settled: () => Promise<void> } {
+/** The shared copies, held in a storage of their own; `settled` waits for a copy being stored, `hold` keeps every open of one waiting until released, and `reads` lists each range read from a copy. */
+function sharedCopies (held: Record<string, Uint8Array> = {}): { source: LibrarySource, storage: MemoryStorage, kept: Array<{ ref: LibraryRef, origin: string }>, reads: Array<readonly [number, number]>, hold: () => () => void, settled: () => Promise<void> } {
   const storage = memoryStorage()
   for (const [hash, bytes] of Object.entries(held)) void storage.writeAsset(STORE, `/${hash}`, bytes)
   const kept: Array<{ ref: LibraryRef, origin: string }> = []
   const hashes = new Set(Object.keys(held))
   const pending: Array<Promise<unknown>> = []
+  const reads: Array<readonly [number, number]> = []
+  let gate: Promise<void> = Promise.resolve()
   const source: LibrarySource = {
     open: vi.fn(async (hash: string) => {
+      await gate
       const opened = await storage.openAsset(STORE, `/${hash}`)
-      return opened === undefined ? undefined : { ...opened, identity: `store:${opened.identity}` }
+      if (opened === undefined) return undefined
+      return { ...opened, identity: `store:${opened.identity}`, read: (start: number, end: number) => { reads.push([start, end]); return opened.read(start, end) } }
     }),
     keep: vi.fn(async (ref: LibraryRef, origin: string, from: { byteLength: number, chunks: AsyncIterable<Uint8Array> }) => {
       const work = (async () => {
@@ -62,15 +66,88 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
     noteUse: vi.fn(async () => {}),
     remove: vi.fn(async () => true)
   }
-  return { source, storage, kept, settled: async () => { await Promise.all(pending) } }
+  const hold = (): (() => void) => {
+    let release = (): void => {}
+    gate = new Promise<void>((resolve) => { release = resolve })
+    return release
+  }
+  return { source, storage, kept, reads, hold, settled: async () => { await Promise.all(pending) } }
 }
 
 const get = async (handler: Awaited<ReturnType<typeof createAppRequestHandler>>, path = '/lib/add.wasm'): Promise<Response> => await handler(new Request(`${ORIGIN}${path}`))
 const handlerFor = async (storage: MemoryStorage, libraries?: LibrarySource): Promise<Awaited<ReturnType<typeof createAppRequestHandler>>> =>
   await createAppRequestHandler(storage, ORIGIN, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, libraries)
 
+type Handler = Awaited<ReturnType<typeof createAppRequestHandler>>
+const bytesOf = async (response: Response): Promise<Uint8Array> => new Uint8Array(await response.arrayBuffer())
+const slice = (handler: Handler): Promise<Response> => handler(new Request(`${ORIGIN}/lib/add.wasm`, { headers: { range: 'bytes=4-9' } }))
+const wholeFileReads = (shared: { reads: Array<readonly [number, number]> }): number => shared.reads.filter(([start, end]) => start === 0 && end === MODULE.length - 1).length
+
+/** Asks for a slice of the module until a request is answered from the shared copy, which a read of its bytes shows. */
+async function untilShared (handler: Handler, shared: { reads: Array<readonly [number, number]> }): Promise<{ status: number, body: Uint8Array }> {
+  let answer: { status: number, body: Uint8Array } = { status: 0, body: new Uint8Array() }
+  await vi.waitFor(async () => {
+    const response = await slice(handler)
+    answer = { status: response.status, body: await bytesOf(response) }
+    expect(shared.reads).toContainEqual([4, 9])
+  })
+  return answer
+}
+
 describe('a pinned site that declares a library', () => {
-  it('serves its own file when no copy is held, keeps it, and serves the shared copy from the next request on, with the same bytes and headers', async () => {
+  it('answers the first request from its own file without waiting on the shared copy, in the same way whether it is held or not', async () => {
+    const answers: Array<{ headers: Array<[string, string]>, body: Uint8Array }> = []
+    for (const held of [false, true]) {
+      const shared = sharedCopies(held ? { [sha(MODULE)]: MODULE } : {})
+      const release = shared.hold()
+      const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+      const first = await Promise.race([get(handler), new Promise<'waited'>((resolve) => setTimeout(() => { resolve('waited') }, 200))])
+      const answeredFirst = first !== 'waited'
+      const readBeforeRelease = shared.reads.length
+      release()
+      expect(answeredFirst).toBe(true)
+      expect(readBeforeRelease).toBe(0)
+      if (first === 'waited') continue
+      answers.push({ headers: [...first.headers.entries()], body: await bytesOf(first) })
+      await vi.waitFor(() => { expect(shared.source.noteUse).toHaveBeenCalledWith(sha(MODULE), ORIGIN) })
+    }
+    expect(answers).toHaveLength(2)
+    expect(answers[1]).toEqual(answers[0])
+    expect(answers[0]?.body).toEqual(MODULE)
+  })
+
+  it('hashes the shared copy once however many requests come, Range requests included', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+    await Promise.all(Array.from({ length: 20 }, async () => await (await slice(handler)).arrayBuffer()))
+    await untilShared(handler, shared)
+    for (let request = 0; request < 20; request += 1) expect(new Uint8Array(await (await slice(handler)).arrayBuffer())).toEqual(MODULE.subarray(4, 10))
+    expect(wholeFileReads(shared)).toBe(1)
+  })
+
+  it('serves its own file, and checks the copy again, once the shared copy is not the one that was checked', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+    await untilShared(handler, shared)
+    expect(wholeFileReads(shared)).toBe(1)
+
+    await shared.storage.writeAsset(STORE, `/${sha(MODULE)}`, OTHER)
+    expect(await bytesOf(await slice(handler))).toEqual(MODULE.subarray(4, 10))
+    await vi.waitFor(() => { expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE)) })
+    expect(wholeFileReads(shared)).toBeGreaterThan(1)
+  })
+
+  it('serves its own file when a copy it checked has been removed from the store since', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
+    await untilShared(handler, shared)
+    shared.source.open = async () => undefined
+    const response = await slice(handler)
+    expect(response.status).toBe(206)
+    expect(await bytesOf(response)).toEqual(MODULE.subarray(4, 10))
+  })
+
+  it('serves its own file when no copy is held, keeps it, and serves the shared copy once it is held, with the same bytes and headers', async () => {
     const shared = sharedCopies()
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
 
@@ -80,7 +157,11 @@ describe('a pinned site that declares a library', () => {
     await shared.settled()
     expect(shared.kept).toEqual([{ ref: { id: 'lib.add', version: '1.0.0', sha256: sha(MODULE) }, origin: ORIGIN }])
 
-    const present = await get(handler)
+    let present = await get(handler)
+    await vi.waitFor(async () => {
+      present = await get(handler)
+      expect(shared.source.noteUse).toHaveBeenCalled()
+    })
     expect(present.status).toBe(200)
     expect(new Uint8Array(await present.arrayBuffer())).toEqual(MODULE)
     expect(present.headers.get('content-type')).toBe(absent.headers.get('content-type'))
@@ -92,9 +173,9 @@ describe('a pinned site that declares a library', () => {
   it('is served the copy a first site kept, and answers a Range request from it', async () => {
     const shared = sharedCopies({ [sha(MODULE)]: MODULE })
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
-    const response = await handler(new Request(`${ORIGIN}/lib/add.wasm`, { headers: { range: 'bytes=4-9' } }))
-    expect(response.status).toBe(206)
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE.subarray(4, 10))
+    const answer = await untilShared(handler, shared)
+    expect(answer.status).toBe(206)
+    expect(answer.body).toEqual(MODULE.subarray(4, 10))
     expect(shared.source.keep).not.toHaveBeenCalled()
   })
 
@@ -140,8 +221,9 @@ describe('a pinned site that declares a library', () => {
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)
     const response = await get(handler)
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(MODULE)
-    expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE))
-    expect(shared.source.noteUse).not.toHaveBeenCalled()
+    await vi.waitFor(() => { expect(shared.source.remove).toHaveBeenCalledWith(sha(MODULE)) })
+    await shared.settled()
+    expect(shared.kept).toEqual([{ ref: { id: 'lib.add', version: '1.0.0', sha256: sha(MODULE) }, origin: ORIGIN }])
   })
 
   it('serves a declared file that is not a .wasm path as pinned, and never asks the store', async () => {
@@ -172,11 +254,12 @@ describe('a pinned site that declares a library', () => {
       return { linked, handler: await handlerFor(storage, shared.source), shared }
     }
 
-    it('links the pinned file once the store holds the copy, when the copy was already held', async () => {
+    it('links the pinned file when the handler is built, before any response, if the copy is already held', async () => {
       const { linked, handler } = await linking({ '/lib/add.wasm': MODULE }, { [sha(MODULE)]: MODULE })
+      expect(linked).toHaveBeenCalledTimes(1)
       await get(handler)
       await get(handler)
-      await vi.waitFor(() => { expect(linked).toHaveBeenCalledTimes(1) })
+      expect(linked).toHaveBeenCalledTimes(1)
       expect(linked).toHaveBeenCalledWith(ORIGIN, '/lib/add.wasm', `/store/${sha(MODULE)}`, expect.any(String))
     })
 
@@ -186,8 +269,10 @@ describe('a pinned site that declares a library', () => {
       await shared.settled()
       expect(linked).not.toHaveBeenCalled()
       expect(new Uint8Array(await first.arrayBuffer())).toEqual(MODULE)
-      await get(handler)
-      await vi.waitFor(() => { expect(linked).toHaveBeenCalledTimes(1) })
+      await vi.waitFor(async () => {
+        await get(handler)
+        expect(linked).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('links nothing for a file that is not the declared module, nor when the store holds no copy', async () => {

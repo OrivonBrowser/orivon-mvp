@@ -24,11 +24,19 @@ export interface IntegrationProviderOptions {
   readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
   /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
-  readonly registry: Pick<StandardRegistryView, 'checkResult'>
+  readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
 
 const unavailable = (message: string): Error => fail('unavailable', message)
+
+/** Whether the function sends something out: its group is a write section, whoever defined the code, or the official table says so. */
+function writes (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
+  if (OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes') return true
+  const module = registry.lookup(code)
+  const spec = module !== null && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  return spec !== undefined && module?.groups[spec.group]?.section === 'write'
+}
 
 export function createIntegrationProvider (options: IntegrationProviderOptions): CodeProvider {
   const { principal } = options
@@ -54,7 +62,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         return value
       } catch {
         // A write may already be on the network: `timeout` ends the router's walk, `unavailable` would hand the same bytes to the next provider.
-        if (OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes') throw fail('timeout', 'the call took too long')
+        if (writes(options.registry, code, fn)) throw fail('timeout', 'the call took too long')
         throw unavailable('the integration could not answer')
       }
     }

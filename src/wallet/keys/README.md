@@ -2,7 +2,7 @@
 
 **What lives here.** Everything that turns a recovery phrase into a key and a key into a signature, and nothing else.
 `mnemonic.ts` makes a phrase (`newPhrase`, 128 or 256 bits), reads one in its canonical form (`canonicalPhrase`) and seeds it
-(`seedFromPhrase`, which also returns the phrase to seal). `hd.ts` derives a private key (`derivePrivateKey`) or a 33-byte public
+(`seedFromPhrase`, which also returns the phrase to seal); `entropyFromPhrase` and `mnemonicFromEntropy` convert a phrase to the bytes it encodes and back, which is what the signer is sent. `hd.ts` derives a private key (`derivePrivateKey`) or a 33-byte public
 key (`derivePublicKey`) at a path. `secp256k1.ts` signs a 32-byte digest with ECDSA (`signEcdsa`, with a recovery id) or BIP-340
 (`signSchnorr`), and gives the compressed and x-only public keys. `key-vectors.json` is the table of published values the layer must
 reproduce. The design is in [`ADR-TBD`](../../../docs/decisions/ADR-TBD-wallet-cryptography-is-pure-js-from-noble-and-scure-pinned-as-direct-dependencies.md).

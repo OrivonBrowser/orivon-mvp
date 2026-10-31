@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { OrivonUse } from '../../../contracts/standards.js'
 import { createComponentHost } from '../integration-component-host.js'
 import type { ComponentWorker, ProvidedCallContext } from '../integration-component-host.js'
@@ -198,6 +198,18 @@ describe('the host document\'s half of a component', () => {
     void host.call('C', 'add', [1, 1], context())
     await settled()
     expect(workers).toHaveLength(2)
+  })
+
+  it('logs why a component did not start, naming what it lacks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { host, workers, context } = rig()
+      const result = host.call('C', 'add', [1, 1], context())
+      await settled()
+      workers[0]!.emit({ type: 'component-failed', reason: 'its code links lib.hash@0.1.0, which its site declares no library for' })
+      await expect(result).rejects.toMatchObject({ code: 'unavailable' })
+      expect(warn.mock.calls.flat().join(' ')).toContain('lib.hash@0.1.0')
+    } finally { warn.mockRestore() }
   })
 
   it('rejects the call in flight when the Worker fails', async () => {
