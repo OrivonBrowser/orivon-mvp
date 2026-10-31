@@ -135,6 +135,7 @@ describe('registerSiteInfoIpc -- addIntegration', () => {
     return {
       siteInfoFor: vi.fn(async () => ({ ...BASE, brings: BRINGS })),
       inSession: vi.fn((info: SiteInfo) => info),
+      withBrowserTunnel: vi.fn((info: SiteInfo) => info),
       addIntegration: vi.fn(async () => reply)
     } as unknown as SiteInfoController
   }

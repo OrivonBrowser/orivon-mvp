@@ -194,7 +194,7 @@ for (const scheme of SCHEMES) {
         await activateTunnel(app)
         await visit(app, chrome, `${underName(served).origin}/`)
         const popup = await openTunnelPopup(app, chrome)
-        const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
+        const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
         check('three tunnels, the installed one last, named with the site it came from', await rowsOf() === 'nym|socks5|integration' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`)
         check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
         await popup.mouse.move(1, 1)
