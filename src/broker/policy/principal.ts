@@ -56,13 +56,16 @@ export function parsePrincipal (text: string): ParsedPrincipal | null {
   return { kind: 'site', origin: text }
 }
 
+/** The caller of a payment's holdings and executors; the wallet answers it as it answers a site, on the paying site's behalf. */
+export const PAYMENTS_PRINCIPAL: Principal = 'internal:payments'
+
 /**
  * The internal callers, the one list: main-process code that skips code grants and may call browser-only
  * codes and groups. They are reachable only through main's own internal call (never `broker.use`, never a
  * control message), and a frame's key is refused if it starts with `internal:` (`callerKeyFromSenderFrame`).
  * A later caller is appended here with a test that a frame cannot become it.
  */
-export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet']
+export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', PAYMENTS_PRINCIPAL]
 
 export function isInternalPrincipal (text: string): boolean {
   return INTERNAL_PRINCIPALS.includes(text)

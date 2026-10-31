@@ -57,6 +57,8 @@ export interface OrivonShell {
   web3ScoreFor: (url: string) => Promise<Web3Score | null>
   /** Opens (or closes) the Available networks popup. */
   openNetworks: (anchor: PanelAnchor) => void
+  /** Opens (or closes) the wallet popover. */
+  openWallet: (anchor: PanelAnchor) => void
   /** Opens (or closes) the site-info popup; `page` says which icon was clicked. */
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => void
   /** Opens (or closes) the main menu under the button that opens it. */
@@ -153,6 +155,7 @@ const api: OrivonShell = {
   // verbatim; networks-panel.ts clamps it to the window rather than
   // trusting it as a bounds.
   openNetworks: (anchor: PanelAnchor) => { send({ type: 'openNetworks', anchor }) },
+  openWallet: (anchor: PanelAnchor) => { send({ type: 'openWallet', anchor }) },
   // Same anchor contract as openNetworks, for the shield or key that opens
   // the per-site popup instead -- `page` says which icon was clicked.
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => {

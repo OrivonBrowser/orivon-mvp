@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- No network requests of its own: every fact on this page comes over IPC (orivonWallet.*), never a fetch. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'"
+    />
+    <title>Wallet</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!-- The wallet popover's own WebContentsView (src/main/wallet/wallet-popover.ts), under the toolbar's wallet button. -->
+    <main class="page" id="page" aria-live="polite"></main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
