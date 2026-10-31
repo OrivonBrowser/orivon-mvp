@@ -1190,6 +1190,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
 none: it fixes no behaviour of a real network or device; Clear browsing data forgetting code grants is proved by test/integrations/e2e-use-clear-data.test.ts.
 
 ### S2-01 Contracts: integrations declaration, pre-declared standards
+none: it adds types and no behaviour; the loader that reads them (S2-02) and every package after it have their own entries.
 
 ### S2-02 Loader: validate integrations, standards and widgets; declaration hashes; update facts
 
@@ -1227,8 +1228,8 @@ PT-S2-03a-1  Each integration type's row in the install prompt reads in its word
 PT-S2-03b-1  A private window runs the integrations the person allowed, with their grants, and leaves the profile's files as they were
   Added:     2026-10-27, S2-03b, branch wip/int-S2-03b
   Check:     A private window opened from a profile with two installed integrations, one with 'Allow in private windows' on and one off, runs the first with its accepted record and code grants and has no trace of the second, and nothing done in the window changes a file of the profile.
-  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The install flow and the integrations page that set the switch are built later, so until they land the profile's files are written by hand.
-  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files S2-05b writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
+  Why here:  The unit tests cover the copier, the stores and the private storage one at a time over temporary folders; only a real private process, started by the real opener, shows that the folder it was given is the one the registry reads and that nothing it does reaches the profile. The profile's files can be written by an install from a fixture site or by hand, and the switch is set on the integration's detail page.
+  Setup:     The e2e build; a profile folder whose integrations/installed.json, grants.json and grants/<principal hash>/codes.json hold two integrations offered from https fixture origins (the files an install writes, or ones written with the service), only the first with "privateWindows": true; a copy of the profile folder kept to compare with afterwards.
   Steps:     1. Launch the profile through node scripts/run-headless.mjs and open a private window. 2. In the private session's folder, read integrations/installed.json, grants.json and the grants folder. 3. In the private window use the Integrations page (S2-06) to reorder a built-in and to try to turn the first integration off, and open a fixture site that asks for a code, answering Always. 4. Close the private window, and compare the profile folder with the copy.
   Expected:  Step 2: only the first integration's rows, its record and its principal's codes.json are in the private folder, and no code grants file of any site. In step 3 the reorder holds in the window, turning the integration off is refused with the private-window words, and no file in the private folder is written. Step 4: the profile folder is byte-identical, and the private folder is gone after the process ends.
   Failure:   The second integration or a site's code grants are in the private folder (the copier ignored the switch or the principal kind), a file in the private folder changes after step 2 (a store wrote in a private session), or the profile folder differs (the private session wrote to the profile).
@@ -1305,6 +1306,7 @@ PT-S2-04-3  The tunnel, the load order and uBlock Origin chosen elsewhere show i
 ```
 
 ### S2-05a Install plan and its checks: reach class, governance, runnable gate, cycles, private
+none: the plan and its checks are pure functions with no screen or device of their own; the install prompt and runner that use them (S2-05b) and the entry points (S2-05c) have the entries.
 
 ### S2-05b Install prompt and runner: grant record, integration-principal code grants, conformance
 
@@ -1683,18 +1685,21 @@ PT-S2-15b-2  A provider's largest list costs a page load nothing a person notice
 
 ### S2-16 Third-party WASM decoders run in a utility process, never in main
 
+```
 PT-S2-16-1  A confirmation shows a third party's plain facts, and a looping decoder shows none
   Added:     2026-10-26, S2-16, branch wip/int-S2-16
   Check:     a decoder in an installed integration's bundle produces the facts on the confirmation, and a decoder that never returns costs the page only the missing facts.
-  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; the confirmation that reads them is wired by a later package.
+  Why here:  the unit and e2e tests drive the decoder host over its message port with fixture decoders; only the wallet's confirmation, reading the decoder of a real installed integration, shows that the facts reach the person and that a decoder that never returns costs the page nothing but the facts line.
   Setup:     a build of the branch; two test integrations whose modules carry a wasm decoder, one that returns "Keep 1.2 kB" and one that loops forever.
   Steps:     1. Install both integrations. 2. From a page, ask for a code of each that needs a confirmation. 3. Read the confirmation of each. 4. Ask the first again right after the second.
   Expected:  the first shows "Keep 1.2 kB"; the second appears within half a second with no facts line; the repeat of the first shows its facts again at once.
   Failure:   the browser freezes during the second (a decoder ran in the main process), or the repeat shows no facts (the host did not recover).
   Evidence:  a screenshot of each confirmation.
   Status:    open
+```
 
 ### S2-17 Step 2 close-out: gate, adversarial review of the loader, broker and install diff
+none: it adds no behaviour a screen or device shows beyond the review card's list of declared codes, which test/qa/e2e-qa-visual-integrations.test.ts drives from a real refused first visit and whose screenshot is read against its Expected line.
 
 ### S3-01a The registry owns the load order: migrate P2's strict row model and every other writer
 
