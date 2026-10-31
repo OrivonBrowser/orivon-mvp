@@ -141,7 +141,7 @@ describe('the forks in src/main', () => {
     expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts', 'wallet/signer-launch.ts'])
     // A host whose own code prints nothing asks for the quiet allowance, so the ring keeps its room for the hosts that talk.
     const quiet = own.filter((path) => /linesPerMinute: QUIET_HOST_LINES_PER_MINUTE/.test(read(path)))
-    expect(quiet).toEqual(['standards/decoder-host/decoder-host-launch.ts', 'wallet/signer-launch.ts'])
+    expect([...quiet].sort()).toEqual(['standards/decoder-host/decoder-host-launch.ts', 'wallet/signer-launch.ts'])
     const talking = own.length - quiet.length + nodes.length
     // The marker and the count each add a line; the kept entries are taken as one line each (a stack is several).
     const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES
