@@ -74,7 +74,6 @@ function load (dir: string, now: () => number, log: (message: string) => void): 
 export function createTriageStore (options: TriageStoreOptions = {}): TriageStore {
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const { dir } = options
-  if (dir !== undefined) mkdirSync(dir, { recursive: true })
   let current = dir === undefined ? emptyTriageState() : load(dir, options.now ?? Date.now, log)
   const listeners = new Set<() => void>()
   return {
@@ -84,6 +83,7 @@ export function createTriageStore (options: TriageStoreOptions = {}): TriageStor
       if (!edit.ok) return edit
       if (dir !== undefined) {
         try {
+          mkdirSync(dir, { recursive: true })
           writeFileAtomic(join(dir, TRIAGE_FILE), `${JSON.stringify(persistable(edit.state))}\n`, 0o600)
         } catch (error) {
           log(`[wallet] the address groups could not be saved: ${(error as Error).message}`)
