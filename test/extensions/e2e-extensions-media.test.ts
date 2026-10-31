@@ -221,7 +221,7 @@ it('asks in the window showing an options page, keeps Allow and Block per device
     // The details page shows both answers; Ask puts a device back to being asked.
     const details = await openDetails(app)
     await details.waitForSelector('#section-media')
-    expect(await details.locator('#section-media h2').textContent()).toBe('Camera and microphone')
+    expect(await details.locator('#section-media h3').textContent()).toBe('Camera and microphone')
     expect(await details.locator('#media-camera').inputValue()).toBe('allow')
     expect(await details.locator('#media-microphone').inputValue()).toBe('block')
     await details.mouse.move(2, 2)

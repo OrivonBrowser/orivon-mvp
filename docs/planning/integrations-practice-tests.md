@@ -2787,18 +2787,18 @@ PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row t
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
 
 ````
-PT-S7-05b-1  Bookmarks and a saved tab on orivon://extensions open the Extensions view of Integrations
+PT-S7-05b-1  Tabs left on orivon://extensions come back on the Extensions view of Integrations
   Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
-  Check:     A bookmark on orivon://extensions, a bookmark on orivon://extensions/shortcuts, a pinned tab and an ordinary tab left open on the old address by the last session each lead to the Extensions view of orivon://integrations, with the place below the address (the shortcuts tab, one extension's details) kept.
-  Why here:  The end-to-end spec proves the address bar, chrome://extensions, one seeded bookmark and one seeded session tab; whether a profile that has used the old address for a long time (bookmarks in folders, pinned tabs, a bookmark imported from another browser) lands where it should, and reads right to a person, needs a lived-in profile.
-  Setup:     A profile that has used the browser before this change, with the two bookmarks above (one in a folder), a bookmark on orivon://extensions/details?id=<an installed extension's id>, a pinned tab on orivon://extensions and the setting "Continue where you left off" on. `node scripts/run-headless.mjs` only.
-  Steps:     1. Start the browser; read the pinned tab's address and what it shows.
-             2. Click each of the three bookmarks, in the bar and in the bookmark manager.
-             3. Press Back from each landing; read the address bar after each press.
-             4. Open the Extensions view from the main menu, the toolbar menu's manage link and Settings, and read the address bar.
-  Expected:  Step 1: the pinned tab shows the list of extensions inside Integrations, with Extensions selected in the sidebar. Step 2: the first bookmark shows the list, the second the keyboard shortcuts tab, the third the details of that extension with its name as the heading. Step 3: Back leaves the page it came from, and no address bar ever shows orivon://extensions. Step 4: all three land on the same place, orivon://integrations/type/extension.
-  Failure:   An address bar that still reads orivon://extensions means a caller opens the page without reading its address through the moved-pages table (check the call in src/main/shell and the saved tab's reader); a blank tab means the page id was not remapped before the tab was created; the list instead of the shortcuts tab means the part of the address below the name was dropped.
-  Evidence:  Screenshots of the pinned tab and of each landing, with the address bar in view.
+  Check:     A pinned tab and ordinary tabs that the last session left on orivon://extensions, on its shortcuts place and on one extension's details each come back on the Extensions view of orivon://integrations, with the place below the address kept; the main menu, the toolbar menu's manage link and Settings open that view.
+  Why here:  The end-to-end spec proves one typed address and one saved tab; whether a lived-in profile (several windows, pinned tabs, a tab group, tabs with a back list) comes back right, and reads right to a person, needs such a profile. A bookmark or a history entry never holds a page of the shell, so there is nothing of those to move.
+  Setup:     A profile whose session file, written by a build from before this change, holds a pinned tab on orivon://extensions, a tab on orivon://extensions/shortcuts and a tab on orivon://extensions/details?id=<an installed extension's id>, in a window with a tab group, and the setting "Continue where you left off" on. `node scripts/run-headless.mjs` only.
+  Steps:     1. Start the browser; read each tab's title, address and what it shows.
+             2. Press Back and Forward in each of the three tabs.
+             3. Quit and start again; read the three tabs once more.
+             4. Open the Extensions view from the main menu, the toolbar menu's manage link and the Settings row, and read the address bar.
+  Expected:  Step 1: the pinned tab shows the list of extensions inside Integrations with Extensions selected in the sidebar; the second shows the keyboard shortcuts tab; the third shows the details of that extension with its name as the heading; no address bar reads orivon://extensions. Step 2: the buttons leave and return to the page without a blank frame. Step 3: the same three places, the pin and the group kept. Step 4: all three land on orivon://integrations/type/extension.
+  Failure:   An address bar that still reads orivon://extensions means the saved tab was not read through the moved-pages table (check the snapshot reader); a blank tab means the page id was not remapped before the tab was created; the list instead of the shortcuts tab means the part of the address below the name was dropped.
+  Evidence:  Screenshots of the three tabs after step 1 with the address bar in view, and of the Settings row's landing.
   Status:    open
 
 PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions

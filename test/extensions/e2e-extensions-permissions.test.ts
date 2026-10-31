@@ -188,7 +188,7 @@ it('asks, refuses on Escape, grants on Allow, shows it on the details page, take
 
     // The details page lists it, and switching it off takes it back.
     const page = await openDetails(app)
-    expect(await page.locator('#section-optional h2').textContent()).toBe('Extra access you allowed')
+    expect(await page.locator('#section-optional h3').textContent()).toBe('Extra access you allowed')
     expect(await page.locator('#section-optional .grant-row').allTextContents()).toEqual(['Read and change your browsing history'])
     expect(await page.locator('#section-optional .stripped-list li').allTextContents()).toEqual(['Read and change your bookmarks'])
     await page.mouse.move(2, 2)

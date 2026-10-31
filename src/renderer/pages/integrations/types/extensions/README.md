@@ -25,7 +25,7 @@ of the path `extensionsPath` builds in main's `internal-pages.ts`.
 
 ## Design notes
 
-**`orivon://extensions` names this type.** The address bar, a link, a bookmark, a history entry, a saved tab and
+**`orivon://extensions` names this type.** The address bar, a link, a saved tab and
 `chrome://extensions` all read `orivon://extensions/<rest>` as `orivon://integrations/type/extension/<rest>`
 (`MOVED_PAGES` in main's `internal-pages.ts`), and the page itself is only `integrations`.
 

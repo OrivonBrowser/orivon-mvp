@@ -33,8 +33,8 @@ page, not a section of Settings and not a tab of the Extensions page.
   flow, a revocation-list entry, which turns a built-in off at most), and a test drives each.
 - **The Extensions page is the Extensions type of this page.** Its list, an extension's details and the keyboard shortcuts
   are views at `/type/extension`, `/type/extension/details?id=` and `/type/extension/shortcuts`, and `orivon://extensions`
-  and `chrome://extensions` are read as those places (a table of moved pages, applied by the address bar, a link, a saved
-  tab and a bookmark alike). A built-in extension that was uninstalled stays in the list as 'Off.' with a Turn on press,
+  and `chrome://extensions` are read as those places (a table of moved pages, applied by the address bar, a link and a saved
+  tab alike). A built-in extension that was uninstalled stays in the list as 'Off.' with a Turn on press,
   never as a removed row, and a test drives the uninstall, the domain command and the list that follows.
 - **A row Orivon turned off is told in words, with no way back on.** Its health reads 'Turned off by Orivon: <reason>'
   in full strength, it has no switch, Default or Make default, and an installed one shows Remove on the row itself

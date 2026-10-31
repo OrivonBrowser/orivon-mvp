@@ -1,6 +1,7 @@
 // Every way to ask for orivon://extensions lands on the Extensions type of orivon://integrations: the address typed in
-// the bar (with a place below it and with a query), the chrome:// spelling, a bookmark saved on the old address, and a
-// tab saved by a session on it. Each answer is the page itself, the tab's address and the view that was asked for.
+// the bar (with a place below it and with a query), the chrome:// spelling and a tab saved by a session on it. Each answer
+// is the page itself, the tab's address and the view that was asked for. A bookmark or a history entry never holds an
+// orivon:// address (the stores keep web and file addresses only), so those two have nothing to move.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-redirect.test.ts
@@ -64,22 +65,6 @@ it('answers a typed orivon://extensions, below it and with a query, and chrome:/
     const chromeSpelling = await landedOn(app, chrome, '')
     expect(chromeSpelling.address).not.toContain('chrome://')
     expect(await chromeSpelling.page.locator('.ext-tabs [aria-current="page"]').textContent()).toBe('My extensions')
-  } finally {
-    await closeElectron(app)
-  }
-}, TEST_TIMEOUT_MS)
-
-it('opens a bookmark saved on orivon://extensions at the Extensions type', async () => {
-  const bookmarks = JSON.stringify({
-    version: 2,
-    roots: { bar: [{ id: 'extsbookmark', kind: 'url', title: 'My extensions', url: 'orivon://extensions', favicon: null, added: 1 }], other: [], reading: [] }
-  })
-  const { app, chrome } = await launched(async (dir) => { await writeFile(join(dir, 'bookmarks.json'), bookmarks) })
-  try {
-    expect(await waitFor(async () => await chrome.locator('#bookmarks-list .bmitem').count() === 1)).toBe(true)
-    await chrome.click('#bookmarks-list .bmitem >> nth=0')
-    const landed = await landedOn(app, chrome, '')
-    expect(landed.address).not.toContain('orivon://extensions')
   } finally {
     await closeElectron(app)
   }

@@ -6,6 +6,7 @@ import { internalBridge } from '../../../../shared/bridge.js'
 import { h, replaceChildren } from '../../../../shared/dom.js'
 import { closeIcon, keyboardIcon, pencilIcon, puzzleIcon } from '../../../../shared/icons.js'
 import { letterTile } from '../../../../shared/letter-tile.js'
+import { pathFor } from '../router.js'
 import type { ExtensionView, PageContext } from '../types.js'
 import { describeCommand, noticeFor, rowKey } from './shortcuts-model.js'
 import type { CommandRow, ExtensionGroup, Notice, Recorded, ShortcutsReply } from './shortcuts-model.js'
@@ -30,7 +31,7 @@ function caps (keys: readonly string[]): HTMLElement {
   return h('span', { className: 'sc-keys' }, ...keys.map((key) => h('kbd', { textContent: key })))
 }
 
-const here = (): boolean => location.pathname.startsWith('/shortcuts')
+const here = (): boolean => location.pathname.startsWith(pathFor('shortcuts'))
 
 function redraw (): void {
   if (latest !== null && data !== null && here()) draw(latest.root, latest.ctx, data)
