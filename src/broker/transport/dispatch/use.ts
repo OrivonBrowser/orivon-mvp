@@ -72,7 +72,7 @@ function openQuestion (frame: object | null, principal: string): () => void {
  * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
  * An extension is never asked here: it asked for its codes at install, so a code it holds no group of is `null` for it as for a page the person declined.
  */
-async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
   if (plan.unasked && principalKind(origin) !== 'extension') {
     const ask = ctx?.askCodeGrant
@@ -103,7 +103,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
  * The tab that sent it goes with the call, built from the sending WebContents, for the browser's own providers (`partiesOf`), and so does that WebContents' id, which the chain's reads follow to the tab's tunnel choice.
  * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
  */
-async function call (
+export async function call (
   broker: Broker,
   origin: string,
   params: UseCallParams,

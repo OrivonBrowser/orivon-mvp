@@ -1,0 +1,230 @@
+// compat.ethereum over the control channel: the shape checked before anything runs, the handler reached only through main's context,
+// and the handler's reach limited to the sending origin's own question and calls. The wallet's mapping is main's (src/main/wallet/compat-ethereum.ts).
+
+import { describe, expect, it } from 'vitest'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createUseCapability } from '../../capabilities/use.js'
+import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
+import type { CodeGrantAnswer, CodeGrantCaller, UseCall } from '../../use-contracts.js'
+import { handleControlRequest } from '../ipc.js'
+import type { CompatHandler, CompatTools, ControlCtx } from '../control-ctx.js'
+import { dispatchCompat } from '../dispatch/compat.js'
+import type { CompatControlMethod } from '../dispatch/compat.js'
+import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker } from './ipc.test-helpers.js'
+
+function world () {
+  const ledger = new CodeGrantLedger({ now: Date.now })
+  const real = createUseCapability({ ledger, standards: createStandardRegistry(OFFICIAL_MODULES), now: Date.now, canonical: (origin) => origin })
+  return { ledger, real, broker: stubBroker([], { use: real }), transport: fakeTransport(fakePortPair().pair) }
+}
+
+const allow = (code: string, groups: string[]): CodeGrantAnswer => ({ decision: 'remembered', groups: [{ code, groups }] })
+const ethereum = (payload: unknown) => envelope('compat.ethereum', payload, 5_000)
+
+function ctxWith (parts: Partial<ControlCtx> & { handler?: CompatHandler, routed?: (call: UseCall) => unknown } = {}): ControlCtx {
+  const { handler, routed, ...rest } = parts
+  return {
+    requestGrant: undefined,
+    ...rest,
+    ...(handler === undefined ? {} : { compat: { ethereum: handler } }),
+    ...(routed === undefined ? {} : { standards: { useRouter: { hasProvider: () => true, call: async (call: UseCall) => routed(call) } } })
+  }
+}
+
+describe('compat.ethereum shape', () => {
+  it('refuses a payload that is not { method, params? } before any handler runs', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
+    const bad: unknown[] = [undefined, null, 'eth_chainId', ['eth_chainId'], {}, { method: '' }, { method: 7 }, { method: 'x'.repeat(65) }, { method: 'eth_chainId', params: 'a' }, { method: 'eth_chainId', params: null },
+      { method: 'eth_chainId', origin: 'https://evil.example' }, { method: 'eth_chainId', params: { a: () => 1 } }, { method: 'eth_chainId', params: ['x'.repeat(300_000)] }]
+    for (const payload of bad) {
+      expect(await handleControlRequest(w.broker, frameFor(APP), ethereum(payload), w.transport, undefined, ctx), JSON.stringify(payload)?.slice(0, 60)).toMatchObject({ ok: false, code: 'invalid' })
+    }
+    expect(ran).toBe(0)
+  })
+
+  it('answers unavailable when main has installed no Ethereum provider', async () => {
+    const w = world()
+    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctxWith())).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, undefined)).toMatchObject({ ok: false, code: 'unavailable' })
+  })
+
+  it('refuses a frame with no authenticated origin, and a document not attributed to its origin, before the handler', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
+    expect(await handleControlRequest(w.broker, NO_FRAME, ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'denied' })
+    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx, undefined, () => false)).toMatchObject({ ok: false, code: 'denied' })
+    expect(ran).toBe(0)
+  })
+
+  it('is not reachable as an extension\'s own page: only the use.* calls take that principal', async () => {
+    const w = world()
+    let ran = 0
+    const ctx = ctxWith({ handler: async () => { ran += 1; return { ok: true, result: null } } })
+    const response = await handleControlRequest(w.broker, NO_FRAME, ethereum({ method: 'eth_chainId' }), w.transport, undefined, ctx, undefined, undefined, undefined, () => true)
+    expect(response).toMatchObject({ ok: false, code: 'denied' })
+    expect(ran).toBe(0)
+  })
+})
+
+describe('the handler\'s reach', () => {
+  it('is handed the origin of the sending frame and answers its reply as the result', async () => {
+    const w = world()
+    const seen: Array<{ origin: string, request: unknown }> = []
+    const ctx = ctxWith({ handler: async (origin, request) => { seen.push({ origin, request }); return { ok: true, result: '0x1' } } })
+
+    const response = await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'eth_chainId', params: [] }), w.transport, undefined, ctx)
+
+    expect(response).toEqual({ id: 'req-1', ok: true, result: { ok: true, result: '0x1' } })
+    expect(seen).toEqual([{ origin: OTHER, request: { method: 'eth_chainId', params: [] } }])
+  })
+
+  it('answers an error reply of the shim as a result too, so its code reaches the page', async () => {
+    const w = world()
+    const ctx = ctxWith({ handler: async () => ({ ok: false, code: 4001, message: 'User rejected the request.' }) })
+    expect(await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)).toMatchObject({ ok: true, result: { ok: false, code: 4001 } })
+  })
+
+  it('reads what the origin holds from the ledger, exactly as asked', async () => {
+    const w = world()
+    w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses']))
+    const held: boolean[] = []
+    const ctx = ctxWith({ handler: async (_origin, _request, tools) => { held.push(tools.holds('ETH_0_1', 'addresses'), tools.holds('ETH_0_1', 'sign'), tools.holds('ETH_NET_0_1', 'read')); return { ok: true, result: null } } })
+
+    await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    expect(held).toEqual([true, false, false])
+
+    held.length = 0
+    await handleControlRequest(w.broker, frameFor(OTHER), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    expect(held).toEqual([false, false, false])
+  })
+
+  it('asks the ordinary code-grant question for the groups named, drawn for the sending origin, and records the answer', async () => {
+    const w = world()
+    const plans: Array<{ origin: string, codes: string[], groups: Record<string, string[]> }> = []
+    const ctx = ctxWith({
+      askCodeGrant: async (origin, plan) => {
+        plans.push({ origin, codes: plan.codes.map((row) => row.code), groups: Object.fromEntries(plan.codes.map((row) => [row.code, row.groups.map((group) => group.id)])) })
+        return allow('ETH_0_1', ['addresses'])
+      },
+      handler: async (_origin, _request, tools) => {
+        await tools.ask(['ETH_0_1', 'ETH_NET_0_1_READONLY'], ['addresses', 'read'])
+        return { ok: true, result: [tools.holds('ETH_0_1', 'addresses'), tools.holds('ETH_NET_0_1_READONLY', 'read')] }
+      }
+    })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)
+
+    expect(plans).toEqual([{ origin: APP, codes: ['ETH_0_1', 'ETH_NET_0_1_READONLY'], groups: { ETH_0_1: ['addresses'], ETH_NET_0_1_READONLY: ['read'] } }])
+    expect(response).toMatchObject({ ok: true, result: { ok: true, result: [true, false] } })
+  })
+
+  it('lets a Not now through as the denial `use.request` gives, and asks nothing more of the visit', async () => {
+    const w = world()
+    let asked = 0
+    const ctx = ctxWith({
+      askCodeGrant: async () => { asked += 1; return { decision: 'not-now', groups: [] } },
+      handler: async (_origin, _request, tools) => {
+        const first = await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code)
+        const second = await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code)
+        return { ok: true, result: [first, second, tools.holds('ETH_0_1', 'addresses')] }
+      }
+    })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'eth_requestAccounts' }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ result: { result: ['denied', 'answered', false] } })
+    expect(asked).toBe(1)
+  })
+
+  it('refuses a second question while the page\'s first is open, as use.request does', async () => {
+    const w = world()
+    let release: (answer: CodeGrantAnswer) => void = () => {}
+    const open = new Promise<CodeGrantAnswer>((resolve) => { release = resolve })
+    const outcomes: string[] = []
+    const ctx = ctxWith({
+      askCodeGrant: async () => await open,
+      handler: async (_origin, _request, tools) => {
+        const first = tools.ask(['ETH_0_1'], ['addresses'])
+        await new Promise((resolve) => { setTimeout(resolve, 0) })
+        outcomes.push(await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code))
+        release(allow('ETH_0_1', ['addresses']))
+        await first
+        return { ok: true, result: null }
+      }
+    })
+    const frame = frameFor(APP)
+
+    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+
+    expect(outcomes).toEqual(['limit'])
+  })
+
+  it('calls a function of a granted code as the origin and refuses one it was not granted, without reaching the router', async () => {
+    const w = world()
+    w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses']))
+    const routed: UseCall[] = []
+    const ctx = ctxWith({
+      routed: (call) => { routed.push(call); return ['0x9858EfFD232B4033E47d90003D41EC34EcaEda94'] },
+      handler: async (_origin, _request, tools) => {
+        const granted = await tools.call('ETH_0_1', 'getAddresses', [])
+        const refused = await tools.call('ETH_0_1', 'signMessage', [new Uint8Array([1])]).then(() => 'answered', (error: { code: string }) => error.code)
+        return { ok: true, result: [granted, refused] }
+      }
+    })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ result: { result: [['0x9858EfFD232B4033E47d90003D41EC34EcaEda94'], 'denied'] } })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({ caller: APP, code: 'ETH_0_1', fn: 'getAddresses', depth: 1 })
+  })
+
+  it('revokes a group of the origin\'s own rows and no one else\'s', async () => {
+    const w = world()
+    w.real.grant(APP, w.real.plan(APP, ['ETH_0_1']), allow('ETH_0_1', ['addresses', 'sign']))
+    w.real.grant(OTHER, w.real.plan(OTHER, ['ETH_0_1']), allow('ETH_0_1', ['addresses']))
+    const ctx = ctxWith({ handler: async (_origin, _request, tools) => ({ ok: true, result: [tools.revoke('ETH_0_1', 'sign'), tools.revoke('ETH_0_1', 'sign')] }) })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), ethereum({ method: 'x' }), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ result: { result: [true, false] } })
+    expect(w.real.granted(APP).map((grant) => grant.group)).toEqual(['addresses'])
+    expect(w.real.granted(OTHER).map((grant) => grant.group)).toEqual(['addresses'])
+  })
+
+  it('tells the handler when the page stops waiting, through the signal of the request\'s own budget', async () => {
+    const w = world()
+    let signal: AbortSignal | undefined
+    const ctx = ctxWith({ handler: async (_origin, _request, tools: CompatTools) => { signal = tools.abandoned; return await new Promise<never>(() => {}) } })
+
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, ctx)
+
+    expect(response).toMatchObject({ ok: false, code: 'timeout' })
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('names the caller as the tab, from the sending WebContents', async () => {
+    const w = world()
+    const frame = frameFor(APP)
+    let caller: CodeGrantCaller | undefined
+    const ctx = ctxWith({ handler: async (_origin, _request, tools) => { caller = tools.caller; return { ok: true, result: null } } })
+
+    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+
+    expect(caller?.id).toBe(frame.sender)
+    expect(caller?.stillOn(APP)).toBe(true)
+    expect(caller?.stillOn(OTHER)).toBe(false)
+  })
+})
+
+describe('dispatchCompat fails closed on an unrouted method', () => {
+  it('throws internal rather than resolving undefined', async () => {
+    const w = world()
+    await expect(dispatchCompat(w.broker, APP, 'nonexistent.method' as unknown as CompatControlMethod, {}, undefined, frameFor(APP), new AbortController().signal))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+})
