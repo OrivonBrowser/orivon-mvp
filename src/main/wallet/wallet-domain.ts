@@ -1,0 +1,297 @@
+// What the wallet page may ask of the accounts of this profile: the list, a new account, an imported phrase, showing a
+// phrase and copying it, marking an account backed up, renaming it, removing it. A request is data from a document, so
+// every field is checked, and the page is trusted with none of the decisions: showing a phrase asks the person from
+// here and answers words only after the press; a copy takes the account alone and re-reads the words here; a new
+// account's words are made here and saved here. Pure over the services it is handed; ./wallet-domain-runner.ts builds
+// them from Electron. README.md's Design notes say why each rule below holds.
+import { randomUUID } from 'node:crypto'
+import { newPhrase } from '../../wallet/keys/mnemonic.js'
+import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import type { SecretClipboard } from '../passwords/secret-clipboard.js'
+import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import type { Served } from './account-connections.js'
+import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreRefusal, RemoveOutcome } from './keystore.js'
+
+/** How long a shown phrase stays copyable and on the page. */
+export const REVEAL_WINDOW_MS = 60_000
+/** How long a copied phrase stays on the clipboard: shorter than a password, because it is worth more. */
+export const PHRASE_CLEAR_MS = 30_000
+const MAX_ID = 64
+const SHOWN = 1
+
+export interface VaultCard {
+  readonly id: string
+  readonly name: string
+}
+
+export interface WalletHost {
+  readonly keystore: Pick<Keystore, 'open' | 'list' | 'hasKeyring' | 'importPhrase' | 'phraseOf' | 'rename' | 'markBackedUp' | 'remove'>
+  /** This process is a private window's. */
+  readonly privateSession: boolean
+  /** In a private window: whether the person allowed the built-in Account there. */
+  readonly allowedInPrivate: () => boolean
+  /** The saved-passwords Account, a card with no phrase, when the registry holds it. */
+  readonly vault: () => VaultCard | undefined
+  readonly clipboard: Pick<SecretClipboard, 'copy'>
+  /** Asks the person on the tab the page is in; a way out of the question answers with its cancel button. */
+  readonly ask: (caller: InternalCaller, spec: QuestionSpec) => Promise<QuestionResult>
+  /** The sites that get their address from an account, found while the account still exists. */
+  readonly serving: (accountId: string) => Promise<readonly Served[]>
+  /** Ends the grants and drops the choices of those sites. */
+  readonly forget: (served: readonly Served[]) => void
+  readonly now?: () => number
+  readonly newId?: () => string
+  readonly newPhrase?: () => string
+}
+
+/** What the page draws of one account: never a seal and never a word. */
+export interface AccountRow {
+  readonly id: string
+  readonly kind: 'phrase' | 'vault'
+  readonly name: string
+  readonly type: string
+  readonly createdAt: number
+  readonly backedUp: boolean
+  readonly locked: boolean
+  /** False for an account that lasts until Orivon closes. */
+  readonly persisted: boolean
+}
+
+export type WalletRefusal =
+  | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'not-saved' | 'unreadable-file' | 'failed'
+type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
+
+interface Request {
+  readonly type?: unknown
+  readonly id?: unknown
+  readonly label?: unknown
+  readonly words?: unknown
+  readonly createId?: unknown
+}
+
+interface Reveal {
+  readonly accountId: string
+  readonly until: number
+}
+
+interface Pending {
+  readonly createId: string
+  readonly phrase: string
+}
+
+const TYPE_WORDS = 'Recovery phrase on this computer'
+const refuse = (reason: WalletRefusal): Refusal => ({ ok: false, reason })
+const validId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID
+
+const KEYSTORE_REFUSALS: Readonly<Record<KeystoreRefusal, WalletRefusal>> = {
+  'private-session': 'private', 'no-keyring': 'not-saved', 'unreadable-file': 'unreadable-file', 'too-many': 'too-many',
+  'invalid-phrase': 'invalid-phrase', 'invalid-label': 'invalid-label', 'not-saved': 'not-saved', 'unknown-account': 'unknown-account'
+}
+const fromKeystore = (reason: KeystoreRefusal): Refusal => refuse(KEYSTORE_REFUSALS[reason])
+
+const shortName = (name: string): string => name.length > 40 ? `${name.slice(0, 39)}…` : name
+
+function showQuestion (name: string): QuestionSpec {
+  return {
+    kind: 'consent',
+    title: `Show the recovery phrase of ${shortName(name)}?`,
+    message: 'Anyone who sees these words can take everything this account holds. Make sure nobody is watching your screen.',
+    warning: true,
+    buttons: ['Cancel', 'Show phrase (press twice)'],
+    cancelId: 0,
+    guarded: [SHOWN],
+    doublePress: [SHOWN],
+    focus: 'dialog'
+  }
+}
+
+function removeQuestion (name: string, backedUp: boolean): QuestionSpec {
+  return {
+    kind: 'confirm',
+    title: `Remove ${shortName(name)} from this browser?`,
+    message: 'Sites connected to it are disconnected. Without its recovery phrase, what it holds is lost.',
+    warning: true,
+    buttons: ['Cancel', backedUp ? 'Remove account' : 'Remove account (press twice)'],
+    cancelId: 0,
+    guarded: [SHOWN],
+    ...(backedUp ? {} : { doublePress: [SHOWN] }),
+    focus: 'dialog'
+  }
+}
+
+const pressed = (answer: QuestionResult): boolean => answer.clicked === true && answer.response === SHOWN
+
+export function walletDomain (host: WalletHost): InternalDomain {
+  const { keystore } = host
+  const now = host.now ?? Date.now
+  const reveals = new WeakMap<object, Reveal>()
+  const pending = new WeakMap<object, Pending>()
+  const asking = new WeakSet<object>()
+
+  const available = (): boolean => !host.privateSession || host.allowedInPrivate()
+
+  const row = (account: KeystoreAccountInfo): AccountRow => ({
+    id: account.id, kind: 'phrase', name: account.label, type: TYPE_WORDS, createdAt: account.createdAt,
+    backedUp: account.backedUp, locked: account.locked, persisted: account.persisted
+  })
+
+  async function list (): Promise<{ readonly accounts: readonly AccountRow[] }> {
+    if (!available()) return { accounts: [] }
+    await keystore.open()
+    const rows = keystore.list().map(row)
+    const vault = host.privateSession ? undefined : host.vault()
+    return { accounts: vault === undefined ? rows : [...rows, { id: vault.id, kind: 'vault', name: vault.name, type: 'Saved passwords', createdAt: 0, backedUp: true, locked: false, persisted: true }] }
+  }
+
+  /** The account a request names, when it is a recovery-phrase account of the keystore; otherwise the reason it is not. */
+  async function phraseAccount (id: unknown): Promise<KeystoreAccountInfo | Refusal> {
+    if (!validId(id)) return refuse('unknown-account')
+    if (id === host.vault()?.id) return refuse('no-phrase')
+    await keystore.open()
+    return keystore.list().find((account) => account.id === id) ?? refuse('unknown-account')
+  }
+
+  const isRefusal = (found: KeystoreAccountInfo | Refusal): found is Refusal => 'ok' in found
+
+  function openReveal (caller: InternalCaller, id: string): boolean {
+    const shown = reveals.get(caller.contents)
+    return shown?.accountId === id && now() < shown.until
+  }
+
+  /** Asks on the tab the page is in; one question at a time on a tab. */
+  async function ask (caller: InternalCaller, spec: QuestionSpec): Promise<QuestionResult | Refusal> {
+    if (asking.has(caller.contents)) return refuse('busy')
+    asking.add(caller.contents)
+    try {
+      return await host.ask(caller, spec)
+    } finally {
+      asking.delete(caller.contents)
+    }
+  }
+
+  async function reveal (id: unknown, caller: InternalCaller): Promise<unknown> {
+    const account = await phraseAccount(id)
+    if (isRefusal(account)) return account
+    const answer = await ask(caller, showQuestion(account.label))
+    if ('ok' in answer) return answer
+    if (!pressed(answer)) return refuse('cancelled')
+    const phrase = await keystore.phraseOf(account.id)
+    if (!phrase.ok) return refuse(phrase.reason === 'locked' ? 'locked' : phrase.reason === 'private-session' ? 'private' : 'unknown-account')
+    reveals.set(caller.contents, { accountId: account.id, until: now() + REVEAL_WINDOW_MS })
+    return { ok: true, words: phrase.phrase.split(' '), hideMs: REVEAL_WINDOW_MS }
+  }
+
+  async function copy (id: unknown, caller: InternalCaller): Promise<unknown> {
+    const account = await phraseAccount(id)
+    if (isRefusal(account) && account.reason === 'no-phrase') return account
+    if (!validId(id) || !openReveal(caller, id)) return refuse('no-reveal')
+    // Read again here: the clipboard gets what the keystore holds, never what the page held or sent.
+    const phrase = await keystore.phraseOf(id)
+    if (!phrase.ok) return refuse(phrase.reason === 'locked' ? 'locked' : 'unknown-account')
+    return await host.clipboard.copy(phrase.phrase) ? { ok: true } : refuse('failed')
+  }
+
+  async function markBackedUp (id: unknown, caller: InternalCaller): Promise<unknown> {
+    const account = await phraseAccount(id)
+    if (isRefusal(account)) return account
+    if (!openReveal(caller, account.id)) return refuse('no-reveal')
+    const marked = await keystore.markBackedUp(account.id)
+    return marked.ok ? { ok: true } : fromKeystore(marked.reason)
+  }
+
+  const labelOr = (label: unknown): string => typeof label === 'string' && label.trim() !== '' ? label : `Account ${String(keystore.list().length + 1)}`
+
+  const saved = (made: CreateResult): unknown => made.ok ? { ok: true, id: made.account.id, persisted: made.account.persisted } : fromKeystore(made.reason)
+
+  function createStart (caller: InternalCaller): unknown {
+    const createId = (host.newId ?? randomUUID)()
+    const phrase = (host.newPhrase ?? newPhrase)()
+    pending.set(caller.contents, { createId, phrase })
+    return { ok: true, createId, words: phrase.split(' ') }
+  }
+
+  async function createConfirm (request: Request, caller: InternalCaller): Promise<unknown> {
+    const held = pending.get(caller.contents)
+    if (held === undefined || request.createId !== held.createId) return refuse('unknown-create')
+    await keystore.open()
+    // The words are the ones made here; the request holds none to swap in.
+    const made = await keystore.importPhrase({ phrase: held.phrase, label: labelOr(request.label), backedUp: true })
+    if (made.ok || made.reason !== 'invalid-label') pending.delete(caller.contents)
+    return saved(made)
+  }
+
+  async function importPhrase (request: Request): Promise<unknown> {
+    if (typeof request.words !== 'string') return refuse('invalid-phrase')
+    return saved(await keystore.importPhrase({ phrase: request.words, label: labelOr(request.label), backedUp: true }))
+  }
+
+  async function rename (request: Request): Promise<unknown> {
+    const account = await phraseAccount(request.id)
+    if (isRefusal(account)) return account
+    if (typeof request.label !== 'string') return refuse('invalid-label')
+    const renamed = await keystore.rename(account.id, request.label)
+    return renamed.ok ? { ok: true } : fromKeystore(renamed.reason)
+  }
+
+  async function remove (id: unknown, caller: InternalCaller): Promise<unknown> {
+    const account = await phraseAccount(id)
+    if (isRefusal(account)) return account
+    const answer = await ask(caller, removeQuestion(account.label, account.backedUp))
+    if ('ok' in answer) return answer
+    if (!pressed(answer)) return refuse('cancelled')
+    // Found before the account goes: afterwards nothing says which sites it answered for.
+    const served = await host.serving(account.id)
+    const removed: RemoveOutcome = await keystore.remove(account.id)
+    if (!removed.ok) return fromKeystore(removed.reason)
+    host.forget(served)
+    reveals.delete(caller.contents)
+    return { ok: true }
+  }
+
+  async function run (request: Request, caller: InternalCaller): Promise<unknown> {
+    switch (request.type) {
+      case 'context':
+        return { isPrivate: host.privateSession, available: available(), keyring: await keystore.hasKeyring() }
+      case 'list':
+        return await list()
+      case 'hide':
+        reveals.delete(caller.contents)
+        return { ok: true }
+      case 'createCancel':
+        pending.delete(caller.contents)
+        return { ok: true }
+      default:
+    }
+    // Every change is refused in a private window, before anything is asked or read.
+    if (host.privateSession) return typeof request.type === 'string' && CHANGES.has(request.type) ? refuse('private') : undefined
+    switch (request.type) {
+      case 'reveal': return await reveal(request.id, caller)
+      case 'copy': return await copy(request.id, caller)
+      case 'backedUp': return await markBackedUp(request.id, caller)
+      case 'createStart': return createStart(caller)
+      case 'createConfirm': return await createConfirm(request, caller)
+      case 'import': return await importPhrase(request)
+      case 'rename': return await rename(request)
+      case 'remove': return await remove(request.id, caller)
+      default: return undefined
+    }
+  }
+
+  return {
+    pages: ['wallet'],
+    handle: async (command, caller) => {
+      const request = (typeof command === 'object' && command !== null && !Array.isArray(command) ? command : {}) as Request
+      try {
+        return await run(request, caller)
+      } catch {
+        // Nothing of the failure is logged or sent: a phrase may be in what threw.
+        console.warn(`[wallet] a request from the wallet page failed: ${typeof request.type === 'string' && (CHANGES.has(request.type) || READS.has(request.type)) ? request.type : 'unknown'}`)
+        return refuse('failed')
+      }
+    }
+  }
+}
+
+const CHANGES: ReadonlySet<string> = new Set(['reveal', 'copy', 'backedUp', 'createStart', 'createConfirm', 'import', 'rename', 'remove'])
+const READS: ReadonlySet<string> = new Set(['context', 'list', 'hide', 'createCancel'])
