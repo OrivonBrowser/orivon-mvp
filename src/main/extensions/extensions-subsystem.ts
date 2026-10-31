@@ -14,7 +14,7 @@ import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { seedBundledExtensions } from './seed-bundled.js'
+import { restoreBundledExtension, seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { createExtensionInstallPrompt } from './extension-install-prompt.js'
@@ -66,6 +66,8 @@ export interface ExtensionsApi {
   /** Installs an update a check held back for consent (registry.ts's
    * `ExtensionUpdater.pendingUpdate`), prompting first. */
   readonly updateFromStore: (id: string) => Promise<InstallOutcome>
+  /** Installs again the extension the build ships with this id, which the person removed, from the copy a new profile gets and with no question. */
+  readonly restoreBundled: (id: string) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -210,6 +212,7 @@ export const extensionsSubsystem: Subsystem = {
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
       updateFromStore: store.updateFromStore,
+      restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,
       applyManifest: manifests.applyManifest
