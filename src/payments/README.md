@@ -4,10 +4,10 @@
 route), the two halves of a facilitator (`facilitator.ts`: `quote` for ranking and every render of the sheet, `prepare` for the
 moment after Pay), the check on every answer a quoter gives (`check-quote.ts`), the composition of legs into routes
 (`compose.ts`), the weakest-leg score (`weakest-leg.ts`), the rules a person sets per payment type (`rules.ts`), the ranking
-(`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`) and the clients of the services a facilitator's
+(`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`), how an asset of the direct transfer is spelled and read (`assets.ts`), the fee bounds (`fees.ts`) and the clients of the services a facilitator's
 network node asks (`clients/`: `thornode.ts`, the THORNode API of THORChain, and `boltz.ts`, the Boltz API for swaps to Lightning, both
 over the size cap and time limit of `bounded-fetch.ts`), the Boltz facilitator (`facilitators/`: `boltz.ts` and `boltz-tree.ts`, which rebuilds a
-swap's scripts and address from the browser's own keys) and the BOLT 11 invoice reader (`lightning/`). The design is in
+swap's scripts and address from the browser's own keys; `direct-transfer.ts`, the same coin or pinned token from the person to the payee with nothing between) and the BOLT 11 invoice reader (`lightning/`). The design is in
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
 **What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
@@ -30,13 +30,18 @@ to be rounded, is zero or does not fit; nothing passes through `Number` or `pars
 supported assets, so the same ask makes the same requests whatever the person holds. Holdings are read only after the quotes have
 returned. An address, a refund key or an invoice never goes into a quote; they go to `prepare`, which main calls after Pay.
 
+**A facilitator may say which pairs it serves.** `serves(from, to)` is a pure read of what the facilitator supports, checked before a quote call is
+counted, so the set of requests is the same whatever the person holds. The direct transfer serves exactly one asset to itself: a coin or a pinned token,
+and a test network's asset only while test networks are on. An ask is read for at most eight accepts (`MAX_ACCEPTS`); the rest are refused as `too-many`,
+and an accept that repeats an asset is refused as `duplicate`.
+
 **The browser checks every answer.** `check-quote.ts` drops a leg whose pair differs from the request, whose output is below the
 amount asked, that has expired, or whose mechanism the quoter did not declare. The provider of a leg is the quoter's origin, never
 a field of the answer. The work is bounded before any call: a fixed number of quote calls per ask, and a few legs kept per answer.
 
 **Rules are an allow list and a deny list, and the funds that leave pick them.** A route is judged by the rules of the payment type
 of its first leg's source, never of the accept, so a page cannot choose which rules apply by listing a different accept.
-`ignoreOnce` is a parameter of one call and is never part of the stored rules.
+A rule that cannot be evaluated breaks the route: evaluation fails closed. `ignoreOnce` is a parameter of one call and is never part of the stored rules.
 
 **The ranking is a total order.** `not-rated` is a value of its own in the comparator, a NaN or a missing number is read as the
 worst value, and ties end on the route id, so the same routes in any input order rank the same.
@@ -53,3 +58,9 @@ both leaves of the tree from the browser's own payment hash, refund key and the 
 byte, and computes the address as a Taproot output whose internal key is the MuSig2 aggregate of Boltz's key and the person's, in that
 order, so an address Boltz could spend by key path is refused. The lockup amount and the refund height are then bounded by what the
 quote showed, and the whole swap is kept before the target is returned.
+
+**The direct transfer names an asset by its symbol, and a token only by the pinned table.** `assets.ts` spells mainnet's `ETH` and `USDC` as themselves and
+a test network's as `USDC@sepolia`, so the same symbol on two networks is two assets. `readDirectAsset` finds a token by symbol and chain in
+`src/wallet/eth/tokens.ts` and takes the contract and the decimals from there: a contract address, a lower-case symbol or an unpinned token is no asset, and
+no `symbol()` or `decimals()` is ever read from a chain. `fees.ts` holds the bounds above which no route is offered (500 sat/vB, a `maxFeePerGas` of 500 gwei;
+*provisional*, a season of real fees would settle them), so a node that answers an absurd rate is a node with no route and never a payment at that rate.

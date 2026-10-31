@@ -33,7 +33,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
-| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm |
+| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door and that names the tab it serves; the sheet then names the site that is paid |
 | `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead |
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
@@ -57,7 +57,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |
 | `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
-| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network |
+| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network; with `tokens` set it also reads each pinned token of the network in one batched call to Multicall3, for a payment's holdings |
 | `balances-source.ts` | `balancesOverStandards`: wires the reader to the router, the built-in light client's proven read, the connection levels and the call tracker |
 | `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service and the reader the popover reads once the wallet has started |
 | `wallet-addresses.ts` | `createDeriver`, `codesServedBy`: the address an Account's key has at an index of a code, spelled by the code's Crypto |

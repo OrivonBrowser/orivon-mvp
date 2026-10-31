@@ -240,7 +240,7 @@ export async function forgetNodeData (): Promise<void> {
 /** Whether this run was started with the light client forced off from outside (`ORIVON_ETH_LIGHT_CLIENT=off`): no setting changes that. */
 export const lightClientForcedOff = (): boolean => process.env['ORIVON_ETH_LIGHT_CLIENT'] === 'off'
 
-const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
+export const lightClientSwitchedOff = (): boolean => lightClientForcedOff() || !enabledByPerson()
 
 function changed (): void { for (const listener of listeners) listener() }
 

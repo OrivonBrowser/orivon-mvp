@@ -351,7 +351,7 @@ describe('core-answered and browser-only', () => {
   it('refuses a browser-only function to every caller of call, even one named like an internal principal', async () => {
     const only = provider('only', () => true, { codes: [NAMES] })
     const { router } = build(table({ [NAMES]: [only] }))
-    for (const caller of [SITE, integrationPrincipal('https://node.example', 'main') ?? '', BROWSER, 'internal:verifier', 'internal:wallet']) {
+    for (const caller of [SITE, integrationPrincipal('https://node.example', 'main') ?? '', BROWSER, 'internal:verifier', 'internal:wallet', 'internal:payments']) {
       expect(await code(router.call(useCall(NAMES, 'reorder', [['a']], caller), never))).toBe('denied')
     }
     expect(only.calls).toHaveLength(0)
@@ -514,7 +514,7 @@ describe('who a handed context serves', () => {
     const outer = provider('outer', () => 1)
     const { router } = build(table({ [NET]: [outer, inner] }))
     await router.callInternal(BROWSER, NET, 'getBlockHeight', [], { provider: 'inner' })
-    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).toEqual({ caller: BROWSER })
+    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).toEqual({ caller: BROWSER, internal: true })
   })
 })
 

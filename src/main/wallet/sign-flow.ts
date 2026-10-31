@@ -3,6 +3,7 @@
 // let the Account use the key and write that it did. The facts and the rating are read from the bytes the Account will
 // hash and from nothing a Crypto or a page said. Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
@@ -101,7 +102,7 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })
   const record = (outcome: SigningLogEntry['outcome']): void => {
-    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal === PAYMENTS_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
   }
   try {
     const answer = await sheet.answer
