@@ -66,6 +66,7 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
 function actions (overrides: Partial<ShellActions> = {}): ShellActions {
   return {
     openNetworks: vi.fn(),
+    openWallet: vi.fn(),
     openSiteInfo: vi.fn(),
     runCommand: vi.fn(),
     openMenu: vi.fn(),
@@ -192,6 +193,18 @@ describe('registerShellIpc -- openNetworks', () => {
     await dispatch({ type: 'openNetworks', anchor: { x: 900, y: 44, width: 32, height: 32 } }, OTHER_FRAME)
 
     expect(openNetworks).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerShellIpc -- openWallet', () => {
+  it('toggles the wallet popover, passing the button\'s anchor, and only for the chrome view', async () => {
+    const openWallet = vi.fn()
+    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, fakeSiteInfo(), actions({ openWallet }))
+    const anchor = { x: 860, y: 44, width: 32, height: 32 }
+    await dispatch({ type: 'openWallet', anchor })
+    expect(openWallet).toHaveBeenCalledExactlyOnceWith(anchor)
+    await dispatch({ type: 'openWallet', anchor }, OTHER_FRAME)
+    expect(openWallet).toHaveBeenCalledTimes(1)
   })
 })
 

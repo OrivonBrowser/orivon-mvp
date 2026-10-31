@@ -70,6 +70,7 @@ import { tasksDomain } from '../info/tasks-domain.js'
 import { endProcess, focusTab, listTasks } from '../info/tasks-runner.js'
 import type { TasksEnv } from '../info/tasks-runner.js'
 import { passwordsDomainFor } from '../passwords/passwords-runner.js'
+import { walletDomainFor, watchWallet } from '../wallet/wallet-domain-runner.js'
 import { privacyDomain } from '../privacy/privacy-domain.js'
 import { readerDomain } from '../reader/reader-domain.js'
 import { readerArticles } from '../reader/reader-store.js'
@@ -264,6 +265,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
+    wallet: walletDomainFor(ctx),
     extensions: extensionsDomain({
       extensions,
       prefs: extensions.prefs,
@@ -348,6 +350,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   integrations.grants.onChange(integrationsChanged)
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
+  watchWallet(services, ctx)
   // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)

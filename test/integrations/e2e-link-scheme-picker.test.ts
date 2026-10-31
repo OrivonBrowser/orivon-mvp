@@ -20,15 +20,15 @@ import { openWeb3site } from '../support/web3sites-support.js'
 
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
-const BITCOIN = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop'
-const BITCOIN_AGAIN = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.002&label=Shop'
+const NOSTR = 'nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
+const NOSTR_AGAIN = 'nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6'
 const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`
 const NAMES = ['Alpha wallet', 'Beta wallet', 'Gamma wallet'] as const
 const SYSTEM = 'Your system\'s app'
 
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
 const APP_PAGE = '<!doctype html><title>wallet</title><body>wallet<script src="/app.js"></script></body>'
-const SITE_PAGE = `<!doctype html><title>links</title><body><a id="btc" href="${BITCOIN}">pay</a><a id="again" href="${BITCOIN_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a></body>`
+const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a></body>`
 
 let wallets: AppServer[]
 let site: AppServer
@@ -76,24 +76,24 @@ async function backToSite (chrome: Page, siteView: Page, siteTab: string | undef
 }
 
 it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-question] a link three apps can take is a list with the system\'s app selected; Always makes the app picked the default; Settings takes it back', async () => {
-  const { app, chrome, launched } = await launchWith(wallets.map((server, index) => ({ server, name: NAMES[index] ?? '', scheme: 'bitcoin' })))
+  const { app, chrome, launched } = await launchWith(wallets.map((server, index) => ({ server, name: NAMES[index] ?? '', scheme: 'nostr' })))
   try {
     await runPhase('a list of three apps', async (check) => {
       const siteView = await visit(app, chrome, `${site.origin}/`)
       const siteTab = (await tabIds(chrome))[0]
 
-      await siteView.click('#btc')
+      await siteView.click('#first')
       const panel = await waitQuestion(app)
       await panel.waitForSelector('.q:not(.arming)')
       const said = await readQuestion(panel)
       const details = await panel.locator('.q-option-detail').allTextContents()
-      check('[app:scheme-link-three-handlers-pick-one] the question is headed with the scheme and shows the whole link', said.title === 'Open bitcoin: link with' && said.message.includes(BITCOIN), JSON.stringify(said))
+      check('[app:scheme-link-three-handlers-pick-one] the question is headed with the scheme and shows the whole link', said.title === 'Open nostr: link with' && said.message.includes(NOSTR), JSON.stringify(said))
       check('[app:scheme-link-three-handlers-pick-one] the three apps are listed by name, then the system\'s app, which is selected', said.options.join('|') === [...NAMES, SYSTEM].join('|') && said.picked === SYSTEM, JSON.stringify(said))
       check('[app:scheme-link-three-handlers-pick-one] each app\'s address is beneath its name', wallets.every((server, index) => details[index] === `http://${hostOf(server)}`), JSON.stringify(details))
-      check('[app:scheme-link-three-handlers-pick-one] the buttons are Cancel and Open, with the box for Always', said.buttons.join('|') === 'Cancel|Open' && /bitcoin: links/.test(await panel.locator('.q-check').innerText()), JSON.stringify(said))
+      check('[app:scheme-link-three-handlers-pick-one] the buttons are Cancel and Open, with the box for Always', said.buttons.join('|') === 'Cancel|Open' && /nostr: links/.test(await panel.locator('.q-check').innerText()), JSON.stringify(said))
 
       await answerQuestion(app, 'Open')
-      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the link to the system and to no app', await waitFor(() => launched().includes(BITCOIN)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
+      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
 
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#again')
@@ -106,21 +106,21 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       const beta = wallets[1] as AppServer
       check('[app:scheme-link-three-handlers-pick-one] Open sends the link to the app picked, and to no other', await waitFor(() => viewOf(app, chrome, beta) !== undefined)
         && await waitFor(async () => (await linksOf(viewOf(app, chrome, beta) as Page)).length === 1)
-        && (await linksOf(viewOf(app, chrome, beta) as Page))[0] === BITCOIN_AGAIN
+        && (await linksOf(viewOf(app, chrome, beta) as Page))[0] === NOSTR_AGAIN
         && viewOf(app, chrome, wallets[0] as AppServer) === undefined && viewOf(app, chrome, wallets[2] as AppServer) === undefined)
 
       await backToSite(chrome, siteView, siteTab)
-      await siteView.click('#btc')
+      await siteView.click('#first')
       const betaView = viewOf(app, chrome, beta) as Page
-      check('[app:scheme-link-always-skips-the-question] after Always the next link goes to that app with no question', await waitFor(async () => (await linksOf(betaView)).length === 2) && (await linksOf(betaView))[1] === BITCOIN && await questionGone(app))
+      check('[app:scheme-link-always-skips-the-question] after Always the next link goes to that app with no question', await waitFor(async () => (await linksOf(betaView)).length === 2) && (await linksOf(betaView))[1] === NOSTR && await questionGone(app))
 
       await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
       expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
       const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
       const card = await openWeb3site(settings, new URL(beta.origin).port)
-      check('[app:scheme-link-always-skips-the-question] Settings lists the default in the site\'s panel and says where the choice is made for every site', /Opens bitcoin links/.test(await card.innerText()) && /Integrations, under Link schemes/.test(await card.innerText()), await card.innerText())
-      await card.locator('li', { hasText: 'Opens bitcoin links' }).locator('.switch').click()
-      check('switching it off takes the choice back', await waitFor(async () => !/Opens bitcoin links/.test(await card.innerText())))
+      check('[app:scheme-link-always-skips-the-question] Settings lists the default in the site\'s panel and says where the choice is made for every site', /Opens nostr links/.test(await card.innerText()) && /Integrations, under Link schemes/.test(await card.innerText()), await card.innerText())
+      await card.locator('li', { hasText: 'Opens nostr links' }).locator('.switch').click()
+      check('switching it off takes the choice back', await waitFor(async () => !/Opens nostr links/.test(await card.innerText())))
 
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#again')
@@ -128,7 +128,7 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       check('[app:scheme-link-always-skips-the-question] after the choice is taken back the next link asks again, with the same list', asked.options.join('|') === [...NAMES, SYSTEM].join('|') && (await linksOf(betaView)).length === 2, JSON.stringify(asked))
       await answerQuestion(app, 'Cancel')
       await delay(ABSENCE_SETTLE_MS)
-      check('Cancel delivers the link nowhere', (await linksOf(betaView)).length === 2 && !launched().includes(BITCOIN_AGAIN))
+      check('Cancel delivers the link nowhere', (await linksOf(betaView)).length === 2 && !launched().includes(NOSTR_AGAIN))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
   } finally {

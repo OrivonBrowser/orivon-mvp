@@ -124,6 +124,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 
+    holders: (code) => ledger.holders(code),
+
     revoke (origin, code, group) {
       const principal = canonical(origin)
       return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)

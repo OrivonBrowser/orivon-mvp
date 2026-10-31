@@ -154,8 +154,8 @@
              injectBrowserAction(), after its own URL gate passes. -->
         <browser-action-list partition="orivon-extensions-default" aria-label="Extensions"></browser-action-list>
         <div id="cluster-slot" class="toolbar-slot"></div>
-        <!-- The wallet: hidden until a wallet is built, which anchors on this button. -->
-        <button id="identity" class="iconbtn" type="button" hidden disabled title="Wallet — not built yet">
+        <!-- The wallet popover (src/main/wallet/wallet-popover.ts) anchors on this button. The icon is lucide's `wallet` (ISC licence, https://lucide.dev). -->
+        <button id="identity" class="iconbtn" type="button" title="Wallet" aria-label="Wallet" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
             <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />

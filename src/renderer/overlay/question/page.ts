@@ -60,6 +60,7 @@ export const questionPage: OverlayPage = {
       const button = buttonFor(index)
       if (button === null || showing === undefined) return
       button.classList.remove('pressed')
+      button.style.minWidth = ''
       button.textContent = showing.buttons[index] ?? ''
     }
 
@@ -84,6 +85,8 @@ export const questionPage: OverlayPage = {
         const { button: index, ms } = event as { button?: unknown, ms?: unknown }
         const button = typeof index === 'number' ? buttonFor(index) : null
         if (button === null || typeof index !== 'number' || typeof ms !== 'number') return
+        // The shorter label must not pull the button out from under the pointer: leaving it would take the first press back.
+        button.style.minWidth = `${String(button.offsetWidth)}px`
         button.classList.add('pressed')
         button.textContent = AGAIN_LABEL
         clearTimeout(pressedTimer)

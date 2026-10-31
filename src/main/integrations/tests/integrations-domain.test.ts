@@ -8,7 +8,7 @@ import type { DomainReply, IntegrationsDomainDeps } from '../integrations-domain
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { ModuleFacts, PageList } from '../page-rows.js'
-import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { askEachTimeRow, linkSchemesSource } from '../builtins/link-schemes.js'
 import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
 import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
@@ -222,6 +222,14 @@ describe('the integrations domain: link schemes', () => {
     const service = chosenOver()
     expect(await domainOver(service)({ type: 'backToBuiltIn', kind: 'link-scheme', key: 'magnet' })).toEqual({ ok: true })
     expect(rowsOfMagnet(service)).toEqual(['Ask each time:on', 'Torrent:idle'])
+  })
+
+  it('goes back to the first built-in when two built-ins share the key and the second is active', async () => {
+    const service = open()
+    service.seedBuiltIns([...linkSchemesSource({ modules: [] }).filter((row) => row.key === 'bitcoin')])
+    expect(await domainOver(service)({ type: 'makeDefault', id: 'builtin:ask-bitcoin', key: 'bitcoin' })).toEqual({ ok: true })
+    expect(await domainOver(service)({ type: 'backToBuiltIn', kind: 'link-scheme', key: 'bitcoin' })).toEqual({ ok: true })
+    expect(entriesOf(service.entries(), 'link-scheme', 'bitcoin').map((row) => `${row.name}:${row.state}`)).toEqual(['Orivon payment sheet (built in):on', 'Ask each time:idle'])
   })
 })
 

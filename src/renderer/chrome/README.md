@@ -35,6 +35,7 @@ Electron, entirely: it runs in the chrome's `WebContentsView` on `src/preload/sh
 | `files-chip.ts` | the mark in the address bar for a page that asked the verifier for files it could not give (a stylesheet, a script), which loads a page that looks broken though the browser counts it loaded; pressing it reloads the page |
 | `popups-chip.ts` | the mark in the address bar for a page whose pop-ups were blocked, with a count from two; it opens the `popups-blocked` bubble |
 | `side-panel-button.ts` | the cluster's side panel button: pressed while open, disabled in a window too narrow for a panel |
+| `wallet-button.ts` | the wallet button in the cluster: a press opens the wallet popover under it |
 | `cluster.ts` | the bookmark star, the zoom chip, the Available networks button and its dot, the profile chip, the menu button |
 | `bookmark-star.ts` | the star: opens the bookmark bubble under itself, and answers Mod+D with its rectangle |
 | `bookmarks-bar.ts` | the row under the toolbar: the bar's items, folder menus, the overflow button, the right-click menu |
