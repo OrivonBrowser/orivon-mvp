@@ -7,8 +7,9 @@ export const FALLBACK_LABEL = 'Account'
 /** The label of the built-in Account's first account: no other Account is shown under it. */
 export const BUILT_IN_LABEL = 'Main account'
 
-// Control (Cc), format (Cf: zero-width and bidirectional marks), line and paragraph separators (Zl, Zp), and the brackets.
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}()[\]{}]/gu
+// Control (Cc), format (Cf: zero-width and bidirectional marks), line and paragraph separators (Zl, Zp), the characters that draw as
+// nothing whatever their category (U+034F, variation selectors, Hangul fillers), and the brackets.
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}()[\]{}]/gu
 
 /** The text with no character that could hide what follows it or pass for the browser's own mark, one space between words, or '' for nothing. */
 function stripped (text: string): string {

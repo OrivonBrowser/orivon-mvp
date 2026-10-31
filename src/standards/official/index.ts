@@ -33,7 +33,7 @@ export const OFFICIAL_MODULES: readonly StandardModule[] = [
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
 export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
-  ACCOUNT_0_1: '623e6b2102bc44e39bec5e5dbc45b3641ae18a1c4a4ca1d7f700f6a27780fac6',
+  ACCOUNT_0_1: '6311556a2643413df835ce51d887758b5e04e4117f43c5853c3a91cd19b8e2d7',
   BOLTZ_NET_0_1: '9ef51d55fb04110c2885bc3fa1bc040d8f5f4669783b6b50fbd0bc23d280f457',
   BTC_0_1: '9e979c7363dacd395a64ae4234bb63fb6757c7c5f5a260bcb93f03072fb200e4',
   BTC_NET_0_1: '7860496002d5ace4c48aef623f5d1089d3109d0844b5e09c00166f731bb8cdf4',

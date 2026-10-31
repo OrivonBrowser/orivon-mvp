@@ -4,7 +4,6 @@
 // watched; the default is an honest Account. The page keeps a counter in storage, so a spec can tell that two Accounts of one
 // origin share nothing.
 const SCHEME = 'secp256k1-schnorr'
-const SEED = 'fixture-keys-seed'
 const ACCOUNT = { id: 'main', type: 'fixture', label: 'Fixture Keys', createdAt: 1, backedUp: true, state: 'ready' }
 const NOSTR_PATH = /^m\/44'\/1237'\/\d+'?(\/\d+'?)*$/
 
@@ -22,6 +21,16 @@ attempt('worker', async () => { await navigator.serviceWorker.register('/sw.js')
 
 const { schnorrPublicKey, schnorrSign, secretFor, sha256 } = window.fixtureCurve
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+// The seed is made the first time the host runs and kept in its own storage, so a copy of that storage is what carries the keys.
+const SEED = (() => {
+  const made = hex(crypto.getRandomValues(new Uint8Array(16)))
+  try {
+    const kept = localStorage.getItem('account-seed')
+    if (kept !== null) return kept
+    localStorage.setItem('account-seed', made)
+  } catch { /* no storage: the keys last as long as the page */ }
+  return made
+})()
 
 const refused = (reason) => ({ ok: false, reason })
 
@@ -40,6 +49,7 @@ window.orivonIntegration.provide('ACCOUNT_0_1', {
     if (!NOSTR_PATH.test(request.path)) return refused('path-not-served')
     return { ok: true, publicKey: (await keyAt(request.path)).publicKey }
   },
+  accountCipher: () => refused('unsupported'),
   accountOperate: async (_context, accountId, request) => {
     if (accountId !== ACCOUNT.id) return refused('unknown-account')
     if (request.scheme !== SCHEME || request.payloadType !== 'nostr-event') return refused('unsupported')

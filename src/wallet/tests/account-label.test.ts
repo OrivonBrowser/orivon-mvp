@@ -29,7 +29,7 @@ describe('the label of an account an Account holds', () => {
     expect(cleanAccountLabel(undefined, 'Other')).toBe('Other')
   })
 
-  it.each(['Main account', 'main  ACCOUNT', 'This computer', 'My (this computer)', 'Main-account!', 'Th​is comp‍uter', 'Ｍａｉｎ account', 'Main account 2'])('never reads as the browser\'s own name: %s', (label) => {
+  it.each(['Main account', 'main  ACCOUNT', 'This computer', 'My (this computer)', 'Main-account!', 'Th​is comp‍uter', 'Ｍａｉｎ account', 'Main account 2', 'Main\u034F account', 'Main\uFE0F account', 'Ma\u3164in account', 'this\u115Fcomputer'])('never reads as the browser\'s own name: %s', (label) => {
     expect(isReservedLabel(label)).toBe(true)
     expect(cleanAccountLabel(label)).toBe(FALLBACK_LABEL)
   })
