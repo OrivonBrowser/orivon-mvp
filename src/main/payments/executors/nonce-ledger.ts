@@ -20,7 +20,7 @@ export function createNonceLedger (): NonceLedger {
       const run = earlier.then(async () => await work(next.get(key) ?? 0), async () => await work(next.get(key) ?? 0))
       const tail = run.catch(() => undefined)
       tails.set(key, tail)
-      void tail.then(() => { if (tails.get(key) === tail) tails.delete(key) })
+      void tail.then(() => { if (tails.get(key) === tail) tails.delete(key) }) // orivon:floating-ok -- `tail` cannot reject: it ends in a catch
       return run
     },
     take (key, nonce) {
