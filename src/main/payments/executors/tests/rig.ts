@@ -1,0 +1,199 @@
+// Fakes for the ports an executor reaches the world through, and a way to make the confirmed leg a real facilitator would hand over.
+import { hexToBytes } from '@noble/hashes/utils.js'
+import { secp256k1 } from '@noble/curves/secp256k1'
+import { p2wpkh, Transaction } from '@scure/btc-signer'
+import { bytesToHex as viemHex } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { checkQuotedLeg } from '../../../../payments/check-quote.js'
+import type { Facilitator } from '../../../../payments/facilitator.js'
+import { createDirectTransferFacilitator } from '../../../../payments/facilitators/direct-transfer.js'
+import type { AssetRef, LegRequest } from '../../../../payments/types.js'
+import { encodeAddress } from '../../../../wallet/btc/btc-address.js'
+import { buildPsbt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
+import { TRANSFER_TOPIC } from '../../../../wallet/eth/eth-token-calls.js'
+import { createDirectTransferExecutor } from '../direct-transfer.js'
+import type { ConfirmedLeg, LegExecutor, Payer } from '../executor.js'
+import { confirmedLeg, LegError } from '../executor.js'
+import type { BtcPort, Coin, EthPort, EthReceipt, EthTransaction, SignPort } from '../ports.js'
+import { PortError } from '../ports.js'
+
+export const NOW = 1_800_000_000_000
+export const PAYER: Payer = { origin: 'https://shop.eth', sender: 7 }
+export const PAYEE = '0x2222222222222222222222222222222222222222'
+export const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+export const FEES = { maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }
+
+const account = privateKeyToAccount(`0x${'11'.repeat(32)}`)
+export const ETH_ADDRESS = account.address
+
+const btcKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1)
+const own = p2wpkh(secp256k1.getPublicKey(btcKey, true))
+const other = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 40), true))
+export const BTC_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
+export const BTC_PAYEE = encodeAddress(other.script, 'mainnet') ?? ''
+export const BTC_FUNDS = 1_000_000n
+
+export const ask = (asset: AssetRef, amount: bigint): LegRequest => ({ from: asset, to: asset, amount })
+
+export interface Settings { testNetworks: boolean }
+
+export interface EthWorld {
+  chain: number
+  coin: bigint
+  token: bigint
+  count: number
+  fees: typeof FEES | null
+  gas: number | null
+  sent: Uint8Array[]
+  signs: number
+  known: Set<string>
+  receipts: Map<string, { receipt: EthReceipt, verified: boolean }>
+  sendError: PortError | null
+  declines: boolean
+  tamper: (transaction: EthTransaction) => EthTransaction
+}
+
+export function ethWorld (): { world: EthWorld, port: EthPort, sign: Pick<SignPort, 'ethereum'> } {
+  const world: EthWorld = {
+    chain: 1, coin: 10n ** 18n, token: 100_000_000n, count: 5, fees: FEES, gas: null, sent: [], signs: 0, known: new Set(), receipts: new Map(),
+    sendError: null, declines: false, tamper: (transaction) => transaction
+  }
+  const port: EthPort = {
+    chainId: async () => world.chain,
+    address: async () => ETH_ADDRESS,
+    fees: async () => world.fees,
+    balance: async () => world.coin,
+    tokenBalance: async () => world.token,
+    transactionCount: async () => world.count,
+    estimateGas: async (call) => world.gas ?? (call.data === undefined ? 21_000 : 52_000),
+    send: async (raw) => {
+      if (world.sendError !== null) throw world.sendError
+      world.sent.push(raw)
+      return 'accepted'
+    },
+    isKnown: async (txid) => world.known.has(txid),
+    receipt: async (txid) => world.receipts.get(txid) ?? null
+  }
+  const sign: Pick<SignPort, 'ethereum'> = {
+    ethereum: async (asked) => {
+      world.signs += 1
+      if (world.declines) throw new LegError('declined', 'the person closed the sheet')
+      const transaction = world.tamper(asked)
+      const signed = await account.signTransaction({
+        type: 'eip1559',
+        chainId: transaction.chainId,
+        nonce: transaction.nonce,
+        to: transaction.to as `0x${string}`,
+        value: transaction.value === undefined ? 0n : BigInt(transaction.value),
+        ...(transaction.data === undefined ? {} : { data: viemHex(transaction.data) }),
+        gas: BigInt(transaction.gas),
+        maxFeePerGas: BigInt(transaction.maxFeePerGas),
+        maxPriorityFeePerGas: BigInt(transaction.maxPriorityFeePerGas)
+      })
+      return hexToBytes(signed.slice(2))
+    }
+  }
+  return { world, port, sign }
+}
+
+const word = (value: string): string => `0x${value.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`
+
+/** A mined transaction's receipt; `moved` adds the Transfer log of a token. */
+export function receiptOf (txid: string, status: number | null, moved?: { token: string, to: string, amount: bigint }): EthReceipt {
+  const logs = moved === undefined
+    ? []
+    : [{ address: moved.token, topics: [TRANSFER_TOPIC, word(ETH_ADDRESS), word(moved.to)], data: hexToBytes(moved.amount.toString(16).padStart(64, '0')) }]
+  return { transactionHash: txid, status, blockNumber: 100, logs }
+}
+
+export interface BtcWorld {
+  rate: number | null
+  coins: Coin[]
+  feeSats: bigint
+  sent: Uint8Array[]
+  signs: number
+  confirmations: Map<string, number>
+  sendError: PortError | null
+  declines: boolean
+  changeAddress: string | null
+  payTo: (script: Uint8Array) => Uint8Array
+  tamperOutputs: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
+}
+
+export function btcWorld (): { world: BtcWorld, port: BtcPort, sign: Pick<SignPort, 'bitcoin'> } {
+  const world: BtcWorld = {
+    rate: 12, coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }], feeSats: 2_000n, sent: [], signs: 0,
+    confirmations: new Map(), sendError: null, declines: false, changeAddress: BTC_ADDRESS, payTo: (script) => script, tamperOutputs: (outputs) => outputs
+  }
+  const port: BtcPort = {
+    address: async () => BTC_ADDRESS,
+    coins: async () => world.coins,
+    feeRate: async () => world.rate,
+    build: async (outputs) => {
+      const paid = outputs.reduce((sum, output) => sum + BigInt(output.amountSats), 0n)
+      const first = outputs[0]
+      const destination = first === undefined ? other.script : world.payTo(other.script)
+      const built = buildPsbt(
+        [{ script: own.script, amount: BTC_FUNDS, proof: true }],
+        [{ script: destination, amount: paid }, { script: own.script, amount: BTC_FUNDS - paid - world.feeSats }]
+      )
+      return { psbt: built.bytes, changeAddress: world.changeAddress }
+    },
+    send: async (raw) => {
+      if (world.sendError !== null) throw world.sendError
+      world.sent.push(raw)
+      return 'accepted'
+    },
+    confirmations: async (txid) => world.confirmations.get(txid) ?? null
+  }
+  const sign: Pick<SignPort, 'bitcoin'> = {
+    bitcoin: async (psbt) => {
+      world.signs += 1
+      if (world.declines) throw new LegError('declined', 'the person closed the sheet')
+      const read = readPsbt(psbt)
+      const tx = new Transaction()
+      tx.addInput({ txid: '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: BTC_FUNDS } })
+      for (const output of world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
+      tx.sign(btcKey)
+      tx.finalize()
+      return tx.extract()
+    }
+  }
+  return { world, port, sign }
+}
+
+export interface Rig {
+  readonly settings: Settings
+  readonly eth: ReturnType<typeof ethWorld>
+  readonly btc: ReturnType<typeof btcWorld>
+  readonly facilitator: Facilitator
+  /** A fresh executor over the same worlds: what the browser has after a restart. */
+  executor: () => LegExecutor
+  confirm: (request: LegRequest, destination: string, payer?: Payer) => Promise<ConfirmedLeg>
+  signal: AbortSignal
+}
+
+export function rig (): Rig {
+  const settings: Settings = { testNetworks: false }
+  const eth = ethWorld()
+  const btc = btcWorld()
+  const facilitator = createDirectTransferFacilitator({
+    now: () => NOW,
+    testNetworks: () => settings.testNetworks,
+    ethereumChain: async () => eth.world.chain,
+    ethereumFees: async () => eth.world.fees,
+    bitcoinFeeRate: async () => btc.world.rate
+  })
+  return {
+    settings, eth, btc, facilitator, signal: new AbortController().signal,
+    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } }),
+    async confirm (request, destination, payer = PAYER) {
+      const [quoted] = await facilitator.quote(request)
+      const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })
+      if (!('leg' in checked)) throw new Error(`the quote was dropped: ${checked.drop}`)
+      const prepared = await facilitator.prepare(checked.leg, { destination })
+      return confirmedLeg({ leg: checked.leg, prepared, destination, payer })
+    }
+  }
+}

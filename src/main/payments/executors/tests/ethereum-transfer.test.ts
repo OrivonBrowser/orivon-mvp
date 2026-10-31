@@ -1,0 +1,324 @@
+import { describe, expect, it } from 'vitest'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { ethereumAsset } from '../../../../payments/assets.js'
+import { MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
+import { encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
+import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
+import { confirmedLeg, LegError } from '../executor.js'
+import type { ConfirmedLeg } from '../executor.js'
+import { PortError } from '../ports.js'
+import type { EthWorld } from './rig.js'
+import { ask, ETH_ADDRESS, FEES, PAYEE, PAYER, receiptOf, rig, USDC } from './rig.js'
+
+const ETH = ethereumAsset('mainnet', 'ETH')
+const USDC_ASSET = ethereumAsset('mainnet', 'USDC')
+const ONE_TENTH = 10n ** 17n
+
+const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
+  const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(LegError)
+  return error as LegError
+}
+
+describe('an Ether transfer', () => {
+  it('signs once, holds the bytes and the id, and sends nothing until it is advanced', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    const state = await r.executor().start(leg, r.signal)
+    expect(state).toMatchObject({ phase: 'signed', network: 'ethereum', chainId: 1, from: ETH_ADDRESS, nonce: 5, expected: { kind: 'ether', to: PAYEE, amount: ONE_TENTH.toString() } })
+    expect(r.eth.world.signs).toBe(1)
+    expect(r.eth.world.sent).toHaveLength(0)
+    const read = readSignedTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))
+    expect(read).toMatchObject({ txid: state.txid, to: PAYEE, value: ONE_TENTH, nonce: 5, chainId: 1 })
+  })
+
+  it('asks for the signature on the paying tab and nothing else', async () => {
+    const r = rig()
+    const asked: unknown[] = []
+    const base = r.eth.sign.ethereum
+    r.eth.sign.ethereum = async (transaction, payer, signal) => { asked.push({ transaction, payer }); return await base(transaction, payer, signal) }
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    await r.executor().start(leg, r.signal)
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ payer: PAYER, transaction: { to: PAYEE, from: ETH_ADDRESS, value: `0x${ONE_TENTH.toString(16)}`, gas: 26_250 } })
+  })
+
+  it('advance after a crash between sign and broadcast signs nothing and broadcasts identical bytes', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    const before = await r.executor().start(leg, r.signal)
+    const stored = JSON.parse(JSON.stringify(before)) as typeof before
+    const restarted = r.executor()
+    restarted.adopt(stored)
+    const after = await restarted.advance(stored, r.signal)
+    expect(r.eth.world.signs).toBe(1)
+    expect(r.eth.world.sent).toHaveLength(1)
+    expect(bytesToHex(r.eth.world.sent[0] as Uint8Array)).toBe(stored.signedHex)
+    expect(after.txid).toBe(stored.txid)
+    expect(after.signedHex).toBe(stored.signedHex)
+    expect(after.phase).toBe('broadcast')
+    await restarted.advance(after, r.signal)
+    expect(r.eth.world.signs).toBe(1)
+  })
+
+  it('sends the same bytes again while the network has not mined them, and never signs again', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    r.eth.world.sendError = new PortError('unavailable')
+    state = await executor.advance(state, r.signal)
+    expect(state.phase).toBe('signed')
+    r.eth.world.sendError = null
+    state = await executor.advance(state, r.signal)
+    state = await executor.advance(state, r.signal)
+    expect(state.phase).toBe('broadcast')
+    expect(r.eth.world.signs).toBe(1)
+    expect(new Set(r.eth.world.sent.map((raw) => bytesToHex(raw))).size).toBe(1)
+  })
+
+  it('sends the same bytes again when the node dropped them, and leaves a transaction it still holds alone', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    expect(r.eth.world.sent).toHaveLength(1)
+    state = await executor.advance(state, r.signal)
+    expect(r.eth.world.sent).toHaveLength(2)
+    expect(r.eth.world.sent[1]).toEqual(r.eth.world.sent[0])
+    r.eth.world.known.add(state.txid)
+    await executor.advance(state, r.signal)
+    expect(r.eth.world.sent).toHaveLength(2)
+    expect(r.eth.world.signs).toBe(1)
+  })
+
+  it('resolves done only on a receipt of status 1 read through the verified path', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: false })
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
+    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+  })
+
+  it('a status-0 receipt never resolves done', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 0), verified: true })
+    const after = await executor.advance(state, r.signal)
+    expect(after.phase).toBe('failed')
+    expect(after.failure).toContain('did not go through')
+    expect((await executor.advance(after, r.signal)).phase).toBe('failed')
+  })
+
+  it('reads no receipt of another transaction as its own, and no receipt without a status', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(`0x${'ab'.repeat(32)}`, 1), verified: true })
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, null), verified: true })
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+  })
+
+  it('fails a leg the network refused only when it does not hold those bytes either', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    r.eth.world.known.add(state.txid)
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+  })
+
+  it('gives nonces out one at a time to payments started together, and keeps them across a restart', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const legs = await Promise.all([r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.confirm(ask(ETH, ONE_TENTH), PAYEE)])
+    const states = await Promise.all(legs.map(async (leg) => await executor.start(leg, r.signal)))
+    expect(states.map((state) => state.nonce)).toEqual([5, 6, 7])
+    expect(new Set(states.map((state) => state.txid)).size).toBe(3)
+    const restarted = r.executor()
+    for (const state of states) restarted.adopt(state)
+    const next = await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    expect(next.nonce).toBe(8)
+  })
+
+  it('does not take a nonce for a signature the person declined', async () => {
+    const r = rig()
+    const executor = r.executor()
+    r.eth.world.declines = true
+    expect((await refusal(executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal))).kind).toBe('declined')
+    r.eth.world.declines = false
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(5)
+  })
+})
+
+describe('a token transfer', () => {
+  it('signs a call of the pinned contract whose decoded recipient and amount are the leg\'s', async () => {
+    const r = rig()
+    const state = await r.executor().start(await r.confirm(ask(USDC_ASSET, 25_000_000n), PAYEE), r.signal)
+    const read = readSignedTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))
+    expect(read?.to).toBe(USDC.toLowerCase())
+    expect(read?.value).toBe(0n)
+    expect(bytesToHex(read?.data ?? new Uint8Array())).toBe(bytesToHex(encodeTransfer(PAYEE, 25_000_000n)))
+    expect(state.expected).toEqual({ kind: 'token', to: PAYEE, amount: '25000000', token: USDC })
+  })
+
+  it('needs the Transfer log of that token to that payee for that amount, beside a status of 1', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(USDC_ASSET, 25_000_000n), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    const settle = async (moved?: { token: string, to: string, amount: bigint }) => {
+      r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1, moved), verified: true })
+      return await executor.advance(state, r.signal)
+    }
+    expect((await settle()).phase).toBe('failed')
+    expect((await settle({ token: USDC, to: PAYEE, amount: 24_999_999n })).phase).toBe('failed')
+    expect((await settle({ token: USDC, to: '0x3333333333333333333333333333333333333333', amount: 25_000_000n })).phase).toBe('failed')
+    expect((await settle({ token: '0xdAC17F958D2ee523a2206206994597C13D831ec7', to: PAYEE, amount: 25_000_000n })).phase).toBe('failed')
+    expect((await settle({ token: USDC, to: PAYEE, amount: 25_000_000n })).phase).toBe('done')
+  })
+
+  it('refuses a token transfer when the address holds the tokens but not the fee', async () => {
+    const r = rig()
+    r.eth.world.coin = 1000n
+    await refusal(r.executor().start(await r.confirm(ask(USDC_ASSET, 25_000_000n), PAYEE), r.signal))
+    expect(r.eth.world.signs).toBe(0)
+  })
+})
+
+describe('what is checked before anything is signed', () => {
+  const unsigned = async (adjust: (r: ReturnType<typeof rig>) => void): Promise<LegError> => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    adjust(r)
+    const error = await refusal(r.executor().start(leg, r.signal))
+    expect(r.eth.world.signs).toBe(0)
+    expect(error.kind).toBe('refused')
+    return error
+  }
+
+  it('refuses a leg that was not handed over as confirmed', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    const { leg: quoted, prepared, destination, payer } = leg
+    const forged = JSON.parse(JSON.stringify({ leg: quoted, prepared, destination, payer }, (_key, value: unknown) => typeof value === 'bigint' ? value.toString() : value)) as ConfirmedLeg
+    await refusal(r.executor().start(forged, r.signal))
+    await refusal(r.executor().start({ ...forged, leg: quoted, prepared, destination, payer } as ConfirmedLeg, r.signal))
+    expect(r.eth.world.signs).toBe(0)
+    expect((await r.executor().start(confirmedLeg({ leg: quoted, prepared, destination, payer }), r.signal)).phase).toBe('signed')
+  })
+
+  it('refuses the zero address and a token contract as the payee, which the facilitator already refuses to prepare', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    for (const destination of ['0x0000000000000000000000000000000000000000', USDC, USDC.toLowerCase()]) {
+      await refusal(r.executor().start(confirmedLeg({ leg: leg.leg, prepared: { ...leg.prepared, target: destination }, destination, payer: PAYER }), r.signal))
+    }
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses a payee that is not an address, and a prepared leg for another payee', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    await refusal(r.executor().start(confirmedLeg({ leg: leg.leg, prepared: { ...leg.prepared, target: 'vitalik.eth' }, destination: 'vitalik.eth', payer: PAYER }), r.signal))
+    await refusal(r.executor().start(confirmedLeg({ leg: leg.leg, prepared: { ...leg.prepared, target: '0x3333333333333333333333333333333333333333' }, destination: PAYEE, payer: PAYER }), r.signal))
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses a prepared leg whose amounts moved from the leg the person confirmed', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    await refusal(r.executor().start(confirmedLeg({ leg: leg.leg, prepared: { ...leg.prepared, output: ONE_TENTH + 1n }, destination: PAYEE, payer: PAYER }), r.signal))
+    await refusal(r.executor().start(confirmedLeg({ leg: { ...leg.leg, output: ONE_TENTH - 1n }, prepared: leg.prepared, destination: PAYEE, payer: PAYER }), r.signal))
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses a leg of another facilitator, a swap, and a token the table does not list', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    const executor = r.executor()
+    await refusal(executor.start(confirmedLeg({ ...leg, leg: { ...leg.leg, facilitator: 'someone-else' } }), r.signal))
+    await refusal(executor.start(confirmedLeg({ ...leg, leg: { ...leg.leg, mechanism: 'swap' } }), r.signal))
+    const shib = { code: 'ETH_0_1', asset: 'SHIB' }
+    await refusal(executor.start(confirmedLeg({ ...leg, leg: { ...leg.leg, from: shib, to: shib } }), r.signal))
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses the Sepolia asset while the developer setting is off, and signs it while on', async () => {
+    const r = rig()
+    r.settings.testNetworks = true
+    r.eth.world.chain = 11155111
+    const sepolia = ethereumAsset('sepolia', 'USDC')
+    const leg = await r.confirm(ask(sepolia, 1_000_000n), PAYEE)
+    r.settings.testNetworks = false
+    await refusal(r.executor().start(leg, r.signal))
+    expect(r.eth.world.signs).toBe(0)
+    r.settings.testNetworks = true
+    const state = await r.executor().start(leg, r.signal)
+    expect(state).toMatchObject({ chainId: 11155111, expected: { token: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' } })
+  })
+
+  it('takes a Sepolia receipt without the light client only while the setting is on', async () => {
+    const r = rig()
+    r.settings.testNetworks = true
+    r.eth.world.chain = 11155111
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ethereumAsset('sepolia', 'ETH'), ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: false })
+    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+    r.settings.testNetworks = false
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+  })
+
+  it('refuses a payment when the wallet reads another chain than the asset\'s', async () => {
+    await unsigned((r) => { r.eth.world.chain = 11155111 })
+  })
+
+  it('offers no route and signs nothing at a fee cap above the bound, or without a fee', async () => {
+    await unsigned((r) => { r.eth.world.fees = { ...FEES, maxFeePerGas: MAX_ETH_FEE_PER_GAS + 1n } })
+    await unsigned((r) => { r.eth.world.fees = null })
+  })
+
+  it('refuses a gas estimate that is not a transfer\'s', async () => {
+    await unsigned((r) => { r.eth.world.gas = 3_000_000 })
+    await unsigned((r) => { r.eth.world.gas = 5 })
+  })
+
+  it('refuses an address that cannot pay the amount and the fee', async () => {
+    await unsigned((r) => { r.eth.world.coin = ONE_TENTH })
+  })
+
+  it('refuses signed bytes that are not the transaction the person confirmed', async () => {
+    const cases: EthWorld['tamper'][] = [
+      (t) => ({ ...t, value: '0x1' }),
+      (t) => ({ ...t, to: '0x3333333333333333333333333333333333333333' }),
+      (t) => ({ ...t, chainId: 5 }),
+      (t) => ({ ...t, nonce: t.nonce + 1 }),
+      (t) => ({ ...t, maxFeePerGas: `0x${(FEES.maxFeePerGas * 2n).toString(16)}` })
+    ]
+    for (const tamper of cases) {
+      const r = rig()
+      r.eth.world.tamper = tamper
+      expect((await refusal(r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal))).reason).toContain('not the payment')
+    }
+    const r = rig()
+    r.eth.world.tamper = (t) => ({ ...t, data: encodeTransfer(PAYEE, 1n) })
+    await refusal(r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal))
+  })
+
+  it('refuses signed token bytes whose recipient or amount moved', async () => {
+    for (const data of [encodeTransfer('0x3333333333333333333333333333333333333333', 25_000_000n), encodeTransfer(PAYEE, 25_000_001n)]) {
+      const r = rig()
+      r.eth.world.tamper = (t) => ({ ...t, data })
+      await refusal(r.executor().start(await r.confirm(ask(USDC_ASSET, 25_000_000n), PAYEE), r.signal))
+    }
+  })
+})

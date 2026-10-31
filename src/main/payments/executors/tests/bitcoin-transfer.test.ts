@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { BITCOIN_ASSET } from '../../../../payments/assets.js'
+import { MAX_BTC_FEE_RATE } from '../../../../payments/fees.js'
+import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
+import { confirmedLeg, LegError } from '../executor.js'
+import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { PortError } from '../ports.js'
+import { ask, BTC_ADDRESS, BTC_PAYEE, NOW, PAYER, rig } from './rig.js'
+
+const AMOUNT = 250_000n
+
+const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
+  const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(LegError)
+  return error as LegError
+}
+
+describe('a Bitcoin transfer', () => {
+  it('signs once, holds the bytes and the id of the finished transaction, and sends nothing yet', async () => {
+    const r = rig()
+    const state = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    expect(state).toMatchObject({ phase: 'signed', network: 'bitcoin', from: BTC_ADDRESS, expected: { kind: 'bitcoin', to: BTC_PAYEE, amount: AMOUNT.toString() } })
+    expect(state.txid).toMatch(/^[0-9a-f]{64}$/)
+    expect(readSignedBitcoinTransaction(Uint8Array.from(Buffer.from(state.signedHex, 'hex')))?.txid).toBe(state.txid)
+    expect(r.btc.world.signs).toBe(1)
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('advance after a crash between sign and broadcast signs nothing and broadcasts identical bytes', async () => {
+    const r = rig()
+    const before = await r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    const stored = JSON.parse(JSON.stringify(before)) as typeof before
+    const restarted = r.executor()
+    const after = await restarted.advance(stored, r.signal)
+    expect(r.btc.world.signs).toBe(1)
+    expect(r.btc.world.sent.map((raw) => bytesToHex(raw))).toEqual([stored.signedHex])
+    expect(after).toMatchObject({ phase: 'broadcast', txid: stored.txid, signedHex: stored.signedHex })
+  })
+
+  it('is done at one confirmation and not before, and a node that does not know it gets the same bytes again', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    expect(state.phase).toBe('broadcast')
+    expect(r.btc.world.sent).toHaveLength(1)
+    state = await executor.advance(state, r.signal)
+    expect(r.btc.world.sent).toHaveLength(2)
+    expect(r.btc.world.sent[1]).toEqual(r.btc.world.sent[0])
+    r.btc.world.confirmations.set(state.txid, 0)
+    expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
+    r.btc.world.confirmations.set(state.txid, 1)
+    expect((await executor.advance(state, r.signal)).phase).toBe('done')
+    expect(r.btc.world.signs).toBe(1)
+  })
+
+  it('calls a transaction the node forgot failed after three days, and not before', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.advance(await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal), r.signal)
+    const late = r.executor()
+    expect((await late.advance({ ...state, broadcastAt: NOW - MEMPOOL_GIVE_UP_MS + 1 }, r.signal)).phase).toBe('broadcast')
+    expect((await late.advance({ ...state, broadcastAt: NOW - MEMPOOL_GIVE_UP_MS - 1 }, r.signal)).phase).toBe('failed')
+  })
+
+  it('stays signed while the node cannot be reached, and fails when it refuses bytes it does not hold', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
+    r.btc.world.sendError = new PortError('unavailable')
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    r.btc.world.sendError = new PortError('rejected')
+    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    r.btc.world.confirmations.set(state.txid, 0)
+    expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
+  })
+})
+
+describe('what is checked before a Bitcoin payment is signed', () => {
+  const unsigned = async (adjust: (r: ReturnType<typeof rig>) => void, reason?: string): Promise<void> => {
+    const r = rig()
+    adjust(r)
+    const error = await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))
+    expect(error.kind).toBe('refused')
+    if (reason !== undefined) expect(error.reason).toContain(reason)
+    expect(r.btc.world.signs).toBe(0)
+  }
+
+  it('offers no route above the fee rate bound, or without a rate', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
+    r.btc.world.rate = MAX_BTC_FEE_RATE + 1
+    await refusal(r.executor().start(leg, r.signal))
+    r.btc.world.rate = null
+    await refusal(r.executor().start(leg, r.signal))
+    expect(r.btc.world.signs).toBe(0)
+  })
+
+  it('refuses a built payment whose fee is the PSBT\'s inputs minus outputs above the bound, whatever the node said', async () => {
+    await unsigned((r) => { r.btc.world.feeSats = 300_000n }, 'fee')
+  })
+
+  it('refuses an address that does not hold the amount', async () => {
+    await unsigned((r) => { r.btc.world.coins = [{ txid: '11'.repeat(32), index: 0, sats: 100, address: BTC_ADDRESS }] }, 'enough')
+  })
+
+  it('refuses a payment that pays somebody else, or whose change goes to an address the wallet did not name', async () => {
+    await unsigned((r) => { r.btc.world.payTo = () => new Uint8Array([0, 20, ...new Array<number>(20).fill(9)]) }, 'does not pay')
+    await unsigned((r) => { r.btc.world.changeAddress = null }, 'does not pay')
+  })
+
+  it('refuses a payee that is not a Bitcoin address, and a prepared leg for another payee', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE)
+    await refusal(r.executor().start(confirmedLeg({ ...leg, destination: 'not-an-address', prepared: { ...leg.prepared, target: 'not-an-address' } }), r.signal))
+    await refusal(r.executor().start(confirmedLeg({ ...leg, prepared: { ...leg.prepared, target: BTC_ADDRESS } }), r.signal))
+    await refusal(r.executor().start(confirmedLeg({ ...leg, payer: PAYER, prepared: { ...leg.prepared, output: AMOUNT + 1n } }), r.signal))
+    expect(r.btc.world.signs).toBe(0)
+  })
+
+  it('refuses a signed transaction whose outputs are not the ones that were confirmed', async () => {
+    const r = rig()
+    r.btc.world.tamperOutputs = (outputs) => outputs.map((output, at) => at === 0 ? { ...output, amount: output.amount + 1n } : output)
+    expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).reason).toContain('not the payment')
+    const second = rig()
+    second.btc.world.tamperOutputs = (outputs) => [...outputs, { script: outputs[0]?.script ?? new Uint8Array(), amount: 1_000n }]
+    await refusal(second.executor().start(await second.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), second.signal))
+  })
+
+  it('passes a declined signature up and holds nothing', async () => {
+    const r = rig()
+    r.btc.world.declines = true
+    expect((await refusal(r.executor().start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal))).kind).toBe('declined')
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+})
