@@ -5,7 +5,7 @@
 // The spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_VIRTUAL_HID=1 (CI) turns that into a failure.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-hid.test.ts
-import { afterAll, expect, it } from 'vitest'
+import { afterAll, afterEach, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { confirmResults, finishConfirm } from '../support/confirm-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -27,10 +27,10 @@ const test = availability === true ? it : it.skip
 const SERIAL = 'SN-NANO'
 
 const devices: VirtualHidDevice[] = []
-afterAll(async () => {
+afterEach(async () => {
   for (const device of devices.splice(0)) await device.stop().catch(() => {})
-  expect(await assertNoElectronSurvivors()).toEqual([])
 })
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 async function plug (productId: number): Promise<VirtualHidDevice> {
   const device = await plugKey(productId, SERIAL)
@@ -61,10 +61,10 @@ test('an Account holding the USB grant lists approved devices in its host, asks 
 
     const { sheet, panel } = await openHidPanelSheet(app)
 
-    // Cancel gives nothing: the panel is refused and the host still lists nothing.
+    // Cancel gives nothing: the panel is handed no device and the host still lists nothing.
     expect(await askFromPanel(sheet, panel)).toBe(`Fixture USB Key wants to connect to a USB device: ${NAME}`)
     await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
-    expect(await requestResult(panel)).toMatch(/^ERR:/)
+    expect(await requestResult(panel)).toBe('devices:')
     await sheet.waitForSelector('.cs-strip', { state: 'detached' })
     expect(await hostListing(app)).toEqual([])
 
