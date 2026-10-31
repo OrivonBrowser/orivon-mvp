@@ -165,6 +165,7 @@ export interface DetailUse {
 export interface DetailGrant {
   readonly id: string
   readonly words: string
+  readonly detail?: string
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean

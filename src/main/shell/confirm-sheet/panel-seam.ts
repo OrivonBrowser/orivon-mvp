@@ -2,6 +2,7 @@
 // integration: the integration host registers its source here at start, and the sheet only calls `resolve` and `open` on it. Types only,
 // plus the one slot the source is kept in.
 import type { BaseWindow } from 'electron'
+import type { DeviceStripSpec } from '../../sessions/integration-hid.js'
 
 /** A rectangle of pixels in the window's content. */
 export interface PanelBox {
@@ -22,8 +23,19 @@ export interface PanelContext {
   readonly operationId: string
 }
 
+/** The question of the strip: whose panel asks, and the devices it may connect. */
+export interface DeviceChoice extends DeviceStripSpec {
+  /** What the person reads: the Account's name, already cleaned. */
+  readonly name: string
+}
+
 /** What a panel may do to the sheet: a key typed in it, the person leaving it by the keyboard, a rejection (the one answer that can only refuse), and a height it would like. */
 export interface PanelHooks {
+  /**
+   * The panel's integration asks to connect to a USB device: the sheet shows a strip above the panel with the devices and
+   * resolves to the id of the one the person connected, or null. At most one strip is open per sheet; a second asked while it is open is cancelled.
+   */
+  readonly chooseDevice: (spec: DeviceChoice) => Promise<string | null>
   readonly key: () => void
   /** The keyboard goes back to the sheet's own frame. */
   readonly leave: () => void

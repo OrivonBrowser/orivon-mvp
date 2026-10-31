@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { integrationGrantRow } from '../../../standards/risk-table.js'
+import { BROAD_RISK, integrationGrantRow } from '../../../standards/risk-table.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { sharingModuleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
@@ -78,6 +78,24 @@ describe('the plan of a site that offers integrations', () => {
       { id: 'search', ...integrationGrantRow('search'), optional: false },
       { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
     ])
+  })
+
+  describe('the grant to use USB devices', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const account = (hid?: AccountIntegration['hid']): Integration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
+    const grantsOf = async (declaration: Integration): Promise<InstallPlan['items'][number]['grants']> => (await planOf([declaration])).items[0]?.grants ?? []
+
+    it('is a row of its own that the person can switch off, beside the Account\'s, when the declaration lists filters', async () => {
+      const grants = await grantsOf(account([{ vendorId: 0x2c97 }]))
+      expect(grants.map((grant) => [grant.id, grant.optional])).toEqual([['account', false], ['hid', true]])
+      expect(grants[1]).toMatchObject({ words: 'Use USB devices that match: Ledger (vendor 2c97)', risk: BROAD_RISK })
+    })
+
+    it('is not asked of an Account that lists no filters, nor of a type that is not an Account', async () => {
+      expect((await grantsOf(account())).map((grant) => grant.id)).toEqual(['account'])
+      expect((await grantsOf(account([]))).map((grant) => grant.id)).toEqual(['account'])
+      expect((await grantsOf(search)).map((grant) => grant.id)).toEqual(['search'])
+    })
   })
 
   describe('the grant to share resources', () => {

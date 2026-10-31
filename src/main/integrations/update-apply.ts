@@ -7,6 +7,8 @@
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
+import type { Integration } from '../../contracts/index.js'
+import { HID_GRANT_ID } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -56,6 +58,12 @@ function mergedUses (held: readonly GrantedUse[], given: readonly GrantedUse[]):
   return [...codes].map((code) => ({ code, groups: [...new Set([...(held.find((use) => use.code === code)?.groups ?? []), ...(given.find((use) => use.code === code)?.groups ?? [])])] }))
 }
 
+/** A `hid` row stays only while the declaration still lists filters: a row with no filters would read as an unnamed switch that does nothing. */
+export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
+  const filters = declaration.type === 'account' ? declaration.hid ?? [] : []
+  return filters.length > 0 ? grants : grants.filter((grant) => grant.id !== HID_GRANT_ID)
+}
+
 /** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
 function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined): IntegrationGrant {
   const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
@@ -69,7 +77,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     type: next.declaration.type,
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
-    grants: typeChanged ? given?.grants ?? [] : mergedGrants(held.grants, given?.grants ?? []),
+    grants: typeChanged ? given?.grants ?? [] : withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } })
