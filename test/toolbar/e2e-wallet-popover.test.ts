@@ -11,7 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { accountSource } from '../../src/main/wallet/builtins.js'
-import { PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
+import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
 import { startEsploraFixture } from '../support/esplora-fixture.js'
 import type { EsploraFixture } from '../support/esplora-fixture.js'
@@ -220,12 +220,12 @@ it('in a private window says only that the wallet is not available, tells how to
   })
 }, QA_TEST_TIMEOUT_MS)
 
-it('in a private window where the Account is allowed shows the same sentence with no hint, and still reads nothing', async () => {
+it('in a private window where the Account is allowed says it works on sites there, without a hint, and still reads nothing', async () => {
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(true) })
     try {
       const popover = await openPopover(app, chrome)
-      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
+      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)
       expect(await popover.locator('.hint').count()).toBe(0)
       expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
       expect(fixtures.esplora.requests).toEqual([])

@@ -7,6 +7,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../channels.js'
 import type { Built, Selection, WalletSummary } from './wallet-summary.js'
 import { isNetwork, parseRef, refOf } from './wallet-summary.js'
+import { FAILED_MS } from './balances.js'
 import type { PopoverChain, PopoverView, WalletTarget } from './wallet-popover-view.js'
 
 export type WalletPopoverCommand =
@@ -47,12 +48,35 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
   let last: Built | undefined
   let generation = 0
 
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let closed = false
+  const waiting = (built: Built): boolean => built.view.state === 'ready' && built.view.rows.some((row) => row.balance?.state === 'loading')
+
+  /** A row that still waits is read again once the failed answer has aged out, which `FAILED_MS` bounds: no command can shorten it. */
+  function again (built: Built): void {
+    clearTimeout(retry)
+    retry = undefined
+    if (closed || !waiting(built)) return
+    retry = setTimeout(() => {
+      retry = undefined
+      refresh(true)
+    }, FAILED_MS)
+    retry.unref?.()
+  }
+
+  function refresh (reads: boolean): void {
+    rebuild(reads)
+      .then((built) => { if (built !== undefined && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, built.view satisfies PopoverView) })
+      .catch((error: unknown) => { console.error('[wallet] the popover could not be updated:', error) })
+  }
+
   async function rebuild (reads: boolean): Promise<Built | undefined> {
     const turn = ++generation
     try {
       const built = await actions.summary.build(selection, reads)
       if (turn !== generation) return last
       last = built
+      again(built)
       return built
     } catch (error) {
       console.warn(`[wallet] the popover could not be built: ${String(error)}`)
@@ -66,9 +90,8 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     pushing = true
     setImmediate(() => {
       pushing = false
-      rebuild(false)
-        .then((built) => { if (built !== undefined && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, built.view satisfies PopoverView) })
-        .catch((error: unknown) => { console.error('[wallet] the popover could not be updated:', error) })
+      // A wallet that has finished starting is read for the first time; anything else only redraws what landed.
+      refresh(last?.view.state === 'setting-up')
     })
   })
 
@@ -112,5 +135,5 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     }
     return undefined
   })
-  return () => { stopListening(); generation += 1 }
+  return () => { closed = true; clearTimeout(retry); stopListening(); generation += 1 }
 }

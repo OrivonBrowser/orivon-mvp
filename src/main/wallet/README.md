@@ -120,9 +120,10 @@ when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as
 address lists are registered in a private window; the built-in Account is registered there only while its Allow in private windows
 switch is on, and a private window with the switch off has no Account to answer for the codes.
 
-**The popover decides privacy before it asks the wallet.** `wallet-summary.ts` answers a private window with one sentence, and a
-hint on turning on Allow in private windows while that switch is off, before it calls the wallet service, so an Account kept
-for private windows is neither listed nor read and no balance is asked. A wallet that has not started answers 'setting up',
+**The popover decides privacy before it asks the wallet.** `wallet-summary.ts` answers a private window with one sentence before it
+calls the wallet service: that the wallet is not available, with a hint on turning on Allow in private windows, while no Account
+has that switch on; once one has, that its account works on sites in the window and its addresses and balances are in a normal
+window. An Account kept for private windows is neither listed nor read and no balance is asked. A wallet that has not started answers 'setting up',
 and the popover reads the wallet only when it is shown, never when it is made ahead.
 
 **One reader, one burst.** `balances.ts` reads the balances of the main addresses only: the first 20 indexes of each chain

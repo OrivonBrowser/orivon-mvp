@@ -4,7 +4,6 @@
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { SubsystemContext } from '../registry.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { walletReaders } from './wallet-readers.js'
 import { walletHealth } from './wallet-health.js'
 import type { WalletPopoverSource } from './wallet-popover.js'
@@ -22,7 +21,7 @@ export interface WindowFacts {
 export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, now: () => number = Date.now): WalletPopoverSource {
   const summary = createWalletSummary({
     isPrivate: facts.isPrivate,
-    allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID && allowedInPrivateWindows(entry)) ?? false,
+    allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.type === 'account' && allowedInPrivateWindows(entry)) ?? false,
     health: walletHealth.account,
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
@@ -42,7 +41,15 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       // A window opened before the wallet started has nothing to show yet; a private window never asks for the wallet.
       build: async (selection, reads) => walletReaders() === undefined && !facts.isPrivate ? { view: { state: 'setting-up' } } : await summary.build(selection, reads)
     },
-    onBalances: (listener) => walletReaders()?.balances.onChange(listener) ?? (() => {}),
+    onBalances: (listener) => {
+      // A popover opened before the wallet started has no balance reader yet: it takes it, and redraws, when the wallet's state changes.
+      let stopBalances = walletReaders()?.balances.onChange(listener)
+      const stopHealth = walletHealth.onChange(() => {
+        stopBalances ??= walletReaders()?.balances.onChange(listener)
+        listener()
+      })
+      return () => { stopBalances?.(); stopHealth() }
+    },
     copy: facts.copy
   }
 }

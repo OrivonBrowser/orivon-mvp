@@ -7,7 +7,7 @@ import type { BalanceQuery, BalanceSnapshot } from '../balances.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { NO_KEYRING_WORDS } from '../wallet-health.js'
 import type { AccountHealth } from '../wallet-health.js'
-import { PRIVATE_HINT, PRIVATE_NOTICE } from '../wallet-popover-view.js'
+import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../wallet-popover-view.js'
 import type { PopoverView } from '../wallet-popover-view.js'
 import { createWalletSummary, refOf } from '../wallet-summary.js'
 import { createWalletEvents } from '../wallet-events.js'
@@ -69,10 +69,10 @@ describe('the wallet popover in a private window', () => {
     expect(peeked).toEqual([])
   })
 
-  it('answers the notice alone even when the Account is allowed in private windows, with no hint to turn the switch on', async () => {
+  it('says the account works on sites when an Account is allowed in private windows, lists nothing and has no hint', async () => {
     const fixture = await walletFixture()
     const { summary, sources, read } = await summaryOf(fixture, { isPrivate: true, allowedInPrivate: true })
-    expect((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId }), network: 'sepolia' })).view).toEqual({ state: 'private', notice: PRIVATE_NOTICE })
+    expect((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId }), network: 'sepolia' })).view).toEqual({ state: 'private', notice: PRIVATE_ALLOWED })
     expect(sources).not.toHaveBeenCalled()
     expect(read).not.toHaveBeenCalled()
   })
@@ -206,6 +206,26 @@ describe('the balances in the rows', () => {
     expect(starting.rows[1]?.balance).toEqual({ state: 'loading', words: 'reading...' })
     const on = ready((await (await summaryOf(fixture, { ethNode: 'on' })).summary.build({})).view)
     expect(on.rows[0]?.balance).toEqual({ state: 'loading', words: 'reading...' })
+  })
+
+  it('keeps saying verifying for an Ethereum read that gave up while the light client still starts', async () => {
+    const fixture = await walletFixture()
+    const none: BalanceSnapshot = { ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {} }
+    const view = ready((await (await summaryOf(fixture, { snapshot: none, ethNode: 'starting' })).summary.build({})).view)
+    expect(view.rows[0]?.balance).toEqual({ state: 'loading', words: 'verifying...' })
+    expect(view.rows[1]?.balance).toEqual({ state: 'unavailable' })
+  })
+
+  it('does not let a node that names itself verified read as the checked answer', async () => {
+    const fixture = await walletFixture()
+    const snapshot: BalanceSnapshot = {
+      ethereum: { state: 'ready', units: 1n, badge: { kind: 'node', name: 'Verified node', level: 2 } },
+      bitcoin: { state: 'ready', units: 1n, badge: { kind: 'node', name: 'VERIFIED (Esplora)', level: null } },
+      prices: {}
+    }
+    const view = ready((await (await summaryOf(fixture, { snapshot })).summary.build({})).view)
+    expect(view.rows[0]?.balance).toMatchObject({ badge: { kind: 'node', label: 'Your Ethereum node L2' } })
+    expect(view.rows[1]?.balance).toMatchObject({ badge: { kind: 'node', label: 'Your Bitcoin node, not rated' } })
   })
 
   it('links to Settings when the node is off and nothing else answers, and says unavailable for a chain that cannot be read', async () => {

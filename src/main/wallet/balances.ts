@@ -6,7 +6,7 @@
 // own failover would let a node lower in the order answer under the label of the first. A balance is 'verified' only when the
 // built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
-import { MAIN_GROUP_ID, indexOf } from '../../wallet/address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf } from '../../wallet/address-groups.js'
 import type { CallTicket, TrackedCallInfo } from '../standards/call-tracker.js'
 import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
@@ -80,8 +80,6 @@ export interface WalletBalances {
 export const CACHE_MS = 30_000
 /** A node that could not answer is not asked again for this long, so a reopened popover does not repeat a burst at a node that is down. */
 export const FAILED_MS = 10_000
-/** The most addresses read per chain. */
-export const MAX_ADDRESSES = 20
 /** Reads in flight at once per chain: the router lets 16 of a code run, and the rest would be refused 'limit'. */
 export const READ_WIDTH = 6
 const READ_MS = 15_000
@@ -165,7 +163,8 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
       try { listener() } catch (error) { console.warn(`[wallet] a balance listener failed: ${String(error)}`) }
     }
   }
-  const lineKey = (query: Pick<BalanceQuery, 'accountKey' | 'network'>, chain: Chain, providerId: string): string => `${query.accountKey}\n${query.network}\n${chain.name}\n${providerId}`
+  // Bitcoin reads do not depend on the Ethereum network, so one choice of network never repeats a Bitcoin burst.
+  const lineKey = (query: Pick<BalanceQuery, 'accountKey' | 'network'>, chain: Chain, providerId: string): string => `${query.accountKey}\n${chain.name === 'bitcoin' ? 'mainnet' : query.network}\n${chain.name}\n${providerId}`
   const fresh = (line: Line | undefined): line is Line => line !== undefined && deps.now() - line.at < (line.balance === undefined ? FAILED_MS : CACHE_MS)
 
   function sweep (): void {
@@ -208,7 +207,7 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     let proven = viaClient
     const one = async (address: string): Promise<bigint> => {
       if (viaClient) {
-        const answer = await deps.provenRead('getBalance', [address, 'latest'], { signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
+        const answer = await deps.provenRead('getBalance', [address, 'latest'], { caller: query.principal, ...(query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }), signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
         proven &&= answer.proven
         return hexUnits(answer.value)
       }

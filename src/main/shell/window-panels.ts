@@ -87,7 +87,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
   const lightClientWord = (): 'on' | 'starting' | 'off' => {
     const status = services.networks.view().cards.find((card) => card.id === 'light-client')?.status
-    return status === 'Starting' || status === 'Syncing' ? 'starting' : status === 'Off' || status === 'Not running' ? 'off' : 'on'
+    return status === 'Starting' || status === 'Syncing' || status === 'Asleep' ? 'starting' : status === 'Off' || status === 'Not running' ? 'off' : 'on'
   }
   const wallet = createWalletPopover(win, win.contentView,
     walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: lightClientWord, copy: (text) => { clipboard.writeText(text) } }),

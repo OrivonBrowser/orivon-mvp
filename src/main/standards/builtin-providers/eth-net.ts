@@ -202,6 +202,10 @@ export interface ProvenRead {
 }
 
 export interface ProvenReadOptions {
+  /** The internal principal the read is made as. */
+  readonly caller: string
+  /** The party the read serves, when a site caused it: its route is the one used, as the provider picks it. */
+  readonly onBehalfOf?: string
   readonly signal: AbortSignal
   readonly deadlineMs: number
   /** A test network, answered only while the person has test networks on; mainnet when absent. */
@@ -209,16 +213,17 @@ export interface ProvenReadOptions {
 }
 
 /**
- * A read for the browser's own caller (`principal`) that keeps what the router's answer drops: whether the light client proved it.
+ * A read for an internal caller that keeps what the router's answer drops: whether the light client proved it.
  * It sends the same request through the same host call as the provider, and is main-only: no module result carries the flag, so
  * no other provider can claim it. A write is not offered here.
  */
-export function createEthProvenRead (verifier: BuiltinVerifier, principal: string): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
+export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
   return async (fn, args, options) => {
     const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
     if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
     const { method, params, ccipRead } = read.request(args)
-    const reply = await verifier.verifierEthRpc(principal, method, params, options.deadlineMs, ccipRead, options.signal, options.network)
+    const origin = originOf(options.caller) ?? (options.onBehalfOf === undefined ? undefined : originOf(options.onBehalfOf)) ?? options.caller
+    const reply = await verifier.verifierEthRpc(origin, method, params, options.deadlineMs, ccipRead, options.signal, options.network)
     const value = fn === 'call' ? callAnswer(reply) : reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     return { value, proven: reply.ok && reply.answeredBy.proven, ...(reply.ok && reply.answeredBy.block !== undefined ? { block: reply.answeredBy.block } : {}) }
   }

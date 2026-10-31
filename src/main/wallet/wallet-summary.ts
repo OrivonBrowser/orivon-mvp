@@ -16,7 +16,7 @@ import { createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
 import { NO_KEYRING_WORDS } from './wallet-health.js'
 import type { AccountHealth } from './wallet-health.js'
-import { NETWORK_LABELS, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
+import { NETWORK_LABELS, PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE, dollarsOf, formatUnits, shortAddress, shown } from './wallet-popover-view.js'
 import type { AccountView, ActivityView, BalanceView, PopoverChain, PopoverView, RowView, WalletTarget } from './wallet-popover-view.js'
 
 const RECENT = 5
@@ -31,7 +31,7 @@ const NETWORKS: readonly WalletNetwork[] = ['mainnet', 'sepolia', 'hoodi']
 export interface SummaryDeps {
   /** The runtime of this window is a private session. */
   readonly isPrivate: boolean
-  /** The built-in Account's switch Allow in private windows, which a private window can only report. */
+  /** Whether any Account has its switch Allow in private windows on, which a private window can only report. */
   readonly allowedInPrivate: () => boolean
   readonly health: () => AccountHealth
   readonly sources: () => Promise<TriageSources>
@@ -120,14 +120,18 @@ const DECIMALS: Readonly<Record<BalanceChain, { readonly decimals: number, reado
   bitcoin: { decimals: 8, places: 8, unit: 'BTC' }
 }
 
-function nodeLabel (name: string, level: number | null): string {
-  const plain = shown(name.replace(/\s*\([^)]*\)\s*$/, ''), 40)
+function nodeLabel (chain: BalanceChain, name: string, level: number | null): string {
+  const cleaned = shown(name.replace(/\s*\([^)]*\)\s*$/, ''), 40)
+  // A node names itself: one that calls itself verified must not read as the checked answer next to its amount.
+  const plain = /verif/i.test(cleaned) ? `Your ${chain === 'ethereum' ? 'Ethereum' : 'Bitcoin'} node` : cleaned
   return level === null ? `${plain}, not rated` : `${plain} L${String(level)}`
 }
 
 function balanceView (chain: BalanceChain, balance: ChainBalance, price: string | undefined, deps: Pick<SummaryDeps, 'ethNode'>): BalanceView {
-  if (balance.state === 'pending') return { state: 'loading', words: chain === 'ethereum' && deps.ethNode() !== 'on' ? 'verifying...' : 'reading...' }
-  if (balance.state === 'none') return chain === 'ethereum' && deps.ethNode() === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
+  const syncing = chain === 'ethereum' && deps.ethNode() === 'starting'
+  if (balance.state === 'pending') return { state: 'loading', words: syncing ? 'verifying...' : 'reading...' }
+  // A read waits a few seconds for the light client and gives up long before it has synced: the row keeps waiting and is read again.
+  if (balance.state === 'none') return syncing ? { state: 'loading', words: 'verifying...' } : chain === 'ethereum' && deps.ethNode() === 'off' ? { state: 'node-off' } : { state: 'unavailable' }
   const { decimals, places, unit } = DECIMALS[chain]
   const dollars = price === undefined || balance.units === 0n ? null : dollarsOf(balance.units, decimals, price)
   return {
@@ -135,7 +139,7 @@ function balanceView (chain: BalanceChain, balance: ChainBalance, price: string 
     amount: formatUnits(balance.units, decimals, places),
     unit,
     ...(dollars === null ? {} : { fiat: `about ${dollars} USD` }),
-    badge: balance.badge.kind === 'verified' ? { kind: 'verified' } : { kind: 'node', label: nodeLabel(balance.badge.name, balance.badge.level) }
+    badge: balance.badge.kind === 'verified' ? { kind: 'verified' } : { kind: 'node', label: nodeLabel(chain, balance.badge.name, balance.badge.level) }
   }
 }
 
@@ -150,7 +154,7 @@ export interface WalletSummary {
 
 export function createWalletSummary (deps: SummaryDeps): WalletSummary {
   async function build (selection: Selection, reads = true): Promise<Built> {
-    if (deps.isPrivate) return { view: { state: 'private', notice: PRIVATE_NOTICE, ...(deps.allowedInPrivate() ? {} : { hint: PRIVATE_HINT }) } }
+    if (deps.isPrivate) return { view: deps.allowedInPrivate() ? { state: 'private', notice: PRIVATE_ALLOWED } : { state: 'private', notice: PRIVATE_NOTICE, hint: PRIVATE_HINT } }
 
     const sources = await deps.sources()
     const offers = new Map<string, { readonly ref: AccountRef, readonly label: string, readonly backedUp: boolean }>()

@@ -52,6 +52,9 @@ export type WalletTarget = 'wallet' | 'backup' | 'import'
 export const PRIVATE_NOTICE = 'The Orivon wallet is not available in a private window.'
 export const PRIVATE_HINT = 'To use your account here, turn on Allow in private windows for it on the Integrations page, in a normal window.'
 
+/** What a private window says when an Account is allowed there: the account signs, and only a normal window lists its addresses and balances. */
+export const PRIVATE_ALLOWED = 'Your account works on sites in this window. Open a normal window to see its addresses and balances.'
+
 export type PopoverView =
   | { readonly state: 'private', readonly notice: string, readonly hint?: string }
   | { readonly state: 'setting-up' }

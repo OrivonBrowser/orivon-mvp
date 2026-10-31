@@ -8,12 +8,11 @@ import type { StandardsService } from '../standards/standards-service.js'
 import { answersGroup } from '../standards/standard-router.js'
 import { createWalletBalances } from './balances.js'
 import type { WalletBalances } from './balances.js'
-import { WALLET_PRINCIPAL } from './net-reads.js'
 
 export function balancesOverStandards (standards: StandardsService, verifier: Pick<BuiltinVerifier, 'verifierEthRpc'> | undefined, now: () => number = Date.now): WalletBalances {
   const provenRead = verifier === undefined
     ? async (): Promise<never> => { throw fail('unavailable', 'no provider can answer this call now') }
-    : createEthProvenRead(verifier as BuiltinVerifier, WALLET_PRINCIPAL)
+    : createEthProvenRead(verifier as BuiltinVerifier)
   return createWalletBalances({
     nodesFor: (code) => standards.providers.providersFor(code)
       .filter((provider) => provider.codes.includes(code) && answersGroup(provider, code, 'read'))

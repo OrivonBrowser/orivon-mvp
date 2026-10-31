@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FAILED_MS } from '../balances.js'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
 import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'
 import type { WalletPopoverActions, WalletPopoverCommand } from '../wallet-popover-ipc.js'
@@ -199,6 +200,50 @@ describe('the buttons that lead into the wallet page', () => {
     await ask({ type: 'contentHeight', height: Number.NaN })
     await ask({ type: 'contentHeight', height: Infinity })
     expect(height.mock.calls).toEqual([[312]])
+  })
+})
+
+const LOADING: Built = { ...builtFor(), view: { ...READY, rows: [{ chain: 'ethereum', name: 'Ethereum', address: ETH, short: 'x', balance: { state: 'loading', words: 'verifying...' } }] } as PopoverView }
+
+describe('a row that still waits', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is read again after the failed answer has aged out, until it is answered, and no longer once the popover is gone', async () => {
+    vi.useFakeTimers()
+    let answered = false
+    const { ask, build, sent, unregister } = setup({ build: async () => answered ? builtFor() : LOADING })
+    await ask({ type: 'summary' })
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS - 1)
+    expect(build).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(build).toHaveBeenCalledWith({}, true)
+    expect(sent.at(-1)?.payload).toBe(LOADING.view)
+    answered = true
+    await vi.advanceTimersByTimeAsync(FAILED_MS)
+    expect(sent.at(-1)?.payload).toBe(READY)
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS * 3)
+    expect(build).not.toHaveBeenCalled()
+    answered = false
+    await ask({ type: 'summary' })
+    unregister()
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS * 3)
+    expect(build).not.toHaveBeenCalled()
+  })
+
+  it('reads for the first time when the wallet finishes starting', async () => {
+    let started = false
+    const { ask, build, sent, balancesLanded } = setup({ build: async () => started ? builtFor() : { view: { state: 'setting-up' } } })
+    await ask({ type: 'summary' })
+    build.mockClear()
+    started = true
+    balancesLanded()
+    await later()
+    await later()
+    expect(build).toHaveBeenCalledWith({}, true)
+    expect(sent.at(-1)?.payload).toBe(READY)
   })
 })
 

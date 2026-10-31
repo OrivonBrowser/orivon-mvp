@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
+import { MAX_ADDRESSES, allocateGroup, emptyTriageState } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
 import type { CallTicket, TrackedCallInfo } from '../../standards/call-tracker.js'
 import type { ProvenRead } from '../../standards/builtin-providers/eth-net.js'
-import { CACHE_MS, FAILED_MS, MAX_ADDRESSES, READ_WIDTH, createWalletBalances, mainIndexes } from '../balances.js'
+import { CACHE_MS, FAILED_MS, READ_WIDTH, createWalletBalances, mainIndexes } from '../balances.js'
 import type { BalanceDeps, BalanceQuery, CryptoCode, NodeRef } from '../balances.js'
 
 const LIGHT_CLIENT = 'builtin-ethereum'
@@ -17,7 +17,7 @@ const hex = (value: number): string => `0x${value.toString(16)}`
 interface Harness {
   readonly balances: ReturnType<typeof createWalletBalances>
   readonly routed: Array<{ principal: string, code: string, fn: string, args: readonly unknown[], options: { provider?: string, onBehalfOf?: string } }>
-  readonly proven: Array<{ fn: string, args: readonly unknown[], network?: string }>
+  readonly proven: Array<{ fn: string, args: readonly unknown[], network?: string, caller: string, onBehalfOf?: string }>
   readonly tickets: Array<{ info: TrackedCallInfo, ended: boolean }>
   readonly derived: Array<[CryptoCode, number]>
   readonly clock: { now: number }
@@ -53,7 +53,7 @@ function harness (options: Options = {}): Harness {
       return fn === 'getBalance' ? hex(index + 1) : [{ txid: 'a', index: 0, sats: index + 1, height: 1 }]
     }) as BalanceDeps['callInternal'],
     provenRead: async (fn, args, readOptions) => {
-      proven.push({ fn, args, ...(readOptions.network === undefined ? {} : { network: readOptions.network }) })
+      proven.push({ fn, args, caller: readOptions.caller, ...(readOptions.onBehalfOf === undefined ? {} : { onBehalfOf: readOptions.onBehalfOf }), ...(readOptions.network === undefined ? {} : { network: readOptions.network }) })
       if (options.lightClient !== undefined) return await options.lightClient(args[0] as string, proven.length)
       return { value: hex(indexOfAddress(args[0] as string) + 1), proven: true, block: 7 }
     },
@@ -83,23 +83,37 @@ function harness (options: Options = {}): Harness {
 
 const sumTo = (count: number): bigint => BigInt((count * (count + 1)) / 2)
 
+/** A state a group below the burst range can only come from: a store written before separate groups started past it. */
+const withLowGroups = (ids: readonly string[]): TriageState => {
+  const base = emptyTriageState()
+  return {
+    ...base,
+    groups: [{ ...base.groups[0] as TriageState['groups'][number], indexes: { ETH_0_1: 0, BTC_0_1: 0 } }, ...ids.map((id, at) => ({ id, label: id, indexes: { ETH_0_1: at + 1, BTC_0_1: at + 1 } }))],
+    next: { ETH_0_1: ids.length + 1, BTC_0_1: ids.length + 1 }
+  }
+}
+
 describe('the main indexes', () => {
-  it('are the first twenty of a code, less every index a group other than the main one holds', () => {
-    let state: TriageState = emptyTriageState()
-    expect(mainIndexes(state, 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)
-    for (const id of ['site-a', 'site-b']) {
-      const made = allocateGroup(state, { id, label: id, codes: ['ETH_0_1'] })
-      if (!made.ok) throw new Error(made.reason)
-      state = made.state
-    }
-    // The main group took 0 first, the two groups 1 and 2.
+  it('are the first twenty of a code, less every index a group other than the main one holds below them', () => {
+    expect(mainIndexes(emptyTriageState(), 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)
+    const state = withLowGroups(['site-a', 'site-b'])
     expect(mainIndexes(state, 'ETH_0_1')).toEqual([0, ...Array.from({ length: 17 }, (_, at) => at + 3)])
-    expect(mainIndexes(state, 'BTC_0_1')).toHaveLength(MAX_ADDRESSES)
+    expect(mainIndexes(state, 'BTC_0_1')).toHaveLength(MAX_ADDRESSES - 2)
   })
 
   it('stay twenty when a separate group lives past them', () => {
     const state: TriageState = { ...emptyTriageState(), groups: [...emptyTriageState().groups, { id: 'far', label: 'Far', indexes: { ETH_0_1: 400 } }] }
     expect(mainIndexes(state, 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)
+  })
+
+  it('stay twenty after separate groups are allocated, because their indexes start past the burst', () => {
+    let state: TriageState = emptyTriageState()
+    for (const id of ['site-a', 'site-b']) {
+      const made = allocateGroup(state, { id, label: id, codes: ['ETH_0_1', 'BTC_0_1'] })
+      if (!made.ok) throw new Error(made.reason)
+      state = made.state
+    }
+    expect(mainIndexes(state, 'ETH_0_1')).toEqual(Array.from({ length: MAX_ADDRESSES }, (_, at) => at))
   })
 })
 
@@ -109,6 +123,7 @@ describe('reading balances', () => {
     const snapshot = await h.balances.read(h.query())
     expect(snapshot.bitcoin.state).toBe('ready')
     expect(h.routed.every((call) => call.principal === 'internal:wallet')).toBe(true)
+    expect(h.proven.every((call) => call.caller === 'internal:wallet' && call.onBehalfOf === undefined)).toBe(true)
     expect(h.tickets).toHaveLength(1)
     expect(h.tickets[0]).toEqual({ info: { caller: 'internal:wallet', code: 'ETH_NET_0_1_READONLY', waitWords: 'Asking the node' }, ended: true })
   })
@@ -159,12 +174,7 @@ describe('reading balances', () => {
   })
 
   it('asks the node about none of the addresses of a separate group, on any list, and says how many it sent', async () => {
-    let triage: TriageState = emptyTriageState()
-    for (const id of ['site-a', 'site-b']) {
-      const made = allocateGroup(triage, { id, label: id, codes: ['ETH_0_1', 'BTC_0_1'] })
-      if (!made.ok) throw new Error(made.reason)
-      triage = made.state
-    }
+    const triage = withLowGroups(['site-a', 'site-b'])
     const h = harness()
     const snapshot = await h.balances.read(h.query({ triage }))
     const asked = [...h.proven.map((call) => call.args[0] as string), ...h.routed.filter((call) => call.fn === 'getUTXOs').map((call) => call.args[0] as string)]
@@ -176,6 +186,26 @@ describe('reading balances', () => {
     expect(h.proven).toHaveLength(MAX_ADDRESSES - 2)
     // The balance counts main addresses only: 1 + 4 + 5 + ... + 20.
     expect(snapshot.ethereum).toMatchObject({ units: sumTo(MAX_ADDRESSES) - 2n - 3n })
+  })
+
+  it('never sends the address of a group allocated after the popover was opened, on any list', async () => {
+    const h = harness()
+    await h.balances.read(h.query())
+    const made = allocateGroup(emptyTriageState(), { id: 'site-a', label: 'site-a', codes: ['ETH_0_1', 'BTC_0_1'] })
+    if (!made.ok) throw new Error(made.reason)
+    const asked = [...h.proven.map((call) => call.args[0] as string), ...h.routed.map((call) => call.args[0] as string)]
+    for (const code of ['ETH_0_1', 'BTC_0_1'] as const) {
+      const index = made.group.indexes[code] as number
+      expect(asked).not.toContain(addressOf(code, index))
+    }
+    expect(h.derived.filter(([, index]) => index >= MAX_ADDRESSES)).toEqual([])
+  })
+
+  it('makes one Bitcoin burst when the Ethereum network is changed within the thirty seconds', async () => {
+    const h = harness()
+    await h.balances.read(h.query())
+    await h.balances.read(h.query({ network: 'sepolia' }))
+    expect(h.routed.filter((call) => call.fn === 'getUTXOs')).toHaveLength(MAX_ADDRESSES)
   })
 
   it('reads at most six at a time, so the router\'s limit of sixteen in flight is never reached', async () => {
@@ -221,6 +251,7 @@ describe('one burst for every caller', () => {
     const payment = harness()
     await payment.balances.read(payment.query({ principal: 'internal:payments', onBehalfOf: 'https://shop.example' }))
     expect(payment.tickets[0]?.info).toMatchObject({ caller: 'internal:payments', onBehalfOf: 'https://shop.example' })
+    expect(payment.proven.every((call) => call.caller === 'internal:payments' && call.onBehalfOf === 'https://shop.example')).toBe(true)
     expect(payment.routed.filter((call) => call.fn === 'getUTXOs').every((call) => call.principal === 'internal:payments' && call.options.onBehalfOf === 'https://shop.example')).toBe(true)
 
     payment.clock.now += 5_000
