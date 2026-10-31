@@ -217,8 +217,8 @@ export class CodeGrantLedger {
 
   /**
    * The same ending for one integration: its Only this time rows and Not now answers go, its remembered rows stay.
-   * Nothing calls this for an integration on its own, so until a caller does they last until the integration is
-   * removed or the browser restarts.
+   * An integration run for a visit ends it through `endIntegrationVisit`; one that is never run that way keeps them
+   * until it is removed or the browser restarts.
    */
   dropPrincipal (principal: Principal): void {
     const kind = parsePrincipal(principal)?.kind
