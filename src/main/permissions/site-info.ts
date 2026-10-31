@@ -23,6 +23,7 @@ import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { BringsRow, CodeUseRow, ExclusiveRow } from './site-uses.js'
+import type { WalletUseRow } from '../wallet/site-wallet.js'
 
 export interface SiteCapabilityRow {
   readonly capability: CapabilityKind
@@ -211,6 +212,8 @@ export interface SiteInfo {
   readonly uses: readonly CodeUseRow[]
   /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
   readonly chosen: readonly ExclusiveRow[]
+  /** The wallet codes the site holds, each with the address it was given and what changes it. Absent when the site holds none. */
+  readonly wallet?: readonly WalletUseRow[]
   /** The integrations the site's manifest declares that the browser does not have yet, which the Uses page offers to add. Absent when there are none. */
   readonly brings?: readonly BringsRow[]
   /** How many requests of the document the tab shows the block lists of the Web3 Score providers cancelled; absent when none were. Filled for the tab the popover is about, not by `buildSiteInfo`. */

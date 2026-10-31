@@ -3,11 +3,17 @@
 // the asker's score beside the origin, holds the tab's page where it is while the question is open, and reads the answer.
 // Only a pressed button answers: Escape, a closed tab, an abort and the toolbar wait all leave the question unanswered
 // (`closed`), and nothing is recorded for them.
+//
+// A question whose every row is a wallet code may be answered without being drawn, when the site rates Level 4 and the person has
+// not switched it off (`../../wallet/policy/connect-policy.ts`). One row of anything else, a network or a store of files, puts the
+// whole question to the person: an answer names every row it grants.
 import { fail } from '../../broker/errors.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
+import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
+import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
-import type { FactsOf } from './code-grant-words.js'
+import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
 import type { CodeGrantShow } from './code-grant-request.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { SofteningLookup } from './score-softening.js'
@@ -23,9 +29,21 @@ export interface CodeGrantPromptDeps {
   /** Asks the score providers to rate the connection of the first provider of each code, never awaited: the facts are read as they stand, and a rating that settles later is drawn by the next question (`./code-grant-facts.ts`). */
   readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
+  /** The wallet's part of a question about a wallet code. Absent, the question is the plain one and nothing is answered unasked. */
+  readonly wallet?: WalletConnect | undefined
 }
 
-export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf }: CodeGrantPromptDeps): CodeGrantShow {
+/** The groups each code is answered for, from the rows and the ids of the ones left on. */
+function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean): CodeGrantAnswer['groups'] {
+  const groups = new Map<string, string[]>()
+  rows.forEach((row, index) => {
+    if (row.group === undefined || !on(index)) return
+    groups.set(row.code, [...(groups.get(row.code) ?? []), row.group])
+  })
+  return [...groups].map(([code, left]) => ({ code, groups: left }))
+}
+
+export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, wallet }: CodeGrantPromptDeps): CodeGrantShow {
   return async (origin, plan, caller, signal) => {
     // Not awaited: a question that waited on the providers would open later for a code an installed integration provides, and the page could read that from its own blur time before any answer.
     const codes = plan.codes.map((entry) => entry.code)
@@ -37,22 +55,61 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     const display = formatOriginForDisplay(origin)
     const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 })
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
+    // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
+    const offer = wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
+    if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
+    if (offer?.silent === true) {
+      // Kept before the answer is returned: a page given the grant before its address choice is kept could read the wrong one.
+      const groups = groupsOf(content.rows, () => true)
+      await settled(() => offer.settle('level-4', { codes: [...new Set(content.rows.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
+      return { decision: 'remembered', groups }
+    }
     const release = holdCaller(caller)
     try {
-      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names), signal)
+      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer), signal)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')
       const chosen = new Set(result.chosen ?? [])
-      const groups = new Map<string, string[]>()
-      content.rows.forEach((row, index) => {
-        if (row.group === undefined || !chosen.has(`r${String(index)}`)) return
-        groups.set(row.code, [...(groups.get(row.code) ?? []), row.group])
-      })
-      const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups: [...groups].map(([code, left]) => ({ code, groups: left })) }
+      const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`))
+      const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
+      const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups }
+      if (offer !== undefined && walletCodes.length > 0) {
+        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, decision: answer.decision, groups, ...(result.option === undefined ? {} : { listId: result.option }) }))
+      }
       return answer
     } finally {
       release()
     }
+  }
+}
+
+/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is no offer, and the plain question is asked. */
+const OFFER_WAIT_MS = 3_000
+
+/** The offer, or undefined when the wallet failed, was slow, or the asker gave up. */
+async function withinOffer (work: Promise<ConnectOffer | undefined>, signal: AbortSignal): Promise<ConnectOffer | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => { resolve(undefined) }, OFFER_WAIT_MS)
+    onAbort = () => { resolve(undefined) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([work.catch((error: unknown): undefined => { console.error('[consent] the wallet could not read its address for a question:', error) }), late])
+  } finally {
+    clearTimeout(timer)
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
+  }
+}
+
+/** Runs the wallet's record of an answer. One that cannot be kept ends the question unanswered, because the grant would otherwise give the page the address the person did not choose. */
+async function settled (record: () => Promise<void>): Promise<void> {
+  try {
+    await record()
+  } catch (error) {
+    console.error('[consent] the wallet could not keep the answer:', error)
+    throw fail('unavailable', 'the question was not answered')
   }
 }
