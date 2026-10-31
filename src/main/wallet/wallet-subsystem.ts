@@ -8,6 +8,8 @@ import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createFirstLaunch } from './first-launch-account.js'
+import { createConnections } from './connections.js'
+import type { Connections } from './connections.js'
 import { Keystore } from './keystore.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createMnemonicAccount } from './mnemonic-account.js'
@@ -29,6 +31,8 @@ export interface WalletServices {
   readonly signingLog: SigningLog
   /** The addresses handed out and to whom (`triage-store.ts`); memory only in a private runtime. */
   readonly triage: TriageStore
+  /** How each caller came to be connected, and the codes the person switched off (`connections.ts`); memory only in a private runtime. */
+  readonly connections: Connections
 }
 
 let started: WalletServices | undefined
@@ -62,7 +66,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         privateSession: ctx.privateSession,
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage: createTriageStore(ctx.privateSession ? {} : { dir }) }
+      const triage = createTriageStore(ctx.privateSession ? {} : { dir })
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage }) }
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list() }))
       keystore.onChange(walletHealth.changed)
