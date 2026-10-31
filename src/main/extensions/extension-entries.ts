@@ -14,7 +14,7 @@ import { readExtensionFacts } from './extensions-view-runner.js'
 import type { InstalledExtension } from './registry.js'
 
 const KEY = 'extension'
-const principalOf = (id: string): string => `chrome-extension://${id}`
+export const principalOf = (id: string): string => `chrome-extension://${id}`
 
 /** What the row says of an extension just installed or updated. */
 export interface ExtensionEntry {

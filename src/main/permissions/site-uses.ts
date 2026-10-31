@@ -5,6 +5,7 @@
 import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
 import type { Integration, IntegrationWidget } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
+import type { ExtensionSource } from '../extensions/registry.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { widgetKey } from '../../integrations/registry-model.js'
@@ -134,6 +135,14 @@ export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean):
   const name = tunnel.via === null ? 'None' : tunnel.via === 'integration' ? tunnel.integration?.name ?? 'The tunnel you installed' : TUNNEL_NAMES[tunnel.via]
   const note = held ? ' (this private window)' : tunnel.fixed !== undefined ? ' (set by the app that opened it)' : tunnel.following ? ' (browser default)' : ''
   return [{ id: 'tunnel', label: 'Tunnel', value: `${name}${note}`, page: 'tunnels' }]
+}
+
+/**
+ * The registry ids (`<origin>#<id>`) of the declarations of `origin` that an installed extension came from. An extension has no row under
+ * `<origin>#<id>` among the integrations, so a declaration of one is told from the extension registry, and is not offered again once it is added.
+ */
+export function carriedIds (origin: string, sources: readonly ExtensionSource[]): readonly string[] {
+  return sources.flatMap((source) => source.kind === 'site' && source.origin === origin ? [`${origin}#${source.declarationId}`] : [])
 }
 
 /**

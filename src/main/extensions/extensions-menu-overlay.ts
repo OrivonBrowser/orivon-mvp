@@ -6,6 +6,7 @@
 import { sendChromeEvent } from '../shell/shell-events.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
+import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { isPinned } from './action-pins.js'
 import { extensionOpenedUrl } from './extension-url-policy.js'
 import { extensionsMenuDeps } from './extensions-menu-deps.js'
@@ -17,6 +18,7 @@ import type { MenuPayload, Rect } from './extensions-menu-model.js'
 import { EXTENSIONS_BUTTON_MODULE, EXTENSIONS_MENU_OVERLAY } from './extensions-menu-names.js'
 import { EXTENSION_MENU_REQUESTS, EXTENSION_MENU_ROW_PARTS } from './extensions-menu-points.js'
 import type { MenuRequestContext } from './extensions-menu-points.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 const MENU_WIDTH = 340
 
@@ -70,7 +72,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
     switch (type) {
       case 'manage-all':
         win.close()
-        window.tabs.openInternal('extensions')
+        window.tabs.openInternal('integrations', extensionsPath())
         return undefined
       case 'activate': case 'pin': case 'options': case 'manage': case 'remove': {
         const id = enabledId(body['id'])
@@ -95,7 +97,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
         const contents = window.tabs.activeWebContents()
         if (!deps.actions(contents?.id).has(id)) {
           win.close()
-          window.tabs.openInternal('extensions', `/details?id=${id}`)
+          window.tabs.openInternal('integrations', extensionsPath(`/details?id=${id}`))
           return undefined
         }
         if (contents === undefined || contents.isDestroyed() || !deps.canActivate(contents)) return undefined
@@ -118,12 +120,12 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
       }
       case 'manage':
         win.close()
-        window.tabs.openInternal('extensions', `/details?id=${id}`)
+        window.tabs.openInternal('integrations', extensionsPath(`/details?id=${id}`))
         return undefined
       default:
-        if (services.isPrivate) return undefined
+        if (services.isPrivate || isBuiltInExtension(id)) return undefined
         await deps.uninstall(id)
-        services.internalPages.publish('extensions.changed', undefined, ['extensions'])
+        services.internalPages.publish('extensions.changed', undefined, ['integrations'])
         return await payload()
     }
   }

@@ -16,7 +16,8 @@ import type { InstallPrompt } from './install-runner.js'
  * cannot be mistaken for who is asking. */
 export function createExtensionInstallPrompt (): InstallPrompt {
   return async (description: ExtensionInstallDescription, where) => {
-    const { response } = await askQuestion({ contents: where?.contents }, extensionInstallQuestion(description))
+    const { response, clicked } = await askQuestion({ contents: where?.contents }, extensionInstallQuestion(description))
+    if (clicked !== true) return 'dismissed'
     return response === AGREE
   }
 }

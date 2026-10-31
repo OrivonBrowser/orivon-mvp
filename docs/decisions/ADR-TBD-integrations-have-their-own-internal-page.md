@@ -31,6 +31,13 @@ page, not a section of Settings and not a tab of the Extensions page.
 - **A built-in is turned off, never removed.** The page gives a built-in a switch and no Remove, and the `remove`
   command refuses it. The registry refuses the removal whichever path asks (this command, a site's Delete, an uninstall
   flow, a revocation-list entry, which turns a built-in off at most), and a test drives each.
+- **The Extensions page is the Extensions type of this page.** Its list, an extension's details and the keyboard shortcuts
+  are views at `/type/extension`, `/type/extension/details?id=` and `/type/extension/shortcuts`, and `orivon://extensions`
+  and `chrome://extensions` are read as those places (a table of moved pages, applied by the address bar, a link and a saved
+  tab alike). A built-in extension is listed with a switch and no Remove, on its card and on its details; the extensions
+  domain's `remove` and the toolbar menu's remove refuse it. One that is not installed (a profile that never held it, or lost
+  it) stays in the list as 'Off.' with a Turn on press, never as a removed row. An extension's details link to its page in
+  the registry, where the codes it holds, what uses it, its updates and its health are kept.
 - **A row Orivon turned off is told in words, with no way back on.** Its health reads 'Turned off by Orivon: <reason>'
   in full strength, it has no switch, Default or Make default, and an installed one shows Remove on the row itself
   (two presses). `setState` to on and `makeDefault` refuse it with their own words, so a person cannot undo a
@@ -69,7 +76,7 @@ stay hidden until it has something to show.
 ## Consequences
 
 - Every package that adds a kind of integration adds a line to the page's registry, and its commands to the one domain.
-- Settings and the Extensions page link here for what they used to hold; those moves are made by the packages that own them.
+- Settings links here for what it used to hold; those moves are made by the packages that own them.
 - A row's health words come from whatever reports it; until something does, a row is working unless it is off.
 
 ## Reversibility

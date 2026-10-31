@@ -26,6 +26,20 @@ export function builtInRowOf (extensionId: string): { readonly id: string, reado
   return id === undefined ? undefined : { id, key: KEY }
 }
 
+/** A built-in extension the build ships that is not installed, as the Extensions list offers it: the row to turn on. */
+export interface AbsentBuiltIn {
+  readonly id: string
+  readonly key: string
+  readonly name: string
+}
+
+/** The built-in extensions that are not among `installed`, each as the row that turns it on. */
+export function absentBuiltIns (installed: readonly { readonly id: string }[]): readonly AbsentBuiltIn[] {
+  return extensionsSource()
+    .filter((row) => !installed.some((extension) => extension.id === EXTENSION_OF_ROW.get(row.id)))
+    .map(({ id, key, name }) => ({ id, key, name }))
+}
+
 /** The extensions of this profile, read and never installed or changed. */
 export interface ExtensionFacts {
   readonly list: () => readonly { readonly id: string, readonly enabled: boolean }[]
