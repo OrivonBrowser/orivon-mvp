@@ -51,7 +51,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const unusable = destinationRefusal(to, destination, network)
     if (unusable !== undefined) return refuse(`the payout cannot go there: ${unusable}`)
     const amount = toThorUnits(from, leg.input)
-    if (amount <= 0n || fromThorUnits(from, amount) !== leg.input || prepared.input !== leg.input) return refuse('the amounts of the leg do not match')
+    if (amount <= 0n || fromThorUnits(from, amount) !== leg.input || prepared.input !== leg.input || prepared.output !== leg.output) return refuse('the amounts of the leg do not match')
     const limit = toThorUnits(to, prepared.output)
     if (limit <= 0n) return refuse('the least the swap pays out cannot be told')
 

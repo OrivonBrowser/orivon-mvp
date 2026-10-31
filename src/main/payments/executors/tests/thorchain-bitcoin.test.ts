@@ -5,7 +5,7 @@ import { limitOf } from '../../../../payments/facilitators/thorchain-memo.js'
 import { BTC_VAULT, ETH_DESTINATION, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
-import { LegError } from '../executor.js'
+import { confirmedLeg, LegError } from '../executor.js'
 import { dataOutputText } from '../thorchain-bitcoin.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { BTC_ADDRESS } from './rig.js'
@@ -48,6 +48,16 @@ describe('a Bitcoin deposit to THORChain', () => {
     expect(memo.startsWith('=:ETH.USDC-EB48:0x')).toBe(true)
     expect(new TextEncoder().encode(memo).length).toBeLessThanOrEqual(80)
     expect(state.swap.payout).toMatchObject({ kind: 'token', token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48' })
+  })
+
+  it('refuses a prepared answer that is not the leg the person confirmed', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    for (const prepared of [{ ...leg.prepared, output: leg.prepared.output - 1n }, { ...leg.prepared, input: leg.prepared.input + 1n }]) {
+      const changed = confirmedLeg({ leg: leg.leg, prepared, destination: leg.destination, payer: leg.payer })
+      expect((await refusal(r.executor().start(changed, r.signal))).reason).toMatch(/amounts/)
+    }
+    expect(r.btc.world.signs).toBe(0)
   })
 
   it('asks the node for the destination only now, after the person has paid, and never for the quote', async () => {
