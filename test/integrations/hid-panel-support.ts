@@ -54,3 +54,10 @@ export async function askFromPanel (sheet: Page, panel: Page): Promise<string> {
   await sheet.waitForSelector('.cs-strip:not(.arming)', { timeout: 30_000 })
   return (await sheet.locator('.cs-strip-line').textContent()) ?? ''
 }
+
+/** The panel asks, the strip appears, and Connect is pressed once it may be: the panel is then given the device. */
+export async function connectFromPanel (sheet: Page, panel: Page): Promise<void> {
+  await askFromPanel(sheet, panel)
+  await sheet.locator('.cs-strip-connect').click({ timeout: 10_000 })
+  expect(await requestResult(panel)).toBe(`devices:${KEY_NAME}`)
+}
