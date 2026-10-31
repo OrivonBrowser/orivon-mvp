@@ -1,4 +1,4 @@
-// What the shortcuts page (orivon://extensions/shortcuts) may ask of main: the
+// What the shortcuts page (orivon://integrations/type/extension/shortcuts) may ask of main: the
 // commands every extension declares with the key each holds, start and cancel
 // recording a key for one, clear one, and move a key from the command that
 // holds it. The domain has already checked the request came from the extensions

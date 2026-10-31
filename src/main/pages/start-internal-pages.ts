@@ -266,7 +266,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
       pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
-      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) }
+      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
       history: services.history,
@@ -333,8 +333,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
@@ -344,9 +344,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
-  // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
+  // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import', 'integrations']) })
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })

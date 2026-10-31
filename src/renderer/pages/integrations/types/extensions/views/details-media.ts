@@ -2,7 +2,7 @@
 // been answered for, with the answer in a menu that changes it or sets it back
 // to Ask. Appears once an answer exists; main sends the rows and the page only
 // draws them.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection, PageContext } from '../types.js'
 

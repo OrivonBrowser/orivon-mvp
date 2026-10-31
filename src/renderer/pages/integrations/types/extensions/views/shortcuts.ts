@@ -2,10 +2,10 @@
 // one row per command with its key, and the control that records a new one.
 // The next key press is read in main and comes back as an event; this view
 // draws the outcome and never interprets a keystroke.
-import { internalBridge } from '../../shared/bridge.js'
-import { h, replaceChildren } from '../../shared/dom.js'
-import { closeIcon, keyboardIcon, pencilIcon, puzzleIcon } from '../../shared/icons.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { internalBridge } from '../../../../shared/bridge.js'
+import { h, replaceChildren } from '../../../../shared/dom.js'
+import { closeIcon, keyboardIcon, pencilIcon, puzzleIcon } from '../../../../shared/icons.js'
+import { letterTile } from '../../../../shared/letter-tile.js'
 import type { ExtensionView, PageContext } from '../types.js'
 import { describeCommand, noticeFor, rowKey } from './shortcuts-model.js'
 import type { CommandRow, ExtensionGroup, Notice, Recorded, ShortcutsReply } from './shortcuts-model.js'
@@ -122,7 +122,7 @@ function card (group: ExtensionGroup, ctx: PageContext): HTMLElement {
     ? letterTile(group.name, 'sc-icon')
     : h('img', { className: 'sc-icon', src: group.iconDataUrl, alt: '' })
   return h('section', { className: 'card sc-card', id: `sc-${group.id}` },
-    h('h2', { className: 'sc-head' }, icon, h('span', { className: 'sc-name', textContent: group.name })),
+    h('h3', { className: 'sc-head' }, icon, h('span', { className: 'sc-name', textContent: group.name })),
     h('ul', { className: 'sc-rows' }, ...group.commands.map((command) => row(group, command, ctx))))
 }
 

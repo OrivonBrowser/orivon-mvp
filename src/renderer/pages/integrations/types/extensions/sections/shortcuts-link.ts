@@ -1,6 +1,6 @@
 // A details section for an extension that declares commands: how many, and a
 // link to where their keys are set. Left out when it declares none.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import { pathFor } from '../router.js'
 import type { DetailSection } from '../types.js'
 

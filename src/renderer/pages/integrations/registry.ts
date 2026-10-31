@@ -21,6 +21,7 @@ import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
+import { extensionsView } from './types/extensions/view.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
 
@@ -67,7 +68,8 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
   'web3-score': scoresView,
   library: librariesView(),
-  dashboard: dashboardView
+  dashboard: dashboardView,
+  extension: extensionsView
 }
 
 /** One per line; shown sorted by `order`. */

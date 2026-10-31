@@ -1,6 +1,6 @@
 // The first section of the details view: where the extension came from, who
 // updates it, what it may reach, and the actions that follow from those.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { DetailSection } from '../types.js'
 import type { DetailsPayload, InstallReply } from '../state.js'
 import type { PageContext } from '../types.js'

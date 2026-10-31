@@ -3,7 +3,7 @@
 // same purpose. Pure: no Electron, no Node. Only the address bar calls it; a
 // link, a popup or an external open never does, and `about:` stays refused for
 // everything this does not claim.
-import { isInternalPageId } from './internal-pages.js'
+import { isInternalPageId, movedAddress } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 
 export interface InternalAlias {
@@ -42,8 +42,10 @@ export function aliasToInternal (input: string): InternalAlias | null {
   if (!/^[a-z0-9-]+$/.test(name) || !PATH.test(path)) return null
   const renamed = RENAMED[name]
   if (renamed !== undefined) return path === '' || path === '/' ? renamed : null
-  if (name === 'private' || !isInternalPageId(name)) return null
-  return { page: name, path: path === '' ? '/' : path }
+  if (name === 'private') return null
+  const rest = path === '' ? '/' : path
+  if (!isInternalPageId(name)) return movedAddress(name, rest)
+  return { page: name, path: rest }
 }
 
 /** The address after a typed `view-source:`, when it is an http or https one; otherwise null. */

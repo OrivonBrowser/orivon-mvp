@@ -1,13 +1,13 @@
 // One extension: its name and icon with the on/off switch and Remove (neither in a private window), then a
 // card per registered section (registry.ts) in order.
-import { h, replaceChildren } from '../../shared/dom.js'
-import { chevronRightIcon, puzzleIcon } from '../../shared/icons.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { h, replaceChildren } from '../../../../shared/dom.js'
+import { chevronRightIcon, puzzleIcon } from '../../../../shared/icons.js'
+import { letterTile } from '../../../../shared/letter-tile.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection, ExtensionView, PageContext } from '../types.js'
 import { pathFor } from '../router.js'
 import { removeButton } from './remove-button.js'
-import { redrawKeepingFocus } from '../../shared/keep-focus.js'
+import { redrawKeepingFocus } from '../../../../shared/keep-focus.js'
 import { enabledSwitch } from './switch.js'
 
 function backLink (ctx: PageContext): HTMLElement {
@@ -15,7 +15,7 @@ function backLink (ctx: PageContext): HTMLElement {
   const arrow = chevronRightIcon()
   arrow.classList.add('flip')
   return h('a', {
-    className: 'link-btn back',
+    className: 'link-btn ext-back',
     href,
     onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(href) }
   }, arrow, 'All extensions')
@@ -29,7 +29,7 @@ function head (details: DetailsPayload, ctx: PageContext): HTMLElement {
   return h('header', { className: 'd-head' },
     icon,
     h('div', { className: 'd-title' },
-      h('h1', { textContent: row.name }),
+      h('h2', { textContent: row.name }),
       h('p', { className: 'd-version', textContent: `Version ${row.version}` }),
       row.description === '' ? null : h('p', { className: 'd-desc', textContent: row.description })),
     h('div', { className: 'd-actions' },
@@ -62,7 +62,7 @@ export function detailsView (sections: readonly DetailSection[]): ExtensionView 
         if (reply === undefined) { replaceChildren(root, missing(ctx)); return }
         const cards = sections.map((section) => {
           const body = section.render(reply.details, ctx)
-          return body === null ? null : h('section', { className: 'card', id: `section-${section.id}` }, h('h2', { textContent: section.title }), body)
+          return body === null ? null : h('section', { className: 'card', id: `section-${section.id}` }, h('h3', { textContent: section.title }), body)
         })
         redrawKeepingFocus(root, () => { replaceChildren(root, backLink(ctx), head(reply.details, ctx), h('div', { className: 'd-sections' }, ...cards)) })
       })

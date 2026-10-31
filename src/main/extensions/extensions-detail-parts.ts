@@ -1,6 +1,6 @@
 // Where a feature adds what the extensions page shows for it: one function per
 // feature, each answering a plain object the page's own section or badge
-// reads (renderer/pages/extensions/registry.ts). Pure -- a part may call into
+// reads (renderer/pages/integrations/types/extensions/registry.ts). Pure -- a part may call into
 // `deps`, but this file imports nothing from electron.
 import type { ExtensionFacts } from './extensions-view.js'
 import type { ExtensionsDomainDeps } from './extensions-domain.js'

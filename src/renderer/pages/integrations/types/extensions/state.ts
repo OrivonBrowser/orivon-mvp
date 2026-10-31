@@ -1,8 +1,8 @@
 // What the page knows that outlives a view: whether this is a private
 // runtime and whether Developer mode is on. Each view fetches its own data
 // through `PageContext.request`; nothing here touches the DOM.
-import { internalBridge } from '../shared/bridge.js'
-import type { OrivonInternal } from '../shared/bridge.js'
+import { internalBridge } from '../../../shared/bridge.js'
+import type { OrivonInternal } from '../../../shared/bridge.js'
 
 export interface ExtensionRow {
   readonly id: string
@@ -13,6 +13,13 @@ export interface ExtensionRow {
   readonly iconDataUrl: string | undefined
   /** What each feature added for its own badge, keyed by the feature. */
   readonly parts: Readonly<Record<string, unknown>>
+}
+
+/** A built-in extension that is not installed, listed as the row that turns it on. */
+export interface AbsentBuiltIn {
+  readonly id: string
+  readonly key: string
+  readonly name: string
 }
 
 export interface DetailsPayload {

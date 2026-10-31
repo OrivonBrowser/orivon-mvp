@@ -2,8 +2,8 @@
 // click arms it for a few seconds, the second removes. The armed extension is
 // kept here, not in a view, so a redraw that lands while it waits (another
 // window changed the registry) draws it still armed.
-import { armEnded } from '../../shared/armed.js'
-import { h } from '../../shared/dom.js'
+import { armEnded } from '../../../../shared/armed.js'
+import { h } from '../../../../shared/dom.js'
 import type { PageContext } from '../types.js'
 
 const ARM_MS = 4_000

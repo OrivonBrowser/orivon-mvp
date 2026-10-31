@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { describeCommand, noticeFor, rowKey } from '../extensions/views/shortcuts-model.js'
-import type { CommandRow, ExtensionGroup, Recorded } from '../extensions/views/shortcuts-model.js'
+import { describeCommand, noticeFor, rowKey } from '../views/shortcuts-model.js'
+import type { CommandRow, ExtensionGroup, Recorded } from '../views/shortcuts-model.js'
 
 const command = (over: Partial<CommandRow> = {}): CommandRow => ({ name: 'go', description: '', kind: 'named', keys: null, suggestedKeys: null, unavailable: null, ...over })
 const groups: ExtensionGroup[] = [

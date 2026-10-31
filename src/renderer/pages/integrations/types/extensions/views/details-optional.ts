@@ -1,7 +1,7 @@
 // The "Extra access you allowed" card: each item the person granted with a
 // switch that is on and takes it back at once when turned off, and, below, what the extension may still
 // ask for. Main sends the words; the page never builds them.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection, PageContext } from '../types.js'
 

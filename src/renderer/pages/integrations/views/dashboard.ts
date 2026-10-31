@@ -39,8 +39,8 @@ export function dashboardChoice (ctx: PageContext): HTMLElement | null {
 }
 
 export const dashboardView: TypeView = {
-  render: (root, info, ctx) => {
-    typeListView.render(root, info, ctx)
+  render: (root, info, ctx, place) => {
+    typeListView.render(root, info, ctx, place)
     const choice = dashboardChoice(ctx)
     if (choice !== null) root.querySelector('.type-blurb')?.after(choice)
   },

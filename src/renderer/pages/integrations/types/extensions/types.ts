@@ -10,6 +10,10 @@ export interface PageContext {
   refresh: () => void
   developerMode: boolean
   isPrivate: boolean
+  /** Turns on the built-in row that stands for an extension the build ships, as the row's own switch does on the Integrations page. */
+  turnOnBuiltIn: (id: string, key: string) => void
+  /** Why Orivon turned that row off, when it did. */
+  turnedOff: (id: string, key: string) => string | undefined
 }
 
 export interface ExtensionView {

@@ -1,5 +1,5 @@
 // The on/off switch of one extension, as the list and the details view draw it.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { ExtensionRow } from '../state.js'
 import type { PageContext } from '../types.js'
 

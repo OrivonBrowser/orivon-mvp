@@ -35,6 +35,7 @@ import type { CommandId } from './commands.js'
 import { pdfCommand, pipCommand, printCommand, saveCommand, screenshotCommand, viewSourceCommand } from '../page-tools/page-commands.js'
 import { realDeps } from '../page-tools/real-deps.js'
 import { readerCommand } from '../reader/reader-command.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 /** A new dependency of a command is a `ShellServices` member, never a field here. */
 export interface CommandDeps {
@@ -151,7 +152,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'siteSettings.open': tabs.openInternal('settings', '/sites'); return
     case 'about.open': tabs.openInternal('about'); return
     case 'report.open': tabs.openInternal('report'); return
-    case 'extensions.open': tabs.openInternal('extensions'); return
+    case 'extensions.open': tabs.openInternal('integrations', extensionsPath()); return
     case 'extensions.menu': toggleExtensionsMenu(target, services.isPrivate && services.extensionsLoaded.count() === 0); return
     case 'import.open': tabs.openInternal('import'); return
     case 'app.quit': deps.quit(); return

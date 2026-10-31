@@ -1,4 +1,4 @@
-// The one place a feature plugs into the extensions page: a view per route, a
+// The one place a feature plugs into the Extensions type: a view per route, a
 // section per feature on the details view, a badge per feature on a list card.
 // Add a line to the list that fits, in order; no other file changes.
 import type { CardBadge, DetailSection, ExtensionView } from './types.js'
@@ -10,6 +10,7 @@ import { mediaSection } from './views/details-media.js'
 import { optionalSection } from './views/details-optional.js'
 import { privateWindowsSection } from './views/details-private-windows.js'
 import { siteAccessSection } from './views/details-site-access.js'
+import { chipsBadge } from './views/chips.js'
 import { listView } from './views/list.js'
 import { shortcutsView } from './views/shortcuts.js'
 
@@ -26,7 +27,7 @@ export const DETAIL_SECTIONS: readonly DetailSection[] = [
 ]
 
 /** One per line. */
-export const CARD_BADGES: readonly CardBadge[] = []
+export const CARD_BADGES: readonly CardBadge[] = [chipsBadge]
 
 const sortedSections = [...DETAIL_SECTIONS].sort((a, b) => a.order - b.order)
 
