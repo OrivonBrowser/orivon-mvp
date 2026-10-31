@@ -3792,6 +3792,8 @@ PT-FX-57-1  A burst of fetches of a declared library module takes the same time 
   Expected:  The total and median times of the two series differ by less than the spread within one series; the page of step 3 loads in about the time it takes with no burst running; the folder holds one .wasm file after each series
   Failure:   A series consistently slower or faster when the copy is held: the load path still does different work for the first requests and a page could tell. A second tab that stalls for the length of the burst: requests are still hashing the shared copy in the main process
   Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
+  Status:    open
+````
 ### FX-56 A question from an app's forked child is drawn in the app's own tab
 
 ````
