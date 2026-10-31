@@ -1,8 +1,11 @@
 // Shared plumbing for the e2e-qa-* specs: an ephemeral-port fixture server,
 // a launched shell, and navigation that waits on the state it asserts.
 
+import { existsSync, mkdtempSync, realpathSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { clickAddressBarRetrying } from './e2e-helpers.js'
@@ -21,6 +24,14 @@ export async function startServer (handler: (req: IncomingMessage, res: ServerRe
     origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
     close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
   }
+}
+
+/** A fresh folder (its real path) under the system's own temp root rather than TMPDIR, so a state that prints the path, as a
+ * question about a local file does, draws the same on every run: the root a launcher points TMPDIR at has a length of its own,
+ * and the panel wraps the path onto another line when it is long. */
+export function systemTempFolder (prefix: string): string {
+  const root = process.platform !== 'win32' && existsSync('/tmp') ? '/tmp' : tmpdir()
+  return realpathSync(mkdtempSync(join(root, prefix)))
 }
 
 export function html (res: ServerResponse, body: string, status = 200): void {

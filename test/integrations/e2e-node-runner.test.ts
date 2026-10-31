@@ -12,13 +12,13 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_STATUS } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
-import { RUNNER_NODE, RUNNER_ORIGIN, RUNNER_URL, askDomain, drawn, entryIdOf, hostsOf, launchRunnerSite, openRunner, pageAt, panelPlace, sheetOf } from './runner-support.js'
+import { askDomain, drawn, entryIdOf, hostsOf, launchRunnerSite, openRunner, pageAt, panelPlace, sheetOf } from './runner-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 interface NodeState { readonly heard: readonly string[], readonly paused: boolean, readonly sent: number }
 
-const nodeState = async (run: { readonly app: ElectronApplication }): Promise<NodeState> => await seam<NodeState>(run.app, 'call', RUNNER_NODE, 'nodeState')
+const nodeState = async (run: { readonly app: ElectronApplication, readonly node: string }): Promise<NodeState> => await seam<NodeState>(run.app, 'call', run.node, 'nodeState')
 
 it('opens the runner of a node in a view of the host\'s own session, which hears the host on a BroadcastChannel and draws what it says', async () => {
   const run = await launchRunnerSite()
@@ -35,7 +35,7 @@ it('opens the runner of a node in a view of the host\'s own session, which hears
     expect(await sheet!.getByRole('button', { name: 'Close' }).isVisible()).toBe(true)
 
     // The host came up for it, and what it said on the channel is what the page draws.
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([RUNNER_NODE])
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([run.node])
     expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
     expect(await drawn(panel)).toEqual({ state: 'Syncing', percent: String(NODE_STATUS.percent), blocks: NODE_STATUS.blocks, peers: NODE_STATUS.peers, disk: NODE_STATUS.disk, limit: NODE_STATUS.limit, toggle: 'Pause syncing' })
     expect(await panel.evaluate(() => (window as unknown as { runnerState: () => { statuses: number } }).runnerState().statuses)).toBeGreaterThan(0)
@@ -49,13 +49,13 @@ it('opens the runner of a node in a view of the host\'s own session, which hears
 
     // The panel is the integration's, so it is held with the hosts and counts as no page of the site.
     const hosts = await hostsOf(run.app)
-    const hostView = hosts.find((each) => each.url === `${RUNNER_ORIGIN}/index.html` || each.url === `${RUNNER_ORIGIN}/`)
-    const panelView = hosts.find((each) => each.url === RUNNER_URL)
+    const hostView = hosts.find((each) => each.url === `${run.origin}/index.html` || each.url === `${run.origin}/`)
+    const panelView = hosts.find((each) => each.url === run.url)
     expect(hostView).toBeDefined()
     expect(panelView).toBeDefined()
     expect(panelView?.storagePath).toBe(hostView?.storagePath)
     expect(panelView?.storagePath).not.toBeNull()
-    expect(await seam<number>(run.app, 'pagesAt', RUNNER_ORIGIN)).toBe(0)
+    expect(await seam<number>(run.app, 'pagesAt', run.origin)).toBe(0)
     expect(mainOutput(run.app)).not.toContain('uncaught exception')
   } finally {
     await run.close()
@@ -72,13 +72,13 @@ it('keeps the panel where it is put: it cannot be navigated away, and it ends wi
     await panel.evaluate(() => { window.location.href = `${location.origin}/index.html` }).catch(() => undefined)
     await panel.evaluate(() => { window.open('https://example.org/', '_blank') }).catch(() => undefined)
     expect(await waitFor(async () => pageAt(run.app, 'https://example.org') !== undefined, 1_500)).toBe(false)
-    expect(panel.url()).toBe(RUNNER_URL)
-    expect((await hostsOf(run.app)).filter((each) => each.url === RUNNER_URL)).toHaveLength(1)
+    expect(panel.url()).toBe(run.url)
+    expect((await hostsOf(run.app)).filter((each) => each.url === run.url)).toHaveLength(1)
 
     await sheetOf(run.app)!.getByRole('button', { name: 'Close' }).click()
-    expect(await waitFor(async () => !(await hostsOf(run.app)).some((each) => each.url === RUNNER_URL))).toBe(true)
-    expect(await waitFor(() => pageAt(run.app, RUNNER_URL) === undefined && sheetOf(run.app) === undefined)).toBe(true)
-    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([RUNNER_NODE])
+    expect(await waitFor(async () => !(await hostsOf(run.app)).some((each) => each.url === run.url))).toBe(true)
+    expect(await waitFor(() => pageAt(run.app, run.url) === undefined && sheetOf(run.app) === undefined)).toBe(true)
+    expect(await seam<readonly string[]>(run.app, 'live')).toEqual([run.node])
 
     // Opened again, it begins afresh and hears the host again.
     const again = await openRunner(run, entry)
@@ -112,14 +112,14 @@ it('shrinks the sheet in a short window so the page stays whole inside it, and g
     const panel = await openRunner(run, entry)
     expect(await waitFor(async () => (await drawn(panel)).percent === String(NODE_STATUS.percent))).toBe(true)
     const fits = async (): Promise<boolean> => {
-      const place = await panelPlace(run.app, RUNNER_URL)
+      const place = await panelPlace(run.app, run.url)
       return place !== null && place.visible && place.y >= 0 && place.x >= 0 && place.x + place.width <= place.contentWidth && place.y + place.height <= place.contentHeight
     }
     expect(await waitFor(fits)).toBe(true)
-    const small = await panelPlace(run.app, RUNNER_URL)
+    const small = await panelPlace(run.app, run.url)
 
     await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setContentSize(1280, 800) })
-    expect(await waitFor(async () => (await fits()) && ((await panelPlace(run.app, RUNNER_URL))?.height ?? 0) > (small?.height ?? 0))).toBe(true)
+    expect(await waitFor(async () => (await fits()) && ((await panelPlace(run.app, run.url))?.height ?? 0) > (small?.height ?? 0))).toBe(true)
     expect(mainOutput(run.app)).not.toContain('uncaught exception')
   } finally {
     await run.close()
@@ -134,7 +134,7 @@ it('closes the sheet and its panel when the tab goes to another address', async 
     expect(sheetOf(run.app)).toBeDefined()
     // An internal page stays on its own page, so the person leaves it the way they do, by the address bar.
     await clickAddressBarRetrying(run.chrome, 'orivon://settings/')
-    expect(await waitFor(async () => sheetOf(run.app) === undefined && (await panelPlace(run.app, RUNNER_URL)) === null && pageAt(run.app, RUNNER_URL) === undefined)).toBe(true)
+    expect(await waitFor(async () => sheetOf(run.app) === undefined && (await panelPlace(run.app, run.url)) === null && pageAt(run.app, run.url) === undefined)).toBe(true)
   } finally {
     await run.close()
   }

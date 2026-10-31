@@ -23,7 +23,7 @@ export type ParsedTriage =
 
 const MAX_CODES = 64
 const GROUP_KEYS = ['id', 'label', 'indexes']
-const CHOICE_KEYS = ['principal', 'code', 'groupId', 'listId', 'accountEntryId', 'accountId']
+const CHOICE_KEYS = ['principal', 'code', 'groupId', 'listId', 'accountEntryId', 'accountId', 'ownGroupId']
 const STATE_KEYS = ['version', 'groups', 'choices', 'next']
 
 class Refusal extends Error {
@@ -64,17 +64,19 @@ function readGroup (value: unknown): AddressGroup {
 
 function readChoice (value: unknown): SiteChoice {
   const raw = record(value, CHOICE_KEYS, ['principal', 'code', 'groupId'])
-  const { principal, code, groupId, listId, accountEntryId, accountId } = raw
+  const { principal, code, groupId, listId, accountEntryId, accountId, ownGroupId } = raw
   const named = { listId, accountEntryId, accountId } as Pick<SiteChoice, 'listId' | 'accountEntryId' | 'accountId'>
   if (typeof principal !== 'string' || typeof code !== 'string' || parseStandardCode(code) === null || !isAddressGroupId(groupId)) return malformed()
   if (!isChoiceNaming(named)) return malformed()
+  if (ownGroupId !== undefined && (!isAddressGroupId(ownGroupId) || ownGroupId === MAIN_GROUP_ID)) return malformed()
   return {
     principal,
     code,
     groupId,
     ...(listId === undefined ? {} : { listId: listId as string }),
     ...(accountEntryId === undefined ? {} : { accountEntryId: accountEntryId as string }),
-    ...(accountId === undefined ? {} : { accountId: accountId as string })
+    ...(accountId === undefined ? {} : { accountId: accountId as string }),
+    ...(ownGroupId === undefined ? {} : { ownGroupId })
   }
 }
 
@@ -105,7 +107,7 @@ export function parseTriageState (raw: unknown, options: ParseOptions): ParsedTr
     const read = top.choices.map(readChoice)
     if (new Set(read.map((choice) => `${choice.principal}\n${choice.code}`)).size !== read.length) return malformed()
     const choices = read.filter((choice) => isChoicePrincipal(choice.principal) && options.acceptPrincipal(choice.principal))
-    if (choices.some((choice) => !groups.some((group) => group.id === choice.groupId))) throw new Refusal('unknown-group')
+    if (choices.some((choice) => ![choice.groupId, choice.ownGroupId].every((id) => id === undefined || groups.some((group) => group.id === id)))) throw new Refusal('unknown-group')
     return { ok: true, state: { version: TRIAGE_VERSION, groups, choices, next }, dropped: read.length - choices.length }
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, reason: error.reason }

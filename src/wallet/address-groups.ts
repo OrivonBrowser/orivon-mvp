@@ -37,6 +37,8 @@ export interface SiteChoice {
   /** An account is named by its provider's registry id and its own id together: two providers may use one account id. Both are present or neither. */
   readonly accountEntryId?: string
   readonly accountId?: string
+  /** The group this caller was given of its own, kept while it is on the main one, so choosing an address of its own again returns to the same address and spends no index. */
+  readonly ownGroupId?: string
 }
 
 /**
@@ -161,8 +163,9 @@ export function setSiteChoice (state: TriageState, choice: SiteChoice): TriageEd
   if (!indexed.ok) return indexed
   const others = indexed.state.choices.filter((existing) => existing.principal !== choice.principal || existing.code !== choice.code)
   if (others.length >= MAX_CHOICES) return refuse('too-many')
-  const { principal, code, groupId, listId, accountEntryId, accountId } = choice
-  const stored: SiteChoice = { principal, code, groupId, ...(listId === undefined ? {} : { listId }), ...(accountEntryId === undefined || accountId === undefined ? {} : { accountEntryId, accountId }) }
+  const { principal, code, groupId, listId, accountEntryId, accountId, ownGroupId } = choice
+  if (ownGroupId !== undefined && (!isAddressGroupId(ownGroupId) || ownGroupId === MAIN_GROUP_ID || groupOf(indexed.state, ownGroupId) === undefined)) return refuse('invalid-choice')
+  const stored: SiteChoice = { principal, code, groupId, ...(ownGroupId === undefined || groupId !== MAIN_GROUP_ID ? {} : { ownGroupId }), ...(listId === undefined ? {} : { listId }), ...(accountEntryId === undefined || accountId === undefined ? {} : { accountEntryId, accountId }) }
   return done({ ...indexed.state, choices: [...others, stored] })
 }
 

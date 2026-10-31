@@ -1,0 +1,351 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ACCOUNT_0_1",
+  "kind": "account",
+  "title": "Account",
+  "waitWords": "your account",
+  "description": "The keys an installed Account holds and what it signs with them. Only the browser calls it, for the wallet; no page can.",
+  "browserOnly": true,
+  "groups": {
+    "identity": {
+      "words": "List the accounts an Account holds and read their public keys",
+      "risk": 2,
+      "section": "read",
+      "learns": "which accounts are asked about and the paths whose public keys are read",
+      "privacy": "nothing: only the browser calls it"
+    },
+    "operate": {
+      "words": "Sign with a key an Account holds",
+      "risk": 10,
+      "section": "account",
+      "learns": "the account, the path and the whole payload to sign",
+      "privacy": "nothing: only the browser calls it"
+    },
+    "cipher": {
+      "words": "Encrypt or decrypt a private message with a key an Account holds",
+      "risk": 8,
+      "section": "account",
+      "learns": "the account, the path, the other party's public key and the message",
+      "privacy": "nothing: only the browser calls it"
+    }
+  },
+  "functions": {
+    "accountTypes": {
+      "group": "identity",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 64
+        },
+        "maxItems": 16
+      },
+      "deadlineMs": 10000,
+      "effect": "account"
+    },
+    "accountList": {
+      "group": "identity",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "type": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "label": {
+              "kind": "string",
+              "maxLength": 200
+            },
+            "createdAt": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "backedUp": {
+              "kind": "boolean"
+            },
+            "state": {
+              "kind": "enum",
+              "values": [
+                "ready",
+                "needs-setup",
+                "locked"
+              ]
+            }
+          }
+        },
+        "maxItems": 64
+      },
+      "deadlineMs": 10000,
+      "effect": "account"
+    },
+    "accountGetKey": {
+      "group": "identity",
+      "args": [
+        {
+          "name": "accountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "scheme": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "publicKey": {
+            "kind": "bytes",
+            "maxBytes": 33
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unknown-account",
+              "locked",
+              "needs-setup",
+              "unsupported",
+              "path-not-served",
+              "payload-too-large",
+              "rejected",
+              "not-removable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "publicKey",
+          "reason"
+        ]
+      },
+      "deadlineMs": 15000,
+      "effect": "account"
+    },
+    "accountOperate": {
+      "group": "operate",
+      "args": [
+        {
+          "name": "accountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "scheme": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "payloadType": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "payload": {
+                "kind": "bytes",
+                "maxBytes": 262144
+              },
+              "context": {
+                "kind": "object",
+                "fields": {
+                  "chain": {
+                    "kind": "string",
+                    "maxLength": 64
+                  },
+                  "network": {
+                    "kind": "string",
+                    "maxLength": 64
+                  }
+                },
+                "optional": [
+                  "chain",
+                  "network"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "signature": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unknown-account",
+              "locked",
+              "needs-setup",
+              "unsupported",
+              "path-not-served",
+              "payload-too-large",
+              "rejected",
+              "not-removable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "signature",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
+    },
+    "accountCipher": {
+      "group": "cipher",
+      "args": [
+        {
+          "name": "accountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "scheme": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "direction": {
+                "kind": "enum",
+                "values": [
+                  "encrypt",
+                  "decrypt"
+                ]
+              },
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "peerPublicKey": {
+                "kind": "bytes",
+                "maxBytes": 32
+              },
+              "payload": {
+                "kind": "bytes",
+                "maxBytes": 87472
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "direction": {
+            "kind": "enum",
+            "values": [
+              "encrypt",
+              "decrypt"
+            ]
+          },
+          "ciphertext": {
+            "kind": "bytes",
+            "maxBytes": 87472
+          },
+          "plaintext": {
+            "kind": "bytes",
+            "maxBytes": 65535
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unknown-account",
+              "locked",
+              "needs-setup",
+              "unsupported",
+              "path-not-served",
+              "payload-too-large",
+              "rejected",
+              "not-removable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "direction",
+          "ciphertext",
+          "plaintext",
+          "reason"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "account"
+    }
+  },
+  "behaviour": {
+    "text": "accountTypes lists the kinds of account an Account holds. accountList lists its accounts, each with an id, a kind, a label it chose, when it was made, whether the person can recover it and whether it can be used now. accountGetKey answers the public key at a path of the key list its declaration names, in the form of its scheme (33 bytes compressed for ECDSA, 32 for Schnorr), or the reason it cannot. accountOperate answers the signature of a payload under the key at a path, over the digest the browser computes from the payload it sent, or the reason it will not sign. accountCipher answers the NIP-44 version 2 ciphertext or the plaintext of a message, with the conversation key computed inside the Account. An Account that lists no nip44-v2 capability still provides accountCipher, and answers unsupported. A key never leaves the Account. An answer that is not exactly what the declaration allows is dropped, and a signature that does not verify against the public key the browser first read for the path is refused and counted against the Account. Only the browser's wallet may call any of it.",
+    "vectors": [
+      {
+        "fn": "accountGetKey",
+        "args": [
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "accountOperate",
+        "args": [
+          "account",
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

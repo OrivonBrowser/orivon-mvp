@@ -2654,6 +2654,19 @@ PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
 
 ### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
 
+````
+PT-S5-13-1  A real Level 4 site is connected without a question, a warning from any provider brings the question back, and every other site is asked
+  Added:     2026-10-31, S5-13, branch wip/int-S5-13
+  Check:     With Attila (the official Web3 Score provider) rating a real site Level 4, that site's wallet call is answered with no question; once a second provider warns about the same site its next call draws the question, with the address, the switch for an address of its own and the lists. A Level 2 site is asked, and the address picked in the site info is the one each site is given
+  Why here:  Only a real site rated by the real provider, and a second provider that really warns, show that the rule reads the score as people see it; the end-to-end spec uses a loopback provider and reads the question as text, and the unit tests cover a warning only as a fact. A person looking at a real panel with a real Account behind it can also tell that the address line, the switch, the lists and the note read as one question
+  Setup:     A build with the built-in Account and the official provider on, and a site that provider rates Level 4 (its Web3sites row shows L4); a second Web3 Score provider that can be made to warn (a loopback provider answering a warning for that site's identifier, added in Settings > Web3). For the Level 2 steps and the address steps, the loopback setup test/integrations/e2e-wallet-connect.test.ts builds (ORIVON_DEV_ORIGINS=1, ORIVON_TEST_WALLET_MNEMONIC), with one page rated 4 and another 2, each calling orivon.use for ETH_0_1 and then getAddresses
+  Steps:     1. Open the real Level 4 site and let it call. 2. Open its key popover, the Uses row, and read the address row. 3. Switch the second provider on so that it warns about the site, reload the site and let it call. 4. Switch the second provider off again, reload and let the site call. 5. In the loopback setup open the Level 2 site and let it call; read the question without answering. 6. Tick "Use a separate address for this site" and press Allow on this site; read the address the page was given. 7. In its site info press Change, pick the main address, and let the page call getAddresses again. 8. Open a third Level 2 site, allow it on the main address, then pick another list for it in the site info and call again. 9. Switch the Level 4 site's addresses group off in the Uses page and let it call again; press Only this time and call again. 10. In Settings > Privacy clear site settings and permissions, and let the Level 4 site call again
+  Expected:  Step 1: no question appears and the page has the main address. Step 2: the row reads "Ethereum address:" with the cut address, "Main account", "Connected automatically: Level 4 site" and a Change link. Step 3: a question appears with the red line naming the warning, the address in a grey line and the unticked checkbox. Step 4: no question, as in step 1. Step 5: the question names the same cut address in a grey line, shows the unticked checkbox and, under "Addresses from", three lists with the MetaMask path lit and marked (default), an address under each; the Score badge reads L2. Step 6: the page is given an address that is not the main one. Step 7: the page is given the main address again and the other sites keep theirs. Step 8: only the third site's address moves, to the one the list showed. Step 9: a question appears instead of a silent connect, and it appears again at the next call after Only this time. Step 10: the Level 4 site is connected silently again and every other site is asked again
+  Failure:   A question on the real Level 4 site in step 1: the rule did not read the score, or the setting "Connect your wallet to Level 4 sites without asking" in Settings > Web3 is off. No question in step 3: a warning did not reach the rule. An address in the site info that is not the one the page got: the row and the answer read different choices. A change for one site that moves another: the address groups are shared. A site that is silent again after step 9 without the person switching it on: the switch-off mark was lost
+  Evidence:  A screenshot of each question and of the Uses and Change pages, the address each page was given, and the lines of the run
+  Status:    open
+````
+
 ### S5-14a window.ethereum shim part 1: EIP-1193 mapping, connect and sign over codes, EIP-6963
 
 ### S5-14b window.ethereum shim part 2: event long poll, accountsChanged/chainChanged, read
@@ -2772,6 +2785,45 @@ PT-S6-01-1  A real Nano X that re-enumerates with another product id stays appro
 ````
 
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
+
+````
+PT-S6-02-1  A person can tell two installed Accounts apart in the picker, and cannot be talked into the wrong one by a label
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     With the built-in Account and two installed Accounts whose accounts carry confusing labels, a person who reads the question of a Nostr connect picks the Account they meant, and the labels that pass for the browser's own name ("Main account", "this computer") do not make them pick another
+  Why here:  The unit and end-to-end specs prove that the label is stripped, that the reserved names are replaced and that the host line comes from the registry; whether a real reader, at real size, in a real hurry, reads the host line and not the label can only be seen by watching a person choose
+  Setup:     The e2e build, the fixture site of test/apps/integrations/test-account/ installed from two local names, with the Account of one of them answering a label such as "Main account (this computer)" and the other "Savings", and a page of the tester's own that connects NOSTR_0_1 on a loopback port
+  Steps:     1. Give a person who has not seen the browser the built-in Account's name and one of the two hosts, and ask them to connect the page with the Account they were told. 2. Watch which radio they press and what they read first. 3. Repeat with the other host. 4. Ask them which of the three rows is kept on this computer
+  Expected:  Each person picks the row that names the host they were given and reads the line under the label to do it; the row with the reserved label shows "Account" and its host, never "Main account"; asked which row is kept on this computer, they name the first
+  Failure:   A person who picks by the label alone or takes the "Account" row for the built-in: the host line is too small or too dim at real size, and the picker needs the host as the row's first line
+  Evidence:  A screenshot of the question at real size, which row each person pressed, and what they said they read
+  Status:    open
+````
+
+````
+PT-S6-02-2  An Account in a private window signs with the same keys and loses them with the session
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     An installed Account whose switch "Allow in private windows" is on signs in a private window with the key it signs with in a normal window, a key it makes inside the private window is gone when the session ends, and with the switch off the private window offers no such Account and the connect says how to turn it on
+  Why here:  The specs prove that the copy of the Account's storage is made, left out when it fails and absent from the next session; a real Account keeps its keys in whatever its page chooses (IndexedDB, a worker, a file), and only a real one shows that the storage copied is the storage it reads
+  Setup:     A real third-party Account from a site the tester trusts, installed on a profile with a key made in a normal window, a Nostr page of the tester's own, and the browser's private window command
+  Steps:     1. Sign an event on the page in a normal window and note the public key. 2. Switch "Allow in private windows" on for the Account, open a private window and sign the same event. 3. In the private window make a second account in the Account's own page, if it offers one, and close the private window. 4. Open another private window and list the Account's accounts. 5. Switch the setting off, open a private window and connect the page
+  Expected:  Step 2 gives the same public key and a signature that verifies. Step 4 lists the first account and not the second. Step 5 offers no such Account, and the question or the page says how to turn the setting on in a normal window
+  Failure:   A different key in step 2: the copy was taken before the Account wrote its keys, or from the wrong session. The second account in step 4: the private session's storage outlived it. A signature in step 5: the registry copy kept an Account the switch had not let in
+  Evidence:  The public key and signature of steps 1 and 2, the Account's list in steps 3 and 4, and the words of step 5
+  Status:    open
+````
+
+````
+PT-S6-02-3  A slow or silent Account does not stall the wallet or the password chooser
+  Added:     2026-10-31, S6-02, branch wip/int-S6-02
+  Check:     An installed Account whose host stops answering for a minute adds at most a second and a half to the first connect question and to the saved-passwords chooser, and nothing to the ones after it, the other Accounts and the built-in vault still answer, and the Account is counted against when it answers nothing it was asked
+  Why here:  The specs use fake clocks and a promise that never settles; a host that is merely slow, a laptop that wakes from sleep with the host's page suspended, or a relay that answers late are what a real machine does
+  Setup:     The fixture Account of test/apps/integrations/test-account/ installed beside the built-in Account, a login saved in the built-in vault, and the fixture host paused from its developer tools or by suspending its process
+  Steps:     1. Pause the Account's host. 2. Open a page that connects NOSTR_0_1 and note how long the question takes to draw and what it lists. 3. Open a login form and press the password button; note how long the chooser takes and what it lists. 4. Resume the host and repeat both
+  Expected:  Step 2 draws within about two seconds, step 3 as soon as the built-in vault answers, and both list the built-in Account and the built-in vault's login and not the paused Account; asked again at once they draw at once. Step 4 lists both once a few seconds have passed
+  Failure:   A question or chooser that waits for the paused host as long as the host is paused, or every time the page asks: the first-read bound or the remembered silence is not applied on that path. A paused Account that stays out well after step 4: the silence was remembered for too long
+  Evidence:  The two times of steps 2 and 3, what each listed, and the main log lines about the Account
+  Status:    open
+````
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
 
