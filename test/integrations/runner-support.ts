@@ -71,7 +71,11 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     nodeName,
     openEntry: async () => {
       const page = await openIntegrations(running, chrome)
-      await page.locator('.irow', { hasText: nodeName }).locator('.btn.icon').click()
+      const row = page.locator('.irow', { hasText: nodeName })
+      // A click that has to scroll the page to the button opens the menu before the page's scroll event arrives, and the menu closes on that
+      // event. The row goes to the upper part of the window first, so the click finds it in place.
+      await row.evaluate((element) => { element.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+      await row.locator('.btn.icon').click()
       await page.locator('.row-menu .row-menu-item', { hasText: 'Details' }).click()
       await page.waitForSelector('.entry-head')
       return page
