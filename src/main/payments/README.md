@@ -6,19 +6,24 @@ holdings, and the executor of a facilitator's legs. `facilitator-registry.ts` tu
 the person's order, into facilitators made for the paying site. `direct-transfer-source.ts` is the built-in direct transfer: its row
 (`builtin:direct-transfer`, "Direct transfer (built in)"), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts), and the
 facilitator of [`../../payments/facilitators/direct-transfer.ts`](../../payments/facilitators/direct-transfer.ts) over that site's reads.
+`uniswap-source.ts` is the built-in Uniswap row (`builtin:uniswap`, "Uniswap (on-chain)"), appended the same way, and the facilitator of
+[`../../payments/facilitators/uniswap.ts`](../../payments/facilitators/uniswap.ts) over that site's reads, which include the one `eth_call` that prices a swap.
 `holdings.ts` asks the wallet's one balance reader for the first Account's balances, the pinned tokens included. `executors/` holds the
-executor of the direct transfer and the ports it reaches the world through.
+executors of the direct transfer and of Uniswap and the ports they reach the world through.
 
 | File | Job |
 |---|---|
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
+| `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
 | `executors/ethereum-transfer.ts`, `executors/bitcoin-transfer.ts` | the two halves: the checks before a signature, the signature, the held bytes, and what done means |
 | `executors/nonce-ledger.ts` | Ethereum nonces given out one at a time per paying address and chain |
+| `executors/uniswap.ts` | `createUniswapExecutor`: prices again, lets Permit2 take exactly the cap when the input is a token, and signs the router call |
+| `executors/uniswap-ports.ts` | `createCallPort`: `eth_call` through the router's internal door for the paying site |
 | `executors/ports.ts` | the ports an executor reaches the world through, so it runs under plain tests with fakes |
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
 
@@ -48,6 +53,14 @@ who is paid. `prepare` runs locally for the direct transfer after Pay and sends 
 
 **A token is a row of the pinned table, never a contract a page named.** An accept asset is a symbol (`USDC`, `USDC@sepolia`); the table gives
 the contract and the decimals. An address, a lower-case symbol or a token not in the table is no asset and gets no route.
+
+**A swap through Uniswap is one router call, and an allowance is never more than the cap.** The leg's `input` is the most the person agreed to pay (the quote
+plus 0.5%) and its `output` is exactly the amount the payee is owed. A coin is wrapped inside the call and the unused part comes back to the payer in the same
+call. A token first lets Permit2 take exactly the cap and Permit2 let the router take it until the quote ends: two transactions that `start` signs, sends and
+waits for in turn (each is confirmed by the person and harmless to repeat, since one is made only when the chain shows the allowance short), so a nonce is
+never read before the previous transaction is mined. Only the router call is held unsent, so a restart cannot sign the value-moving transaction twice. The
+cap is not max: what a swap leaves of an allowance stays below the cap and ends with the quote. The executor prices again before it signs and refuses a price
+above the cap the person confirmed. Its nonce ledger is its own, so a payment of Uniswap and a direct transfer from one address do not share a count.
 
 **Test networks.** A Sepolia asset gets a route only while the developer setting `developer.ethTestnets` is on, and only when the wallet's Ethereum
 reads answer on Sepolia, because the transaction is signed for the chain the wallet reads. A route on any other chain than the wallet's is not offered.

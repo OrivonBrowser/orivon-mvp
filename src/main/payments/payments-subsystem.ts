@@ -8,6 +8,7 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import { UNISWAP_ID } from '../../payments/facilitators/uniswap.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
@@ -25,8 +26,12 @@ import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
+import { createUniswapExecutor } from './executors/uniswap.js'
+import type { UniswapPorts } from './executors/uniswap.js'
+import { createCallPort } from './executors/uniswap-ports.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
+import { uniswapSource } from './uniswap-source.js'
 
 export interface PaymentsServices {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
@@ -68,8 +73,17 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
-  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
-  const executor = createDirectTransferExecutor(direct)
+  const swaps = {
+    now: options.now,
+    receiptsProvable: options.receiptsProvable,
+    portsFor: (origin: string): UniswapPorts => {
+      const callInternal = options.callInternal()
+      if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
+      return { ...portsFor(origin), call: createCallPort(callInternal, origin) }
+    }
+  }
+  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct), uniswapSource(swaps)], privateSession: options.privateSession })
+  const executors = new Map<string, LegExecutor>([[DIRECT_TRANSFER_ID, createDirectTransferExecutor(direct)], [UNISWAP_ID, createUniswapExecutor(swaps)]])
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -92,7 +106,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor
+    executorFor: (facilitatorId) => options.privateSession ? undefined : executors.get(facilitatorId)
   }
 }
 
