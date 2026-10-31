@@ -18,7 +18,7 @@ const MAX_ID_LENGTH = 1024
 /** The kinds of rule, in the order the rules of one type are kept and shown. */
 export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'prefer-lightning', 'only-facilitators', 'always-shield-through']
 
-/** A positive amount in whole units with up to two decimals: the most a person can mean by a fee in a currency. */
+/** An amount in whole units with up to two decimals, the most a person can mean by a fee in a currency; `parseRule` also requires it above zero. */
 const FEE_LIMIT = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/
 const UNIT = /^[A-Z]{3,5}$/
 const PROTOCOL = /^[a-z][a-z0-9-]{0,31}$/

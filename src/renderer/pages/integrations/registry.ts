@@ -22,6 +22,7 @@ import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
 import { extensionsView } from './types/extensions/view.js'
+import { paymentsView } from './views/payments.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
 
@@ -35,6 +36,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
+  { type: 'payment', label: 'Payments', blurb: 'Facilitators find the ways to pay a site. Their order is your priority, and your rules decide which routes are allowed.' },
   { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
   { type: 'extension', label: 'Extensions', blurb: 'Extensions add features to the pages you visit. Every one that is on runs.' },
   { type: 'library', label: 'Libraries', blurb: 'Libraries are code that Web3sites share, such as a hash or a database engine. Each is kept once, by its hash. A site that finds none brings its own copy, so removing one costs a download and nothing else.' }
@@ -56,6 +58,7 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
   typeLine('search'),
   typeLine('dashboard'),
   typeLine('link-scheme'),
+  typeLine('payment'),
   typeLine('standard'),
   typeLine('extension'),
   // Its rows are the copies the store holds, not the registry's, so the line carries no count.
@@ -68,6 +71,7 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
   'web3-score': scoresView,
   library: librariesView(),
+  payment: paymentsView(),
   dashboard: dashboardView,
   extension: extensionsView
 }
