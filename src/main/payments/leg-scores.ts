@@ -3,6 +3,7 @@
 // does the route that holds it. See README.md's Design notes for what a leg's contract is and whose word it is.
 import { readDirectAsset } from '../../payments/assets.js'
 import { MAX_LEGS, MAX_ROUTES } from '../../payments/compose.js'
+import { sameAsset } from '../../payments/types.js'
 import type { Leg, LegScore, Route } from '../../payments/types.js'
 import { rateRoute } from '../../payments/weakest-leg.js'
 import type { OperationMix } from '../../trust/operation-mix.js'
@@ -26,9 +27,11 @@ export interface LegSubject {
  * person spends, and the contract is the one the leg's quote names. Only an Ethereum asset has a subject: a Bitcoin or Lightning leg is
  * never rated, whatever its target says, and a coin sent to an address calls no contract.
  */
-export function legSubject (leg: Pick<Leg, 'from' | 'target'>): LegSubject | undefined {
+export function legSubject (leg: Pick<Leg, 'from' | 'to' | 'target'>): LegSubject | undefined {
   const spent = readDirectAsset(leg.from)
   if (leg.target === undefined || spent === undefined || spent.kind === 'bitcoin') return undefined
+  // A leg that changes assets is never rated by the token it spends: its signature does call that token, but only to hand it to a facilitator nobody judged.
+  if (spent.kind === 'token' && leg.target.toLowerCase() === spent.token.contract.toLowerCase() && !sameAsset(leg.from, leg.to)) return undefined
   const target: OperationTarget = { chainId: spent.chainId, address: leg.target }
   const id = caip10For(target)
   return id === undefined ? undefined : { id, target }

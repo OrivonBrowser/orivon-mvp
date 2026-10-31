@@ -55,7 +55,7 @@ function lookup (levels: Readonly<Record<string, OperationMix>>) {
 
 describe('the subject of a leg', () => {
   it('is the contract the leg names, on the chain of the asset the person spends', () => {
-    expect(legSubject(leg({ from: USDC, target: USDC_CONTRACT }))?.id).toBe('eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')
+    expect(legSubject(leg({ from: USDC, to: USDC, target: USDC_CONTRACT }))?.id).toBe('eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')
     expect(legSubject(leg({ from: ETH, target: ROUTER }))?.id).toBe('eip155:1:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
     expect(legSubject(leg({ from: ethereumAsset('sepolia', 'ETH'), target: ROUTER }))?.id).toBe('eip155:11155111:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
     expect(legSubject(leg({ from: ETH, target: ROUTER }))?.target).toEqual({ chainId: 1, address: ROUTER })
@@ -63,6 +63,10 @@ describe('the subject of a leg', () => {
 
   it('is the same contract in any letter case, so one lookup serves the legs that write it differently', () => {
     expect(legSubject(leg({ target: ROUTER.toLowerCase() }))?.id).toBe(legSubject(leg({ target: ROUTER }))?.id)
+  })
+
+  it('is none for a leg that spends a token to change assets and names that token, so a rated token lends no level to a facilitator', () => {
+    expect(legSubject(leg({ from: USDC, to: BITCOIN_ASSET, mechanism: 'swap', target: USDC_CONTRACT }))).toBeUndefined()
   })
 
   it('is none for a coin sent to an address, which calls no contract', () => {
@@ -91,7 +95,7 @@ describe('rating routes', () => {
   it('fills each leg from the providers, and the route with its weakest leg', async () => {
     const providers = lookup({ [USDC_CONTRACT.toLowerCase()]: mix(4), [ROUTER.toLowerCase()]: mix(2) })
     const swap = leg({ from: USDC, target: ROUTER })
-    const approval = leg({ from: USDC, target: USDC_CONTRACT, mechanism: 'transfer' })
+    const approval = leg({ from: USDC, to: USDC, target: USDC_CONTRACT, mechanism: 'transfer' })
     const [rated] = await createLegScores({ scoreOf: providers.scoreOf }).rate([route([approval, swap])], SITE)
     expect(rated?.legs.map((one) => one.score)).toEqual([4, 2])
     expect(rated?.score).toBe(2)
@@ -183,7 +187,7 @@ describe('over the operation lookup', () => {
       isDevEthName: () => false,
       fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } }
     })
-    const routes = [route([leg({ from: ETH, target: ROUTER })], 'a'), route([leg({ from: USDC, target: USDC_CONTRACT, mechanism: 'transfer' })], 'b'), route([leg({ from: BITCOIN_ASSET, mechanism: 'atomic-swap' })], 'c')]
+    const routes = [route([leg({ from: ETH, target: ROUTER })], 'a'), route([leg({ from: USDC, to: USDC, target: USDC_CONTRACT, mechanism: 'transfer' })], 'b'), route([leg({ from: BITCOIN_ASSET, mechanism: 'atomic-swap' })], 'c')]
     const rated = await createLegScores({ scoreOf: createOperationScore({ scores }).scoreOf }).rate(routes, SITE)
     expect(rated.flatMap((one) => one.legs.map((each) => each.score))).toEqual(['not-rated', 'not-rated', 'not-rated'])
     expect(rated.map((one) => one.score)).toEqual(['not-rated', 'not-rated', 'not-rated'])
