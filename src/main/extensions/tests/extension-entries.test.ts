@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ChangeResult, IntegrationsService, RegistryChange } from '../../integrations/integrations-service.js'
-import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
+import { UBLOCK_EXTENSION_ID, UBLOCK_ID, extensionsSource } from '../../integrations/builtins/extensions.js'
+import { add } from '../../../integrations/registry-edit.js'
 import type { ExtensionFacts } from '../extensions-view.js'
 import type { InstalledExtension } from '../registry.js'
 import { createExtensionEntries, restoreExtensionEntries } from '../extension-entries.js'
@@ -9,8 +10,8 @@ import { createExtensionEntries, restoreExtensionEntries } from '../extension-en
 const ID = 'abcdefghijklmnopabcdefghijklmnop'
 const PRINCIPAL = `chrome-extension://${ID}`
 
-function fakeService (options: { privateSession?: boolean, refuse?: boolean } = {}): Pick<IntegrationsService, 'change' | 'privateSession'> & { rows: () => readonly IntegrationEntry[] } {
-  let rows: readonly IntegrationEntry[] = []
+function fakeService (options: { privateSession?: boolean, refuse?: boolean, builtIns?: boolean } = {}): Pick<IntegrationsService, 'change' | 'privateSession'> & { rows: () => readonly IntegrationEntry[] } {
+  let rows: readonly IntegrationEntry[] = options.builtIns === true ? extensionsSource().reduce<readonly IntegrationEntry[]>((entries, input) => { const edit = add(entries, input); return edit.ok ? edit.entries : entries }, []) : []
   return {
     privateSession: options.privateSession === true,
     rows: () => rows,
@@ -87,10 +88,32 @@ describe('the row of an installed extension', () => {
     expect(logged).toHaveLength(3)
   })
 
-  it('leaves uBlock Origin to its built-in row, which already stands for it', () => {
-    const service = fakeService()
-    createExtensionEntries(() => service).record({ ...ENTRY, id: UBLOCK_EXTENSION_ID })
-    expect(service.rows()).toEqual([])
+  it('gives uBlock Origin no row of its own: its built-in row stands for it and follows its install, switch and removal', () => {
+    const service = fakeService({ builtIns: true })
+    const entries = createExtensionEntries(() => service)
+    const state = (): string | undefined => service.rows().find((row) => row.id === UBLOCK_ID)?.state
+    entries.setEnabled(UBLOCK_EXTENSION_ID, false)
+    expect(state()).toBe('off')
+    entries.record({ ...ENTRY, id: UBLOCK_EXTENSION_ID })
+    expect(state()).toBe('on')
+    entries.setEnabled(UBLOCK_EXTENSION_ID, false)
+    expect(state()).toBe('off')
+    entries.setEnabled(UBLOCK_EXTENSION_ID, true)
+    expect(state()).toBe('on')
+    entries.forget(UBLOCK_EXTENSION_ID)
+    expect(state()).toBe('off')
+    expect(service.rows().map((row) => row.id)).toEqual([UBLOCK_ID])
+  })
+
+  it('leaves the row of uBlock Origin alone in a private window, and says nothing when the registry has none', () => {
+    const logged: string[] = []
+    const inPrivate = fakeService({ builtIns: true, privateSession: true })
+    createExtensionEntries(() => inPrivate, (line) => { logged.push(line) }).forget(UBLOCK_EXTENSION_ID)
+    expect(inPrivate.rows().find((row) => row.id === UBLOCK_ID)?.state).toBe('on')
+    const bare = fakeService()
+    createExtensionEntries(() => bare, (line) => { logged.push(line) }).record({ ...ENTRY, id: UBLOCK_EXTENSION_ID })
+    expect(bare.rows()).toEqual([])
+    expect(logged).toEqual([])
   })
 
   it('refuses nothing it should have: an id that is not an extension\'s is logged and adds no row', () => {

@@ -20,6 +20,12 @@ export const builtInExtensionIdOf = (row: Pick<IntegrationEntry, 'id' | 'builtIn
 /** Whether the build ships this extension, which is then listed as built in wherever its source is. */
 export const isBuiltInExtension = (extensionId: string): boolean => [...EXTENSION_OF_ROW.values()].includes(extensionId)
 
+/** The built-in row that stands for an extension the build ships, or undefined for any other extension. */
+export function builtInRowOf (extensionId: string): { readonly id: string, readonly key: string } | undefined {
+  const id = [...EXTENSION_OF_ROW].find(([, extension]) => extension === extensionId)?.[0]
+  return id === undefined ? undefined : { id, key: KEY }
+}
+
 /** The extensions of this profile, read and never installed or changed. */
 export interface ExtensionFacts {
   readonly list: () => readonly { readonly id: string, readonly enabled: boolean }[]

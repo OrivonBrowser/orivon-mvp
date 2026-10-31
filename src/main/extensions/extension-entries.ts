@@ -2,10 +2,11 @@
 // with the extension, and removed with it. The extension's own registry (`./registry-runner.ts`) stays the record of what is installed;
 // the row is how the rest of the browser lists it beside the other integrations, so a refused or failed change here is logged and
 // never undoes or blocks an install, a switch or a removal. The row is not written to the integrations files: it lives as long as the
-// process, and `restoreExtensionEntries` puts each back at the next start from the extension registry. uBlock Origin is the built-in
-// row's own (`builtin:ublock`), so it gets no second one.
+// process, and `restoreExtensionEntries` puts each back at the next start from the extension registry. An extension the build ships
+// (uBlock Origin) has its built-in row (`builtin:ublock`) instead of a second one: the row goes on with its install and switch, off with
+// its switch and removal, and stays.
 import { addExtension, remove, setState } from '../../integrations/registry-edit.js'
-import { UBLOCK_EXTENSION_ID } from '../integrations/builtins/extensions.js'
+import { builtInRowOf } from '../integrations/builtins/extensions.js'
 import type { RegistryChange } from '../integrations/integrations-service.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { ExtensionFacts } from './extensions-view.js'
@@ -38,7 +39,6 @@ export interface ExtensionEntries {
 export function createExtensionEntries (service: () => Pick<IntegrationsService, 'change' | 'privateSession'> | undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionEntries {
   /** A row that is not there is nothing to log: only a row that exists and could not change is. */
   const apply = (what: string, edit: RegistryChange): void => {
-    if (what === UBLOCK_EXTENSION_ID) return
     const held = service()
     if (held === undefined || held.privateSession) return
     try {
@@ -48,10 +48,16 @@ export function createExtensionEntries (service: () => Pick<IntegrationsService,
       log(`[extensions] the row of ${what} was not kept in the registry of integrations: ${String(error)}`)
     }
   }
+  /** The edit of a switch: on the built-in row when the extension is one the build ships, else on the extension's own row. */
+  const switched = (id: string, enabled: boolean): RegistryChange => (rows) => setState(rows, builtInRowOf(id) ?? { id: principalOf(id), key: KEY }, enabled ? 'on' : 'off')
   return {
-    record: (entry) => { apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt })) },
-    forget: (id) => { apply(id, (rows) => remove(rows, { id: principalOf(id), key: KEY })) },
-    setEnabled: (id, enabled) => { apply(id, (rows) => setState(rows, { id: principalOf(id), key: KEY }, enabled ? 'on' : 'off')) }
+    record: (entry) => {
+      if (builtInRowOf(entry.id) !== undefined) apply(entry.id, switched(entry.id, true))
+      else apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt }))
+    },
+    // A built-in row is never removed: the extension's going leaves it off.
+    forget: (id) => { apply(id, builtInRowOf(id) === undefined ? (rows) => remove(rows, { id: principalOf(id), key: KEY }) : switched(id, false)) },
+    setEnabled: (id, enabled) => { apply(id, switched(id, enabled)) }
   }
 }
 
