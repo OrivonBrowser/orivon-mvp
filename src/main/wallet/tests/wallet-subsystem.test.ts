@@ -156,7 +156,7 @@ describe('the wallet subsystem and the signer', () => {
       const ctx = createSubsystemContext(app as never, runtime?.isPrivate === true, null, runtime?.launch.kind === 'private' ? runtime.launch.keystore : undefined)
       const entries = { entries: () => [{ id: 'builtin:orivon-mnemonic' }] }
       const borrower = createWalletSubsystem({ storage: () => fakeKeyring(), testPhrase: () => undefined, signer })
-      await borrower.afterReady?.(Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx, { integrations: entries }) as SubsystemContext)
+      await borrower.afterReady?.(Object.create(ctx, { integrations: { value: entries } }) as SubsystemContext)
       await settled()
       expect(await walletServices()?.account.accountList()).toMatchObject([{ id, type: 'mnemonic', state: 'ready' }])
     } finally {
