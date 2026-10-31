@@ -30,6 +30,7 @@ export async function armButton (site: AppServer, view: Page, calls = 1, request
   await pageCall(site, view, (asked: unknown, count: number) => {
     const w = window as unknown as { orivon: { pay: (request: unknown) => Promise<{ id: string, done: Promise<unknown>, closed: Promise<void> }> }, __pays: unknown[] }
     w.__pays = []
+    document.getElementById('pay')?.remove()
     const button = document.createElement('button')
     button.id = 'pay'
     button.textContent = 'Pay'
