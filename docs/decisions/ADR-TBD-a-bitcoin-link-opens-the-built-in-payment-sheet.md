@@ -17,9 +17,11 @@ time as their one built-in row.
 **A chosen app wins.** The built-in takes a link only while no app is chosen for the scheme. An app the person picked
 (with Always ticked, from the Integrations page, or by the app's own request) is the active row, the payment sheet is idle
 and one click back, and the link goes to the app as before. In a private session, where the choices live in memory, the
-same holds. A profile that already had Ask each time active for `bitcoin` keeps it: the arrival of a new built-in row never
-changes the row in use. The person who wants the sheet makes it the default on the Integrations page, or takes the choice
-back there, which activates the first built-in.
+same holds. A profile whose registry already records Ask each time as the active row of `bitcoin` keeps it: the payment sheet
+lands below it, idle, because the arrival of a built-in row never changes the row in use. The registry records every
+built-in row it holds at its first save, so a profile that has changed anything keeps its choice; a profile that never
+saved has none to keep and gets the sheet. The person who wants the sheet makes it the default on the Integrations page,
+or takes the choice back there, which activates the first built-in.
 
 **Where the link is taken.** `src/main/scheme-routing/builtin-handlers.ts` is a table from a built-in row's id to a handler
 that opens a link. The link gate asks the table before it asks which app should open the link, in the same step in which it
@@ -66,8 +68,8 @@ all exist; the missing piece was a way for a registry row to take a link instead
   an entry in the list of candidates; a handler table needs none of them. Rejected.
 - **Ask each time stays the default and the question lists the payment sheet.** Every payment link would cost a question
   before the sheet, which is a second prompt for one decision. Rejected.
-- **Replace Ask each time for `bitcoin` on existing profiles.** Changes the row in use on a profile that never asked for it.
-  Rejected; the row order only decides new profiles.
+- **Replace Ask each time for `bitcoin` on existing profiles.** Changes the row in use on a profile that recorded it.
+  Rejected; the row order only decides profiles that have no row of the scheme recorded.
 - **Send the transaction from the page's own call (`BTC_0_1.signTransaction`).** A link has no page code to call it. The
   handler uses the Crypto's own build, prepare and finish, so the facts and the screening are the ones the code's calls get.
 

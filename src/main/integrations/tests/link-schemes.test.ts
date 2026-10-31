@@ -91,10 +91,11 @@ describe('the payment sheet row of bitcoin: links', () => {
     expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`])
   })
 
-  it('leaves a profile that already holds Ask each time as the active row where it was', () => {
+  it('leaves a profile whose registry already holds Ask each time as the active row where it was', () => {
     const dir = profile()
     const earlier = open(dir)
-    earlier.seedBuiltIns([askEachTimeRow('bitcoin')])
+    earlier.seedBuiltIns([askEachTimeRow('bitcoin'), askEachTimeRow('magnet')])
+    expect(earlier.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
     const later = open(dir)
     start(later)
     expect(rows(later, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${PAYMENT_SHEET_NAME}:idle`])
