@@ -112,6 +112,11 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
   const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId)
   if (partition === null) throw new Error('not a declaration an integration host can be made for')
+  return await openSealedSession(partition, spec)
+}
+
+/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
+export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
   denyEverything(target)

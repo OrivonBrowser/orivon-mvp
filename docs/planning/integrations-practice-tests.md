@@ -503,21 +503,6 @@ PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Status:    open
 ````
 
-### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
-
-````
-PT-P2-12-1  Drag feel in Integrations > Loading
-  Added:     2026-10-26, P2-12, branch wip/int-P2-12
-  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
-  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
-  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
-  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
-  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
-  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
-  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
-  Status:    open
-````
-
 ### P2-13 Serve https and http records under the name
 
 ````
@@ -3435,6 +3420,35 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Status:    open
 ````
 
+### S10-01 The new tab is the built-in dashboard, and an integration dashboard can replace it
+
+````
+PT-S10-01-1  An integration dashboard survives session restore, on Windows and macOS, and a window that is restored opens Orivon's new tab when the dashboard cannot be shown
+  Added:     2026-10-29, S10-01, branch wip/int-S10-01
+  Check:     A dashboard the person chose is the page the first tab and each new tab open after the browser quits and starts again, with the list of installed integrations drawn from the browser; and when its files are missing at that start, the tab shows Orivon's new tab with the reason
+  Why here:  The end-to-end spec restarts on Linux; whether the sealed session of the dashboard is ready before the first tab of a restored window asks for its page, and what a window restored from the previous session shows, differs by system and by how long the system takes to start the process
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/dashboard-fixture/ served as a fixture .eth name (the spec test/integrations/e2e-dashboard-replace.test.ts shows how), added with the test build's install seam
+  Steps:     1. Open orivon://integrations/type/dashboard, pick the fixture dashboard, press Use and press the second button twice in the question. 2. Open a new tab and read the page's JSON. 3. Quit Orivon with the dashboard tab open and start it again on the same profile; look at the first tab and open a new one. 4. Quit, delete the pinned home.html under integrations/bundles/<sha256 of the origin>/, start again and open a new tab
+  Expected:  Step 2 shows orivon as object, newTab as undefined and a list with Orivon's new tab and the fixture dashboard. Step 3 shows the fixture page in the first tab (or Orivon's new tab there, then the page in the new one) and never an empty tab. Step 4 shows Orivon's new tab with "Your dashboard (<site>) could not load. Showing Orivon's new tab." and the two buttons
+  Failure:   A blank first tab at step 3: the session was not ready when the tab asked, and nothing replaced the view when it was. A banner at step 3 with the files present: a load failure was kept across the start. No banner at step 4: the missing page was shown as a document
+  Evidence:  The page's JSON at step 2, a screenshot of the first tab at step 3 and of the banner at step 4
+  Status:    open
+````
+
+### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
+
+````
+PT-P2-12-1  Drag feel in Integrations > Loading
+  Added:     2026-10-26, P2-12, branch wip/int-P2-12
+  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
+  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
+  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
+  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
 ### FX-42 A network node packaged as a component passes its tests at install, then runs
 
 ````

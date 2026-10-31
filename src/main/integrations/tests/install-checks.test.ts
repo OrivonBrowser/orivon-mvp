@@ -43,7 +43,6 @@ describe('the runnable gate', () => {
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
-      { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -57,6 +56,15 @@ describe('the runnable gate', () => {
     expect(codesOf(resolverDeclaration('r', ['.sol']))).toEqual([])
     expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'component', module: 'r.wasm', hash: SHA })).toEqual([])
     expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
+  })
+
+  it('lets in a dashboard that names its page, and refuses one that names none or another hosting', () => {
+    const dashboard: Integration = { type: 'dashboard', id: 'dash', name: 'Dash', entry: 'dash.html' }
+
+    expect(checkDeclaration(dashboard, CTX)).toEqual([])
+    expect(codesOf({ type: 'dashboard', id: 'dash', name: 'Dash' })).toEqual(['not-runnable'])
+    expect(checkDeclaration({ type: 'dashboard', id: 'dash', name: 'Dash' }, CTX)[0]?.words).toContain('names no page')
+    expect(codesOf({ ...dashboard, hosting: 'component', module: 'd.wasm', hash: SHA })).toEqual(['not-runnable'])
   })
 
   it('lets in a tunnel that a page hosts and carries TCP', () => {

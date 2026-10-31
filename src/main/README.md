@@ -55,6 +55,7 @@ rather than editing here.
 | [`page-tools/`](page-tools/) | Print, save as PDF, save the page, view source, screenshots and picture in picture, and the toast that reports them | no | `real-deps.ts` and the files that type a `webContents`, as types |
 | [`zoom/`](zoom/) | How large each site is shown, chosen per site and remembered | `zoom.json` on disk | `attach-zoom.ts` and `install-zoom.ts` only |
 | [`flavour/`](flavour/) | What the first run of a new default profile does when the package was tagged for an app: opens it after the welcome screen and pins it in Featured, from an allowlist, once | `flavour.json` on disk | no |
+| [`dashboard/`](dashboard/) | Which page a new tab opens: Orivon's own, or the dashboard an integration offers, served from the files the person accepted in a sealed session of its own | no: the choice is the registry's | the subsystem and the session mark only |
 | [`newtab/`](newtab/) | What a profile chose about the new tab's Featured row (the app it was given first, the tiles it unpinned and hid) | `new-tab.json` on disk (memory only in a private session) | no |
 | [`find/`](find/) | Find in page: the bar, the search it runs in the tab in front, and its commands | the query, per window, in memory | no (types only) |
 | [`spellcheck/`](spellcheck/) | Spell checking in tabs, switched on or off by a setting | no: Chromium keeps the custom dictionary | `install-spellcheck.ts` only |

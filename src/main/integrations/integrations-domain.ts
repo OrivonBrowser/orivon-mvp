@@ -13,7 +13,7 @@ import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../i
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { applyLoadOrder } from './builtins/loading.js'
@@ -35,7 +35,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -53,6 +53,8 @@ export interface IntegrationsDomainDeps {
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
+  readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -196,14 +198,25 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
+          if (state === 'on' && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
           if (effective !== undefined && effective !== state) return reply('wrong-state')
           return change((entries) => setState(entries, ref, state))
         }
-        case 'makeDefault':
+        case 'makeDefault': {
+          const ref = refOf(request)
+          const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
+          // A dashboard sees the whole list of what is installed, so choosing one asks first.
+          if (ref !== undefined && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           return makeDefaultOf(request)
+        }
+        case 'useDashboard': {
+          const ref = refOf(request)
+          if (ref === undefined) return INVALID
+          return deps.useDashboard === undefined ? { ok: false, reason: 'unavailable' } : await deps.useDashboard(ref, caller)
+        }
         case 'backToBuiltIn': {
           // `type` names the command, so the integration type of the group travels as `kind`.
           if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID

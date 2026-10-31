@@ -19,7 +19,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHAR
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -42,7 +42,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   catalogue: ['data'],
   search: ['data'],
   standard: ['data'],
-  tunnel: ['page']
+  tunnel: ['page'],
+  dashboard: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -66,6 +67,8 @@ export function runnableRefusal (declaration: Integration): Refusal | null {
   if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
   // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
   if (declaration.type === 'tunnel' && !declaration.kinds.includes('tcp')) return onlyDatagrams()
+  // A dashboard is a page in a tab, so one that names none has nothing to open.
+  if (declaration.type === 'dashboard' && declaration.entry === undefined) return noDashboardPage()
   return null
 }
 

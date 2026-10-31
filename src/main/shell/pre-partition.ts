@@ -32,7 +32,7 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
   const view = record.view
   const handle = (event: NavigationEvent): void => {
     // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request.
-    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.tunnelChoice === undefined) || record.internalPage !== null) return
+    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.dashboardUrl === undefined && record.tunnelChoice === undefined) || record.internalPage !== null) return
     if (isNavigationHeld(wc)) return
     // A link written the way the address bar shows an address (`ipfs://app.eth/`) loads at the URL
     // that scheme is served at (`./served-address.ts`), and that URL is the one whose partition counts.
@@ -40,7 +40,10 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     const swap = partitionChanged(url, record.partition, record.tunnelChoice)
     if (swap === undefined) return
     // A move to the shared session waits for `did-navigate` when the tab's session sends the address as the shared one would (a popup then keeps its opener); when it would send it differently, as a direct profile or an app set to off does for an address on the tunnel, the first request must not commit there, so the tab moves now and a popup's opener is cut.
-    if (swap.to === undefined && (isTemporaryRoutePartition(record.partition) || sessionRoutesLike(record.partition, url))) return
+    // An integration dashboard's session is sealed: it refuses every load but its own files, so a load left to commit there never
+    // commits and the tab would show an error for a link to any site. That move is made before the load starts as well.
+    const sealed = record.dashboardUrl !== undefined
+    if (swap.to === undefined && !sealed && (isTemporaryRoutePartition(record.partition) || sessionRoutesLike(record.partition, url))) return
     const nextPartition = swap.to
     event.preventDefault()
     // Not in the event: a view closed from inside its own navigation event is not safe to close.

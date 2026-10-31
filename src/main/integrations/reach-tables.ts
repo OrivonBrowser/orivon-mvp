@@ -76,6 +76,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_NET_0_1.getProof': 'free',
   'ETH_NET_0_1.sendRawTransaction': 'writes',
   'ETH_PRICE_0_1.price': 'free',
+  'INTEGRATION_LIST_0_1.list': 'free',
   'IPFS_0_1.get': 'sends',
   'IPFS_0_1.stat': 'sends',
   'IPFS_0_1.add': 'writes',
