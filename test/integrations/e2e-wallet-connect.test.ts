@@ -291,10 +291,17 @@ it('[app:eth-0-1-address-list-per-site] takes the address from the list the pers
   expect(sameAddress(await connectedAddress(bystander), ETH_ADDRESS_0)).toBe(true)
 
   // Clear data forgets site settings, the grants with them: the next connect is asked, and offers the main address and the default list again.
+  const rated = await siteAt('wallet-level-4-cleared', LEVEL_4)
+  expect(sameAddress(await connectedAddress(rated), ETH_ADDRESS_0), 'a Level 4 site is connected before the clear').toBe(true)
   await clearSiteSettings()
   const afterClear = await allowAsked(picked)
   expect(afterClear.said.facts).toContain(`Address: ${shortAddress(ETH_ADDRESS_0)} (Main account)`)
   expect(sameAddress(afterClear.address, ETH_ADDRESS_0)).toBe(true)
+
+  // The Level 4 site reconnects silently, by design: the rule, not a remembered grant, connects it.
+  expect(sameAddress(await connectedAddress(rated), ETH_ADDRESS_0), 'a Level 4 site is connected again without a question').toBe(true)
+  expect(await questionGone(app)).toBe(true)
+  expect((await withUsesPage(async (popup) => await readWalletRow(popup))).meta).toContain('Connected automatically')
 
   // Delete forgets it for one site: the address it was given of its own is not given again.
   const kept = await siteAt('wallet-delete', LEVEL_2, true)

@@ -18,7 +18,7 @@ export const walletConnect: WalletConnect = {
 }
 
 export const walletSite: WalletSite = {
-  rows: async (origin, codes): Promise<readonly WalletUseRow[]> => await site?.rows(origin, codes) ?? [],
+  rows: async (...asked): Promise<readonly WalletUseRow[]> => await site?.rows(...asked) ?? [],
   choose: async (...chosen) => await site?.choose(...chosen) ?? 'refused',
   switched: (...switched) => { site?.switched(...switched) }
 }

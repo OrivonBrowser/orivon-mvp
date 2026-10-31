@@ -31,7 +31,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, walletConnectionsStep } from './delete-site-data.js'
+import { browserStorageStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
@@ -79,11 +79,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
+  // The origins whose permissions step failed in this delete: their address choices stay with the grants.
+  const permissionsFailed = new Set<string>()
+
   const deleteSteps: DeleteStep[] = [
     // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
     { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
     { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
-    { name: 'permissions', run: async (origin) => { await ctx.broker?.forgetOrigin(origin) } },
+    permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
     { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin) } },
     // After the grants: nothing of the site can ask the node for anything more.
     keptFilesStep({ principalsOf: principalsKeepingFor, forget: forgetCodeFiles }),
@@ -99,7 +102,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     loadChoicesStep((origin) => { loadChoices().forget(origin) }),
     confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
     // After the grants: a site that is connected again asks again, and is given an address anew.
-    walletConnectionsStep((origin) => { walletServices()?.connections.forget(origin) }),
+    walletConnectionsStep((origin) => { walletServices()?.connections.forget(origin) }, permissionsFailed),
     // Its own integrations are ended and forgotten before the storage goes: nothing the site ran for itself keeps an id there to read back.
     onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
     // Through the removal an install is taken back by, and before the storage: what a site added never runs on over data that is gone.

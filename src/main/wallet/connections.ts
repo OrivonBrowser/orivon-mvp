@@ -1,7 +1,8 @@
-// How each caller came to be connected to a wallet code, and the one thing the grant itself cannot say: that the person switched
-// the code off. A grant switched off leaves no trace in the ledger (`src/broker/grants/code-grant-ledger.ts`), so without a mark a
-// site that rates Level 4 would connect again at its next `orivon.use` and the switch would do nothing. The mark lasts until the
-// person switches the code on, or Delete or Clear data forgets the caller.
+// How each caller came to be connected to a wallet code, and the one thing the grant itself cannot say: that the person took a
+// group of it back. A grant taken back leaves no trace in the ledger (`src/broker/grants/code-grant-ledger.ts`), so without a mark a
+// site that rates Level 4 would connect again at its next `orivon.use` and the switch would do nothing. The mark names the groups
+// taken back and lasts, for each, until the person switches it on or allows it on the site in an answer that remembers it, or
+// Delete or Clear data forgets the caller. An answer for this time only, or one that leaves the group off, ends nothing.
 //
 // Only {principal, code, connectedAt, how, switchedOff} is kept here. Which group, list and account the caller was given is the
 // triage's per-caller choice (`triage-store.ts`), and whether it is connected is the broker's grants: a second copy of either
@@ -11,7 +12,7 @@ import { readFileSync, renameSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { MAX_CHOICES, forgetSite, isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import { isLocalPrincipal } from './triage-store.js'
@@ -29,8 +30,8 @@ export interface ConnectionRecord {
   readonly code: string
   readonly connectedAt: number
   readonly how: ConnectionHow
-  /** The person switched this code off for the caller and has not switched it on since. */
-  readonly switchedOff: boolean
+  /** The groups of the code the person took back from the caller and has not put back since. */
+  readonly switchedOff: readonly string[]
 }
 
 export interface ConnectionsOptions {
@@ -44,12 +45,14 @@ export interface ConnectionsOptions {
 export interface Connections {
   get: (principal: string, code: string) => ConnectionRecord | undefined
   list: () => readonly ConnectionRecord[]
-  /** The caller was connected to each of `codes`: by the person's answer, or by the rule. The earlier switch-off, if any, is over. */
+  /** The caller was connected to each of `codes`: by the person's answer, or by the rule. Earlier switch-offs stay. */
   connected: (principal: string, codes: readonly string[], how: ConnectionHow) => void
-  /** The person switched `code` off for the caller. */
-  switchOff: (principal: string, code: string) => void
-  /** The person put `code` back on for the caller. */
-  switchOn: (principal: string, code: string) => void
+  /** The person took `group` of `code` back from the caller. */
+  switchOff: (principal: string, code: string, group: string) => void
+  /** The person put `group` of `code` back on for the caller. */
+  switchOn: (principal: string, code: string, group: string) => void
+  /** Whether `group` of `code` is taken back from the caller. */
+  isSwitchedOff: (principal: string, code: string, group: string) => boolean
   /** Delete for one site: its records, its marks and its per-site address choices. Throws when the choices could not be forgotten, and then forgets nothing. */
   forget: (origin: string) => void
   /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. */
@@ -58,6 +61,14 @@ export interface Connections {
 }
 
 const KEYS = ['principal', 'code', 'connectedAt', 'how', 'switchedOff']
+const MAX_MARKED_GROUPS = 32
+
+function readMarks (value: unknown): readonly string[] | undefined {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_MARKED_GROUPS) return undefined
+  if (!value.every((group) => typeof group === 'string' && isGroupId(group)) || new Set(value).size !== value.length) return undefined
+  return value as string[]
+}
 
 function readRecord (value: unknown): ConnectionRecord | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
@@ -67,7 +78,8 @@ function readRecord (value: unknown): ConnectionRecord | undefined {
   if (!isChoicePrincipal(principal) || parsePrincipal(principal) === null) return undefined
   if (typeof code !== 'string' || parseStandardCode(code) === null) return undefined
   if (typeof connectedAt !== 'number' || !Number.isFinite(connectedAt) || (how !== 'asked' && how !== 'level-4')) return undefined
-  return { principal, code, connectedAt, how, switchedOff: switchedOff === true }
+  const marks = readMarks(switchedOff)
+  return marks === undefined ? undefined : { principal, code, connectedAt, how, switchedOff: marks }
 }
 
 /** The records a file holds, or undefined when it is not a file this code wrote. */
@@ -161,20 +173,22 @@ export function createConnections (options: ConnectionsOptions): Connections {
     list: () => records,
     connected (principal, codes, how) {
       if (!isChoicePrincipal(principal) || records.length + codes.length > MAX_CHOICES) return
-      for (const code of codes) put({ principal, code, connectedAt: now(), how, switchedOff: false })
+      for (const code of codes) put({ principal, code, connectedAt: now(), how, switchedOff: records.find((record) => sameCaller(record, principal, code))?.switchedOff ?? [] })
       save()
     },
-    switchOff (principal, code) {
-      if (!isChoicePrincipal(principal) || parseStandardCode(code) === null) return
+    isSwitchedOff: (principal, code, group) => records.find((record) => sameCaller(record, principal, code))?.switchedOff.includes(group) === true,
+    switchOff (principal, code, group) {
+      if (!isChoicePrincipal(principal) || parseStandardCode(code) === null || !isGroupId(group)) return
       const held = records.find((record) => sameCaller(record, principal, code))
       if (held === undefined && records.length >= MAX_CHOICES) return
-      put({ principal, code, connectedAt: held?.connectedAt ?? now(), how: held?.how ?? 'asked', switchedOff: true })
+      if (held?.switchedOff.includes(group) === true || (held?.switchedOff.length ?? 0) >= MAX_MARKED_GROUPS) return
+      put({ principal, code, connectedAt: held?.connectedAt ?? now(), how: held?.how ?? 'asked', switchedOff: [...held?.switchedOff ?? [], group] })
       save()
     },
-    switchOn (principal, code) {
+    switchOn (principal, code, group) {
       const held = records.find((record) => sameCaller(record, principal, code))
-      if (held === undefined || !held.switchedOff) return
-      put({ ...held, switchedOff: false, how: 'asked' })
+      if (held === undefined || !held.switchedOff.includes(group)) return
+      put({ ...held, switchedOff: held.switchedOff.filter((marked) => marked !== group), how: 'asked' })
       save()
     },
     forget (origin) {

@@ -5,17 +5,18 @@ import type { WalletUseRow } from '../../main/wallet/site-wallet.js'
 
 export const WALLET_HEADING = 'Address for this site'
 export const WALLET_CHANGE_LABEL = 'Change'
-export const ADDRESS_TITLE = 'Address for this site'
+/** The title of the page that changes an address: the site's name once the row is known. */
+export const addressTitle = (row: WalletUseRow | undefined): string => `Address for ${row?.display ?? 'this site'}`
 export const ADDRESS_INTRO = 'The address this site sees. An address of its own is given to this site only.'
 export const ADDRESS_UNAVAILABLE = 'Not available for this page.'
-export const MAIN_ADDRESS_LABEL = 'Main address'
-export const OWN_ADDRESS_LABEL = 'An address of its own for this site'
+export const MAIN_ADDRESS_LABEL = 'Main'
+export const OWN_ADDRESS_LABEL = 'Separate for this site'
 export const OWN_ADDRESS_NEW = 'A new address is made when you choose this'
 export const LISTS_HEADING = 'Addresses from'
 
 /** How the site came to hold the connection, when the wallet remembers it. */
 export function connectedWords (how: WalletUseRow['how']): string | undefined {
-  if (how === 'level-4') return 'Connected automatically'
+  if (how === 'level-4') return 'Connected automatically: Level 4 site'
   if (how === 'asked') return 'Connected when you allowed it'
   return undefined
 }

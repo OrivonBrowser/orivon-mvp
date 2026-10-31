@@ -9,7 +9,7 @@ import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter 
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, walletConnectionsStep } from '../delete-site-data.js'
+import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createConnections } from '../../wallet/connections.js'
@@ -412,7 +412,7 @@ describe('the step that forgets how a site was connected to the wallet', () => {
       expect(edit.ok).toBe(true)
       connections.connected(principal, [ETH], 'level-4')
     }
-    connections.switchOff(ORIGIN, ETH)
+    connections.switchOff(ORIGIN, ETH, 'sign')
     return { triage, connections }
   }
 
@@ -443,6 +443,20 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
     expect(walletConnectionsStep(() => {}).name).not.toBe(confirmedGrantsStep(() => {}).name)
     expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('keeps the address choice with the grants when the permissions step failed, and names both steps', async () => {
+    const { triage, connections } = connectedWallet()
+    const failed = new Set<string>()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [permissionsStep(async () => { throw new Error('disk') }, failed), walletConnectionsStep((origin) => { connections.forget(origin) }, failed)] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['permissions', walletConnectionsStep(() => {}).name] })
+    expect(choiceFor(triage.state(), ORIGIN, ETH)).toBeDefined()
+    expect(connections.get(ORIGIN, ETH)).toBeDefined()
+    const again = await deleteSiteData({ refusals: [], steps: [permissionsStep(() => {}, failed), walletConnectionsStep((origin) => { connections.forget(origin) }, failed)] }, ORIGIN)
+    expect(again).toEqual({ ok: true, failed: [] })
+    expect(choiceFor(triage.state(), ORIGIN, ETH)).toBeUndefined()
   })
 
   it('forgets nothing when the site is in use', async () => {
