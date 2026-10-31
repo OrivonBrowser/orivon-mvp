@@ -127,8 +127,10 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       check(`the registry names the site, the declaration and the file (${JSON.stringify(first?.source)})`, carried(userData).length === 1 && first?.source.kind === 'site' && first.source.origin === ORIGIN && first.source.declarationId === 'blocker' && first.source.hash === sha256Of(V1))
       check(`it follows the site, and the publisher the person accepted is recorded (${JSON.stringify(first?.updater)})`, first?.updater.kind === 'site' && first.updater.lastResult === 'installed' && first.updater.publisher?.kind === 'ens')
       check(`and it runs (${JSON.stringify(await loadedExtensions(app!))})`, await waitFor(async () => (await loadedExtensions(app!)).includes(`${NAME}@1.0.0`)))
-      check('and the row is gone from what the site brings', await waitFor(async () => await popup.locator('#brings-list .brings-add').count() === 0, 30_000))
-      await closeSiteInfo(app, popup)
+      const reopened = await openSiteInfo(app, chrome)
+      if (await reopened.locator('#uses-summary').count() > 0) await reopened.click('#uses-summary')
+      check('and the row is gone from what the site brings', await reopened.locator('#brings-list .brings-row').count() === 0)
+      await closeSiteInfo(app, reopened)
       const installedAt = first?.updater.kind === 'site' ? first.updater.lastCheckedAt ?? 0 : 0
       await call(app, 'update', ORIGIN)
       const same = await last(app, 'updated', 1)

@@ -75,6 +75,9 @@ export type CarriedResult =
   | { readonly outcome: 'cancelled' }
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
+/** The hash an extension's declaration pins. */
+const pinOf = (item: PlanItem): string => item.declaration.type === 'extension' ? item.declaration.hash : ''
+
 export const isCarried = (item: PlanItem): boolean => item.declaration.type === 'extension'
 
 /** The carrier's judgement as the extension question words it: the level the providers give the site, by whom, only when both are known. */
@@ -225,7 +228,7 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
         const read = await fileOf(deps, plan, item, staged)
         if ('refusal' in read) {
           words.push(read.refusal.words)
-          await deps.siteExtensions.checked(held.id, read.refusal.words, { refusedHash: item.declaration.hash })
+          await deps.siteExtensions.checked(held.id, read.refusal.words, { refusedHash: pinOf(item) })
           continue
         }
         const result = await deps.siteExtensions.update({ ...read.file, ...(held.publisher === undefined ? {} : { publisher: held.publisher }) }, caller)
@@ -237,7 +240,7 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
         } else if (result.kind === 'refused') {
           console.warn(`[integrations] ${held.name} was not updated from ${origin}: ${result.reason}`)
           words.push(result.reason)
-          await deps.siteExtensions.checked(held.id, result.reason, { refusedHash: item.declaration.hash })
+          await deps.siteExtensions.checked(held.id, result.reason, { refusedHash: pinOf(item) })
         }
       }
       if (updated.length > 0) return { outcome: 'updated', ids: updated, bundleHash: undefined }
