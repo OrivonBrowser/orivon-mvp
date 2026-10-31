@@ -47,6 +47,7 @@ const orderIs = async (page: Page, ...names: string[]): Promise<boolean> => awai
 /** Opens the menu of a row and reads its items; the caller closes it. */
 async function menuOf (page: Page, name: string): Promise<string[]> {
   await row(page, name).locator('.btn.icon').click()
+  await page.locator('.row-menu .row-menu-item').first().waitFor()
   return await page.locator('.row-menu .row-menu-item').allTextContents()
 }
 

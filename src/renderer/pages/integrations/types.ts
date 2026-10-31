@@ -118,6 +118,8 @@ export interface RowParts {
   readonly words?: (row: IntegrationRow) => string | undefined
   /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. */
   readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext) => ReadonlyArray<HTMLElement | null>
+  /** The width in pixels the control column keeps on every row when a type's controls are wider than a switch, so each row's status starts in one place. */
+  readonly controlWidth?: number
   /** A block under the type's line; it takes the place of "Nothing here yet" when the type has no group. */
   readonly lead?: (ctx: PageContext) => HTMLElement | null
 }

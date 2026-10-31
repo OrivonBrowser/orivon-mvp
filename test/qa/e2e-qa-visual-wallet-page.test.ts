@@ -14,7 +14,7 @@ import { answerQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { seedRivals } from '../support/wallet-types-support.js'
+import { linkBubbleGone, seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -90,6 +90,7 @@ for (const scheme of SCHEMES) {
         await page.locator('.side-item', { hasText: 'Crypto' }).click()
         await page.waitForSelector('.type-title:text-is("Crypto")')
         await page.mouse.move(1270, 20)
+        check('the bubble that names the link under the pointer is gone', await linkBubbleGone(app))
         await state(check, app, `integrations-crypto-${scheme}`, {
           expected: 'orivon://integrations is open on "Crypto": "Crypto" selected in the left column, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Crypto list of the same profile, which holds a Bitcoin rival installed beside the built-in one.'
@@ -98,9 +99,29 @@ for (const scheme of SCHEMES) {
         await page.locator('.side-item', { hasText: 'Address lists' }).click()
         await page.waitForSelector('.type-title:text-is("Address lists")')
         await page.mouse.move(1270, 20)
+        check('the bubble that names the link under the pointer is gone', await linkBubbleGone(app))
         await state(check, app, `integrations-address-lists-${scheme}`, {
           expected: 'orivon://integrations is open on "Address lists": "Address lists" selected in the left column, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum account · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Address lists of the same profile.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+for (const scheme of SCHEMES) {
+  it(`orivon://integrations says in a private window that the built-in Account is not available there (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedAccountRow(false) })
+    try {
+      await runPhase('visual state of the Accounts list in a private window', async (check) => {
+        const page = await openIntegrations(app, chrome, '/type/account')
+        check('the list says the Account is not available', await waitFor(async () => (await page.locator('.irow.unavailable').count()) === 1))
+        await page.mouse.move(1270, 20)
+        await state(check, app, `integrations-accounts-private-${scheme}`, {
+          expected: 'orivon://integrations is open in a private window on "Accounts": the page keeps its heading and left column of types with "Accounts" selected, and a blue-grey line across the top of the content that reads "Integrations are added, removed and allowed in a normal window.". Under the heading "Accounts" and its grey line "Accounts hold your keys and sign what you confirm." stands one framed row: a round coloured letter tile "M", the bold name "Main account (this computer)" over the small grey line "Recovery phrase on this computer · Built in", and at the right, with a small grey dot, the words "Not available in a private window" with no switch and no button. Under the frame a grey line says where to turn it on: "To use it here, turn on Allow in private windows for it in a normal window, under Integrations.". The words are whole and nothing overlaps or is cut.',
+          action: 'Started a private window on a profile whose built-in Account is not allowed there and opened orivon://integrations at its Accounts list.'
         })
       })
     } finally {

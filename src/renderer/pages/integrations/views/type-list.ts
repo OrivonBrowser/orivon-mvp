@@ -94,6 +94,7 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
   const rows = rowsOf(ctx.snapshot, group)
   const list = h('ul', { className: 'rows', role: 'list' }, ...rows.map((row) => integrationRow(row, group, rows, ctx, parts)))
   list.setAttribute('aria-label', group.heading ?? 'Integrations')
+  if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),

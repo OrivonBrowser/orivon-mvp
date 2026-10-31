@@ -35,5 +35,6 @@ export function unavailableAccount (ctx: PageContext): HTMLElement | null {
 export const accountsView: TypeView = typeList({
   words: rowWords,
   control: (row, _group, ctx) => [manageButton(row, ctx), switchCell(row, ctx)],
+  controlWidth: 176,
   lead: unavailableAccount
 })

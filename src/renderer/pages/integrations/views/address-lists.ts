@@ -3,4 +3,4 @@
 import { rowWords } from '../wallet-words.js'
 import { typeList } from './type-list.js'
 
-export const addressListsView = typeList({ words: rowWords })
+export const addressListsView = typeList({ words: rowWords, controlWidth: 150 })

@@ -6,6 +6,7 @@ import { defaultBadge, defaultButton } from './row.js'
 import { typeList } from './type-list.js'
 
 export const cryptoView = typeList({
+  controlWidth: 140,
   control: (row, _group, ctx) => {
     const end = cryptoEnd(row)
     if (end === 'default') return [defaultBadge()]

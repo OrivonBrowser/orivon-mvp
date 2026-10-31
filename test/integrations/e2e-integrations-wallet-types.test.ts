@@ -7,12 +7,11 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-wallet-types.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { accountSource } from '../../src/main/wallet/builtins.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { seedRivals } from '../support/wallet-types-support.js'
+import { seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -149,9 +148,6 @@ it('lists the Address lists by their paths, and the list made the default is the
     await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
-
-/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given. */
-const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource()) }
 
 it('says in a private window that the built-in Account is not available there and how to change that, and lists it when it was allowed', async () => {
   const closed = await launchShell({ args: ['--orivon-private'], env: FAKE_KEYRING, seedProfile: seedAccountRow(false) })
