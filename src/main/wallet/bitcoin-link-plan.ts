@@ -28,6 +28,7 @@ export const NO_FEES_WORDS = 'Orivon could not read the current Bitcoin fees. No
 export const NO_COINS_WORDS = 'Orivon could not read the coins at your address. Nothing was sent.'
 export const NOT_BUILT_WORDS = 'Orivon could not build this payment: the coins at your address may not cover the amount and the fee. Nothing was sent.'
 export const NOT_PREPARED_WORDS = 'Orivon could not prepare this payment from the coins at your address. Nothing was sent.'
+export const FRAMED_WORDS = 'This link is in a frame from another site, so Orivon will not ask you to pay it here. Nothing was sent.'
 export const NOT_SENT_WORDS = 'The payment was signed, but Orivon could not confirm that the network took it. Look at your history before paying again.'
 
 /** Which words the link's own network gets: the three a payment address can be for. */

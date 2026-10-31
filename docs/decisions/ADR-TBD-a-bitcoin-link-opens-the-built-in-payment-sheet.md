@@ -49,8 +49,8 @@ still in the pool can be taken back by its payer.
 **What it will not pay.** A link with only a `lightning=` or `lno=` instruction says "This link asks for a Lightning payment.
 Orivon cannot pay over Lightning yet." A link with an address and a Lightning instruction is paid on the chain. A link for
 another network than the wallet's, a link with no amount, and a wallet that holds too little each say so and send nothing.
-A private window says "Payments are not available in a private window." and reads nothing: the built-in wallet is not
-available there.
+A private window says "Payments are not available in a private window." and reads nothing: the payment sheet does not
+run there.
 
 **No asker outside Orivon.** Orivon registers only `http` and `https` with the operating system (T23), so no `bitcoin:` link
 arrives except as a link in a page; the handler has no entry that has no page. A later entry that has none is its own

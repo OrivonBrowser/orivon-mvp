@@ -33,6 +33,10 @@ describe('the rows of asking each time', () => {
     expect(new Set(linkSchemesSource(env()).map((row) => row.id)).size).toBe(ROUTED_SCHEMES.length + 1)
   })
 
+  it('gives a scheme named like an Object member one Ask each time row and seeds without throwing', () => {
+    expect(linkSchemesSource(env({ linkSchemes: () => ['constructor'] })).filter((row) => row.key === 'constructor')).toEqual([askEachTimeRow('constructor')])
+  })
+
   it('adds a scheme the registry holds a row for, once', () => {
     expect(linkSchemesSource(env({ linkSchemes: () => ['mailto', 'magnet'] })).filter((row) => row.id !== PAYMENT_SHEET_ID).map((row) => row.key)).toEqual([...ROUTED_SCHEMES, 'mailto'])
   })

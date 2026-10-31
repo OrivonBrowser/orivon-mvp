@@ -1,6 +1,7 @@
 // The reads a Crypto makes while it prepares a request (the chain, a nonce, the fees, a funding transaction), made as the
 // wallet's own caller on the call's behalf. Each is bound to a code that holds the read functions alone, so a function that
-// moves coins (`broadcastTransaction`) is refused by the router before any provider is asked. The router meters a read made
+// moves coins (`broadcastTransaction`) is refused by the router before any provider is asked. `broadcast` is the one
+// exception, bound to the full code and used only after the person confirmed a payment. The router meters a read made
 // inside a page's call by nobody, so the wallet counts them per site here.
 import { fail } from '../../broker/errors.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'

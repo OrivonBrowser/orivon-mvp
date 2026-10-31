@@ -51,7 +51,7 @@ else about the link than its text, which it reads with the same grammar the gate
 
 **A choice is a row, and taking it back is going to the built-in.** `SchemeChoices` keeps the calls the site deletion, the site
 archive, the permissions list and the grant watch were written against; each reads or changes the scheme's exclusive key in the
-registry. 'Ask each time' is the built-in row of the key, active while no app is chosen. A change the Integrations page makes
+registry. The first built-in row of the key (for `bitcoin:` the payment sheet, otherwise 'Ask each time') is active while no app is chosen. A change the Integrations page makes
 reaches the listeners of `onChange` only when it changes which app is active.
 
 **The file moves once.** `scheme-handlers.json` is read at the first start that finds it, its choices go into the registry in

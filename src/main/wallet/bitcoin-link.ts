@@ -15,7 +15,7 @@ import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import type { BuiltInLinkSource } from '../sessions/external-links.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { btcContextOf } from './btc-context.js'
-import { LINK_NOTICE_TITLE, NO_ACCOUNT_WORDS, NO_COINS_WORDS, NO_FEES_WORDS, NOT_BUILT_WORDS, NOT_PREPARED_WORDS, NOT_SENT_WORDS, notEnoughWords, planOf, sentWords, wrongNetworkWords } from './bitcoin-link-plan.js'
+import { LINK_NOTICE_TITLE, NO_ACCOUNT_WORDS, NO_COINS_WORDS, NO_FEES_WORDS, NOT_BUILT_WORDS, FRAMED_WORDS, NOT_PREPARED_WORDS, NOT_SENT_WORDS, notEnoughWords, planOf, sentWords, wrongNetworkWords } from './bitcoin-link-plan.js'
 import type { LinkNotice, LinkPlan } from './bitcoin-link-plan.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndSign } from './sign-flow.js'
@@ -30,7 +30,7 @@ export interface BitcoinLinkDeps {
   readonly flow: SignFlowDeps
   /** Tells the person something on the tab the link came from, with a Close; settles when they closed it. */
   readonly tell: (tab: unknown, origin: string, notice: LinkNotice) => Promise<void>
-  /** A private window pays nothing: the built-in wallet is not available there. */
+  /** A private window pays nothing: the payment sheet does not run there. */
   readonly privateSession: boolean
   readonly now: () => number
   readonly log?: (message: string) => void
@@ -132,6 +132,7 @@ export function createBitcoinLinks (deps: BitcoinLinkDeps): BuiltinLinkHandler {
   }
 
   async function pay (plan: Extract<LinkPlan, { kind: 'pay' }>, from: BuiltInLinkSource): Promise<string> {
+    if (!deps.flow.places.stillOnContents(from.tab, from.origin)) { log('[wallet] a bitcoin: link was not paid: it came from a frame'); return FRAMED_WORDS }
     const waiting = new AbortController()
     const timer = setTimeout(() => { waiting.abort() }, SHEET_WAIT_MS)
     timer.unref()
@@ -141,7 +142,7 @@ export function createBitcoinLinks (deps: BitcoinLinkDeps): BuiltinLinkHandler {
       const context = contextOf(waiting.signal, SHEET_WAIT_MS)
       const crypto = createBtcCrypto({ publicKey: async () => null, getTransaction: deps.reads.transaction(contextOf(waiting.signal, STEP_MS), parties) })
       const session = await openSession({ service: deps.service, partiesOf: () => parties }, crypto, CODE, context).catch(() => null)
-      if (session === null) return NO_ACCOUNT_WORDS
+      if (session === null) { log('[wallet] a bitcoin: link was not paid: no account'); return NO_ACCOUNT_WORDS }
       const own = createBtcCrypto({
         publicKey: async (scheme, path) => {
           const key = await session.account.accountGetKey(session.address.accountId, { scheme, path }).catch(() => null)
@@ -150,11 +151,11 @@ export function createBitcoinLinks (deps: BitcoinLinkDeps): BuiltinLinkHandler {
         getTransaction: deps.reads.transaction(contextOf(waiting.signal, SHEET_WAIT_MS), parties)
       })
       const prepared = await prepare(plan, session, own, contextOf(waiting.signal, STEP_MS), parties)
-      if (!prepared.ok) return prepared.words
+      if (!prepared.ok) { log('[wallet] a bitcoin: link was not paid: it could not be prepared'); return prepared.words }
       const txHex = await ask(plan, session, own, context, prepared.value.psbt)
       clearTimeout(timer)
-      if (txHex === null) return NOT_PREPARED_WORDS
-      const sent = await deps.reads.broadcast(contextOf(waiting.signal, STEP_MS), parties)(hex.decode(txHex)).catch(() => null)
+      if (txHex === null) { log('[wallet] a bitcoin: link was not paid: no signed transaction'); return NOT_PREPARED_WORDS }
+      const sent = await deps.reads.broadcast(contextOf(waiting.signal, STEP_MS), parties)(hex.decode(txHex)).catch((error: unknown) => { log(`[wallet] a bitcoin: link was signed but not sent: ${(error as { code?: string }).code ?? 'failed'}`); return null })
       return typeof sent === 'string' ? sentWords(plan.sats, sent) : NOT_SENT_WORDS
     } finally {
       clearTimeout(timer)
@@ -174,8 +175,10 @@ export function createBitcoinLinks (deps: BitcoinLinkDeps): BuiltinLinkHandler {
     try {
       words = await pay(plan, from)
     } catch (error) {
-      // A refusal or a cancel after the question was drawn: the sheet said what it had to, and the person who said no is not told again.
-      log(`[wallet] a bitcoin: link was not paid: ${(error as { code?: string }).code ?? 'failed'}`)
+      // A refusal or a close after the question was drawn: the sheet said what it had to, and the person who said no is not told again. Any other failure is told.
+      const code = (error as { code?: string }).code ?? 'failed'
+      log(`[wallet] a bitcoin: link was not paid: ${code}`)
+      if (code !== 'denied' && code !== 'closed') words = NOT_PREPARED_WORDS
     }
     if (words !== undefined) await tell(words)
   }

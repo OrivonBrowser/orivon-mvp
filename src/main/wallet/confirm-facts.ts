@@ -83,8 +83,8 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 
-/** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The rows the decoder read give way when the strip is full. */
+/** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The notes give way when the strip is full. */
 export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
   if (notes.length === 0) return facts
-  return { ...facts, rows: [...facts.rows.slice(0, Math.max(0, MAX_ROWS - notes.length)), ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))] }
+  return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
 }

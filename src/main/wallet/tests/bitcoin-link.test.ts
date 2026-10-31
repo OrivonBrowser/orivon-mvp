@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bech32Of } from '../../../protocols/links/tests/encode.js'
 import { BIP84, funding, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { createBitcoinLinks } from '../bitcoin-link.js'
-import { LIGHTNING_WORDS, LINK_NOTICE_TITLE, NO_AMOUNT_WORDS, NO_COINS_WORDS, NO_FEES_WORDS, NOT_BUILT_WORDS, NOT_SENT_WORDS, PRIVATE_WORDS, wrongNetworkWords } from '../bitcoin-link-plan.js'
+import { FRAMED_WORDS, LIGHTNING_WORDS, LINK_NOTICE_TITLE, NO_AMOUNT_WORDS, NO_COINS_WORDS, NO_FEES_WORDS, NOT_BUILT_WORDS, NOT_SENT_WORDS, PRIVATE_WORDS, wrongNetworkWords } from '../bitcoin-link-plan.js'
 import type { LinkNotice } from '../bitcoin-link-plan.js'
 import type { BuiltInLinkSource } from '../../sessions/external-links.js'
 import { createNetReads } from '../net-reads.js'
@@ -168,6 +168,16 @@ describe('a bitcoin: link the wallet cannot pay', () => {
     click(pay())
     await ended()
     expect(told[0]?.notice.message).toBe(PRIVATE_WORDS)
+    expect(fixture.sheets).toEqual([])
+    expect(netCalls).toEqual([])
+  })
+
+  it('tells a link in a frame of another site so, with no sheet and no reads', async () => {
+    const { fixture, tab, handler, ended, told, fixture: { netCalls } } = await ready()
+    handler.open(pay(), { tab: tab as unknown as BuiltInLinkSource['tab'], origin: 'https://frame.example' })
+    await ended()
+    expect(told).toHaveLength(1)
+    expect(told[0]?.notice.message).toBe(FRAMED_WORDS)
     expect(fixture.sheets).toEqual([])
     expect(netCalls).toEqual([])
   })

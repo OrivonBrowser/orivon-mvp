@@ -76,12 +76,12 @@ describe('notes that came with the request', () => {
     expect(facts.rows).toEqual([{ label: 'Fee', value: '1 sat' }, { label: 'To', value: 'bc1qthief', payload: true }, { ...note, payload: true }])
   })
 
-  it('keep their place when the strip is full: the decoder\'s last rows give way', () => {
+  it('give way when the strip is full: the decoder\'s rows keep their place', () => {
     const rows = Array.from({ length: 12 }, (_, at) => ({ label: 'Details', value: String(at) }))
     const facts = withNotes({ headline: 'h', rows, chips: [] }, [note])
     expect(facts.rows).toHaveLength(12)
-    expect(facts.rows.at(-1)).toEqual({ ...note, payload: true })
-    expect(facts.rows[10]?.value).toBe('10')
+    expect(facts.rows.at(-1)).toEqual({ label: 'Details', value: '11' })
+    expect(facts.rows.some((row) => row.payload === true)).toBe(false)
   })
 
   it('change nothing when there are none', () => {
