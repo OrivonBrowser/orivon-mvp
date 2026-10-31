@@ -19,9 +19,9 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { request, refused } from '../integrations/ethereum-support.js'
+import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
 import { startAppServer } from '../integrations/use-support.js'
-import { answerAccepting, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { questionGone, stubNativeDialogs } from '../support/question-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { collected, windowGeometry } from '../support/qa-evidence.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, visitWithoutPage, type FixtureServer } from '../support/qa-helpers.js'
@@ -208,7 +208,7 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
       await stubNativeDialogs(app)
       const first = { server: connected, view: await visit(app, chrome, `${connected.origin}/`) }
       const pending = request(first, 'eth_requestAccounts')
-      await answerAccepting(app)
+      await allowOnThisSite(app)
       expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
       expect(await request(first, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
 

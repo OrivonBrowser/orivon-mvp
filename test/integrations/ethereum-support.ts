@@ -1,7 +1,9 @@
 // What a spec of `window.ethereum` needs from a real page: the page's own `request`, settled as the dApp's library would read it.
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { answerAndRead } from '../support/question-support.js'
+import type { QuestionText } from '../support/question-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 
 export interface Dapp {
@@ -27,3 +29,8 @@ export async function request (where: Dapp, method: string, params?: unknown): P
 
 /** A request refused with this error code, whatever its words. */
 export const refused = (code: number): Reply => ({ ok: false, code, message: expect.any(String) as unknown as string })
+
+/** Answers the question the way a person who wants the site to use the wallet does: `Allow on this site`, pressed twice where the question asks for it. Returns what the question said. */
+export async function allowOnThisSite (app: ElectronApplication): Promise<QuestionText> {
+  return await answerAndRead(app, 'Allow on this site')
+}

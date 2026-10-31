@@ -13,10 +13,10 @@ import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from
 import { hashOfRaw, startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay } from '../support/smoke-helpers.mjs'
-import { request, refused } from './ethereum-support.js'
+import { allowOnThisSite, request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { startAppServer } from './use-support.js'
@@ -106,7 +106,7 @@ type Where = Dapp
 /** Connects the page through the ordinary question and returns the words of that question. */
 async function connect (where: Where): Promise<Awaited<ReturnType<typeof readQuestion>>> {
   const pending = request(where, 'eth_requestAccounts')
-  const said = await answerAccepting(app)
+  const said = await allowOnThisSite(app)
   expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
   return said
 }
@@ -127,15 +127,19 @@ it('[app:ethereum-request-accounts-asks-to-connect] answers no account until the
   await answerQuestion(app, 'Not now')
   expect(await declined).toEqual(refused(4001))
   expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [] })
-
-  await connect(where)
-  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
-  expect(await request(where, 'wallet_getPermissions')).toEqual({ ok: true, result: [{ invoker: where.server.origin, parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [ADDRESS] }] }] })
-  expect(await request(where, 'eth_requestAccounts')).toEqual({ ok: true, result: [ADDRESS] })
+  // Not now holds for the whole visit, as it does for orivon.use: a page that asks again is declined without a second question.
+  expect(await request(where, 'eth_requestAccounts')).toEqual(refused(4001))
   expect(await questionGone(app)).toBe(true)
 
-  expect(await request(where, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
-  expect(await request(where, 'eth_accounts')).toEqual({ ok: true, result: [] })
+  const fresh = await dapp()
+  await connect(fresh)
+  expect(await request(fresh, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
+  expect(await request(fresh, 'wallet_getPermissions')).toEqual({ ok: true, result: [{ invoker: fresh.server.origin, parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [ADDRESS] }] }] })
+  expect(await request(fresh, 'eth_requestAccounts')).toEqual({ ok: true, result: [ADDRESS] })
+  expect(await questionGone(app)).toBe(true)
+
+  expect(await request(fresh, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
+  expect(await request(fresh, 'eth_accounts')).toEqual({ ok: true, result: [] })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
@@ -170,7 +174,7 @@ it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the
   expect(await questionGone(app)).toBe(true)
 
   const signing = request(where, 'personal_sign', [hexMessage, ADDRESS.toLowerCase()])
-  await answerAccepting(app)
+  await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   expect(read.headline).toBe('Sign a message')
@@ -197,12 +201,13 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   const before = rpc.sends.length
 
   const sending = request(where, 'eth_sendTransaction', [{ to: RECIPIENT, value: '0xde0b6b3a7640000' }])
-  const asked = await answerAccepting(app)
+  const asked = await allowOnThisSite(app)
   expect(asked.origin).toContain(new URL(where.server.origin).host)
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
   expect(read.asker).toContain(new URL(where.server.origin).host)
-  expect(read.payloadRows.join(' ')).toContain(RECIPIENT.toLowerCase().slice(0, 6))
+  expect(read.headline).toContain('Send 1 ETH')
+  expect(read.shellRows.join(' ').toLowerCase()).toContain(RECIPIENT)
   await pressConfirm(sheet)
   const sent = await sending
   expect(sent.ok).toBe(true)
