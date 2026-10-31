@@ -1,0 +1,24 @@
+// The wallet's parts that the consent question and the site-info popover reach, read when they are used. Both are wired before the
+// wallet service exists (`install-wallet-codes.ts` runs once the shell is up), so they are handed these and find the real ones at
+// each use. With none published, a question is the plain one, nothing is answered unasked and a popover shows no address.
+import type { WalletSite, WalletUseRow } from './site-wallet.js'
+import type { WalletConnect } from './wallet-connect.js'
+
+let connect: WalletConnect | undefined
+let site: WalletSite | undefined
+
+/** Set by `install-wallet-codes.ts`; the one wallet of this process. */
+export function publishWallet (published: { readonly connect: WalletConnect, readonly site: WalletSite } | undefined): void {
+  connect = published?.connect
+  site = published?.site
+}
+
+export const walletConnect: WalletConnect = {
+  offer: async (...asked) => await connect?.offer(...asked)
+}
+
+export const walletSite: WalletSite = {
+  rows: async (origin, codes): Promise<readonly WalletUseRow[]> => await site?.rows(origin, codes) ?? [],
+  choose: async (...chosen) => await site?.choose(...chosen) ?? 'refused',
+  switched: (...switched) => { site?.switched(...switched) }
+}

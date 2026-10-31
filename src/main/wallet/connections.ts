@@ -1,0 +1,197 @@
+// How each caller came to be connected to a wallet code, and the one thing the grant itself cannot say: that the person switched
+// the code off. A grant switched off leaves no trace in the ledger (`src/broker/grants/code-grant-ledger.ts`), so without a mark a
+// site that rates Level 4 would connect again at its next `orivon.use` and the switch would do nothing. The mark lasts until the
+// person switches the code on, or Delete or Clear data forgets the caller.
+//
+// Only {principal, code, connectedAt, how, switchedOff} is kept here. Which group, list and account the caller was given is the
+// triage's per-caller choice (`triage-store.ts`), and whether it is connected is the broker's grants: a second copy of either
+// could only drift. Kept in `<userData>/wallet/connections.json`, written whole and atomically, and in memory alone when no folder
+// is given (a private session) and for a page whose grants are not written to disk either (this computer, plain `http`).
+import { readFileSync, renameSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { MAX_CHOICES, forgetSite, isChoicePrincipal } from '../../wallet/address-groups.js'
+import type { TriageState } from '../../wallet/address-groups.js'
+import { isLocalPrincipal } from './triage-store.js'
+import type { TriageStore } from './triage-store.js'
+
+export const CONNECTIONS_FILE = 'connections.json'
+export const CONNECTIONS_ASIDE_PREFIX = `${CONNECTIONS_FILE}.unreadable-`
+const FILE_VERSION = 1
+
+/** How the connection was made: the person answered the question, or the site's Level 4 score made it without one. */
+export type ConnectionHow = 'asked' | 'level-4'
+
+export interface ConnectionRecord {
+  readonly principal: string
+  readonly code: string
+  readonly connectedAt: number
+  readonly how: ConnectionHow
+  /** The person switched this code off for the caller and has not switched it on since. */
+  readonly switchedOff: boolean
+}
+
+export interface ConnectionsOptions {
+  /** `<userData>/wallet`. Left out, nothing is read or written. */
+  readonly dir?: string
+  readonly triage: Pick<TriageStore, 'state' | 'edit'>
+  readonly now?: () => number
+  readonly log?: (message: string) => void
+}
+
+export interface Connections {
+  get: (principal: string, code: string) => ConnectionRecord | undefined
+  list: () => readonly ConnectionRecord[]
+  /** The caller was connected to each of `codes`: by the person's answer, or by the rule. The earlier switch-off, if any, is over. */
+  connected: (principal: string, codes: readonly string[], how: ConnectionHow) => void
+  /** The person switched `code` off for the caller. */
+  switchOff: (principal: string, code: string) => void
+  /** The person put `code` back on for the caller. */
+  switchOn: (principal: string, code: string) => void
+  /** Delete for one site: its records, its marks and its per-site address choices. Throws when the choices could not be forgotten, and then forgets nothing. */
+  forget: (origin: string) => void
+  /** Clear data's "Site settings and permissions": the records, marks and address choices of every site. An integration's stay. */
+  forgetAllSites: () => void
+  onChange: (listener: () => void) => () => void
+}
+
+const KEYS = ['principal', 'code', 'connectedAt', 'how', 'switchedOff']
+
+function readRecord (value: unknown): ConnectionRecord | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (Object.keys(raw).some((key) => !KEYS.includes(key))) return undefined
+  const { principal, code, connectedAt, how, switchedOff } = raw
+  if (!isChoicePrincipal(principal) || parsePrincipal(principal) === null) return undefined
+  if (typeof code !== 'string' || parseStandardCode(code) === null) return undefined
+  if (typeof connectedAt !== 'number' || !Number.isFinite(connectedAt) || (how !== 'asked' && how !== 'level-4')) return undefined
+  return { principal, code, connectedAt, how, switchedOff: switchedOff === true }
+}
+
+/** The records a file holds, or undefined when it is not a file this code wrote. */
+export function parseConnections (raw: unknown): readonly ConnectionRecord[] | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const top = raw as Record<string, unknown>
+  if (top['version'] !== FILE_VERSION || Object.keys(top).length !== 2 || !Array.isArray(top['records']) || top['records'].length > MAX_CHOICES) return undefined
+  const records = top['records'].map(readRecord)
+  if (records.some((record) => record === undefined)) return undefined
+  const seen = new Set<string>()
+  for (const record of records as ConnectionRecord[]) {
+    const key = `${record.principal}\n${record.code}`
+    if (seen.has(key)) return undefined
+    seen.add(key)
+  }
+  return records as ConnectionRecord[]
+}
+
+function load (dir: string, now: () => number, log: (message: string) => void): ConnectionRecord[] {
+  const path = join(dir, CONNECTIONS_FILE)
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') log(`[wallet] the site connections could not be read: ${(error as Error).message}`)
+    return []
+  }
+  let parsed: readonly ConnectionRecord[] | undefined
+  try {
+    parsed = parseConnections(JSON.parse(text))
+  } catch {
+    parsed = undefined
+  }
+  if (parsed !== undefined) return [...parsed]
+  const aside = `${CONNECTIONS_ASIDE_PREFIX}${String(now())}`
+  try {
+    renameSync(path, join(dir, aside))
+    log(`[wallet] the site connections file was not one this version wrote, and was kept as ${aside}`)
+  } catch (error) {
+    log(`[wallet] the site connections file could not be set aside: ${(error as Error).message}`)
+  }
+  return []
+}
+
+const sameCaller = (record: ConnectionRecord, principal: string, code: string): boolean => record.principal === principal && record.code === code
+
+/** The principals of an origin's own integrations, which Delete takes with the site. */
+const integrationPrefix = (origin: string): string => `integration:${origin}#`
+
+const belongsToOrigin = (principal: string, origin: string): boolean => principal === origin || principal.startsWith(integrationPrefix(origin))
+
+const isSitePrincipal = (principal: string): boolean => parsePrincipal(principal)?.kind === 'site'
+
+/** The state without the per-site choices `drop` names. Groups and counters stay: what was handed out stays used. */
+function withoutChoices (state: TriageState, drop: (principal: string) => boolean): TriageState {
+  return [...new Set(state.choices.map((choice) => choice.principal))].filter(drop).reduce(forgetSite, state)
+}
+
+export function createConnections (options: ConnectionsOptions): Connections {
+  const log = options.log ?? ((message: string) => { console.warn(message) })
+  const now = options.now ?? Date.now
+  const { dir, triage } = options
+  let records: ConnectionRecord[] = dir === undefined ? [] : load(dir, now, log)
+  const listeners = new Set<() => void>()
+
+  /** Never throws: what is held in memory stands for this run, and a disk that refuses must not undo the person's switch. */
+  function save (): void {
+    if (dir !== undefined) {
+      try {
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        const kept = records.filter((record) => !isLocalPrincipal(record.principal))
+        writeFileAtomic(join(dir, CONNECTIONS_FILE), `${JSON.stringify({ version: FILE_VERSION, records: kept })}\n`, 0o600)
+      } catch (error) {
+        log(`[wallet] the site connections could not be saved: ${(error as Error).message}`)
+      }
+    }
+    for (const listener of [...listeners]) listener()
+  }
+
+  function put (record: ConnectionRecord): void {
+    records = [...records.filter((held) => !sameCaller(held, record.principal, record.code)), record]
+  }
+
+  function forgetChoices (drop: (principal: string) => boolean): void {
+    const edit = triage.edit((state) => ({ ok: true, state: withoutChoices(state, drop) }))
+    if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
+  }
+
+  return {
+    get: (principal, code) => records.find((record) => sameCaller(record, principal, code)),
+    list: () => records,
+    connected (principal, codes, how) {
+      if (!isChoicePrincipal(principal) || records.length + codes.length > MAX_CHOICES) return
+      for (const code of codes) put({ principal, code, connectedAt: now(), how, switchedOff: false })
+      save()
+    },
+    switchOff (principal, code) {
+      if (!isChoicePrincipal(principal) || parseStandardCode(code) === null) return
+      const held = records.find((record) => sameCaller(record, principal, code))
+      if (held === undefined && records.length >= MAX_CHOICES) return
+      put({ principal, code, connectedAt: held?.connectedAt ?? now(), how: held?.how ?? 'asked', switchedOff: true })
+      save()
+    },
+    switchOn (principal, code) {
+      const held = records.find((record) => sameCaller(record, principal, code))
+      if (held === undefined || !held.switchedOff) return
+      put({ ...held, switchedOff: false, how: 'asked' })
+      save()
+    },
+    forget (origin) {
+      forgetChoices((principal) => belongsToOrigin(principal, origin))
+      const before = records.length
+      records = records.filter((record) => !belongsToOrigin(record.principal, origin))
+      if (records.length !== before) save()
+    },
+    forgetAllSites () {
+      forgetChoices(isSitePrincipal)
+      const before = records.length
+      records = records.filter((record) => !isSitePrincipal(record.principal))
+      if (records.length !== before) save()
+    },
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }
+  }
+}
