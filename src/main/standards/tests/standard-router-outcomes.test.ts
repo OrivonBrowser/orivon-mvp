@@ -61,7 +61,7 @@ describe('what the router tells of each provider it asks', () => {
     const { router, seen } = build([giveUp])
     const settled = code(router.forBroker.call(call(5_000), never))
     await vi.advanceTimersByTimeAsync(5_001)
-    await settled
+    expect(await settled).toBe('timeout')
     expect(seen).toEqual(['missed adapter'])
   })
 

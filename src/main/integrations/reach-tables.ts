@@ -37,6 +37,12 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  // Browser-only: the wallet calls an Account, and no integration can use it, so these only keep the table whole.
+  'ACCOUNT_0_1.accountTypes': 'free',
+  'ACCOUNT_0_1.accountList': 'free',
+  'ACCOUNT_0_1.accountGetKey': 'free',
+  'ACCOUNT_0_1.accountOperate': 'free',
+  'ACCOUNT_0_1.accountCipher': 'free',
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',

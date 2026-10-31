@@ -93,7 +93,7 @@ describe('principalKind and siteOriginOf', () => {
 
 describe('INTERNAL_PRINCIPALS', () => {
   it('names the main-process callers that skip code grants, each a well-formed internal principal', () => {
-    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet'])
+    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments'])
     for (const principal of INTERNAL_PRINCIPALS) expect(principalKind(principal)).toBe('internal')
   })
 
@@ -102,6 +102,9 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:verifier')).toBe(true)
     expect(isInternalPrincipal('internal:passwords')).toBe(true)
     expect(isInternalPrincipal('internal:wallet')).toBe(true)
+    expect(isInternalPrincipal('internal:payments')).toBe(true)
+    expect(isInternalPrincipal('internal:payments ')).toBe(false)
+    expect(isInternalPrincipal('internal:Payments')).toBe(false)
     expect(isInternalPrincipal('internal:wallet ')).toBe(false)
     expect(isInternalPrincipal('internal:Wallet')).toBe(false)
     expect(isInternalPrincipal('https://bisq.eth')).toBe(false)
@@ -111,7 +114,7 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:Passwords')).toBe(false)
   })
 
-  it.each(['internal:passwords', 'internal:wallet'])('never speaks for %s from a sender frame, a payload or an integration door', (key) => {
+  it.each(['internal:passwords', 'internal:wallet', 'internal:payments'])('never speaks for %s from a sender frame, a payload or an integration door', (key) => {
     expect(isReservedPrincipalKey(key)).toBe(true)
     expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
     expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()
@@ -119,6 +122,7 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(callerKeyFromSenderFrame({ url: 'https://x.example/', origin: key })).toBeNull()
     expect(integrationPrincipal(key, 'passwords')).toBeNull()
     expect(integrationPrincipal(key, 'wallet')).toBeNull()
+    expect(integrationPrincipal(key, 'payments')).toBeNull()
     expect(integrationPrincipal('https://x.example', key)).toBeNull()
     expect(parsePrincipal(`integration:${key}#passwords`)).toBeNull()
     expect(parsePrincipal(`${key}#x`)).toBeNull()
