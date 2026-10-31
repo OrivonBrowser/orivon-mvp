@@ -168,6 +168,8 @@ export interface Rig {
   readonly eth: ReturnType<typeof ethWorld>
   readonly btc: ReturnType<typeof btcWorld>
   readonly facilitator: Facilitator
+  /** The origin each use of the ports was for. */
+  readonly origins: string[]
   /** A fresh executor over the same worlds: what the browser has after a restart. */
   executor: () => LegExecutor
   confirm: (request: LegRequest, destination: string, payer?: Payer) => Promise<ConfirmedLeg>
@@ -178,6 +180,7 @@ export function rig (): Rig {
   const settings: Settings = { testNetworks: false }
   const eth = ethWorld()
   const btc = btcWorld()
+  const origins: string[] = []
   const facilitator = createDirectTransferFacilitator({
     now: () => NOW,
     testNetworks: () => settings.testNetworks,
@@ -186,8 +189,8 @@ export function rig (): Rig {
     bitcoinFeeRate: async () => btc.world.rate
   })
   return {
-    settings, eth, btc, facilitator, signal: new AbortController().signal,
-    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } }),
+    settings, eth, btc, facilitator, origins, signal: new AbortController().signal,
+    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
     async confirm (request, destination, payer = PAYER) {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })

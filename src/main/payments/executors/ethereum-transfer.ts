@@ -94,6 +94,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       executor: EXECUTOR_ID,
       phase: 'signed',
       network: 'ethereum',
+      payer: payer.origin,
       chainId: asset.chainId,
       from,
       nonce,
@@ -136,7 +137,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
       current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
     }
   }
-  const found = await deps.eth.receipt(current.txid, signal).catch(() => null)
+  const found = await deps.eth.receipt(current.txid, current.chainId ?? 0, signal).catch(() => null)
   if (found === null) {
     // Not mined: the same bytes again when the node has dropped them, never a new signature.
     if (!sent && !(await deps.eth.isKnown(current.txid, signal).catch(() => true))) await deps.eth.send(raw, signal).catch(() => undefined)
@@ -146,8 +147,8 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
   return judge(current, found.receipt, found.verified, test && deps.testNetworks()) ?? current
 }
 
-export function adoptEthereum (deps: EthereumDeps, state: LegState): void {
+export function adoptEthereum (nonces: NonceLedger, state: LegState): void {
   if (state.network !== 'ethereum' || state.chainId === undefined || state.nonce === undefined || isAbsorbing(state.phase)) return
-  deps.nonces.take(keyOf(state.chainId, state.from), state.nonce)
+  nonces.take(keyOf(state.chainId, state.from), state.nonce)
 }
 

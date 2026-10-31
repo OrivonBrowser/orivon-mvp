@@ -4,7 +4,7 @@ import { BITCOIN_ASSET } from '../../../../payments/assets.js'
 import { MAX_BTC_FEE_RATE } from '../../../../payments/fees.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { confirmedLeg, LegError } from '../executor.js'
-import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { MEMPOOL_GIVE_UP_MS, REFUSAL_GRACE_MS } from '../bitcoin-transfer.js'
 import { PortError } from '../ports.js'
 import { ask, BTC_ADDRESS, BTC_PAYEE, NOW, PAYER, rig } from './rig.js'
 
@@ -64,14 +64,15 @@ describe('a Bitcoin transfer', () => {
     expect((await late.advance({ ...state, broadcastAt: NOW - MEMPOOL_GIVE_UP_MS - 1 }, r.signal)).phase).toBe('failed')
   })
 
-  it('stays signed while the node cannot be reached, and fails when it refuses bytes it does not hold', async () => {
+  it('stays signed while the node cannot be reached, waits out a refusal, and fails when the bytes stay unknown after the grace', async () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(BITCOIN_ASSET, AMOUNT), BTC_PAYEE), r.signal)
     r.btc.world.sendError = new PortError('unavailable')
     expect((await executor.advance(state, r.signal)).phase).toBe('signed')
     r.btc.world.sendError = new PortError('rejected')
-    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    expect((await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).phase).toBe('failed')
     r.btc.world.confirmations.set(state.txid, 0)
     expect((await executor.advance(state, r.signal)).phase).toBe('confirming')
   })

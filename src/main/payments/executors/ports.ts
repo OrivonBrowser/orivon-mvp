@@ -51,8 +51,8 @@ export interface EthPort {
   /** Sends signed bytes once to one server and returns the transaction id; never fails over. */
   send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
   isKnown: (txid: string, signal: AbortSignal) => Promise<boolean>
-  /** The receipt of a transaction, and whether the built-in light client checked it; null while it is not mined. */
-  receipt: (txid: string, signal: AbortSignal) => Promise<{ readonly receipt: EthReceipt, readonly verified: boolean } | null>
+  /** The receipt of a transaction on the chain, and whether the built-in light client checked it; null while it is not mined. */
+  receipt: (txid: string, chainId: number, signal: AbortSignal) => Promise<{ readonly receipt: EthReceipt, readonly verified: boolean } | null>
 }
 
 export interface Coin {

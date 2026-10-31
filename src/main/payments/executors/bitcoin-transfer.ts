@@ -18,6 +18,8 @@ export const EXECUTOR_ID = 'direct-transfer'
 export const BITCOIN_CONFIRMATIONS = 1
 /** How long a broadcast transaction may stay unknown to the node, sent again each time, before the leg is called failed: the mempool dropped it. */
 export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
+/** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
+export const REFUSAL_GRACE_MS = 600_000
 
 export interface BitcoinDeps {
   readonly now: () => number
@@ -64,6 +66,7 @@ export async function startBitcoin (deps: BitcoinDeps, input: ConfirmedLeg, sign
     executor: EXECUTOR_ID,
     phase: 'signed',
     network: 'bitcoin',
+    payer: payer.origin,
     from,
     signedHex: bytesToHex(raw),
     txid: read.txid,
@@ -85,7 +88,9 @@ export async function advanceBitcoin (deps: BitcoinDeps, state: LegState, signal
     } catch (error) {
       if (!(error instanceof PortError) || error.kind !== 'rejected') return current
       // The node may already hold these bytes (a restart between the send and the save).
-      if (await deps.btc.confirmations(current.txid, signal).catch(() => null) === null) return failed(current, 'the network did not accept the payment')
+      if (await deps.btc.confirmations(current.txid, signal).catch(() => null) === null) {
+        return deps.now() - current.signedAt > REFUSAL_GRACE_MS ? failed(current, 'the network did not accept the payment') : current
+      }
       current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
     }
   }

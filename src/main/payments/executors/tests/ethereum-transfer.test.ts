@@ -322,3 +322,30 @@ describe('what is checked before anything is signed', () => {
     }
   })
 })
+
+describe('whom the reads are for', () => {
+  it('uses the ports of the paying site at every step, after a restart as before it', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    const state = await r.executor().start(leg, r.signal)
+    expect(state.payer).toBe(PAYER.origin)
+    expect(r.origins).toEqual([PAYER.origin])
+    await r.executor().advance(JSON.parse(JSON.stringify(state)) as typeof state, r.signal)
+    expect(r.origins).toEqual([PAYER.origin, PAYER.origin])
+  })
+})
+
+describe('a service that does not answer', () => {
+  it('makes a leg that did not start, unavailable, and leaves a held state as it was', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    r.eth.port.balance = async () => { throw new PortError('unavailable') }
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    expect(r.eth.world.signs).toBe(0)
+    const healthy = rig()
+    const state = await healthy.executor().start(await healthy.confirm(ask(ETH, ONE_TENTH), PAYEE), healthy.signal)
+    healthy.eth.port.send = async () => { throw new Error('boom') }
+    expect(await healthy.executor().advance(state, healthy.signal)).toEqual(state)
+  })
+})

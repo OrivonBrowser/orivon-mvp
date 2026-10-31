@@ -52,6 +52,8 @@ export interface LegState {
   readonly executor: string
   readonly phase: LegPhase
   readonly network: 'ethereum' | 'bitcoin'
+  /** The origin of the paying site: every read of the leg is made on its behalf, after a restart as before it. */
+  readonly payer: string
   /** The chain the Ethereum transaction is for. */
   readonly chainId?: number
   /** The paying address, which the nonce belongs to. */

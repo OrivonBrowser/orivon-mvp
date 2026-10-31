@@ -1,0 +1,207 @@
+// The ports of the executors over the process's standards: every call is the payments principal's, made on behalf of the paying site, so the
+// tracker names who caused it and the router meters it against that site. Reads go through the Ethereum and Bitcoin network codes and the
+// person's nodes; the receipt alone is read through the built-in light client, which says whether it checked the answer.
+
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
+import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
+import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { StandardRouter } from '../../standards/standard-router.js'
+import type { PaymentPorts } from './direct-transfer.js'
+import { LegError } from './executor.js'
+import type { Payer } from './executor.js'
+import type { BtcPort, Coin, EthLog, EthPort, EthReceipt, SignPort } from './ports.js'
+import { PortError } from './ports.js'
+
+const ETH_READ = 'ETH_NET_0_1_READONLY'
+const ETH_SEND = 'ETH_NET_0_1'
+const BTC_READ = 'BTC_NET_0_1_READONLY'
+const BTC_SEND = 'BTC_NET_0_1'
+const READ_MS = 15_000
+
+export interface RouterPortsDeps {
+  readonly callInternal: StandardRouter['callInternal']
+  readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
+}
+
+const codeOf = (error: unknown): string | undefined => {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return typeof code === 'string' ? code : undefined
+}
+
+const unavailable = (): PortError => new PortError('unavailable')
+
+/** An error of a read: whatever the router said, the leg only learns that the service did not answer. */
+const readFailed = (): PortError => unavailable()
+
+/** A send's error: `invalid` is the network reading the bytes and refusing them, a `timeout` is a send whose outcome is not known, anything else sent nothing. */
+function sendFailed (error: unknown): PortError {
+  const code = codeOf(error)
+  return new PortError(code === 'invalid' ? 'rejected' : code === 'timeout' ? 'unknown' : 'unavailable')
+}
+
+/** A signature's error: only the person's own no is `declined`; an answer that is gone or refused is not the person's decision. */
+function signFailed (error: unknown): LegError {
+  const code = codeOf(error)
+  if (code === 'denied') return new LegError('declined', 'the person did not confirm the signature')
+  if (code === 'invalid') return new LegError('refused', 'the wallet refused to sign this payment')
+  return new LegError('unavailable', 'the wallet could not ask for the signature')
+}
+
+const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
+
+function quantity (value: unknown): bigint {
+  if (typeof value !== 'string' || !QUANTITY.test(value)) throw unavailable()
+  return BigInt(value)
+}
+
+function integer (value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw unavailable()
+  return value
+}
+
+const bytesOf = (value: unknown): Uint8Array => {
+  if (!(value instanceof Uint8Array)) throw unavailable()
+  return value
+}
+
+function logOf (value: unknown): EthLog {
+  const log = value as { address?: unknown, topics?: unknown, data?: unknown, removed?: unknown }
+  if (typeof log?.address !== 'string' || !Array.isArray(log.topics) || !log.topics.every((topic) => typeof topic === 'string') || !(log.data instanceof Uint8Array)) throw unavailable()
+  return { address: log.address, topics: log.topics as string[], data: log.data, ...(log.removed === true ? { removed: true } : {}) }
+}
+
+function receiptOf (value: unknown): EthReceipt | null {
+  if (value === null) return null
+  const receipt = value as { transactionHash?: unknown, status?: unknown, blockNumber?: unknown, logs?: unknown }
+  if (typeof receipt?.transactionHash !== 'string' || !Array.isArray(receipt.logs)) throw unavailable()
+  const status = receipt.status === null ? null : integer(receipt.status)
+  return { transactionHash: receipt.transactionHash, status, blockNumber: integer(receipt.blockNumber), logs: receipt.logs.map(logOf) }
+}
+
+/** The light client's name for a chain: none for mainnet, which it answers by default; null for a chain it is not asked about. */
+function networkOf (chainId: number): ProvenReadOptions['network'] | null {
+  if (chainId === MAINNET_CHAIN_ID) return undefined
+  return chainId === SEPOLIA_CHAIN_ID ? 'sepolia' : null
+}
+
+export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => PaymentPorts {
+  return (origin) => {
+    async function ask (code: string, fn: string, args: readonly unknown[], signal: AbortSignal, sender?: number): Promise<unknown> {
+      return await deps.callInternal(PAYMENTS_PRINCIPAL, code, fn, args, { onBehalfOf: origin, signal, ...(sender === undefined ? {} : { sender }) })
+    }
+    const read = async (code: string, fn: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> => await ask(code, fn, args, signal).catch((error: unknown) => { throw error instanceof PortError ? error : readFailed() })
+
+    const eth: EthPort = {
+      chainId: async (signal) => integer(await read(ETH_READ, 'chainId', [], signal)),
+      async address (payer: Payer, signal) {
+        const addresses = await ask('ETH_0_1', 'getAddresses', [], signal, payer.sender).catch(() => { throw readFailed() })
+        const first = Array.isArray(addresses) ? addresses[0] : undefined
+        if (typeof first !== 'string') throw unavailable()
+        return first
+      },
+      async fees (signal) {
+        try {
+          const [price, tip] = await Promise.all([read(ETH_READ, 'gasPrice', [], signal), read(ETH_READ, 'maxPriorityFeePerGas', [], signal)])
+          const priority = quantity(tip)
+          const base = quantity(price) > priority ? quantity(price) - priority : 0n
+          // Room for the base fee to double before the block lands, as wallets leave it.
+          return { maxFeePerGas: base * 2n + priority, maxPriorityFeePerGas: priority }
+        } catch {
+          return null
+        }
+      },
+      balance: async (address, signal) => quantity(await read(ETH_READ, 'getBalance', [address, 'latest'], signal)),
+      async tokenBalance (token, address, signal) {
+        const answer = await read(ETH_READ, 'call', [{ to: token, data: encodeBalanceOf(address) }, 'latest'], signal) as { data?: unknown } | null
+        const data = answer?.data
+        if (!(data instanceof Uint8Array) || data.length !== 32) throw unavailable()
+        return data.reduce((sum, byte) => sum * 256n + BigInt(byte), 0n)
+      },
+      transactionCount: async (address, signal) => integer(await read(ETH_READ, 'getTransactionCount', [address, 'latest'], signal)),
+      estimateGas: async (call, signal) => integer(await read(ETH_READ, 'estimateGas', [{
+        from: call.from,
+        to: call.to,
+        ...(call.data === undefined ? {} : { data: call.data }),
+        ...(call.value === undefined ? {} : { value: `0x${call.value.toString(16)}` })
+      }, 'latest'], signal)),
+      async send (raw, signal) {
+        try {
+          const id = await ask(ETH_SEND, 'sendRawTransaction', [raw], signal)
+          if (typeof id !== 'string') throw unavailable()
+          return id
+        } catch (error) {
+          throw error instanceof PortError ? error : sendFailed(error)
+        }
+      },
+      isKnown: async (txid, signal) => (await read(ETH_READ, 'getTransaction', [txid], signal)) !== null,
+      async receipt (txid, chainId, signal) {
+        const network = networkOf(chainId)
+        if (network === null) throw unavailable()
+        const proven = await deps.provenRead('getTransactionReceipt', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
+        const receipt = receiptOf(proven.value)
+        return receipt === null ? null : { receipt, verified: proven.proven }
+      }
+    }
+
+    const btc: BtcPort = {
+      async address (payer: Payer, signal) {
+        const addresses = await ask('BTC_0_1', 'getAddresses', [], signal, payer.sender).catch(() => { throw readFailed() })
+        const first = Array.isArray(addresses) ? addresses[0] : undefined
+        if (typeof first !== 'string') throw unavailable()
+        return first
+      },
+      async coins (address, signal) {
+        const answer = await read(BTC_READ, 'getUTXOs', [address], signal)
+        if (!Array.isArray(answer)) throw unavailable()
+        return answer.map((coin: { txid?: unknown, index?: unknown, sats?: unknown }): Coin => {
+          if (typeof coin?.txid !== 'string') throw unavailable()
+          return { txid: coin.txid, index: integer(coin.index), sats: integer(coin.sats), address }
+        })
+      },
+      async feeRate (signal) {
+        try {
+          const fees = await read(BTC_READ, 'estimateFees', [], signal) as { fast?: unknown } | null
+          return typeof fees?.fast === 'number' && Number.isFinite(fees.fast) ? fees.fast : null
+        } catch {
+          return null
+        }
+      },
+      async build (outputs, feeRate, coins, payer, signal) {
+        const built = await ask('BTC_0_1', 'buildTransaction', [outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) }) as { psbt?: unknown, changeAddress?: unknown } | null
+        const changeAddress = built?.changeAddress
+        if (changeAddress !== null && typeof changeAddress !== 'string') throw unavailable()
+        return { psbt: bytesOf(built?.psbt), changeAddress }
+      },
+      async send (raw, signal) {
+        try {
+          const id = await ask(BTC_SEND, 'broadcastTransaction', [raw], signal)
+          if (typeof id !== 'string') throw unavailable()
+          return id
+        } catch (error) {
+          throw error instanceof PortError ? error : sendFailed(error)
+        }
+      },
+      async confirmations (txid, signal) {
+        const found = await read(BTC_READ, 'getTransaction', [txid], signal) as { confirmations?: unknown } | null
+        return found === null ? null : integer(found.confirmations)
+      }
+    }
+
+    const sign: SignPort = {
+      async ethereum (transaction, payer, signal) {
+        const signed = await ask('ETH_0_1', 'signTransaction', [transaction], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) })
+        if (!(signed instanceof Uint8Array)) throw new LegError('unavailable', 'the wallet did not return a signed transaction')
+        return signed
+      },
+      async bitcoin (psbt, payer, signal) {
+        const signed = await ask('BTC_0_1', 'signTransaction', [psbt], signal, payer.sender).catch((error: unknown) => { throw signFailed(error) }) as { txHex?: unknown } | null
+        const hex = signed?.txHex
+        if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex)) throw new LegError('refused', 'the wallet could not finish the transaction')
+        return Uint8Array.from(Buffer.from(hex, 'hex'))
+      }
+    }
+
+    return { eth, btc, sign }
+  }
+}
