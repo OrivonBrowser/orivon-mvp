@@ -151,7 +151,7 @@ export class ProtocolRegistry {
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
-    return this.resolvers.filter((r) => r.namespaces.includes(namespace))
+    return this.resolvers.filter((r) => r.namespaces.includes(namespace) && r.available?.() !== false)
   }
 
   /** Whether any resolver answers the namespace this host is in. */
@@ -176,7 +176,7 @@ export class ProtocolRegistry {
     for (const resolver of candidates) {
       try {
         const records = await resolver.resolve(served.name, signal)
-        if (records.length > 0) return { name: served.name, resolver: resolver.id, records }
+        if (records.length > 0) return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
       } catch (error) {
         attempts.push(attemptOf(resolver.id, error))

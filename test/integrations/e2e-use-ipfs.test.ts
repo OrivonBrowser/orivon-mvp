@@ -151,10 +151,12 @@ it('[app:use-only-granted-groups] a handle holds only the functions of the group
   const asked = askUseTracked(site, view, [CODE])
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
-  expect((await readRows(panel)).map((row) => row.id)).toEqual(['r0', 'r1'])
+  const rows = await readRows(panel)
+  expect(rows.map((row) => row.id)).toEqual(['r0', 'r1'])
 
-  // Only the read row is left on.
-  await switchRow(panel, 'r1', false)
+  // Only the read row is left on: the broader row, the one that keeps files, comes first.
+  expect(rows.map((row) => row.words)).toEqual(['Keep files on this computer through IPFS', 'Read files from IPFS'])
+  await switchRow(panel, 'r0', false)
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: CODE }] })

@@ -374,14 +374,14 @@ describe('createImporter: code grants in an export', () => {
   const both: PermissionsPart = { capabilities: [{ capability: 'fs', patterns: [] }], declined: [], linkSchemes: [], codeGrants: [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }] }
 
   it('asks once, with the code rows after the permission rows, and gives the code groups left on', async () => {
-    const { deps, log, asked } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['fs', 'r0', 'r2'] } }, withCodes(both))
+    const { deps, log, asked } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['fs', 'r1', 'r2'] } }, withCodes(both))
     const reply = await createImporter(deps)(ORIGIN, null)
     expect(reply).toMatchObject({ ok: true, permissions: 3 })
     const question = asked.filter((entry) => entry.title === 'site.example')
     expect(question).toHaveLength(1)
     expect(question[0]?.spec.choices?.map((choice) => choice.id)).toEqual(['fs', 'r0', 'r1', 'r2'])
     expect(question[0]?.spec.choices?.slice(1).map((choice) => choice.tag)).toEqual(['ETH_NET_0_1', 'ETH_NET_0_1', 'WEB3_SCORE_0_1'])
-    expect(question[0]?.spec.choices?.slice(1).map((choice) => choice.risk)).toEqual(['low', 'high', 'low'])
+    expect(question[0]?.spec.choices?.slice(1).map((choice) => choice.risk)).toEqual(['high', 'low', 'low'])
     expect(question[0]?.spec.doublePressWhenRisky).toEqual([0])
     expect(log).toContain('plan ETH_NET_0_1,WEB3_SCORE_0_1')
     expect(log.filter((entry) => entry.startsWith('give '))).toEqual(['give fs', 'give ETH_NET_0_1 read', 'give WEB3_SCORE_0_1 read'])
@@ -390,7 +390,7 @@ describe('createImporter: code grants in an export', () => {
   it('gives every group left on for a code in one grant', async () => {
     const { deps, log } = rig({ ...exportChoice, 'site.example': { response: 0, clicked: true, chosen: ['r0', 'r1'] } }, withCodes({ ...both, capabilities: [] }))
     expect(await createImporter(deps)(ORIGIN, null)).toMatchObject({ ok: true, permissions: 2 })
-    expect(log.filter((entry) => entry.startsWith('give '))).toEqual(['give ETH_NET_0_1 read,broadcast'])
+    expect(log.filter((entry) => entry.startsWith('give '))).toEqual(['give ETH_NET_0_1 broadcast,read'])
   })
 
   it('asks for the code rows alone when no permission is offered', async () => {

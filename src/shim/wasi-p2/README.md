@@ -44,6 +44,17 @@ without one; the host's imports are the belt behind it, since glue that evades t
 finds nothing to call. Where the jco output sits, and how the browser calls the component, is in
 [`integration-hosting.md`](../../../docs/architecture/integration-hosting.md) section The component.
 
+**A component links a library, which is given only what its caller holds of the harmless part.** A component whose world imports
+`orivon:lib/<name>@<version>` (a WIT interface a library exports) is linked to the library its site declares as
+`lib.<name>@<version>` (`../worker/integration-libraries.ts`): the library's jco output is instantiated as a reactor of its own, with its
+own memory, and what it exports is handed to the component as that import, so a call crosses by copy and the library runs where it is
+called. A library is given `libraryImports` of the caller's imports: the interfaces of `wasi:io`, `wasi:clocks` and `wasi:random`
+(`LIBRARY_WASI_PACKAGES` in `glue-check.ts`), the very objects the caller holds, and nothing else. Its glue is read by
+`libraryGlueRefusal`, which refuses a name from any other package (`wasi:sockets`, `wasi:filesystem`, `wasi:cli`, `wasi:http`) and the
+codes of the browser (`orivon:integration/*`), at install and again at each start, and a function it exports that answers later is
+refused (`libraryMembers`): a library holds no grant and waits on nothing. Which libraries a glue links is read from its text
+(`libraryImportsOf`), so the host holds and serves the output of those and no other library of the site.
+
 **Not served:** links and file times (`orivon.fs` has neither), terminals (a program here has
 none), a second `stream()` of one UDP socket, and threads, so a Rust program runs tokio on its
 current-thread runtime. tokio's own name resolution (`lookup_host`, or `TcpStream::connect` given a

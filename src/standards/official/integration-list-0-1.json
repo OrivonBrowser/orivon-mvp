@@ -1,0 +1,56 @@
+{
+  "format": "orivon-standard/1",
+  "code": "INTEGRATION_LIST_0_1",
+  "kind": "core",
+  "title": "Installed integrations",
+  "waitWords": "your browser",
+  "description": "The integrations installed in this browser and how each is doing, for a dashboard to show.",
+  "coreAnswered": true,
+  "groups": {
+    "read": {
+      "words": "See every integration you installed",
+      "risk": 10,
+      "section": "integration-list",
+      "learns": "which integrations you installed, where each came from, which standard codes each provides and how it is doing, which identifies you and shows what you can do",
+      "privacy": "the list of your installed integrations, their origins and their health"
+    }
+  },
+  "functions": {
+    "list": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "id": { "kind": "string", "maxLength": 1024 },
+            "type": { "kind": "string", "maxLength": 32 },
+            "name": { "kind": "string", "maxLength": 200 },
+            "origin": { "kind": "nullable", "of": { "kind": "string", "maxLength": 256 } },
+            "builtIn": { "kind": "boolean" },
+            "codes": { "kind": "array", "items": { "kind": "string", "maxLength": 96 }, "maxItems": 64 },
+            "state": { "kind": "string", "maxLength": 16 },
+            "health": { "kind": "string", "maxLength": 16 },
+            "healthReason": { "kind": "nullable", "of": { "kind": "string", "maxLength": 200 } }
+          }
+        },
+        "maxItems": 512
+      },
+      "deadlineMs": 1000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "list answers one record for each installed integration and built-in, however many keys it is installed under, at most 512: its id, its type, its name, the origin that offered it (null for a built-in), whether it is built in, the standard codes it provides, its state and how it is doing now. The browser answers it itself; no integration provides this code.",
+    "vectors": [
+      {
+        "fn": "list",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

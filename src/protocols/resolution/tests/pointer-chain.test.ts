@@ -63,3 +63,12 @@ describe('pointerChainVerdict', () => {
     expect(pointerChainVerdict([])).toEqual({ verified: false, unverified: undefined })
   })
 })
+
+describe('pointerChainVerdict, for a name an installed resolver said', () => {
+  const said: PointerStep = { ...onChainIpfs, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
+
+  it('is never verified, whatever the reply claimed: only a node the chain proves, a fixture or an address are', () => {
+    expect(pointerChainVerdict([said])).toEqual({ verified: false, unverified: said })
+    expect(pointerChainVerdict([{ ...said, provenance: { via: 'integration', provider: 'Helios', proven: true } as never }])).toMatchObject({ verified: false })
+  })
+})

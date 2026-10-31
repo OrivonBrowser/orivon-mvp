@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import type { FormCommand } from '../form-message.js'
 import { fillGenerated, fillLogin } from '../fill-login.js'
-import { memoryVault } from '../vault.js'
+import { accountHandle } from '../passwords-provider.js'
+import { builtInRef, vaultCodeRig } from './vault-code-rig.js'
 
 const ORIGIN = 'https://site.example'
+const BUILT_IN = accountHandle(builtInRef(vaultCodeRig().vault))
 
 function page (url = `${ORIGIN}/login`, destroyed = false): { wc: WebContents, frame: { url: string } } {
   const frame = { url }
@@ -12,59 +14,60 @@ function page (url = `${ORIGIN}/login`, destroyed = false): { wc: WebContents, f
 }
 
 describe('fillLogin', () => {
-  it('reads the password and sends it with the username to the page, then marks the login used', async () => {
-    const vault = memoryVault()
+  it('reads the password through PASSWORD_0_1 and sends it with the username to the page, which marks the login used', async () => {
+    const { vault, code } = vaultCodeRig()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
-    const touch = vi.spyOn(vault, 'touch')
     const send = vi.fn<(wc: WebContents, origin: string, command: FormCommand) => boolean>(() => true)
-    expect(await fillLogin(page().wc, vault, login?.id ?? '', send)).toBe(true)
+    expect(await fillLogin(page().wc, code, BUILT_IN, login?.id ?? '', send)).toBe(true)
     expect(send).toHaveBeenCalledWith(expect.anything(), ORIGIN, { type: 'fill', username: 'ada', password: 'pw', both: false })
-    expect(touch).toHaveBeenCalledWith(login?.id)
+    expect(vault.list(ORIGIN)[0]?.used).toBeGreaterThan(0)
   })
 
-  it('does not mark a login used when nothing was sent', async () => {
-    const vault = memoryVault()
-    const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
-    const touch = vi.spyOn(vault, 'touch')
-    expect(await fillLogin(page().wc, vault, login?.id ?? '', () => false)).toBe(false)
-    expect(touch).not.toHaveBeenCalled()
-  })
-
-  it('refuses a login of another origin than the page\'s', async () => {
-    const vault = memoryVault()
+  it('fills nothing for a login of another origin than the page\'s, whatever id the chooser sent', async () => {
+    const { vault, code } = vaultCodeRig()
     const other = await vault.save({ origin: 'https://other.example', username: 'x', password: 'pw' })
     const send = vi.fn(() => true)
-    expect(await fillLogin(page().wc, vault, other?.id ?? '', send)).toBe(false)
+    expect(await fillLogin(page().wc, code, BUILT_IN, other?.id ?? '', send)).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    expect(vault.list('https://other.example')[0]?.used).toBe(0)
+  })
+
+  it('fills nothing for an Account it cannot name, or one that cannot answer', async () => {
+    const { vault, code } = vaultCodeRig('private')
+    const send = vi.fn(() => true)
+    expect(await fillLogin(page().wc, code, 'builtin:nobody nothing', 'any', send)).toBe(false)
+    expect(await fillLogin(page().wc, code, BUILT_IN, 'any', send)).toBe(false)
+    expect(vault.list()).toEqual([])
     expect(send).not.toHaveBeenCalled()
   })
 
   it('refuses a page that is not http or https, and a destroyed one', async () => {
-    const vault = memoryVault()
+    const { vault, code } = vaultCodeRig()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
     const send = vi.fn(() => true)
-    expect(await fillLogin(page('file:///tmp/x.html').wc, vault, login?.id ?? '', send)).toBe(false)
-    expect(await fillLogin(page(undefined, true).wc, vault, login?.id ?? '', send)).toBe(false)
+    expect(await fillLogin(page('file:///tmp/x.html').wc, code, BUILT_IN, login?.id ?? '', send)).toBe(false)
+    expect(await fillLogin(page(undefined, true).wc, code, BUILT_IN, login?.id ?? '', send)).toBe(false)
     expect(send).not.toHaveBeenCalled()
   })
 
   it('refuses a login whose password is gone', async () => {
-    const vault = memoryVault()
+    const { vault, code } = vaultCodeRig()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
     vi.spyOn(vault, 'reveal').mockResolvedValue(undefined)
     const send = vi.fn(() => true)
-    expect(await fillLogin(page().wc, vault, login?.id ?? '', send)).toBe(false)
+    expect(await fillLogin(page().wc, code, BUILT_IN, login?.id ?? '', send)).toBe(false)
     expect(send).not.toHaveBeenCalled()
   })
 
   it('passes the real check through: a page that moved while the password was read gets nothing', async () => {
-    const vault = memoryVault()
+    const { vault, code } = vaultCodeRig()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
     const { wc, frame } = page()
     const sent: unknown[] = []
     ;(frame as { send?: (channel: string, command: unknown) => void }).send = (_channel, command) => { sent.push(command) }
     const reveal = vault.reveal.bind(vault)
     vault.reveal = async (id) => { const password = await reveal(id); frame.url = 'https://evil.example/'; return password }
-    expect(await fillLogin(wc, vault, login?.id ?? '')).toBe(false)
+    expect(await fillLogin(wc, code, BUILT_IN, login?.id ?? '')).toBe(false)
     expect(sent).toEqual([])
   })
 })

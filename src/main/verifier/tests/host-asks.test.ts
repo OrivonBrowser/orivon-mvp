@@ -139,6 +139,70 @@ describe('what the verifier host asks of an Ethereum node main reaches', () => {
   })
 })
 
+describe('what the verifier host asks of an installed name resolver main reaches', () => {
+  const RESOLVER_ID = 'integration:https://names.example#names'
+  const named = (id: number, provider: string, name = 'site.fixturens'): Extract<FromHost, { type: 'code-call' }> => ({
+    type: 'code-call', id, code: 'NAMES_0_1', fn: 'resolve', args: [name], deadlineMs: 5_000, onBehalfOf: `load of ${name}`, provider
+  })
+  /** A standards service whose installed resolver of `.fixturens` is listed while `rows` holds it, answering every call with a table. */
+  function withResolver (rows: { listed: boolean }): { service: StandardsService, calls: unknown[][] } {
+    const calls: unknown[][] = []
+    const providers = { providersFor: (code: string) => code === 'NAMES_0_1' && rows.listed ? [{ id: RESOLVER_ID, name: 'Fixture names', keys: ['.fixturens'], codes: ['NAMES_0_1'] }] : [] }
+    const service = {
+      providers,
+      view: { groupsFor: () => [] },
+      router: { callInternal: async (...args: unknown[]) => { calls.push(args); return { ownerDefault: null, records: [] } } }
+    } as unknown as StandardsService
+    return { service, calls }
+  }
+
+  it('answers a call to the resolver the host was told of, through the call to a node, and only to that one', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service, calls } = withResolver({ listed: true })
+    asks.standardsFrom(() => service)
+    const [entry] = asks.nameResolvers.entries()
+    expect(entry).toMatchObject({ namespace: '.fixturens', name: 'Fixture names', reaches: false })
+    const events = asks.events(() => undefined)
+    events.codeCall(named(1, entry?.handle as string))
+    events.codeCall(named(2, 'runknown'))
+    await vi.waitFor(() => { expect(sent).toHaveLength(2) })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 1, ok: true, value: { ownerDefault: null, records: [] } })
+    expect(sent).toContainEqual({ type: 'code-reply', id: 2, ok: false, code: 'invalid' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.slice(0, 4)).toEqual(['internal:verifier', 'NAMES_0_1', 'resolve', ['site.fixturens']])
+  })
+
+  it('tells the running host the new list only when the registry changes it, and names the resolvers a record may be credited to', () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const rows = { listed: false }
+    asks.standardsFrom(() => withResolver(rows).service)
+    expect(asks.nameResolvers.entries()).toEqual([])
+    asks.nameResolvers.changed()
+    expect(sent).toEqual([])
+    rows.listed = true
+    asks.nameResolvers.changed()
+    expect(sent).toMatchObject([{ type: 'name-resolvers', resolvers: [{ namespace: '.fixturens', name: 'Fixture names' }] }])
+    expect(asks.events(() => undefined).integrationNames()).toEqual(new Set(['Fixture names']))
+  })
+
+  it('stops the calls still waiting when the host is gone, and sends nothing for them', async () => {
+    const sent: ToHost[] = []
+    const asks = createHostAsks({ send: (message) => { sent.push(message) } })
+    const { service } = withResolver({ listed: true })
+    let aborted = false
+    ;(service.router as unknown as { callInternal: unknown }).callInternal = async (...args: unknown[]) => await new Promise((_resolve, reject) => {
+      (args[4] as { signal: AbortSignal }).signal.addEventListener('abort', () => { aborted = true; reject(new Error('stopped')) })
+    })
+    asks.standardsFrom(() => service)
+    asks.events(() => undefined).codeCall(named(1, asks.nameResolvers.entries()[0]?.handle as string))
+    asks.hostGone()
+    await vi.waitFor(() => { expect(aborted).toBe(true) })
+    expect(sent).toEqual([])
+  })
+})
+
 describe('a test network\'s light client asking for a checkpoint', () => {
   const ROOT = `0x${'77'.repeat(32)}`
   const wanted = (id: number, network: 'sepolia' | 'hoodi' = 'sepolia'): Extract<FromHost, { type: 'checkpoint-wanted' }> => ({ type: 'checkpoint-wanted', id, network })

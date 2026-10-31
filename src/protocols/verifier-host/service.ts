@@ -10,6 +10,8 @@ import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
+import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
+import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
 import { createEthNodes } from './eth-nodes.js'
@@ -17,7 +19,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthNetwork, EthProviderEntry, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane, LightClientPace } from './light-client/light-client.js'
 import { paceOn } from './pace.js'
@@ -36,6 +38,9 @@ import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
+import { dnslinkValuesOf } from './dnslink-values.js'
+import { dohTxtResolver } from './doh.js'
+import { allowlisted } from './egress.js'
 import { fixtureOwnerOf } from './fixture-resolver.js'
 import { heliosOnly } from '../ens/eth-net-selection.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
@@ -110,7 +115,9 @@ export interface RunningHost {
   loadOrder: (order: readonly LoadRow[]) => void
   /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
   ethProviders: (providers: readonly EthProviderEntry[]) => void
-  /** Main's answer to a call the host made to an Ethereum node. */
+  /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
+  nameResolvers: (resolvers: readonly NameResolverEntry[]) => void
+  /** Main's answer to a call the host made to an Ethereum node or an installed name resolver. */
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
@@ -142,7 +149,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const everySites: Array<{ readonly sites: Sites, readonly code: boolean, readonly registry: ProtocolRegistry }> = []
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, deps, nodes, controls, ethNodes)
-  const registry = new ProtocolRegistry(withInstalledNames(protocols, config.namespaces))
+  // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
+  const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
+  const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
+  const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
@@ -159,7 +169,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelRegistry = new ProtocolRegistry(withInstalledNames(protocolsOf.protocols, config.namespaces))
+      const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
       set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
@@ -209,6 +219,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
           ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
         }, cancelled)
       }
+      case 'dnslink-values': {
+        const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)
+        return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
+      }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
@@ -218,7 +232,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
-      case 'mount': return provenanceOf(request.host, await sites.latest(request.host, request.partition, request.route, false, choiceIn(request)), registryOf(request.route))
+      case 'mount': {
+        const choice = choiceIn(request)
+        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
+      }
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))
         return current === undefined ? null : provenanceOf(request.host, current, registryOf(request.route))
@@ -242,6 +259,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     ethProviders: (providers) => {
       ethNodes.set(providers)
       // A name resolved through a node the person has since moved is not served again: the mounts are made anew, under the order as it is.
+      for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
+    },
+    nameResolvers: (resolvers) => {
+      names.set(resolvers)
+      // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
     codeReply: (reply) => { ethNodes.asker.reply(reply) }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  describeExtensionInstall, describeHostAccess, describeStrippedPermissions, loadableManifest,
+  describeHostAccess, describeStrippedPermissions, hostReach, loadableManifest,
   GRANTED_APPS_CLAUSE, LOADED_DNR_KEY, readExtensionManifest, updateRequiresConsent,
   type ExtensionManifestFacts, type StrippedRecord
 } from '../extension-manifest.js'
+import { describeExtensionInstall, installRowWords } from '../extension-install-description.js'
 
 describe('readExtensionManifest', () => {
   const VALID_MV3 = {
@@ -414,18 +415,21 @@ function factsOf (raw: unknown): ExtensionManifestFacts {
 }
 
 describe('describeExtensionInstall', () => {
-  it('lists what the codes it was handed mean, after the permissions, and says how many more past eight', () => {
+  const hostsOf = (...hosts: string[]): ExtensionManifestFacts => factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: hosts.map((host) => `https://${host}/*`) })
+
+  it('carries the codes it was handed as rows after the permissions, with their risk', () => {
     const facts = factsOf({ manifest_version: 3, name: 'Reader', version: '1.0.0', permissions: ['tabs'], orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
-    expect(describeExtensionInstall(facts, 'unpacked', ['Read from the Ethereum network']).detail).toBe(['Read your browsing history', '', 'It uses these from Orivon:', '- Read from the Ethereum network'].join('\n'))
-    const many = Array.from({ length: 10 }, (_, i) => `line ${String(i)}`)
-    expect(describeExtensionInstall(facts, 'unpacked', many).detail).toContain('- and 2 more')
-    expect(describeExtensionInstall(facts, 'unpacked').detail).not.toContain('from Orivon')
+    const uses = [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Read balances\nAnswered by Helios (verified)', risk: 2 }]
+    const { rows } = describeExtensionInstall(facts, 'unpacked', { uses })
+    expect(rows?.permissions).toEqual(['Read your browsing history'])
+    expect(rows?.uses).toEqual(uses)
+    expect(describeExtensionInstall(facts, 'unpacked').rows?.uses).toEqual([])
   })
 
   it('says Chrome\'s own all-sites line and adds the Web3 line for <all_urls>', () => {
     const facts = factsOf({ manifest_version: 3, name: 'AllSites', version: '1.0.0', host_permissions: ['<all_urls>'] })
     const description = describeExtensionInstall(facts, 'unpacked')
-    expect(description.detail).toContain('Read and change all your data on all websites')
+    expect(description.rows).toMatchObject({ reach: 'all-sites', host: 'Read and change all your data on all websites' })
     expect(description.detail).toContain('It also runs on sites opened from a Web3 name or network, and on Web3sites you have given permissions to, except those kept offline. Orivon keeps its code from using the permissions you have given those sites.')
     expect(description.warning).toBe(true)
   })
@@ -440,54 +444,65 @@ describe('describeExtensionInstall', () => {
     const facts = factsOf({ manifest_version: 3, name: 'Split', version: '1.0.0', host_permissions: hostPermissions })
     const description = describeExtensionInstall(facts, 'file')
     expect(description.warning).toBe(true)
-    expect(description.detail).toContain('Read and change all your data on all websites')
-    expect(description.detail).not.toContain('these sites')
+    expect(description.rows).toMatchObject({ reach: 'all-sites', host: 'Read and change all your data on all websites' })
     expect(describeHostAccess(facts)).toBe('Read and change all your data on all websites')
   })
 
-  it('lists specific hosts, first five then "and N more", when access is not all-sites', () => {
-    const hosts = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((h) => `https://${h}.example/*`)
-    const facts = factsOf({ manifest_version: 3, name: 'SomeSites', version: '1.0.0', host_permissions: hosts })
-    const description = describeExtensionInstall(facts, 'unpacked')
-    expect(description.detail).toContain('Read and change your data on these sites:')
-    expect(description.detail).toContain('and 2 more')
+  it('counts the sites it lists and names the first five, then "and N more", when access is not all-sites', () => {
+    const description = describeExtensionInstall(hostsOf('a.example', 'b.example', 'c.example', 'd.example', 'e.example', 'f.example', 'g.example'), 'unpacked')
+    expect(description.rows).toMatchObject({ reach: 'listed-sites', host: 'Read and change your data on 7 sites: a.example, b.example, c.example, d.example, e.example, and 2 more' })
     expect(description.warning).toBe(false)
+  })
+
+  it('words a short list as the person typed it, and one site as a site', () => {
+    expect(describeHostAccess(hostsOf('a.com', 'b.com', 'c.org'))).toBe('Read and change your data on 3 sites: a.com, b.com, c.org')
+    expect(describeHostAccess(hostsOf('a.com'))).toBe('Read and change your data on 1 site: a.com')
+  })
+
+  it('counts a site once however many patterns name it', () => {
+    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://a.com/*', 'http://a.com/*'], content_scripts: [{ matches: ['https://a.com/x/*'], js: ['c.js'] }] })
+    expect(describeHostAccess(facts)).toBe('Read and change your data on 1 site: a.com')
   })
 
   it('adds no host-access or Web3 line for an extension with no host access', () => {
     const facts = factsOf({ manifest_version: 3, name: 'NoHosts', version: '1.0.0' })
     const description = describeExtensionInstall(facts, 'unpacked')
-    expect(description.detail).not.toContain('Web3')
+    expect(description.rows).toMatchObject({ reach: 'none', permissions: [], uses: [] })
+    expect(description.rows?.host).toBeUndefined()
     expect(description.detail).toBe('')
+    expect(description.warning).toBe(false)
   })
 
   it('shows one "Read your browsing history" line even when both tabs and webNavigation are declared', () => {
     const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', permissions: ['tabs', 'webNavigation'] })
-    const description = describeExtensionInstall(facts, 'unpacked')
-    const occurrences = description.detail.split('Read your browsing history').length - 1
-    expect(occurrences).toBe(1)
+    expect(describeExtensionInstall(facts, 'unpacked').rows?.permissions).toEqual(['Read your browsing history'])
   })
 
-  it('names what Orivon does not yet run when network permissions were stripped, and what it cannot do when nativeMessaging was stripped', () => {
-    // describeExtensionInstall itself takes facts, not stripped -- install-runner.ts
-    // is where the stripped-permission sentences actually get appended, since
-    // they depend on loadableManifest's own output rather than the raw facts.
-    // This test only proves the two "when present" API-permission lines it does
-    // read straight off facts render as expected; the stripped-permission
-    // sentences are covered where install-runner.ts assembles the full prompt.
+  it('names the permissions it words straight off the facts', () => {
     const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', permissions: ['downloads', 'debugger'] })
-    const description = describeExtensionInstall(facts, 'unpacked')
-    expect(description.detail).toContain('Manage your downloads')
-    expect(description.detail).toContain('Access the page debugger backend')
+    expect(describeExtensionInstall(facts, 'unpacked').rows?.permissions).toEqual(['Manage your downloads', 'Access the page debugger backend'])
   })
 
   it.each([
-    ['unpacked', 'Load "x"?'],
-    ['file', 'Install "x"?'],
-    ['store', 'Add "x" to Orivon?']
+    ['unpacked', 'Load \u201cx\u201d?'],
+    ['file', 'Install \u201cx\u201d?'],
+    ['store', 'Add \u201cx\u201d to Orivon?']
   ] as const)('titles a %s install as %s', (source, title) => {
     const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' })
     expect(describeExtensionInstall(facts, source).title).toBe(title)
+  })
+
+  it('shows the name it was given in place of a message reference the extension\'s own pages resolve', () => {
+    const facts = factsOf({ manifest_version: 3, name: '__MSG_extName__', version: '1.0.0' })
+    const description = describeExtensionInstall(facts, 'store', { name: 'uBlock Origin Lite' })
+    expect(description.title).toBe('Add \u201cuBlock Origin Lite\u201d to Orivon?')
+    expect(description.message).toBe('uBlock Origin Lite')
+  })
+
+  it('says the copy is not judged unless a judgement bound to a carrier came with it', () => {
+    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' })
+    expect(describeExtensionInstall(facts, 'store').rows?.score).toBe('Web3 Score: not judged')
+    expect(describeExtensionInstall(facts, 'store', { score: { level: 3, by: 'Attila', carrier: 'bisq.eth' } }).rows?.score).toBe('Web3 Score: L3 (Attila), for the copy bisq.eth carries')
   })
 
   it('builds its Web3 line from the same clause describeHostAccess-adjacent callers reuse', () => {
@@ -496,23 +511,33 @@ describe('describeExtensionInstall', () => {
   })
 })
 
+describe('installRowWords', () => {
+  it('lists the host line, the permissions and the uses, in the order the question draws them', () => {
+    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://a.example/*'], permissions: ['cookies'] })
+    const { rows } = describeExtensionInstall(facts, 'file', { uses: [{ code: 'X_0_1', words: 'Thing (read)', detail: '', risk: 1 }] })
+    expect(installRowWords(rows)).toEqual(['Read and change your data on 1 site: a.example', 'Read and change your cookies', 'Thing (read)'])
+  })
+})
+
 describe('describeHostAccess', () => {
   it('is undefined with no host access', () => {
     expect(describeHostAccess(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' }))).toBeUndefined()
   })
 
-  it('matches describeExtensionInstall\'s own all-sites line, word for word', () => {
-    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['<all_urls>'] })
-    const line = describeHostAccess(facts)
-    expect(line).toBe('Read and change all your data on all websites')
-    expect(describeExtensionInstall(facts, 'unpacked').detail).toContain(line as string)
+  it('is the host row of describeExtensionInstall, word for word', () => {
+    for (const hosts of [['<all_urls>'], ['https://example.com/*']]) {
+      const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: hosts })
+      expect(describeExtensionInstall(facts, 'unpacked').rows?.host).toBe(describeHostAccess(facts))
+    }
   })
+})
 
-  it('matches describeExtensionInstall\'s own specific-hosts line, word for word', () => {
-    const facts = factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://example.com/*'] })
-    const line = describeHostAccess(facts)
-    expect(line).toBe('Read and change your data on these sites: example.com')
-    expect(describeExtensionInstall(facts, 'unpacked').detail).toContain(line as string)
+describe('hostReach', () => {
+  it('is none without host access, every site for a pattern that covers any host, and the listed sites otherwise', () => {
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0' }))).toBe('none')
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['*://*/*'] }))).toBe('all-sites')
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://a.example/*'] }))).toBe('listed-sites')
+    expect(hostReach(factsOf({ manifest_version: 3, name: 'x', version: '1.0.0', content_scripts: [{ matches: ['<all_urls>'], js: ['c.js'] }] }))).toBe('all-sites')
   })
 })
 

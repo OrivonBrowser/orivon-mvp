@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { describeExtensionInstall, describeOptionalAccess, permissionLine, readExtensionManifest } from '../extension-manifest.js'
+import { describeOptionalAccess, permissionLine, readExtensionManifest } from '../extension-manifest.js'
+import { describeExtensionInstall } from '../extension-install-description.js'
 
 function facts (extra: Record<string, unknown>) {
   const result = readExtensionManifest({ manifest_version: 3, name: 'Tidy Tabs', version: '1.0.0', ...extra })
@@ -33,12 +34,13 @@ describe('describeOptionalAccess', () => {
 
 describe('the install prompt', () => {
   it('lists what the extension may later ask for, after what it holds', () => {
-    const { detail } = describeExtensionInstall(facts({ permissions: ['cookies'], optional_permissions: ['bookmarks'] }), 'file')
-    expect(detail).toBe('Read and change your cookies\n\nIt may later ask for:\n- Read and change your bookmarks')
+    const { detail, rows } = describeExtensionInstall(facts({ permissions: ['cookies'], optional_permissions: ['bookmarks'] }), 'file')
+    expect(rows?.permissions).toEqual(['Read and change your cookies'])
+    expect(detail).toBe('It may later ask for:\n- Read and change your bookmarks')
   })
 
   it('has no such section for an extension with nothing optional', () => {
-    expect(describeExtensionInstall(facts({ permissions: ['cookies'] }), 'file').detail).toBe('Read and change your cookies')
+    expect(describeExtensionInstall(facts({ permissions: ['cookies'] }), 'file').detail).toBe('')
   })
 
   it('starts with the section itself when nothing is required', () => {

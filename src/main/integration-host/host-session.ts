@@ -10,7 +10,8 @@ import { CONFINED_BYPASS, UNREACHABLE_PROXY } from '../route/route-controller.js
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createHostHandler, sealVerdict } from './host-handler.js'
 import type { HostSource } from './host-handler.js'
-import { hostPartition } from './host-partition.js'
+import { partitionOfKind } from './host-partition.js'
+import type { HostKind } from './host-partition.js'
 
 /** What `resolveProxy` says of a session pointed at the proxy that reaches nothing (the discard port on loopback), for any address, loopback included. */
 const DISCARD_ANSWER = `PROXY ${new URL(UNREACHABLE_PROXY).host}`
@@ -31,6 +32,8 @@ export interface HostSessionSpec {
   readonly declarationId: string
   readonly source: HostSource
   readonly tunnelOf: TunnelOf
+  /** An integration its site brought for itself runs in a partition of its own, in memory; absent, the host of an installed one. */
+  readonly kind?: HostKind
 }
 
 const sealedFor = new WeakMap<Session, string>()
@@ -107,8 +110,13 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
  * permission, confined, and answering the pinned bundle. Throws when the declaration is not valid or the session cannot be confined.
  */
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
-  const partition = hostPartition(spec.origin, spec.declarationId)
+  const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId)
   if (partition === null) throw new Error('not a declaration an integration host can be made for')
+  return await openSealedSession(partition, spec)
+}
+
+/** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
+export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
   denyEverything(target)

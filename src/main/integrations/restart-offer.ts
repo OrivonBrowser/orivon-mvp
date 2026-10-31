@@ -3,6 +3,7 @@
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionSpec, QuestionResult } from '../shell/question/question-spec.js'
 import type { PlanItem } from './install-plan.js'
+import type { UpdateItem } from './update-plan.js'
 
 /** The buttons, by index. */
 export const LATER = 0
@@ -22,6 +23,17 @@ export function namespacesToRestartFor (items: readonly PlanItem[], routed: (nam
     for (const namespace of item.declaration.namespaces) if (!routed(namespace)) unrouted.add(namespace)
   }
   return [...unrouted]
+}
+
+/** The name resolvers an update gave a namespace the person had not accepted, each as an item that lists only the namespaces it added. */
+export function resolversAddedBy (items: readonly UpdateItem[]): readonly PlanItem[] {
+  return items.flatMap((item) => {
+    const next = item.next
+    if (next === undefined || next.declaration.type !== 'name-resolution') return []
+    const held = item.installed.type === 'name-resolution' ? item.installed.namespaces : []
+    const added = next.declaration.namespaces.filter((namespace) => !held.includes(namespace))
+    return added.length === 0 ? [] : [{ ...next, declaration: { ...next.declaration, namespaces: added } }]
+  })
 }
 
 const listed = (namespaces: readonly string[]): string => namespaces.length < 2 ? namespaces.join('') : `${namespaces.slice(0, -1).join(', ')} and ${namespaces[namespaces.length - 1] ?? ''}`

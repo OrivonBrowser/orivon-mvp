@@ -84,3 +84,15 @@ describe('contentAddressOf', () => {
     expect(() => contentAddressOf(provenance([]))).toThrow(/contenthash/)
   })
 })
+
+describe('contentAddressOf, for a name an installed resolver said', () => {
+  it('refuses to keep it: a pin has no node or block to record for it, and it proves nothing', () => {
+    const said = provenance([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }])
+    expect(() => contentAddressOf(said)).toThrow(/installed name resolver/)
+  })
+
+  it('leaves a record that names a web server hosted, as for any name', () => {
+    const url = { step: 'contenthash' as const, name: 'site.fixturens', pointer: { kind: 'url' as const, scheme: 'https' as const, url: 'https://site.example/' }, provenance: { via: 'integration' as const, provider: 'Fixture names', proven: false as const }, record: 'https' as const }
+    expect(contentAddressOf({ host: 'site.fixturens', resolver: 'integration', pointers: [url], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1 })).toBeUndefined()
+  })
+})

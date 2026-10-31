@@ -1,6 +1,8 @@
 // What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
 
 export interface SiteRow {
@@ -24,8 +26,10 @@ export interface SiteRow {
   readonly route: {
     readonly state: RouteView
     readonly via: SiteTunnel | null
-    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'not-cached' | 'nym-off'>>>
+    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'no-integration' | 'not-cached' | 'nym-off'>>>
     readonly unreadable?: boolean
+    /** The tunnel integration that is active, which the choice lists as a third tunnel; absent while none is. */
+    readonly integration?: ThirdPartyTunnelView
   }
 }
 
@@ -43,7 +47,7 @@ export interface CapabilityRow {
 export type RouteView = 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
 
 /** A tunnel a site can be sent through. */
-export type SiteTunnel = 'nym' | 'socks5'
+export type SiteTunnel = 'nym' | 'socks5' | 'integration'
 
 export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
 
@@ -174,12 +178,16 @@ export function storedWords (site: Pick<SiteRow, 'storage' | 'keptOffline'>): st
   return site.keptOffline === null ? files : `${files} ${sizeWords(site.storage.codeBytes)} of its own files are kept offline.`
 }
 
-/** How a sentence names the tunnel a site goes through. */
-const TUNNEL_NAME = { nym: 'Nym', socks5: 'your proxy' } as const
+/** How a sentence names the tunnel a site goes through, capitalised or not. */
+function tunnelName (route: SiteRow['route'], tunnel: SiteTunnel, capital: boolean): string {
+  const name = tunnel === 'nym' ? 'Nym' : tunnel === 'socks5' ? 'your proxy' : route.integration?.name ?? 'the tunnel you installed'
+  return capital ? `${name.charAt(0).toUpperCase()}${name.slice(1)}` : name
+}
 
 /** Why a tunnel cannot be chosen for a site now, in words about the person's situation. */
 const BLOCKED_WORDS = {
   'no-proxy': 'Your proxy has no address yet: set one under Tunnels.',
+  'no-integration': 'No tunnel you installed is switched on: switch one on under Integrations.',
   'not-cached': 'Only a Web3site Orivon holds on this computer can be sent through a tunnel.',
   'nym-off': 'Nym is switched off: switch it on under Tunnels.'
 } as const
@@ -191,8 +199,8 @@ export function routeWords (route: SiteRow['route']): string {
     const why = [...new Set(Object.values(route.blocked))].map((reason) => BLOCKED_WORDS[reason])
     return ['Off: this Web3site connects as you do.', ...why].join(' ')
   }
-  const tunnel = TUNNEL_NAME[route.via]
-  const name = route.via === 'nym' ? 'Nym' : 'Your proxy'
+  const tunnel = tunnelName(route, route.via, false)
+  const name = tunnelName(route, route.via, true)
   if (route.state === 'no-proxy') return `${name} has no address, so this Web3site's traffic is stopped, not sent directly. Set one under Tunnels.`
   if (route.state === 'down') return `${name} is not answering. This Web3site's traffic is stopped, not sent directly.`
   return `Everything this Web3site sends leaves through ${tunnel}, and what the tunnel cannot carry is refused. Its updates are not checked while this is on.`
@@ -203,7 +211,8 @@ export function routeOptions (route: SiteRow['route']): ReadonlyArray<{ readonly
   return [
     { value: '', label: 'Off', disabled: false },
     { value: 'nym', label: 'Nym', disabled: route.via !== 'nym' && route.blocked.nym !== undefined },
-    { value: 'socks5', label: 'Your proxy', disabled: route.via !== 'socks5' && route.blocked.socks5 !== undefined }
+    { value: 'socks5', label: 'Your proxy', disabled: route.via !== 'socks5' && route.blocked.socks5 !== undefined },
+    ...(route.integration === undefined ? [] : [{ value: 'integration' as const, label: installedTunnelLabel(route.integration), disabled: route.via !== 'integration' && route.blocked.integration !== undefined }])
   ]
 }
 

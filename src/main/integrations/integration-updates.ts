@@ -14,6 +14,8 @@ import { buildInstallPlan } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
+import type { PlanItem } from './install-plan.js'
+import { offerRestart, resolversAddedBy } from './restart-offer.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { installedOf, planUpdate } from './update-plan.js'
@@ -38,7 +40,8 @@ export type UpdateOutcome =
   | { readonly outcome: 'paused' }
   /** An integration of the site waits for the person to accept its publisher; nothing else was looked at. */
   | { readonly outcome: 'stopped' }
-  | { readonly outcome: 'updated', readonly ids: readonly string[], readonly bundleHash: string | undefined }
+  /** `restartFor`: the namespaces the update added that open after a restart, when the person was told. */
+  | { readonly outcome: 'updated', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
   /** 'Keep the old version': nothing changes until the name moves again. */
   | { readonly outcome: 'kept' }
   /** The question was closed with no answer. */
@@ -61,8 +64,11 @@ export interface IntegrationUpdates {
   origins: () => readonly string[]
   /** The person's OK on a stopped integration: shows who publishes the site now and, once accepted, records that as the baseline. */
   review: (id: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<ReviewOutcome>
-  /** An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved. */
-  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<'updated' | 'kept' | 'cancelled' | 'none'>
+  /**
+   * An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved.
+   * The name resolvers the update gave a new namespace are pushed onto `added`, for the install to offer the restart for once its turn is released.
+   */
+  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'>
 }
 
 export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher' | 'updates'>, UpdateExtras {}
@@ -145,6 +151,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return { outcome: 'refused', words: [applied.refusal.words] }
   }
 
+  /** The move, then the offer of the restart a name resolver's new namespace needs. Asked after the write: what the answer is never undoes it. */
+  async function withRestartOffer (update: UpdatePlan, done: Extract<UpdateOutcome, { outcome: 'updated' }>, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
+    if (deps.restartOffer === undefined) return done
+    const restartFor = await offerRestart(deps.restartOffer, deps.ask, resolversAddedBy(update.items), caller, signal)
+    return restartFor.length === 0 ? done : { ...done, restartFor }
+  }
+
   async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
     return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan) : undefined
@@ -167,7 +180,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         const fresh = await plan(origin, origin)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
-      if (done !== undefined) return done
+      if (done !== undefined) return done.outcome === 'updated' ? await withRestartOffer(update, done, callerOf(origin, caller), signal) : done
     }
     return { outcome: 'none' }
   }
@@ -230,7 +243,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     check,
     review,
     origins: () => [...new Set(deps.integrations.entries().flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin]))],
-    beforeInstall: async (hintedUrl, caller, signal) => {
+    beforeInstall: async (hintedUrl, caller, signal, added) => {
       const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
       if (!planned.ok) return 'none'
       const { origin } = planned.plan
@@ -244,7 +257,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (asked.outcome !== 'update') return 'none'
       // Runs in the install's own turn, which already excludes every other install and removal.
       const moved = await moveTo(update, asked.answers, hintedUrl, callerOf(origin, caller), signal)
-      return moved.outcome === 'updated' ? 'updated' : 'none'
+      if (moved.outcome !== 'updated') return 'none'
+      added?.push(...resolversAddedBy(update.items))
+      return 'updated'
     }
   }
 }

@@ -78,10 +78,42 @@ describe('repartitionBeforeCommit', () => {
       expect(rig({ partition: 'persist:direct-profile' }).fire('will-navigate').preventDefault).not.toHaveBeenCalled()
     })
 
+    it('does not wait for the session to move a link out of an integration dashboard\'s sealed one, which answers no network', () => {
+      setSiteRoutes({ profileFor: () => undefined, sentLikeItsOwn: () => true })
+      partitionChanged.mockReturnValue({ to: undefined })
+      const { fire } = rig({ partition: 'persist:dashboard-x', isDashboardTab: true, dashboardUrl: 'https://dash.eth/home.html' })
+      expect(fire('will-navigate').preventDefault).toHaveBeenCalled()
+    })
+
     it('leaves a tab in a temporary routed session where it is', () => {
       differs()
       partitionChanged.mockReturnValue({ to: undefined })
       expect(rig({ partition: 'orivon-route-tab-abc' }).fire('will-navigate').preventDefault).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a tab in the sealed session of an integration dashboard', () => {
+    const dashboard = { isDashboardTab: true, dashboardUrl: 'https://dash.eth/home.html', partition: 'persist:dashboard-abc' }
+
+    it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s to a site of the shared session even when that session would send it the same, and loads it there', async (name) => {
+      setSiteRoutes({ profileFor: () => undefined, sentLikeItsOwn: () => true })
+      partitionChanged.mockReturnValue({ to: undefined })
+      const event = rig(dashboard).fire(name, { url: 'https://away.eth/index.html' })
+      expect(event.preventDefault).toHaveBeenCalled()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined)
+    })
+
+    it('moves to the partition of an app the link leads to', async () => {
+      partitionChanged.mockReturnValue({ to: 'persist:app-1' })
+      expect(rig(dashboard).fire('will-navigate').preventDefault).toHaveBeenCalled()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1')
+    })
+
+    it('leaves a link that stays in the session of the dashboard', () => {
+      partitionChanged.mockReturnValue(undefined)
+      expect(rig(dashboard).fire('will-navigate').preventDefault).not.toHaveBeenCalled()
     })
   })
 

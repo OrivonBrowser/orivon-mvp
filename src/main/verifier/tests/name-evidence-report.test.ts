@@ -94,14 +94,14 @@ describe('loadedUnder, whether a load was one Orivon checked', () => {
     expect(loadedUnder(arweave(`arw:${ARWEAVE_ID}`))).toBe('checked')
   })
 
-  it('is unchecked for a web server nothing anchors, over HTTPS or plain HTTP', () => {
-    expect(loadedUnder(provenance({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } }))).toBe('unchecked')
-    expect(loadedUnder(provenance({ servedFrom: { source: 'http', record: 'http', checks: 'unprotected' } }))).toBe('unchecked')
+  it('is unchecked for a web server nothing anchors, and says over which transport: HTTPS, or plain HTTP', () => {
+    expect(loadedUnder(provenance({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } }))).toBe('unchecked-https')
+    expect(loadedUnder(provenance({ servedFrom: { source: 'http', record: 'http', checks: 'unprotected' } }))).toBe('unchecked-http')
   })
 
   it('is unchecked when the name was answered by a node that cannot prove it, whatever the bytes check against', () => {
     const viaNode = provenance({ pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(unproven) }], servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } })
-    expect(loadedUnder(viaNode)).toBe('unchecked')
+    expect(loadedUnder(viaNode)).toBe('unchecked-https')
   })
 
   it('is checked for a name Helios proved, and for an address that names its own content', () => {

@@ -277,3 +277,35 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   background: rgba(13, 14, 20, 0.65);
 }
 .report-bug svg { width: 14px; height: 14px; flex: none; }
+
+/* The line over the page when the dashboard the person chose is not the one shown: a bar across the top, in the page's own
+   surface colours so it reads on the picture in either theme. */
+.dashboard-notice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--wsurface);
+  border-bottom: 1px solid var(--wborder);
+  color: var(--wink);
+  font-size: 13px;
+}
+.dashboard-notice[hidden] { display: none; }
+.dashboard-notice-button {
+  padding: 4px 10px;
+  border: 1px solid var(--wborder);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wink);
+  font: inherit;
+  cursor: pointer;
+}
+.dashboard-notice-button:hover { border-color: var(--waccent); }
+.dashboard-notice-button:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }

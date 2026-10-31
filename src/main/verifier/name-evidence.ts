@@ -99,6 +99,7 @@ function provenLine (provenance: Provenance): string {
   switch (provenance.via) {
     case 'chain': return nodeWords(provenance.answeredBy, provenance.block, offchainTail(provenance.offchain, provenance.answeredBy))
     case 'fixture': return 'A test fixture, not proven'
+    case 'integration': return `As ${provenance.provider} said, not proven`
     case 'dns': return `Read from DNS (${provenance.domain}), unverified`
     case 'address': return 'Read from the address itself'
   }
@@ -148,10 +149,11 @@ function serverEvidence (provenance: SiteProvenance): ContentEvidence | undefine
   return server === undefined ? undefined : { source: 'live', server: server.host, protected: server.scheme === 'https' }
 }
 
-/** The Ethereum node that said where the name points without proving it, when the first hop came from one. */
+/** The Ethereum node or the installed name resolver that said where the name points without proving it, when the first hop came from one. */
 function unprovenNode (provenance: SiteProvenance): string | undefined {
   const first = provenance.pointers[0]
-  return first?.step === 'contenthash' ? unprovenNodeOf(first.provenance) : undefined
+  if (first?.step !== 'contenthash') return undefined
+  return first.provenance.via === 'integration' ? first.provenance.provider : unprovenNodeOf(first.provenance)
 }
 
 /**
@@ -193,11 +195,13 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
 /**
  * Whether the load behind `provenance` was one Orivon checked: its bytes were checked against hashes the name gave (a web server's files were not), and the
  * first pointer was not a node's word that it cannot prove. What a grant given during the load is recorded as, so that broad grants given while it was
- * checked are asked about again on the first load that is not.
+ * checked are asked about again on the first load that is not. A load that was not says over which transport: only a plain HTTP server is
+ * `unchecked-http`, and every other unchecked source reads as the stricter `unchecked-https`.
  */
 export function loadedUnder (provenance: SiteProvenance): GivenUnder {
   const checks = provenance.servedFrom?.checks
-  return checks === 'unchecked' || checks === 'unprotected' || unprovenNode(provenance) !== undefined ? 'unchecked' : 'checked'
+  if (checks !== 'unchecked' && checks !== 'unprotected' && unprovenNode(provenance) === undefined) return 'checked'
+  return provenance.servedFrom?.source === 'http' ? 'unchecked-http' : 'unchecked-https'
 }
 
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */
@@ -298,6 +302,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
     const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : viaFeed ? 'names a feed whose signed update was checked' : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
+  if (named?.step === 'contenthash' && named.provenance.via === 'integration') return `Name not verified: ${named.provenance.provider} said so, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
   if (named?.step !== 'contenthash' || named.provenance.via !== 'chain') return 'Name from a test fixture, not verified'
   const { answeredBy, block } = named.provenance
   if (!answeredBy.proven) return `Name not verified: ${answeredBy.provider} said so at block ${blockNumber(block)}, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
