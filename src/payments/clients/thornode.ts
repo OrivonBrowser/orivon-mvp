@@ -3,14 +3,15 @@
 // bigint of THORChain's own units (eight decimals whatever the asset), never a number. A request that is not well formed is
 // refused here, before anything is sent.
 
-export type ThornodeFetch = (url: string, init?: RequestInit) => Promise<Response>
+import { ATTEMPT_MS, createBoundedFetch } from './bounded-fetch.js'
+import type { BoundedCall, BoundedFetch } from './bounded-fetch.js'
+
+export { ATTEMPT_MS, MAX_RESPONSE_BYTES } from './bounded-fetch.js'
+
+export type ThornodeFetch = BoundedFetch
 
 /** The node asked unless a test build names another. */
 export const THORNODE_ENDPOINT = 'https://thornode.ninerealms.com'
-/** The largest answer read from the node. */
-export const MAX_RESPONSE_BYTES = 1024 * 1024
-/** Time the node gets to answer one request when the call names no deadline. */
-export const ATTEMPT_MS = 12_000
 /** The inbound addresses and the outbound transactions this client keeps; more than either is not an answer. */
 export const MAX_INBOUND_ADDRESSES = 64
 export const MAX_OUT_TXS = 16
@@ -120,11 +121,7 @@ export interface ThornodeOptions {
   readonly now?: () => number
 }
 
-export interface ThornodeCall {
-  readonly signal?: AbortSignal
-  /** When the call must be over (milliseconds since the epoch). */
-  readonly deadlineAt?: number
-}
+export type ThornodeCall = BoundedCall
 
 export interface ThornodeClient {
   quote: (request: SwapQuoteRequest, call?: ThornodeCall) => Promise<SwapQuote>
@@ -287,28 +284,6 @@ function statusOf(value: unknown): DepositStatus {
   }
 }
 
-/** Reads the body up to the cap; a longer answer is cancelled and is not an answer. */
-async function bodyOf(response: Response): Promise<string> {
-  const reader = response.body?.getReader()
-  if (reader === undefined) return ''
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done: finished, value } = await reader.read()
-    if (finished) break
-    size += value.byteLength
-    if (size > MAX_RESPONSE_BYTES) {
-      await reader.cancel().catch(() => {})
-      throw unavailable('the node answered more than the limit')
-    }
-    chunks.push(value)
-  }
-  const all = new Uint8Array(size)
-  let at = 0
-  for (const chunk of chunks) { all.set(chunk, at); at += chunk.byteLength }
-  return new TextDecoder().decode(all)
-}
-
 function queryOf(request: SwapQuoteRequest): string {
   if (!ASSET.test(request.from) || !ASSET.test(request.to)) throw invalid('not an asset')
   if (request.from === request.to) throw invalid('the same asset on both sides')
@@ -330,26 +305,14 @@ function queryOf(request: SwapQuoteRequest): string {
 }
 
 export function createThornodeClient({ fetch, endpoint, attemptMs = ATTEMPT_MS, now = Date.now }: ThornodeOptions): ThornodeClient {
-  /** The body of a 2xx, `null` for a 404, a failure for anything else. */
-  async function get(path: string, call: ThornodeCall | undefined): Promise<string | null> {
-    const limitMs = call?.deadlineAt === undefined ? attemptMs : Math.max(1, Math.min(attemptMs, call.deadlineAt - now()))
-    const signal = call?.signal === undefined ? AbortSignal.timeout(limitMs) : AbortSignal.any([call.signal, AbortSignal.timeout(limitMs)])
-    try {
-      const response = await fetch(`${endpoint}${path}`, { method: 'GET', headers: { accept: 'application/json' }, signal })
-      if (!response.ok) {
-        // Not waited for: a body nobody reads is closed in the background.
-        void response.body?.cancel().catch(() => {})
-        if (response.status === 404) return null
-        if (response.status === 400) throw invalid('the node refused the request')
-        throw unavailable(`the node answered ${String(response.status)}`)
-      }
-      return await bodyOf(response)
-    } catch (error) {
-      if (error instanceof ThornodeError) throw error
-      if (call?.signal?.aborted === true) throw call.signal.reason ?? error
-      throw unavailable('the node could not be reached')
-    }
-  }
+  const request = createBoundedFetch({
+    fetch,
+    error: (failure, message) => new ThornodeError(failure, message),
+    isError: (value): value is ThornodeError => value instanceof ThornodeError,
+    attemptMs,
+    now
+  })
+  const get = async (path: string, call: ThornodeCall | undefined): Promise<string | null> => await request(`${endpoint}${path}`, { method: 'GET', headers: { accept: 'application/json' } }, call)
 
   const json = (text: string): unknown => {
     try { return JSON.parse(text) } catch { throw unavailable('the node answered what is not JSON') }
