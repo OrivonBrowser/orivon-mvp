@@ -1,0 +1,78 @@
+// What a code's decoder wrote, as the facts strip of the confirmation sheet. A decoder answers one line of text; this
+// splits it and nothing more: it adds no word of its own to the payload's, and never reads a line as the decoder's own
+// structure unless the code writes its lines that way. Pure.
+import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+
+/** How a code writes its line: Ethereum as parts joined by ` | `, the others as sentences. A line is never read in the other style, because a quoted message can hold either. */
+export type FactsStyle = 'parts' | 'sentences'
+
+const SEPARATOR = ' | '
+const WARNING = 'Warning: '
+const HEADLINE_CHARS = 160
+const ROW_CHARS = 200
+const MAX_ROWS = 12
+const MAX_CHIPS = 4
+
+/** The decoder gave nothing: the person is told so, and the request is rated for it by the caller. */
+export const UNREADABLE_FACTS: ConfirmFacts = {
+  headline: 'The browser cannot read this request',
+  rows: [],
+  chips: [{ kind: 'danger', text: 'Nothing here can be checked' }]
+}
+
+const unescaped = (part: string): string => part.replaceAll('\\|', '|')
+
+function fromParts (line: string): ConfirmFacts {
+  const [first = '', ...rest] = line.split(SEPARATOR).map(unescaped)
+  const chips: ConfirmChip[] = []
+  const rows: ConfirmRow[] = []
+  for (const part of rest) {
+    if (part.startsWith(WARNING)) {
+      chips.push({ kind: 'caution', text: part.slice(WARNING.length) })
+      continue
+    }
+    const at = part.indexOf(': ')
+    rows.push(at > 0 ? { label: part.slice(0, at), value: part.slice(at + 2) } : { label: 'Detail', value: part })
+  }
+  return { headline: first, rows, chips }
+}
+
+/** The start of `text` up to `max` characters, cut at a space when one is near, and what is left of it. */
+function chunk (text: string, max: number): [string, string] {
+  if (text.length <= max) return [text, '']
+  const space = text.lastIndexOf(' ', max)
+  const at = space > max / 2 ? space : max
+  return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
+}
+
+/** Leading `Warning: ...` sentences are chips; the rest is read as one text and cut into a headline and rows of `Details`, so none of it is lost. */
+function fromSentences (line: string): ConfirmFacts {
+  const chips: ConfirmChip[] = []
+  let rest = line
+  while (rest.startsWith(WARNING)) {
+    const end = rest.indexOf('. ')
+    const sentence = end === -1 ? rest.replace(/\.$/, '') : rest.slice(0, end)
+    chips.push({ kind: 'caution', text: sentence.slice(WARNING.length) })
+    rest = end === -1 ? '' : rest.slice(end + 2)
+  }
+  const [headline, afterHeadline] = chunk(rest, HEADLINE_CHARS)
+  const rows: ConfirmRow[] = []
+  for (let left = afterHeadline; left !== '' && rows.length < MAX_ROWS;) {
+    const [piece, remaining] = chunk(left, ROW_CHARS)
+    rows.push({ label: 'Details', value: piece })
+    left = remaining
+  }
+  return { headline, rows, chips }
+}
+
+export function factsFromLine (line: string, style: FactsStyle): ConfirmFacts {
+  const facts = style === 'parts' ? fromParts(line) : fromSentences(line)
+  return { ...facts, chips: facts.chips.slice(0, MAX_CHIPS) }
+}
+
+/** `warnings` of the screening, ahead of the decoder's own: they say what is wrong with the request, not what it holds. */
+export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]): ConfirmFacts {
+  if (warnings.length === 0) return facts
+  const chips: ConfirmChip[] = [...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]
+  return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
+}

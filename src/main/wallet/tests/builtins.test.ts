@@ -8,7 +8,8 @@ import { createIntegrationsService } from '../../integrations/integrations-servi
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { profile } from '../../integrations/tests/support.js'
 import { HELIOS_ID } from '../../integrations/builtins/network-nodes.js'
-import { MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, accountSource } from '../builtins.js'
+import { BUILTIN_ROW_PROVIDERS } from '../../standards/builtin-providers/builtin-connection.js'
+import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, WALLET_LISTS, accountSource } from '../builtins.js'
 
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
 const env = { modules: OFFICIAL_MODULES }
@@ -82,5 +83,46 @@ describe('a private session', () => {
     session.seedBuiltIns(describeBuiltins(env))
     expect(session.setPrivateWindows(MNEMONIC_ACCOUNT_ID, true)).toEqual({ ok: false, reason: 'private-session' })
     expect(accountRows(session)).toEqual([])
+  })
+})
+
+describe('the built-in Cryptos and Address lists', () => {
+  const rowsOf = (service: IntegrationsService, type: string, key: string) => service.entries().filter((entry) => entry.type === type && entry.key === key)
+
+  it('lists one active Crypto for each code, named for the person, and each is bound to the provider that answers it', () => {
+    const service = open(profile())
+    service.seedBuiltIns(describeBuiltins(env))
+    const cryptos = service.entries().filter((entry) => entry.type === 'crypto' && entry.builtIn && entry.key !== 'PASSWORD_0_1')
+    expect(cryptos.map((entry) => [entry.id, entry.key, entry.name, entry.state])).toEqual([
+      [ETH_CRYPTO_ID, 'ETH_0_1', 'Orivon Ethereum', 'on'],
+      [BTC_CRYPTO_ID, 'BTC_0_1', 'Orivon Bitcoin', 'on'],
+      [NOSTR_CRYPTO_ID, 'NOSTR_0_1', 'Orivon Nostr', 'on']
+    ])
+    expect(cryptos.map((entry) => BUILTIN_ROW_PROVIDERS[entry.id])).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+  })
+
+  it('makes the MetaMask path, BIP-84 and NIP-06 the defaults, and starts the test networks off', () => {
+    const service = open(profile())
+    service.seedBuiltIns(describeBuiltins(env))
+    const defaults = (key: string): string[] => rowsOf(service, 'address-list', key).filter((entry) => entry.isDefault === true).map((entry) => entry.id)
+    expect(defaults('ETH_0_1')).toEqual(['builtin:eth-metamask'])
+    expect(defaults('BTC_0_1')).toEqual(['builtin:btc-bip84'])
+    expect(defaults('NOSTR_0_1')).toEqual([NIP06_LIST_ID])
+    expect(rowsOf(service, 'address-list', 'BTC_0_1').map((entry) => [entry.id, entry.state])).toEqual([
+      ['builtin:btc-bip84', 'on'], ['builtin:btc-bip86', 'on'], ['builtin:btc-bip84-testnet', 'off'], ['builtin:btc-bip86-testnet', 'off'], ['builtin:btc-bip84-regtest', 'off'], ['builtin:btc-bip86-regtest', 'off']
+    ])
+    expect(WALLET_LISTS.map((list) => list.id).sort()).toEqual(service.entries().filter((entry) => entry.type === 'address-list').map((entry) => entry.id).sort())
+  })
+
+  it('stays registered in a private session, which holds no Account', () => {
+    const userData = profile()
+    const normal = open(userData)
+    normal.seedBuiltIns(describeBuiltins(env))
+    const session = open(userData, true)
+    session.seedBuiltIns(describeBuiltins(env))
+    expect(accountRows(session)).toEqual([])
+    expect(session.entries().filter((entry) => entry.type === 'crypto' && entry.key.endsWith('_0_1') && entry.key !== 'PASSWORD_0_1').map((entry) => entry.id)).toEqual([ETH_CRYPTO_ID, BTC_CRYPTO_ID, NOSTR_CRYPTO_ID])
+    expect(rowsOf(session, 'address-list', 'ETH_0_1')).toHaveLength(3)
+    expect(rowsOf(session, 'address-list', 'NOSTR_0_1')).toHaveLength(1)
   })
 })
