@@ -1,0 +1,19 @@
+// The one place a feature plugs into the wallet page: a line in the sidebar and a view for each place. A later view adds its
+// place to router.ts, a line to SIDEBAR and a line to WALLET_VIEWS; nothing else changes.
+import type { Place } from './router.js'
+import type { SidebarItem, WalletView } from './types.js'
+import { accountDetailView } from './views/account-detail.js'
+import { accountsView } from './views/accounts.js'
+import { importView } from './views/import.js'
+
+/** One per line, top to bottom. */
+export const SIDEBAR: readonly SidebarItem[] = [
+  { id: 'accounts', label: 'Accounts', place: { view: 'accounts' }, views: ['accounts', 'account', 'import'] }
+]
+
+/** The view that draws each place. */
+export const WALLET_VIEWS: Readonly<Record<Place['view'], WalletView>> = {
+  accounts: accountsView,
+  account: accountDetailView,
+  import: importView
+}

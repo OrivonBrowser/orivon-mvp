@@ -2713,6 +2713,19 @@ PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record w
 
 ### S5-21 bitcoin: links open the built-in payment sheet
 
+````
+PT-S5-21-1  A real merchant BIP-321 QR link with lightning= opens correctly
+  Added:     2026-10-31, S5-21, branch wip/int-S5-21
+  Check:     That a payment link a real merchant shows as a QR code, which carries an on-chain address, an amount and a lightning= invoice in one bitcoin: link, opens the payment sheet with the on-chain payment, shows the amount and the address the merchant's page states, and sends nothing until Confirm; and that a link that carries only a Lightning invoice says Orivon cannot pay it
+  Why here:  The automated specs click links that the tests wrote; the links real merchants produce differ in their order of parameters, their upper-case QR form, the length of their invoices and the words in their labels, and only a person comparing the sheet with the merchant's own page can judge that the amount and the address on the sheet are the ones the merchant meant
+  Setup:     The branch's build on a profile with the built-in Account holding a small amount on the main network, or on the test network with a faucet coin; a merchant page or a payment processor that offers a unified BIP-321 link (an on-chain address and a lightning= invoice) and a second that offers a Lightning-only link; no app chosen for bitcoin: links in Integrations, under Link schemes
+  Steps:     1. Open the merchant's checkout and choose Bitcoin. 2. Read the link the page shows (copy its text from the page, or the QR code's text with a scanner). 3. Click the link in the page. 4. Read the sheet: the page named, the amount, the address, the Fee row and the The link says row; compare each with the merchant's page. 5. Press Reject and confirm nothing was sent. 6. Click the link again and press Confirm twice; read the notice. 7. Open the Lightning-only link and read what the browser says. 8. Choose an app for bitcoin: links and click the first link again
+  Expected:  Step 3 opens the sheet at once, with no question about which app. Step 4: the asker is the merchant's page; the amount and the address are the merchant's; the words the merchant wrote appear only in a dashed box headed From the request. Step 5: no transaction in the history. Step 6: one transaction to the merchant's address for the stated amount, and a notice that names the page. Step 7: the notice says the browser cannot pay over Lightning yet, and no sheet opens. Step 8: the link goes to the app chosen and no sheet opens
+  Failure:   A sheet that shows an amount or an address other than the merchant's: the link was read wrongly, which is a loss of money. A question about apps before the sheet: the payment sheet is not the active row. The merchant's words in the header or among the facts: the sheet draws them as its own. A link with an address and an invoice that the browser calls Lightning-only: the on-chain instruction was not taken
+  Evidence:  The link's text, a screenshot of the sheet beside the merchant's page, the transaction id the notice gave and the node's view of it
+  Status:    open
+````
+
 ### S5-22 Step 5 close-out: merge gate, live docs, practice-test re-read, ledger, merge to main
 
 ### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
@@ -4035,5 +4048,20 @@ PT-S5-12-1  Signing from two tabs at once queues sheets per tab, never mixes fac
   Expected:  Step 2 and 3: each sheet names its own site and shows its own message, and neither tab was brought forward by the other's sheet. Step 4: the first page's call fails as denied and the second page receives a signature that recovers to the address given to the second site. Step 5: a reload or a closed tab ends that tab's sheet and the call fails closed, and no signature is made for it
   Failure:   A sheet that names the other site or shows the other message: the sheet was opened on a guessed tab. A signature on a page whose sheet was rejected, reloaded or closed: the answer was not checked again after Confirm
   Evidence:  A screenshot of each sheet, the two pages' logs of what their calls came to, and the signing log lines of the run
+  Status:    open
+````
+
+### S5-17a A recovery phrase is shown only after a double press, and the copy leaves the clipboard
+
+````
+PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
+  Added:     2026-10-31, S5-17a, branch wip/int-S5-17a
+  Check:     That on a profile sealed by the operating system's own keyring, orivon://wallet shows an account's twelve words only after the question has been answered with two presses, that the copy puts the same words on the clipboard and takes them off again after thirty seconds, and that the words are on screen nowhere else afterwards: not in the address, not after Hide, not in a second window
+  Why here:  The end-to-end specs use a stand-in keyring and read the clipboard through the test hook; only the real keyring shows whether the seal opens for the reveal, and only a person reading a real screen and a real clipboard manager judges that the words are readable, that the double press is not pressed by accident, and that nothing keeps them
+  Setup:     A normal window on a profile with a working system keyring and the built-in Main account; a text editor open beside the browser; a clipboard manager that lists its history, if the system has one
+  Steps:     1. Open orivon://wallet and read the Main account card. 2. Press Show recovery phrase on a card and read the question; press its button once, wait, then press it again. 3. Read the twelve words against the ones Back up shows for the same account. 4. Press Copy, paste into the editor and compare. 5. Wait thirty seconds and paste again, and look in the clipboard manager. 6. Press Show again, then Hide; look at the address bar and open orivon://wallet in a second tab. 7. Show again and leave the page by pressing back
+  Expected:  Step 2: the first press only arms the button; the second reveals twelve numbered words under the card. Step 4: the editor holds the same twelve words. Step 5: the second paste is empty or holds something else, and the manager's history has no entry with the words. Step 6: the address bar still reads orivon://wallet, and the second tab shows the cards with no words. Step 7: coming back shows no words
+  Failure:   Words that are still on the page after Hide or after leaving it: the page keeps them past the panel. Words in the clipboard manager after thirty seconds: the clipboard was not cleared, or the manager took it before. A reveal on the first press: the question's double press is not enforced
+  Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
   Status:    open
 ````

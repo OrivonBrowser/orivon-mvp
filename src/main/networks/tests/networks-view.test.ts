@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
 import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
+import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
 import type { LightClientView } from '../../verifier/status-view.js'
 
 const NOW = 1_000_000_000_000
@@ -269,6 +270,12 @@ describe('the integrations that do not work', () => {
       { id: 'a', name: 'Row a', typeWords: 'Ethereum node', state: 'Needs your OK: new publisher', tone: 'busy', needsOk: true }
     ])
     expect(buildNetworksView(facts({ integrations: [fact('a', { status: 'needs-ok', reason: 'publisher not recorded' })] })).dot).toBe('amber')
+  })
+
+  it('offers Import a recovery phrase on the built-in Account while it needs setup, and on no other card', () => {
+    const waiting = { status: 'needs-setup', reason: 'no OS keyring' } as const
+    expect(integrationCards([fact(MNEMONIC_ACCOUNT_ID, waiting)])).toMatchObject([{ id: MNEMONIC_ACCOUNT_ID, importPhrase: true }])
+    expect(integrationCards([fact(MNEMONIC_ACCOUNT_ID, { status: 'failing', reason: 'x', since: 1, strikes: 3 }), fact('b', waiting)]).some((card) => card.importPhrase === true)).toBe(false)
   })
 
   it('draws a declaration once, however many codes it answers', () => {

@@ -1,0 +1,66 @@
+// What the page knows that outlives a view: whether this is a private window and whether the wallet is open there, whether
+// a keyring is behind the accounts, and the account rows as main last sent them. A change main announces makes the page ask
+// again; nothing here touches the DOM.
+import { internalBridge } from '../shared/bridge.js'
+import type { OrivonInternal } from '../shared/bridge.js'
+import type { AccountRow } from './types.js'
+
+interface ContextReply {
+  readonly isPrivate: boolean
+  readonly available: boolean
+  readonly keyring: boolean
+}
+
+export class PageState {
+  isPrivate = false
+  available = true
+  keyring = true
+  accounts: readonly AccountRow[] = []
+  private readonly listeners = new Set<() => void>()
+
+  constructor (readonly bridge: OrivonInternal = internalBridge()) {}
+
+  async load (): Promise<void> {
+    await this.fetch()
+    this.bridge.onEvent((topic) => { if (topic === 'wallet.changed') this.notify() })
+  }
+
+  /** Reads the context and the accounts again. A reply that is not what was asked leaves what the page holds. */
+  async fetch (): Promise<void> {
+    const context = await this.bridge.request('wallet', { type: 'context' }) as ContextReply | undefined
+    if (context !== undefined && typeof context.isPrivate === 'boolean') {
+      this.isPrivate = context.isPrivate
+      this.available = context.available === true
+      this.keyring = context.keyring === true
+    }
+    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[] } | undefined
+    if (list !== undefined && Array.isArray(list.accounts)) this.accounts = list.accounts
+  }
+
+  /** The reply of main. A call that fails is a refusal like any other, and says nothing of what it carried. */
+  async request<T> (type: string, body: object = {}): Promise<T> {
+    try {
+      return await this.bridge.request('wallet', { ...body, type }) as T
+    } catch {
+      return { ok: false, reason: 'failed' } as T
+    }
+  }
+
+  async openPage (page: string, path: string): Promise<void> {
+    try {
+      await this.bridge.request('pages', { type: 'open', page, path })
+    } catch {
+      // The page stays where it is.
+    }
+  }
+
+  /** Called when main says something under the page changed. Returns the removal. */
+  onChange (listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private notify (): void {
+    for (const listener of this.listeners) listener()
+  }
+}

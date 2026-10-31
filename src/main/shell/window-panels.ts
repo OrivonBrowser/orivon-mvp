@@ -79,7 +79,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  }, integrationActionsOf(ctx))
+  }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }))
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),
