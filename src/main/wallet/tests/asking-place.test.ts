@@ -14,7 +14,7 @@ const deps = (known: Map<number, typeof tab> = new Map()): PlaceDeps => ({
   contentsById: (id) => known.get(id),
   stillOnContents: (contents, key) => { const held = contents as typeof tab; return held.alive && held.origin === key }
 })
-const page = (contents: unknown, origin: string) => ({ contents: () => contents, stillOn: (key: string) => key === origin }) as unknown as ServedParties['page']
+const page = (contents: unknown, origin: string): NonNullable<ServedParties['page']> => ({ contents: () => contents, stillOn: (key: string) => key === origin }) as unknown as NonNullable<ServedParties['page']>
 
 describe('where a signature is asked', () => {
   it('is the page\'s own tab for a site, while the page is still on the site', () => {
