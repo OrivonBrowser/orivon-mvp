@@ -273,6 +273,7 @@ export function renderMainPage (
   container.append(document.createElement('hr'))
 
   const brings = info.brings?.length ?? 0
+  const widgets = info.brings?.filter((row) => row.widget === true).length ?? 0
   if (info.capabilityRows.length === 0 && permissions === null && info.uses.length === 0 && brings === 0) {
     const empty = document.createElement('p')
     empty.className = 'empty-state'
@@ -313,7 +314,7 @@ export function renderMainPage (
     usesRow.id = 'uses-summary'
     usesRow.className = 'nav-row'
     const usesLabel = document.createElement('span')
-    usesLabel.textContent = info.uses.length > 0 ? summaryWords(usesOn(info.uses)) : bringsWords(brings)
+    usesLabel.textContent = info.uses.length > 0 ? summaryWords(usesOn(info.uses)) : bringsWords(brings - widgets, widgets)
     usesRow.append(usesLabel, chevronIcon())
     usesRow.addEventListener('click', callbacks.onOpenUses)
     container.append(usesRow)

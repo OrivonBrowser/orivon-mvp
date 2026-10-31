@@ -4,6 +4,7 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
+import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -185,6 +186,17 @@ describe('Allow in private windows', () => {
   it('is not a switch for a payment, which a private window never has', () => {
     const all = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
     expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })
+  })
+})
+
+describe('the page of a widget', () => {
+  it('names it a widget of its site, not the page a new tab opens, and says what it does in a private window', () => {
+    const row = widgetRow()
+    const detail = detailOf([row], row.id)
+    expect(detail.chips).toEqual(['Widget'])
+    expect(detail.about).toBe('A small page of this site that a dashboard can show.')
+    expect(detail.privateWindows).toMatchObject({ settable: true, allowed: false })
+    expect(detail.privateWindows.words).not.toContain('sites that use it')
   })
 })
 

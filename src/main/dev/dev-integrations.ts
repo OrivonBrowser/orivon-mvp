@@ -3,7 +3,8 @@
 // prove what the Integrations page does with them; the ones a build ships are the browser's own. Never wired to a page, an IPC channel or a preload, and compiled
 // out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for
 // `__orivonDevIntegrations`.
-import { setState } from '../../integrations/registry-edit.js'
+import type { IntegrationWidget } from '../../contracts/index.js'
+import { addWidget, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled } from '../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -25,6 +26,8 @@ export interface DevIntegrationsHook {
   /** Describes built-ins as the browser does at start: a row already there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
   entries: () => readonly IntegrationEntry[]
+  /** Adds the widget a site offers as the person's Add would, without reading the site's manifest (a loopback site cannot be read). Returns whether the row was added. */
+  addWidget: (origin: string, widget: IntegrationWidget) => boolean
   /** Installs a row as the last step of an install does, and answers whether the registry took it. */
   install: (row: NewInstalled) => boolean
   /** Present once the standards have started. */
@@ -50,6 +53,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
   return {
     seedBuiltIns: (builtIns) => { service.seedBuiltIns(builtIns) },
     entries: () => service.entries(),
+    addWidget: (origin, widget) => service.change((entries) => addWidget(entries, { origin, widget, installedAt: Date.now() })).ok,
     switchOff: (id, key) => service.change((entries) => setState(entries, { id, key }, 'off')).ok,
     install: (row) => service.install(row).ok,
     turnOff: (reasons) => {

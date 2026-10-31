@@ -251,8 +251,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   /** `info` with the integrations the manifest declares that the browser does not have yet. Read from the manifest the broker already holds, so a popover that is only looked at asks no one. */
   function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
     const integrations = ctx.integrations
-    if (integrations === undefined || manifest.integrations === undefined) return info
-    const brings = bringsRows(info.origin, manifest.integrations, new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)), !integrations.privateSession)
+    if (integrations === undefined || (manifest.integrations === undefined && manifest.widgets === undefined)) return info
+    const brings = bringsRows(info.origin, manifest.integrations, new Set(integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)), !integrations.privateSession, manifest.widgets)
     return brings.length === 0 ? info : { ...info, brings }
   }
 

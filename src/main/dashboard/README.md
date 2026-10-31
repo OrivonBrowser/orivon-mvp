@@ -1,7 +1,8 @@
 # `src/main/dashboard/`: which page a new tab opens
 
 **What lives here.** The choice between Orivon's own new tab and the dashboard an integration offers, the session that serves
-that dashboard's page, and `INTEGRATION_LIST_0_1`, the one standard the dashboard reads to draw what the person installed.
+that dashboard's page, `INTEGRATION_LIST_0_1`, the one standard the dashboard reads to draw what the person installed, and the
+widgets: the pages of other Web3sites the person added, and `WIDGETS_0_1`, through which a dashboard places them.
 Orivon's new tab is the built-in dashboard and is always the answer when the person's own cannot be shown: its integration
 is failing, its page did not load, its session could not be made, it is not allowed in a private window, or it was removed.
 
@@ -12,19 +13,24 @@ is failing, its page did not load, its session could not be made, it is not allo
 | `dashboard-commands.ts` | `dashboardCommands`: choosing a dashboard. Orivon's own is chosen at once; an integration's asks one question at the highest risk, takes a second press, grants `INTEGRATION_LIST_0_1` to its origin and then changes the registry. No Electron |
 | `integration-list-provider.ts` | `createIntegrationListProvider`: the core provider that answers `INTEGRATION_LIST_0_1`'s `list` from the registry. No Electron |
 | `dashboard-sessions.ts` | `markDashboardSession`, `isDashboardSessionFor`: the record that a session is a dashboard's, which attributes its requests to the site's origin |
+| `widget-entries.ts` | `addedWidgets`: the widgets a window can place (the rows that are on, and in a private window those the person let in). `createWidgetAdder`: reads the site's manifest, asks one low-risk question and adds the row. `widgetUrl`. No Electron |
+| `widget-placement.ts` | The rectangle arithmetic (`readRect`, `inWindow`, `clampToArea`, `meetsMinimum`), `samePage`, and `PlacementBook`, which holds each page's placements and the limit of eight. No Electron |
+| `widget-provider.ts` | `createWidgetsProvider`: the core provider that answers `WIDGETS_0_1`. `place`, `move` and `remove` need the tab behind the call and refuse a page that has left the origin holding the grant. No Electron |
+| `widget-host.ts` | `createWidgetHost`: a `WebContentsView` for each placement, laid directly over the tab that placed it, cut to the area the tab fills, moved when the page reports a new position, shown only while the tab is in front, and closed with the placement. Covered by the end-to-end spec, not by plain vitest |
+| `install-widgets.ts` | The shell installer that makes the host and adds the provider once the window registry exists |
 | `dashboard-subsystem.ts` | Publishes `ctx.dashboard`: the service over this process's registry, and the sealed session of the chosen dashboard made ready before a tab asks |
 
-**Tied to Electron?** Every file but `dashboard-subsystem.ts` and `dashboard-sessions.ts` runs under plain vitest. The session is
+**Tied to Electron?** Every file but `dashboard-subsystem.ts`, `dashboard-sessions.ts`, `widget-host.ts` and `install-widgets.ts` runs under plain vitest. The session is
 the sealed one an integration host runs in ([`../integration-host/`](../integration-host/)): it serves the files the person accepted
 for the site and nothing else, and reaches no network.
 
 **What it depends on.** [`../../integrations/`](../../integrations/) (the registry model and its edits), [`../integrations/`](../integrations/)
 (the service, health, the bundle folder), [`../integration-host/`](../integration-host/) (`openSealedSession`, the partition key),
 [`../../broker/`](../../broker/) (the use plan and grant), [`../../standards/`](../../standards/) (the provider book) and
-[`../shell/question/`](../shell/question/) (the question's type).
+[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry).
 
-**What it must never import.** [`../shell/`](../shell/) as a value (the tab factory reads this directory, never the other way), `electron` outside `dashboard-subsystem.ts`
-and `dashboard-sessions.ts`, [`../../renderer/`](../../renderer/).
+**What it must never import.** [`../shell/`](../shell/) as a value outside `widget-host.ts` (the tab factory reads this directory, never the other way), `electron` as a
+value outside `dashboard-subsystem.ts` and `dashboard-sessions.ts`, [`../../renderer/`](../../renderer/).
 
 **Owner stream.** `integrations`.
 
@@ -39,3 +45,21 @@ second press. The first press grants nothing.
 
 **A page that does not load is not a broken tab.** The tab shows Orivon's new tab with the reason and two buttons, Try again and
 Change. A 404 from the session is a page, not a failed load, so the tab also watches the status of the navigation.
+
+**A widget is a row of the dashboard type that no dashboard choice takes.** Its key is `widget:<id>` and its id `<origin>#widget:<id>`, in
+a group of its own that is additive, so adding one never changes the dashboard a new tab opens. The choice page, the list a dashboard
+reads and the command that makes a dashboard the one in use all leave a widget row out. It holds the widget as the site declared it
+when the person added it and nothing else: no principal, no declaration and no files.
+
+**A widget runs as its site and is locked to its page.** Its view has the session and the preload any tab of that site would get.
+Every popup is refused, and a navigation of the main frame that leaves the widget's origin and path is cancelled. The view is not a
+tab, so no tab list, history or session restore sees it.
+
+**A placement is bound to the tab that made the call.** The router hands only the browser's own providers the page behind a call,
+and `place`, `move` and `remove` refuse a call whose page has left the origin that holds the grant. The host ends a tab's placements
+when the tab's main frame starts a new document, when the tab is destroyed, and when no window holds it.
+
+**The view goes directly over its tab.** The question panel, the sheets and the popovers are put at the top of the window's children
+each time they open, so a widget placed just above its tab stays below them. The host puts the views back whenever the tab list, the
+window size or the registry changes, and every half second for what no event announces; a stale position is one report late, never
+wrong for long.

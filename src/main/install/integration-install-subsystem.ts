@@ -16,6 +16,7 @@ import { createIntegrationInstall } from '../integrations/integration-install.js
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
+import { createWidgetAdder } from '../dashboard/widget-entries.js'
 import { publishIntegrationInstall } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
@@ -84,8 +85,10 @@ export const integrationInstallSubsystem: Subsystem = {
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) }
     } satisfies Parameters<typeof createIntegrationInstall>[0]
+    const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     const install = createIntegrationInstall({
       ...installDeps,
+      widgets,
       updateExtras: {
         hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
         relaunch: async () => { await ctx.integrationHost?.launch() },

@@ -1,7 +1,7 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createInstallEntryPoints } from './install-entry-points.js'
-import type { InstallEntryPoints } from './install-entry-points.js'
+import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
@@ -19,14 +19,14 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'forgetKept'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'forgetKept'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
   const turns = createTurns()
   const updates = deps.updateExtras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...deps.updateExtras }, turns)
   const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
   return {
     install,
     ...(updates === undefined ? {} : { updates }),
-    ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations }),
+    ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
     remove: async (id) => await turns(async () => await removeIntegration(deps, id))
   }
 }

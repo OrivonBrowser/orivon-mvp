@@ -3452,6 +3452,20 @@ PT-S10-01-1  An integration dashboard survives session restore, on Windows and m
   Status:    open
 ````
 
+### S10-02 Widgets: pages of other Web3sites placed by the dashboard
+
+````
+PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
+  Added:     2026-10-30, S10-02, branch wip/int-S10-02
+  Check:     A widget placed inside a long page moves with the page while it scrolls by wheel, trackpad and scrollbar drag, stays cut at the top and bottom of the page's area, never draws over the address bar or the tab strip, and stays below the question panel when one opens
+  Why here:  The end-to-end spec scrolls with a script under a virtual display and reads the views' bounds; it cannot see a trailing or flickering widget, how the compositor orders a view that sits over a page that is repainting, or how a smooth scroll of a trackpad looks, and these differ by system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by two loopback servers (the spec test/integrations/e2e-widget-host.test.ts shows how), the widget site's two widgets added with the test build's widget hook, and the page long.html opened from the second server after its WIDGETS_0_1 question was answered with Allow on this site
+  Steps:     1. Wait for a box with a border and the title Weather inside it, 300 by 200 below the heading. 2. Scroll the page slowly with the wheel by a little more than 400 pixels, then quickly to the bottom, then back to the top. 3. Do the same with the scrollbar dragged and, on a computer with a trackpad, with a two-finger scroll. 4. With the box half scrolled out under the top edge, open the site info popover from the key button. 5. Resize the window narrower than the box's right edge
+  Expected:  The widget sits in the box at step 1. At steps 2 and 3 it follows the box, a frame behind at most, with no flicker; half of it shows at the top edge and none of it shows once the box has gone, and it is back in the box at the top. At step 4 the popover is drawn over the widget. At step 5 the widget is cut at the right edge of the page and never outside it
+  Failure:   A widget that stays where it was while the page scrolls: the page's scroll report did not reach the browser, or the host's check did not run. A widget drawn over the address bar: the cut was taken from the wrong area. A popover drawn under the widget: the widget was put above it
+  Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
+  Status:    open
+````
 ### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````

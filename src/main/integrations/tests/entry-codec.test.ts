@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceOf, installedEntryOf, parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeInstalled } from '../entry-codec.js'
 import { ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
@@ -129,5 +131,43 @@ describe('the groups handed back, on disk', () => {
     const list = [GROUP, GROUP, { type: 'network-node', key: 'IPFS_0_1' }, { type: 'constructor', key: 'x' }, { type: 'crypto', key: '' }, { type: 'crypto', key: 7 }, { type: 7, key: 'BTC_0_1' }, 'crypto', null]
     expect(parseHandBack(list)).toEqual([GROUP])
     expect(parseHandBack({ type: 'crypto', key: 'BTC_0_1' })).toEqual([])
+  })
+})
+
+describe('a widget row on disk', () => {
+  const widget = { id: 'weather', name: 'Weather', entry: 'widget.html', minWidth: 200 }
+  const rows = (): IntegrationEntry[] => {
+    const edit = addWidget([], { origin: ORIGIN, widget, installedAt: 7 })
+    if (!edit.ok) throw new Error(edit.reason)
+    return [...edit.entries]
+  }
+
+  it('reads back as written, without a declaration or a principal', () => {
+    const read = parseInstalledEntries((JSON.parse(serializeInstalled(rows())) as { entries: unknown }).entries)
+    expect(read.dropped).toBe(0)
+    expect(read.entries).toEqual(rows())
+    expect(read.entries[0]?.principal).toBeUndefined()
+  })
+
+  it('takes the name from the widget, whatever the file says', () => {
+    expect(installedEntryOf({ ...stored(rows()[0] ?? {}), name: 'Your bank' })?.name).toBe('Weather')
+  })
+
+  it.each<[string, (row: Record<string, unknown>) => void]>([
+    ['an entry that leaves the site', (row) => { (row.widget as { entry: string }).entry = '../outside.html' }],
+    ['a field no widget has', (row) => { (row.widget as Record<string, unknown>).extra = 1 }],
+    ['an id that does not match the widget', (row) => { row.id = 'https://other.example#widget:weather' }],
+    ['a key that is not the widget\'s', (row) => { row.key = 'widget:other' }],
+    ['a type that is not the dashboard', (row) => { row.type = 'tunnel' }],
+    ['a state an additive group has no use for', (row) => { row.state = 'idle' }],
+    ['an origin that is not one', (row) => { row.origin = 'https://site.example#x'; row.id = 'https://site.example#x#widget:weather' }]
+  ])('drops a row with %s', (_name, change) => {
+    const row = stored(rows()[0] ?? {})
+    change(row)
+    expect(installedEntryOf(row)).toBeNull()
+  })
+
+  it('is no group handed back: a widget key is not exclusive', () => {
+    expect(parseHandBack([{ type: 'dashboard', key: 'widget:weather' }, { type: 'dashboard', key: 'dashboard' }])).toEqual([{ type: 'dashboard', key: 'dashboard' }])
   })
 })

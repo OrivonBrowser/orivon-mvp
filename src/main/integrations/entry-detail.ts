@@ -144,6 +144,8 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   'link-scheme': 'Opens the links of the schemes it lists.'
 }
 
+const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
+const WIDGET_PRIVATE = 'A dashboard in a private window can show it there. It runs as its site and keeps what that site holds in that window, and it is forgotten when the window closes.'
 const COPY_WORDS = 'It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window.'
 const LATER = 'A private window that is already open is not changed.'
 const ACCOUNT_COPY = 'It starts there with a copy of its own storage, so the same keys sign there. The copy is deleted when the private window ends, and a key created there is lost with it.'
@@ -298,9 +300,9 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     type: first.type,
     builtIn: first.builtIn,
     ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),
-    chips: [capitalised(typeWords(first.type)), ...codes.slice(0, 3)],
+    chips: first.widget === undefined ? [capitalised(typeWords(first.type)), ...codes.slice(0, 3)] : ['Widget'],
     ...(resolved.score === undefined ? {} : { score: resolved.score }),
-    about: ABOUT[first.type],
+    about: first.widget === undefined ? ABOUT[first.type] : WIDGET_ABOUT,
     provides,
     ...(first.builtIn || codes.length === 0 ? {} : { verification: verificationOf(grant) }),
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
@@ -310,7 +312,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     uses: usesOf(first, all, grant, facts.titleOf),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
-    privateWindows: { settable: first.type !== 'payment' && !(first.type === 'extension' && !first.builtIn), allowed: allowedInPrivateWindows(first), words: privateWindowsWords(first) },
+    privateWindows: { settable: first.type !== 'payment' && !(first.type === 'extension' && !first.builtIn), allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn
   }
