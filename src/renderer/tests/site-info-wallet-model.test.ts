@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { WalletUseRow } from '../../main/wallet/site-wallet.js'
-import { changeLabel, connectedWords, groupRadios, listRadios, walletMeta } from '../site-info/wallet-model.js'
+import { addressTitle, changeLabel, connectedWords, groupRadios, listRadios, walletMeta } from '../site-info/wallet-model.js'
 
 // The words and the radios of the address rows; the DOM is covered by test/integrations/e2e-wallet-connect.test.ts.
 
 const row = (overrides: Partial<WalletUseRow> = {}): WalletUseRow => ({
   code: 'ETH_0_1',
   title: 'Ethereum address',
+  display: 'shop.example',
   address: '0x9858Ef…caEda94',
   full: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94',
   account: 'Main account',
@@ -28,9 +29,15 @@ describe('the second line of an address row', () => {
   })
 
   it('says how the site was connected only when the wallet remembers it', () => {
-    expect(walletMeta(row({ how: 'level-4' }))).toBe('Main account · Main address · Connected automatically')
+    expect(walletMeta(row({ how: 'level-4' }))).toBe('Main account · Main address · Connected automatically: Level 4 site')
     expect(walletMeta(row({ how: 'asked' }))).toBe('Main account · Main address · Connected when you allowed it')
     expect(connectedWords(undefined)).toBeUndefined()
+  })
+
+  it('names the site in the title of the page that changes an address', () => {
+    expect(addressTitle(row())).toBe('Address for shop.example')
+    expect(addressTitle(undefined)).toBe('Address for this site')
+    expect(groupRadios(row()).map((radio) => radio.label)).toEqual(['Main', 'Separate for this site'])
   })
 
   it('names the code in the label of its Change link', () => {

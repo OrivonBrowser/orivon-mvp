@@ -177,7 +177,9 @@ export interface WalletAdditions {
   readonly accounts?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly where: string, readonly address: string | null }>, readonly selected: string }
 }
 
-const LISTS_NOTE = 'Addresses from the list picked above. It can be changed later in the site info.'
+const LISTS_HEADING = 'Addresses from'
+const LISTS_NOTE = 'The address comes from the list picked above. It can be changed later in the site info.'
+const ACCOUNTS_HEADING = 'Answered by'
 const ACCOUNTS_NOTE = 'The address comes from the account picked above.'
 
 /**
@@ -201,8 +203,8 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     ...(softening.badge === undefined ? {} : { badge: softening.badge }),
     ...(wallet === undefined ? {} : { checkboxLabel: wallet.separateLabel }),
     ...(picked !== undefined
-      ? { options: picked.offers.map((offer) => ({ id: offer.id, message: offer.label, detail: offer.address === null ? offer.where : `${offer.where} · ${offer.address}`, selected: offer.id === picked.selected })) }
-      : wallet?.lists === undefined ? {} : { options: wallet.lists.offers.map((offer) => ({ id: offer.id, message: offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
+      ? { optionsLabel: ACCOUNTS_HEADING, options: picked.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, detail: offer.address === null ? offer.where : `${offer.where} · ${offer.address}`, selected: offer.id === picked.selected })) }
+      : wallet?.lists === undefined ? {} : { optionsLabel: LISTS_HEADING, options: wallet.lists.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
     buttons: ['Not now', 'Only this time', 'Allow on this site'],
     cancelId: NOT_NOW,
     guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],

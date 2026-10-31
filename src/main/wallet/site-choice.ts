@@ -76,6 +76,7 @@ function chosen (state: TriageState, principal: string, picks: ReadonlyMap<strin
       code,
       groupId,
       ...(listId === undefined ? {} : { listId }),
+      ...(groupId === MAIN_GROUP_ID && own !== undefined ? { ownGroupId: own } : {}),
       ...(account === undefined ? {} : { accountEntryId: account.entryId, accountId: account.accountId })
     }
     const edit = setSiteChoice(current, next)

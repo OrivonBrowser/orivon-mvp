@@ -50,7 +50,7 @@ describe('a question answered without being drawn', () => {
 
     expect(askQuestion).not.toHaveBeenCalled()
     expect(answer).toEqual({ decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }, { code: 'BTC_0_1', groups: ['addresses'] }] })
-    expect(settled).toEqual([['level-4', { codes: ['ETH_0_1', 'BTC_0_1'], separate: false }]])
+    expect(settled).toEqual([['level-4', { codes: ['ETH_0_1', 'BTC_0_1'], separate: false, decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }, { code: 'BTC_0_1', groups: ['addresses'] }] }]])
     expect(asked).toMatchObject([{ principal: ORIGIN, facts: { unlock: true, autoConnectOn: true } }])
   })
 
@@ -98,10 +98,11 @@ describe('a question the person is asked', () => {
     await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
 
     expect(specOf().options).toEqual([
-      { id: 'a', message: 'Ethereum (MetaMask path)', detail: '0x9858…Eda94', selected: true },
+      { id: 'a', message: 'Ethereum (MetaMask path) (default)', detail: '0x9858…Eda94', selected: true },
       { id: 'b', message: 'Ledger Live path', selected: false }
     ])
-    expect(specOf().detail).toContain('Addresses from the list picked above')
+    expect(specOf().optionsLabel).toBe('Addresses from')
+    expect(specOf().detail).toContain('The address comes from the list picked above')
   })
 
   it('hands the wallet the codes the person left on, their switch and their pick, and gives the page the same answer as without a wallet', async () => {
@@ -111,7 +112,14 @@ describe('a question the person is asked', () => {
     const answer = await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
 
     expect(answer).toEqual({ decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses'] }] })
-    expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: true, listId: 'b' }]])
+    expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: true, listId: 'b', decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses'] }] }]])
+  })
+
+  it('hands the wallet the decision, so Only this time ends no switch-off', async () => {
+    const { wallet, settled } = fakeWallet()
+    askQuestion.mockResolvedValueOnce(pressed(1))
+    await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
+    expect(settled).toMatchObject([['asked', { decision: 'this-time', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }] }]])
   })
 
   it('offers the accounts as the pick-one instead of the lists, each named with where it is kept, and hands the wallet the pick as an account', async () => {
@@ -122,9 +130,10 @@ describe('a question the person is asked', () => {
     await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
 
     expect(specOf().options).toEqual([
-      { id: 'a0', message: 'Main account', detail: 'this computer · 0x9858…Eda94', selected: true },
+      { id: 'a0', message: 'Main account (default)', detail: 'this computer · 0x9858…Eda94', selected: true },
       { id: 'a1', message: 'Savings', detail: 'acct.example', selected: false }
     ])
+    expect(specOf().optionsLabel).toBe('Answered by')
     expect(specOf().detail).toContain('The address comes from the account picked above')
     expect(specOf().detail).not.toContain('list picked above')
     expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' }]])
@@ -137,6 +146,28 @@ describe('a question the person is asked', () => {
     askQuestion.mockResolvedValueOnce(pressed(1, { chosen: [] }))
     await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
     expect(settled).toEqual([])
+  })
+
+  it('asks the plain question when the wallet is slow, and settles the asker when it aborts', async () => {
+    vi.useFakeTimers()
+    try {
+      const never: WalletConnect = { offer: async () => await new Promise<never>(() => {}) }
+      askQuestion.mockResolvedValue(pressed(0))
+      const drawn = createCodeGrantPrompt({ factsOf, wallet: never })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
+      await vi.advanceTimersByTimeAsync(3_100)
+      await drawn
+      expect(askQuestion).toHaveBeenCalledTimes(1)
+      expect(specOf()).not.toHaveProperty('checkboxLabel')
+
+      const controller = new AbortController()
+      const aborted = createCodeGrantPrompt({ factsOf, wallet: never })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), controller.signal)
+      const settledAsker = expect(aborted).rejects.toMatchObject({ code: 'closed' })
+      controller.abort()
+      await settledAsker
+      expect(askQuestion).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('is the plain question when the wallet offers nothing or cannot say', async () => {

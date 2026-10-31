@@ -97,9 +97,10 @@ export function withGroup (state: TriageState, principal: string, code: string, 
   return { ...state, choices: [...others, { ...(held ?? { principal, code }), groupId }] }
 }
 
-/** The group `principal` holds for any code other than the main one, if it holds one. */
+/** The group of its own `principal` holds or last held, if it was ever given one: the one a choice of an address of its own returns to. */
 export function ownGroupOf (state: TriageState, principal: string): string | undefined {
-  return state.choices.find((choice) => choice.principal === principal && choice.groupId !== MAIN_GROUP_ID)?.groupId
+  const mine = state.choices.filter((choice) => choice.principal === principal)
+  return mine.find((choice) => choice.groupId !== MAIN_GROUP_ID)?.groupId ?? mine.find((choice) => choice.ownGroupId !== undefined)?.ownGroupId
 }
 
 function accountLabelOf (read: TriageSources, entryId: string, accountId: string): string {

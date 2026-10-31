@@ -39,8 +39,8 @@ address given to a forgotten site is not given to another.
 ## Context
 
 ADR-0067 says wallet accounts connect automatically only on a Level 4 site and leaves "the exact source of the level the
-connect path reads" to the build. S1-14a already softens the code-grant question by the asker's Level 4 score and exposes
-that read as `SofteningAnswer`; S5-12 made the wallet answer the three codes. The triage (`src/wallet/triage.ts`) already
+connect path reads" to the build. The code-grant question already softens by the asker's Level 4 score and exposes
+that read as `SofteningAnswer`; the wallet already answers the three codes. The triage (`src/wallet/triage.ts`) already
 keeps an address group and a list per caller (T9: no two sites share an address; the main group is the Account's first).
 What was missing was the place where the three meet.
 
@@ -62,6 +62,15 @@ What was missing was the place where the three meet.
 One authority (the code grant) keeps Delete, Clear data, the site info switches and the broker consistent. The decision
 stays a pure function so the rule that moves no value but reveals an address can be tested at its edges before any window
 exists. The mixed-plan and switch-off rules close the two ways a Level 4 site could get more than the person was asked.
+
+The switch-off mark names groups, not codes. A group is taken back when the person switches it off in the site info or drops it in
+the question about a site that loads from a server Orivon cannot check, and the mark of that group ends only when the person
+switches it on or allows it on the site again in an answer that remembers it. An answer for this time only, and an answer that
+leaves the group off, end nothing: the next visit asks again.
+
+No two sites that hold an address of their own share one. Sites on the main group share its address by design, so the rule
+"no two connected origins share an address" holds for every origin except those on the main group. A change of account is
+tested with the account views.
 
 ## Consequences
 

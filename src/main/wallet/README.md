@@ -40,7 +40,7 @@ each grant came about, and `site-wallet.ts` what the site info shows and changes
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips |
-| `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
+| `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
 | `address-views.ts` | `viewFor`: the address a caller has for a code, whose Account holds it, and the address each list would give, computed from the triage and the Account's public key |
 | `site-choice.ts` | `applyChoices`: moves a caller to its own address group or the main one, and to a list, in one edit of the triage; refuses a code that is not a wallet code and a list that is not on |
 | `wallet-connect.ts` | `createWalletConnect`: `offer` for a question (the lines, the label, the lists, whether it is `silent`) and `settle` once answered; the decision is `../../wallet/policy/connect-policy.ts`'s |

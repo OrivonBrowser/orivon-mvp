@@ -10,7 +10,7 @@
 import { fail } from '../../broker/errors.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
-import type { WalletConnect } from '../wallet/wallet-connect.js'
+import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
@@ -56,12 +56,13 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 })
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
-    const offer = await wallet?.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }).catch((error: unknown): undefined => { console.error('[consent] the wallet could not read its address for a question:', error) })
+    const offer = wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     if (offer?.silent === true) {
       // Kept before the answer is returned: a page given the grant before its address choice is kept could read the wrong one.
-      await settled(() => offer.settle('level-4', { codes: [...new Set(content.rows.map((row) => row.code))], separate: false }))
-      return { decision: 'remembered', groups: groupsOf(content.rows, () => true) }
+      const groups = groupsOf(content.rows, () => true)
+      await settled(() => offer.settle('level-4', { codes: [...new Set(content.rows.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
+      return { decision: 'remembered', groups }
     }
     const release = holdCaller(caller)
     try {
@@ -72,14 +73,34 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
       const chosen = new Set(result.chosen ?? [])
       const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`))
       const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
-      if (offer !== undefined && walletCodes.length > 0) {
-        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, ...(result.option === undefined ? {} : offer.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
-      }
       const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups }
+      if (offer !== undefined && walletCodes.length > 0) {
+        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, decision: answer.decision, groups, ...(result.option === undefined ? {} : offer.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
+      }
       return answer
     } finally {
       release()
     }
+  }
+}
+
+/** The longest a question waits for the wallet to spell its address (a keyring may be asking to be unlocked); a later offer is no offer, and the plain question is asked. */
+const OFFER_WAIT_MS = 3_000
+
+/** The offer, or undefined when the wallet failed, was slow, or the asker gave up. */
+async function withinOffer (work: Promise<ConnectOffer | undefined>, signal: AbortSignal): Promise<ConnectOffer | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => { resolve(undefined) }, OFFER_WAIT_MS)
+    onAbort = () => { resolve(undefined) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([work.catch((error: unknown): undefined => { console.error('[consent] the wallet could not read its address for a question:', error) }), late])
+  } finally {
+    clearTimeout(timer)
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
 }
 

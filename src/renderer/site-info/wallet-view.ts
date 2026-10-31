@@ -1,7 +1,7 @@
 import type { WalletUseRow } from '../../main/wallet/site-wallet.js'
 import { backIcon } from './icons.js'
 import { wireRadioKeys } from './radios.js'
-import { ADDRESS_INTRO, ADDRESS_TITLE, ADDRESS_UNAVAILABLE, changeLabel, groupRadios, LISTS_HEADING, listRadios, WALLET_CHANGE_LABEL, WALLET_HEADING, walletMeta } from './wallet-model.js'
+import { ADDRESS_INTRO, ADDRESS_UNAVAILABLE, addressTitle, changeLabel, groupRadios, LISTS_HEADING, listRadios, WALLET_CHANGE_LABEL, WALLET_HEADING, walletMeta } from './wallet-model.js'
 import type { AddressRadio } from './wallet-model.js'
 
 // The wallet's part of the site-info popup: an address row for each wallet code the site holds, on the Uses page, and the page one
@@ -104,7 +104,7 @@ export function renderAddressPage (container: HTMLElement, row: WalletUseRow | u
   backRow.type = 'button'
   backRow.className = 'back-row'
   backRow.dataset['focusKey'] = 'back'
-  backRow.append(backIcon(), span('back-label', ADDRESS_TITLE))
+  backRow.append(backIcon(), span('back-label', addressTitle(row)))
   backRow.addEventListener('click', callbacks.onBack)
   container.append(backRow)
 
@@ -119,7 +119,7 @@ export function renderAddressPage (container: HTMLElement, row: WalletUseRow | u
   const intro = document.createElement('p')
   intro.className = 'uses-intro'
   intro.textContent = `${row.title}. ${ADDRESS_INTRO}`
-  container.append(intro, renderRadioGroup('address-mode', ADDRESS_TITLE, groupRadios(row), (radio) => {
+  container.append(intro, renderRadioGroup('address-mode', addressTitle(row), groupRadios(row), (radio) => {
     if (!radio.checked) callbacks.onMode(row.code, radio.id === 'separate' ? 'separate' : 'main')
   }))
 
