@@ -57,5 +57,7 @@ export async function turnOnBundledExtension (control: BundledExtensionControl, 
     await control.setEnabled(extensionId, true)
     return true
   }
-  return (await control.restoreBundled(extensionId)).installed
+  const outcome = await control.restoreBundled(extensionId)
+  if (!outcome.installed) console.error(`[extensions] bundled: ${extensionId} was not installed again: ${outcome.reason}`)
+  return outcome.installed
 }

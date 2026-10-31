@@ -80,6 +80,12 @@ describe('the integrations domain: the row of uBlock Origin', () => {
     expect(calls.turnOnBundled).not.toHaveBeenCalled()
   })
 
+  it('leaves the private-window switch to the extension, so the row refuses to set it', async () => {
+    const calls = equipped()
+    expect(await ask(open(), calls)({ type: 'setPrivateWindows', id: UBLOCK_ID, allowed: true })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask(open(), calls)({ type: 'setPrivateWindows', id: UBLOCK_ID, allowed: false })).toEqual({ ok: false, reason: 'wrong-state' })
+  })
+
   it('is never removed: the row is a built-in, so the extension is removed on the extensions page and the row stays', async () => {
     const calls = equipped()
     const service = open()

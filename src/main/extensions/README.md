@@ -85,6 +85,7 @@ words `extensions-view.ts` reuses for the page),
 [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts)'s `addExtension`, `remove` and `setState` and
 [`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
 (`extension-entries.ts` keeps the row of each installed extension through them),
+[`../integrations/builtins/extensions.ts`](../integrations/builtins/extensions.ts)'s `builtInRowOf` and `isBuiltInExtension` (`extension-entries.ts` and `extensions-summary.ts` find the extension the build ships through them),
 [`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
 [`../../broker/policy/extension-host-patterns.ts`](../../broker/policy/extension-host-patterns.ts)
 (durable: the Chrome match-pattern matcher `extension-host-access.ts` uses for chrome.cookies'

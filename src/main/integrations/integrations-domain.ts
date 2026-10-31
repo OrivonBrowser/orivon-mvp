@@ -299,7 +299,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'setPrivateWindows': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
           // An extension runs in a private window by the browser's own switch for it, not by this row.
-          if (extensionIdOf(service.entries().find((row) => row.id === request.id)) !== undefined) return reply('wrong-state')
+          const target = service.entries().find((row) => row.id === request.id)
+          if ((builtInExtensionIdOf(target) ?? extensionIdOf(target)) !== undefined) return reply('wrong-state')
           const result = service.setPrivateWindows(request.id, request.allowed)
           return result.ok ? { ok: true } : reply(result.reason)
         }

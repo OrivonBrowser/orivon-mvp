@@ -166,6 +166,12 @@ describe('Allow in private windows', () => {
     expect(installedAnswer.words).toBe('It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window. A private window that is already open is not changed.')
   })
 
+  it('leaves the switch of a built-in extension to the extension, as for an installed one', () => {
+    const answer = detailOf(seeded(builtIn('ublock', 'extension', 'extension')), 'builtin:ublock').privateWindows
+    expect(answer.settable).toBe(false)
+    expect(answer.words).toBe('Whether an extension runs in a private window is set on the extensions page, in its details.')
+  })
+
   it('says what an Account keeps there, for the built-in and for one a site offered', () => {
     const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'))
     const own = detailOf(all, 'builtin:wallet').privateWindows

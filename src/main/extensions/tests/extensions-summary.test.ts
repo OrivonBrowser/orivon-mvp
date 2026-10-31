@@ -56,6 +56,11 @@ describe('the access chip', () => {
     expect(accessChip(factsOf(['<all_urls>']), { mode: 'click', sites: [] })).toEqual({ label: 'No sites', tone: 'green' })
   })
 
+  it('counts what the extension reaches inside the person\'s list, not the list', () => {
+    expect(accessChip(factsOf(['https://a.example/*']), sitesOf('a.example', 'b.example'))).toEqual({ label: '1 site', tone: 'amber' })
+    expect(accessChip(factsOf([]), sitesOf('a.example'))).toEqual({ label: 'No sites', tone: 'green' })
+  })
+
   it('does not guess when the manifest could not be read', () => {
     expect(accessChip(factsOf(undefined), ALL)).toEqual({ label: 'Unknown', tone: 'plain' })
   })

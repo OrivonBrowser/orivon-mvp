@@ -156,7 +156,7 @@ const PAYMENT_WORDS = 'Payments are not available in a private window.'
 /** What the switch 'Allow in private windows' says it does for this integration. */
 export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
-  if (entry.type === 'extension' && !entry.builtIn) return EXTENSION_WORDS
+  if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
   if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
@@ -310,7 +310,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     uses: usesOf(first, all, grant, facts.titleOf),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
-    privateWindows: { settable: first.type !== 'payment' && !(first.type === 'extension' && !first.builtIn), allowed: allowedInPrivateWindows(first), words: privateWindowsWords(first) },
+    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: privateWindowsWords(first) },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn
   }

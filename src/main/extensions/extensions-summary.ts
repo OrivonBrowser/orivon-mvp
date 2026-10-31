@@ -12,7 +12,7 @@ import type { ExtensionPrefs } from './extension-prefs.js'
 import { buildExtensionRow } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
 import type { InstalledExtension } from './registry.js'
-import { siteLimitOf } from './site-access-patterns.js'
+import { limitPatterns, siteLimitOf } from './site-access-patterns.js'
 
 /** `plain` carries no verdict; the others are the colours of a low, medium and high risk. */
 export type ChipTone = 'plain' | 'green' | 'amber' | 'red'
@@ -56,11 +56,13 @@ export function accessChip (facts: ExtensionFacts, siteAccess: ExtensionPrefs['s
   if (facts.manifestFacts === undefined) return plain('Unknown')
   const limit = siteLimitOf(siteAccess)
   if (limit !== undefined && limit.length === 0) return { label: 'No sites', tone: 'green' }
-  const reach = limit === undefined ? hostReach(facts.manifestFacts) : 'listed-sites'
+  const declared = facts.manifestFacts.hostPatterns
+  const patterns = limit === undefined ? declared : limitPatterns(declared, limit)
+  const reach = hostReach({ ...facts.manifestFacts, hostPatterns: patterns })
   if (reach === 'none') return { label: 'No sites', tone: 'green' }
   const tone = TONE_OF_LEVEL[riskLevelOf(integrationGrantRisk('extension', reach))]
   if (reach === 'all-sites') return { label: 'All sites', tone }
-  const count = limit?.length ?? new Set(facts.manifestFacts.hostPatterns.map(friendlyHost)).size
+  const count = new Set(patterns.map(friendlyHost)).size
   return { label: sitesWords(count), tone }
 }
 

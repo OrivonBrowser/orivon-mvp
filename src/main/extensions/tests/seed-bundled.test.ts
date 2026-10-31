@@ -107,6 +107,9 @@ describe('turnOnBundledExtension', () => {
   })
 
   it('answers false when the extension could not be installed again', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await turnOnBundledExtension(control([], false).control, 'x')).toBe(false)
+    expect(error).toHaveBeenCalledWith('[extensions] bundled: x was not installed again: no')
+    error.mockRestore()
   })
 })
