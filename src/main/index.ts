@@ -11,6 +11,7 @@ import { runShellInstallers } from './shell/shell-installers.js'
 import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
+import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './ipc/newtab-ipc.js'
 import { applyThemeSetting } from './settings/settings-appliers.js'
@@ -197,7 +198,7 @@ export function boot (runtime: Runtime): void {
     if (runtime.extensionsFrom !== undefined) {
       await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     }
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx)
     report(afterReadyFailures)
 
@@ -279,6 +280,8 @@ export function boot (runtime: Runtime): void {
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // The extensions installed before this start have their rows in the registry from here.
+    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
     // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
     ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.

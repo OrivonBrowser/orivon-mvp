@@ -22,11 +22,11 @@ const FIRST_TAB_WAIT_MS = 3000
  * A private window shows the copy of a dashboard that was allowed there, which was granted the integration list before it was
  * active: the copy holds that grant in memory and never asks again. Nothing of it is written.
  */
-function seedPrivateGrants (ctx: SubsystemContext, rows: readonly IntegrationEntry[]): void {
+export function seedPrivateGrants (ctx: SubsystemContext, rows: readonly IntegrationEntry[]): void {
   const broker = ctx.broker
   if (broker === undefined) return
   for (const row of rows) {
-    if (row.type !== 'dashboard' || row.builtIn || row.state !== 'on' || row.origin === undefined || !allowedInPrivateWindows(row)) continue
+    if (row.type !== 'dashboard' || row.builtIn || row.widget !== undefined || row.state !== 'on' || row.origin === undefined || !allowedInPrivateWindows(row)) continue
     const plan = broker.use.plan(row.origin, [INTEGRATION_LIST_CODE])
     if (!plan.codes.some((each) => each.code === INTEGRATION_LIST_CODE && each.known)) continue
     broker.use.grant(row.origin, plan, { decision: 'this-time', groups: [{ code: INTEGRATION_LIST_CODE, groups: ['read'] }] })

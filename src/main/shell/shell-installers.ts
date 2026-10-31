@@ -13,6 +13,7 @@ import { installConfirmations } from './confirm-sheet/install-confirmations.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
 import { installDisplayCapture } from '../display-capture/install-display-capture.js'
 import { installDisplayUi } from '../display-capture/install-display-ui.js'
+import { installWidgets } from '../dashboard/install-widgets.js'
 import { installFocus } from '../focus/install-focus.js'
 import { installIntegrationHostSealSeam } from '../integration-host/install-seal-seam.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
@@ -80,7 +81,8 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installTabTunnel,
   installTabVisibility,
   installTelemetrySites,
-  installUpdateNotice
+  installUpdateNotice,
+  installWidgets
 ]
 
 /** An installer that throws is logged and skipped: one feature failing to wire must not stop the others or the first window. */

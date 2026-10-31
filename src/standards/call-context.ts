@@ -11,6 +11,12 @@ export const MAX_CALL_DEPTH = 4
 /** What a nested call leaves its caller for the return trip, in milliseconds. */
 export const HOP_MARGIN_MS = 250
 
+/** The page that made a call, as the transport knows it: the tab's contents and whether the page is still on `origin`. Only the browser's own providers are handed it; a nested call has none. */
+export interface CallingPage {
+  readonly contents: () => unknown
+  readonly stillOn: (origin: string) => boolean
+}
+
 export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
@@ -21,6 +27,8 @@ export interface CallContext {
   readonly depth: number
   /** Milliseconds since the epoch at which the call must have answered. */
   readonly deadlineAt: number
+  /** Set on the first call of a chain a page made. */
+  readonly page?: CallingPage
 }
 
 export type NestedCall =

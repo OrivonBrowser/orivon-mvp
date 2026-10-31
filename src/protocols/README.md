@@ -10,7 +10,7 @@ content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](veri
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) and
 [`ipfs-node/`](ipfs-node/), the Swarm light node and the IPFS node that run in it; and [`nym-tunnel/`](nym-tunnel/), the
-process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server.
+process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
 
 Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains no protocol
 or integration may claim (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
@@ -18,7 +18,7 @@ or integration may claim (also read by [`src/integrations/reserved.ts`](../integ
 name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
 which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `learnNamespaces` takes the descriptor once, at launch.
 
-**Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
+**Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
 
 **What it depends on.** The top-level files (`route-pace.ts`, the wait every step of the load path derives from its route, among them) depend only on [`resolution/`](resolution/), on
 each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what a source reports it loaded, on

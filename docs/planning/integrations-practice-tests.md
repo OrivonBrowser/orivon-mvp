@@ -2354,6 +2354,45 @@ PT-S5-03-3  A private window never makes, shows or lists an account, whether it 
 
 ### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
 
+````
+PT-S5-04-1  The signer holds no network socket during a signature, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     While the built-in Account signs, the utility process named Orivon account signer holds no TCP, UDP or raw socket, only the channel to its parent and, on Linux, one netlink socket that talks to the kernel, and no program on the computer sees a connection made by that process
+  Why here:  The unit tests prove that nothing the process imports can open a connection, and an end-to-end test reads the process's file descriptors on Linux; only the operating system's own tools, on each system, show that Electron's utility process does not hold a network socket of its own (a DNS resolver, a crash reporter, a proxy lookup) that no import explains
+  Setup:     A test build of this branch (the test phrase set, the fake keyring on) started headless through scripts/run-headless.mjs, or an ordinary build of a profile that has made Main account on a computer with a working keyring. On Linux: ss and ls. On macOS: lsof. On Windows: TCPView or netstat -ano with the process id, and Process Explorer's handle list. A way to ask the Account to sign: in a test build, the __orivonDevWallet hook through a Playwright evaluate in the main process (its account has accountGetKey, accountOperate and accountCipher); in an ordinary build, any page that asks for an Ethereum signature once the sheet that confirms it exists
+  Steps:     1. Start the browser and list the processes named Orivon account signer. 2. Ask the Account for the public key at m/44'/60'/0'/0/0. 3. Find the process id of the process named Orivon account signer (its command line has --type=utility). 4. List its network sockets with the tool of the system, and its open descriptors or handles. 5. Ask the Account to sign a personal message of ten characters, and list the sockets once while the request is pending (a loop of requests keeps one pending) and once after it answered. 6. Quit the browser and list the processes again
+  Expected:  Step 1: no such process. Step 2: a 33-byte key that starts with 038318 for the Hardhat phrase. Step 4: no TCP, UDP or raw socket of that process, whether listening, connecting or established; the sockets are unix domain sockets (on Linux the channel to the browser among them, and one netlink socket to the kernel), or the named pipe or Mach port pair of the channel on the other systems, and no handle names a network device. Step 5: the same list, before and after. Step 6: no process is left
+  Failure:   A TCP or UDP socket of the process, even a listening one on loopback or one in TIME_WAIT: something in its import graph or in Electron's utility process opens one, and the import-graph test no longer covers it. A process still there after Step 6: it was not locked and ended on quit, so its seeds outlive the browser
+  Evidence:  The output of the socket and handle tools for steps 4 and 5, with the process id and its command line
+  Status:    open
+````
+
+````
+PT-S5-04-2  After ten idle minutes the signer is gone, and the next signature starts it again without a question
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     Ten minutes after the last signature the process named Orivon account signer is no longer running; the next request starts a new one, reads the keystore through the keyring, and answers with the same key without a prompt of the browser's
+  Why here:  The unit tests drive the idle timer with a fake clock and a fake process; only a real ten minutes shows that the timer is cleared by a reply and not by a request, that a request pending near the deadline keeps the process, and that the real keyring opens the seal again without asking the person (a keyring that locks itself on idle may ask, which is its own prompt and is noted)
+  Setup:     The setup of the first practice test, with a working keyring and Main account made. A clock or the output of ps with start times
+  Steps:     1. Ask the Account for the public key at m/44'/60'/0'/0/0 and note the key and the signer's process id. 2. Wait nine minutes and ask again; note the process id. 3. Wait ten minutes and one second after that last reply, and list the processes. 4. Ask for the same key. 5. Ask for the key every five minutes for twenty-five minutes. 6. Lock the keyring from its own settings and ask once more
+  Expected:  Step 2: the same process id, so the idle time counts from the last reply. Step 3: no process. Step 4: the same key, a new process id, a delay of tens of milliseconds, and no question or window of the browser. Step 5: one process id throughout. Step 6: the keyring's own unlock prompt may appear, and a refusal is an answer of unavailable and not a crash; nothing is written to the keystore
+  Failure:   The process still there at Step 3: the timer is restarted by something other than a reply, or a request counted as activity after it ended. A question of the browser at Step 4: the lock was taken for a missing account. A different key at Step 4: the keystore was read as another account
+  Evidence:  The process lists with their start times, the keys, and the elapsed time of Step 4
+  Status:    open
+````
+
+````
+PT-S5-04-3  A private window opened from a profile signs with the opening profile's key, on a real keyring, on each system
+  Added:     2026-10-31, S5-04, branch wip/int-S5-04
+  Check:     With Allow in private windows turned on for the built-in Account, a private window opened from a profile that has made Main account lists that account as ready and answers the public key of the opening profile; with the switch off it lists none
+  Why here:  Every unit and end-to-end test uses a fake keyring or a keyring that does not rotate. Whether the operating system's keyring opens, in a process with a fresh data folder, a seal made by another process is the operating system's own behaviour: on Windows the key that wraps safeStorage's secret lives in the data folder's Local State file, which a private window does not have, so every account may read as locked there; on Linux the backend is chosen by a switch the private window must be told
+  Setup:     An ordinary build of this branch on Windows, on macOS and on Linux with a working keyring (a Linux desktop started with and without --password-store), a profile with Main account made, and Allow in private windows turned on for the built-in Account in a normal window
+  Steps:     1. Open a private window from the profile's menu. 2. Open the wallet list in the private window (the Available networks popup or the Health view) and note the state of Main account. 3. Ask the Account for the public key at m/44'/60'/0'/0/0 from the private window, with the __orivonDevWallet hook of a test build or a page that asks for one. 4. Compare it with the key the profile's own window gets. 5. Turn the switch off and open another private window
+  Expected:  Step 2: Main account is ready on every system. Step 3 and 4: the same 33-byte key. Step 5: no account is listed. The profile's keystore file is unchanged and the private window's folder holds no wallet folder
+  Failure:   Main account reads locked in the private window on Windows or macOS: the keyring cannot open the opener's seal from a fresh data folder. The fix needs the opener's keyring block copied into the private folder, which is key material, so it waits for the owner's decision; do not copy it on your own. A locked account on Linux with a non-default backend: the switch was not passed on
+  Evidence:  A screenshot of the list and the key, on each system, and the command line of the private window
+  Status:    open
+````
+
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
 ````
@@ -2677,13 +2716,30 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
   Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
   Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
   Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
-  Expected:  Step 1 lists "Read the Ethereum blockchain: balances, transactions and contract data" under what the extension uses from Orivon, in words a person understands, and no code name. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
+  Expected:  Step 1 lists a row "Uses from your browser" for the Ethereum network (read), with the code and who answers it under its words and a risk chip beside them, in words a person understands. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
   Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
   Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
   Status:    open
 ````
 
 ### S7-02 Extension install as an integration: four risk colours, double press for all sites
+
+````
+PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
+  Added:     2026-10-30, S7-02, branch wip/int-S7-02
+  Check:     Installing uBO Lite from the Chrome Web Store asks one question whose first row reads "Read and change all your data on all websites" in a red "High" chip, whose Web3 Score line reads "Web3 Score: not judged", and whose "Add extension" button needs two presses; the extension then has a row among the integrations.
+  Why here:  The e2e specs install fixture extensions through the store test hook and the vendored store page's install call; whether the real Web Store listing of a real extension reaches the same question, with a title that names the extension as the store does and a manifest read from the real download, needs the real store and the network.
+  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only, and uBlock Origin switched off or removed first so its built-in row does not stand in for the new one.
+  Steps:     1. Open the Chrome Web Store listing of uBO Lite and press the store's own add button.
+             2. Read the question that opens in the tab: its title, its first row and the chip beside it, the Web3 Score line under the message, and the line above the buttons.
+             3. Press Add extension once and read the button.
+             4. Press Cancel and look for the extension on the extensions page.
+             5. Press the store's add button again, press Add extension twice, and open the integrations page.
+  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and has a row among the integrations, switched on, that follows its switch on the extensions page.
+  Failure:   A title that shows a "__MSG_" reference means the store's localized name was not used. An amber chip, or an Add extension that installs on the first press, means the row did not take its risk from the one table. A different question from the one a local file or folder asks means the store path builds its own words.
+  Evidence:  A screenshot of the question before the first press and one after it, the extensions page after step 4, and the integrations page after step 5.
+  Status:    open
+````
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
 
@@ -3459,6 +3515,20 @@ PT-S10-01-1  An integration dashboard survives session restore, on Windows and m
   Status:    open
 ````
 
+### S10-02 Widgets: pages of other Web3sites placed by the dashboard
+
+````
+PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
+  Added:     2026-10-30, S10-02, branch wip/int-S10-02
+  Check:     A widget placed inside a long page moves with the page while it scrolls by wheel, trackpad and scrollbar drag, stays cut at the top and bottom of the page's area, never draws over the address bar or the tab strip, and stays below the question panel when one opens
+  Why here:  The end-to-end spec scrolls with a script under a virtual display and reads the views' bounds; it cannot see a trailing or flickering widget, how the compositor orders a view that sits over a page that is repainting, or how a smooth scroll of a trackpad looks, and these differ by system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by two loopback servers (the spec test/integrations/e2e-widget-host.test.ts shows how), the widget site's two widgets added with the test build's widget hook, and the page long.html opened from the second server after its WIDGETS_0_1 question was answered with Allow on this site
+  Steps:     1. Wait for a box with a border and the title Weather inside it, 300 by 200 below the heading. 2. Scroll the page slowly with the wheel by a little more than 400 pixels, then quickly to the bottom, then back to the top. 3. Do the same with the scrollbar dragged and, on a computer with a trackpad, with a two-finger scroll. 4. With the box half scrolled out under the top edge, open the site info popover from the key button. 5. Resize the window narrower than the box's right edge
+  Expected:  The widget sits in the box at step 1. At steps 2 and 3 it follows the box, a frame behind at most, with no flicker; half of it shows at the top edge and none of it shows once the box has gone, and it is back in the box at the top. At step 4 the popover is drawn over the widget. At step 5 the widget is cut at the right edge of the page and never outside it
+  Failure:   A widget that stays where it was while the page scrolls: the page's scroll report did not reach the browser, or the host's check did not run. A widget drawn over the address bar: the cut was taken from the wrong area. A popover drawn under the widget: the widget was put above it
+  Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
+  Status:    open
+````
 ### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````
@@ -3785,5 +3855,19 @@ PT-FX-56-1  A real installed app whose forked program asks for a standard shows 
   Expected:  Steps 2 and 3: nothing is drawn over the second tab and what is typed lands in its text box. Step 4: the question is in the app's tab, names the app, and Allow gives the program its handle. Step 5: the question goes with the tab and the program's ask fails as closed
   Failure:   A question over the second tab, or typing that stopped landing in the text box: the question was drawn in the tab in front. A question in the app's tab that stays after the tab shows another page: it was watching the hidden page
   Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
+  Status:    open
+````
+### FX-57 Whether the shared library copy is held cannot be timed, and a fetch costs no uncached hash
+
+````
+PT-FX-57-1  A burst of fetches of a declared library module takes the same time whether the shared copy is held or not, on Windows and macOS
+  Added:     2026-10-30, FX-57, branch wip/int-FX-57
+  Check:     On the first load of a pinned Web3site that declares a library, a burst of concurrent fetches of the module takes the same time, to within the noise of the machine, whether the computer already holds the shared copy or not, and a page that loops on the fetch does not slow the browser's other pages
+  Why here:  The unit tests prove that no request waits on the shared copy and that it is hashed once; whether the background hash and the copy into the store leave the response time of the same burst unchanged depends on a real disk, a virus scanner and a cold cache, which differ between Windows and macOS and cannot be reproduced in a test run on one machine
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. The two sites of test/apps/integrations (library-a and library-b) served from a gateway the build reaches, each pinned once by visiting it and answering Grant all, then closed. A scratch page of the tester's own that, once it is open in a tab of the site, runs 200 concurrent fetches of the module's path and logs the total time and the median time of one
+  Steps:     1. With the profile's libraries folder absent, open library-a from its pin and run the burst, three times with a restart of the browser and the libraries folder emptied between them. 2. Open library-b from its pin once so the copy is held, close it, restart without emptying the folder, open library-a and run the burst, three times with a restart between. 3. In a second tab, load a large page while the burst of step 2 runs, and note how long it takes. 4. Compare the series
+  Expected:  The total and median times of the two series differ by less than the spread within one series; the page of step 3 loads in about the time it takes with no burst running; the folder holds one .wasm file after each series
+  Failure:   A series consistently slower or faster when the copy is held: the load path still does different work for the first requests and a page could tell. A second tab that stalls for the length of the burst: requests are still hashing the shared copy in the main process
+  Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
   Status:    open
 ````

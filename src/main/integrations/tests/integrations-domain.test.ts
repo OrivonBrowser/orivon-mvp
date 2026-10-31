@@ -11,6 +11,7 @@ import type { ModuleFacts, PageList } from '../page-rows.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { loadOrderOf, loadingSource } from '../builtins/loading.js'
 import { chooseHandler } from '../link-scheme-rows.js'
+import { addExtension, addWidget } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { builtIn, installed, nodeDeclaration, profile } from './support.js'
@@ -124,6 +125,21 @@ describe('the integrations domain: moving and switching', () => {
     const ask = domainOver(service)
     expect(await ask({ type: 'makeDefault', id: 'builtin:second', key: 'dashboard' })).toEqual({ ok: true })
     expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.name, row.state])).toEqual([['FIRST', 'idle'], ['SECOND', 'on']])
+  })
+
+  it('switches a widget on and off without asking which dashboard a new tab opens, and leaves the dashboard as it is', async () => {
+    const service = open()
+    service.seedBuiltIns([builtIn('home', 'dashboard', 'dashboard')])
+    const widget = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    expect(service.change((rows) => addWidget(rows, { origin: 'https://weather.eth', widget, installedAt: 3 })).ok).toBe(true)
+    const useDashboard = vi.fn(async () => ({ ok: true as const }))
+    const ask = domainOver(service, { useDashboard })
+    const ref = { id: 'https://weather.eth#widget:weather', key: 'widget:weather' }
+    expect(await ask({ type: 'setState', ...ref, state: 'off' })).toEqual({ ok: true })
+    expect(await ask({ type: 'setState', ...ref, state: 'on' })).toEqual({ ok: true })
+    expect(await ask({ type: 'makeDefault', ...ref })).toMatchObject({ ok: false })
+    expect(useDashboard).not.toHaveBeenCalled()
+    expect((await listOf(ask)).rows.filter((row) => row.type === 'dashboard').map((row) => [row.key, row.state])).toEqual([['dashboard', 'on'], ['widget:weather', 'on']])
   })
 })
 
@@ -501,5 +517,31 @@ describe('the integrations domain: the load order', () => {
     expect(await domainOver(privateWindow)({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 0 })).toEqual({ ok: true })
     expect(loadOrderOf(privateWindow.entries())[0]?.id).toBe('https')
     expect(loadOrderOf(normal.entries())).toEqual(DEFAULT_LOAD_ORDER)
+  })
+})
+
+describe('the integrations domain: the row of an installed extension', () => {
+  const ID = 'a'.repeat(32)
+  const ROW = { id: `chrome-extension://${ID}`, key: 'extension' }
+  const withExtension = () => {
+    const service = open()
+    expect(service.change((rows) => addExtension(rows, { id: ID, name: 'Notes', uses: [], installedAt: 1 })).ok).toBe(true)
+    return service
+  }
+
+  it('switches and removes the extension itself, leaving the row to follow it', async () => {
+    const setEnabled = vi.fn(async () => {})
+    const uninstall = vi.fn(async () => {})
+    const ask = domainOver(withExtension(), { extensions: { setEnabled, uninstall } })
+    expect(await ask({ type: 'setState', ...ROW, state: 'off' })).toEqual({ ok: true })
+    expect(setEnabled).toHaveBeenCalledWith(ID, false)
+    expect(await ask({ type: 'setState', ...ROW, state: 'ask' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await ask({ type: 'remove', id: ROW.id })).toEqual({ ok: true })
+    expect(uninstall).toHaveBeenCalledWith(ID)
+  })
+
+  it('does not set the private-windows switch of an extension row', async () => {
+    const ask = domainOver(withExtension(), { extensions: { setEnabled: async () => {}, uninstall: async () => {} } })
+    expect(await ask({ type: 'setPrivateWindows', id: ROW.id, allowed: true })).toEqual({ ok: false, reason: 'wrong-state' })
   })
 })

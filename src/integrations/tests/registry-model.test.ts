@@ -4,7 +4,7 @@ import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import {
   DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
-  findEntry, keysOf, providersFor, scopeOfKey
+  findEntry, groupOf, isWidgetKey, keysOf, providersFor, scopeOfKey, widgetKey
 } from '../registry-model.js'
 import type { GroupKind } from '../registry-model.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
@@ -148,5 +148,15 @@ describe('Allow in private windows', () => {
     expect(allowedInPrivateWindows({ ...builtInRow!, privateWindows: false })).toBe(false)
     const [installedRow] = seeded(installed(SAMPLES.account, 'account'))
     expect(allowedInPrivateWindows({ ...installedRow!, privateWindows: true })).toBe(true)
+  })
+})
+
+describe('a widget key of the dashboard type', () => {
+  it('groups additively, while every other key of the type and the type itself keep their group', () => {
+    expect(groupOf('dashboard', widgetKey('weather'))).toBe('additive')
+    expect(groupOf('dashboard', 'dashboard')).toBe('exclusive')
+    expect(groupOf('tunnel', widgetKey('weather'))).toBe('exclusive')
+    expect(isWidgetKey('widget:weather')).toBe(true)
+    expect(isWidgetKey('dashboard')).toBe(false)
   })
 })

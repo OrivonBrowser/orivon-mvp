@@ -16,6 +16,15 @@ describe('the integrations seam', () => {
     expect(registry.entries()).toBe(hook.entries())
   })
 
+  it('adds a widget as a row of the dashboard type that no dashboard choice takes for itself', () => {
+    const registry = service()
+    registry.seedBuiltIns([builtIn('home', 'dashboard', 'dashboard')])
+    const hook = devIntegrationsHook(registry)
+    expect(hook.addWidget('http://127.0.0.1:8080', { id: 'weather', name: 'Weather', entry: 'w.html' })).toBe(true)
+    expect(hook.addWidget('http://127.0.0.1:8080', { id: 'weather', name: 'Weather', entry: 'w.html' })).toBe(false)
+    expect(hook.entries().map((entry) => `${entry.id}:${entry.state}`)).toEqual(['builtin:home:on', 'http://127.0.0.1:8080#widget:weather:on'])
+  })
+
   it('turns no row off in a build that does not carry the seam, whatever was marked', () => {
     devIntegrationsHook(service()).turnOff({ 'builtin:ipfs-node': 'It sent addresses away.' })
     expect(devTurnedOffOf({ id: 'builtin:ipfs-node' })).toBeUndefined()
