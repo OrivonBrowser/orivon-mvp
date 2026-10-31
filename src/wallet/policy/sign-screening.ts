@@ -1,0 +1,124 @@
+// How loudly a signature is asked for, decided from what the payload itself says and from nothing else. The facts a person
+// reads come from the code's decoder; this reads the same bytes with the same readers, so the colour of the question and
+// the words under it describe one request. Pure: it takes bytes and the asking origin, and answers plain data.
+import type { BtcDecoderContext } from '../btc/btc-decoder.js'
+import { btcPayloadRiskWith } from '../btc/btc-decoder.js'
+import { hasPsbtMagic } from '../btc/psbt-inspect.js'
+import { readEthPayload } from '../eth/eth-decoder.js'
+import type { EthReading } from '../eth/eth-facts.js'
+import { parseSignIn } from '../eth/eth-siwe.js'
+import { nostrTonePayload } from '../nostr/nostr-decoder.js'
+import { BTC_BIP322, BTC_PSBT } from '../sign-payloads/btc.js'
+import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
+import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
+
+/** The four levels the consent surface shows (`src/main/consent/risk-scale.ts`), spelled again because this layer never imports `src/main`. */
+export type ScreeningRisk = 'low' | 'medium' | 'high' | 'severe'
+
+/** A contract or an address on an EVM chain, in the form an operation score is looked up under. */
+export interface OperationSubject {
+  readonly chainId: number
+  readonly address: string
+}
+
+export interface ScreeningInput {
+  readonly payloadType: string
+  readonly payload: Uint8Array
+  /** The origin of the caller as the router derived it. A sign-in message is compared with this and with nothing else a request says. */
+  readonly origin: string | undefined
+  /** What only the wallet knows about a Bitcoin payment: which outputs are its own and the network. */
+  readonly btc?: BtcDecoderContext
+}
+
+export interface Screening {
+  readonly risk: ScreeningRisk
+  /** Lines the sheet shows as warnings beside the decoder's own. */
+  readonly warnings: readonly string[]
+  /** The contract the request calls or the verifying contract of its typed data. */
+  readonly contract?: OperationSubject
+  /** The address that gains power over the person's assets through the request (a spender, an operator). */
+  readonly power?: OperationSubject
+}
+
+const UNREADABLE: Screening = { risk: 'severe', warnings: ['The browser cannot read this request'] }
+
+const POWER_KINDS: ReadonlySet<EthReading['kind']> = new Set(['approval', 'approval-for-all', 'permit'])
+
+/** How the kind of an Ethereum request is rated before the sign-in and the limit are looked at. */
+const ETH_RISK: Readonly<Record<EthReading['kind'], ScreeningRisk>> = {
+  transfer: 'high',
+  'token-transfer': 'high',
+  approval: 'high',
+  'approval-for-all': 'severe',
+  revoke: 'medium',
+  permit: 'high',
+  'contract-call': 'high',
+  'contract-creation': 'high',
+  message: 'medium',
+  'message-bytes': 'high',
+  'sign-in': 'medium',
+  'typed-data': 'high'
+}
+
+function subjectOf (reading: EthReading, address: string | undefined): OperationSubject | undefined {
+  return address === undefined || reading.chainId === undefined ? undefined : { chainId: reading.chainId, address }
+}
+
+/** The scheme and the `host[:port]` of an origin, or null when it is not one a site has. */
+function authorityOf (origin: string | undefined): { readonly scheme: string, readonly host: string } | null {
+  if (origin === undefined) return null
+  try {
+    const url = new URL(origin)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? { scheme: url.protocol.slice(0, -1), host: url.host } : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether the sign-in message in `body` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
+function signInIsForOrigin (body: Uint8Array, origin: string | undefined): boolean {
+  const authority = authorityOf(origin)
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+  } catch {
+    return false
+  }
+  const signIn = parseSignIn(text)
+  if (authority === null || signIn === null) return false
+  if (signIn.scheme !== null && signIn.scheme.toLowerCase() !== authority.scheme) return false
+  return signIn.domain.toLowerCase() === authority.host
+}
+
+function screenEth (input: ScreeningInput): Screening {
+  const body = isEthPayloadType(input.payloadType) ? ethBody(input.payloadType, input.payload) : null
+  const reading = body === null ? null : readEthPayload(input.payload)
+  if (reading === null) return UNREADABLE
+  const contract = subjectOf(reading, reading.contract)
+  const power = POWER_KINDS.has(reading.kind) ? subjectOf(reading, reading.spender) : undefined
+  const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
+  if (reading.kind === 'sign-in') {
+    return signInIsForOrigin(body ?? new Uint8Array(), input.origin)
+      ? { risk: 'medium', warnings: [], ...named }
+      : { risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'], ...named }
+  }
+  if (reading.unlimited === true) return { risk: 'severe', warnings: [], ...named }
+  return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
+}
+
+/** The risk of one signing request. A payload the browser cannot read is severe, and so is a payload type it has no table for. */
+export function screenPayload (input: ScreeningInput): Screening {
+  if (isEthPayloadType(input.payloadType)) return screenEth(input)
+  switch (input.payloadType) {
+    // A payload whose type and bytes disagree is the one the signer refuses, so it is not rated as the other.
+    case BTC_PSBT:
+    case BTC_BIP322:
+      return hasPsbtMagic(input.payload) === (input.payloadType === BTC_PSBT) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+    case NOSTR_EVENT: {
+      const tone = nostrTonePayload(input.payload)
+      return tone === null ? UNREADABLE : { risk: tone, warnings: [] }
+    }
+    default:
+      return UNREADABLE
+  }
+}

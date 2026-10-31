@@ -189,11 +189,16 @@ export function decodeBtc (payload: Uint8Array): string | null {
   return messageFacts(payload)
 }
 
-/** How risky the payload is on what the decoder reads from it; `severe` for anything it cannot make sense of. */
-export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
+/** How risky the payload is on what the decoder reads from it, with the wallet's own context; `severe` for anything it cannot make sense of. */
+export function btcPayloadRiskWith (payload: Uint8Array, context: BtcDecoderContext): BtcRisk {
   const tx = readPsbt(payload)
-  if (tx !== null) return analyse(tx, installed).risk
+  if (tx !== null) return analyse(tx, context).risk
   return messageFacts(payload) === null ? 'severe' : 'medium'
+}
+
+/** `btcPayloadRiskWith` with the context the wallet installed. */
+export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
+  return btcPayloadRiskWith(payload, installed)
 }
 
 /** A decoder bound to its own context, for a test or a second wallet. */
