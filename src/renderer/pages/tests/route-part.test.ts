@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OrivonInternal } from '../shared/bridge.js'
-import { nymStateOf, RoutePart } from '../settings/route-part.js'
+import { nymStateOf, RoutePart, tunnelRowWords } from '../settings/route-part.js'
+import type { TunnelRowView } from '../settings/route-part.js'
 import { proxyTestWords, resultOf } from '../shared/proxy-words.js'
 
 function part (reply: unknown | (() => Promise<unknown>)): { part: RoutePart, request: ReturnType<typeof vi.fn>, notify: ReturnType<typeof vi.fn> } {
@@ -59,7 +60,7 @@ describe('proxyTestWords', () => {
   it('says what was found, in words about the proxy', () => {
     expect(proxyTestWords({ ok: true, authentication: 'none' })).toBe('The tunnel answered.')
     // A proxy that takes a sign-in is ready: the words must not read as something the person has to do.
-    expect(proxyTestWords({ ok: true, authentication: 'password' })).toBe('The tunnel answered. Orivon signs in to it for you, with a different name for each app and site.')
+    expect(proxyTestWords({ ok: true, authentication: 'password' })).toBe('The tunnel answered. Orivon signs in to it for you, with a different name for each site.')
     for (const reason of ['no-proxy', 'unreachable', 'silent', 'not-socks5', 'refused'] as const) {
       expect(proxyTestWords({ ok: false, reason }).length, reason).toBeGreaterThan(10)
     }
@@ -87,5 +88,36 @@ describe('Nym in the tunnel part', () => {
     expect(route.handle('apps.changed', undefined)).toBe(false)
     expect(nymStateOf({ state: 'sleepy' })).toEqual({ state: 'off' })
     expect(nymStateOf(null)).toEqual({ state: 'off' })
+  })
+})
+
+describe('what Settings says of a site that chose the installed tunnel', () => {
+  const site = (patch: Partial<TunnelRowView> = {}): TunnelRowView => ({ origin: 'https://news.example', kind: 'site', entry: 'integration', state: 'idle', profile: 'integration', apart: true, apartIn: ['integration'], ...patch })
+
+  it('names the tunnel that is active and the profile the site lives in', () => {
+    expect(tunnelRowWords(site(), { name: 'Tor', origin: 'https://tor.example' })).toBe('Through Tor: this site\'s traffic goes through it. It lives in your installed tunnel profile.')
+  })
+
+  it('says the site goes through the built-in tunnel until the person chooses again, while none is active', () => {
+    expect(tunnelRowWords(site(), null, 'nym')).toBe('It chose the tunnel you installed, which is not there, so this site\'s traffic goes through Nym until you choose again. It lives in your installed tunnel profile.')
+    expect(tunnelRowWords(site({ kind: 'app', profile: undefined, apartIn: [] }), null, 'socks5')).toContain('goes through your proxy until you choose again')
+  })
+
+  it('learns the tunnel and the move from the status main sends, and forgets them when main stops sending them', async () => {
+    const { part: route } = part({ rows: [], nym: { state: 'off' }, thirdParty: { name: 'Tor', origin: 'https://tor.example' }, removed: { name: 'Tor', builtIn: 'nym' } })
+    await route.load()
+    expect(route.thirdParty).toEqual({ name: 'Tor', origin: 'https://tor.example' })
+    expect(route.removed).toEqual({ name: 'Tor', builtIn: 'nym' })
+    const gone = part({ rows: [], nym: { state: 'off' } })
+    gone.part.thirdParty = { name: 'Tor', origin: 'https://tor.example' }
+    await gone.part.load()
+    expect(gone.part.thirdParty).toBeNull()
+  })
+
+  it('drops the question about a tunnel when the tunnel is gone', async () => {
+    const { part: route } = part({ rows: [], nym: { state: 'off' } })
+    route.askThirdParty()
+    await route.load()
+    expect(route.confirming).toBe(false)
   })
 })

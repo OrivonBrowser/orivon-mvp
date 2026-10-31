@@ -3,7 +3,7 @@
 
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
-import type { DataGatherer, DdocReport, MountedSite, Refusal } from '../resolution/providers.js'
+import type { DataGatherer, DdocReport, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
 import { BlockSource } from './blockstore.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
 import type { ResolveTxt } from './dnslink.js'
@@ -18,7 +18,9 @@ import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
 import { followPointer } from './pointers.js'
+import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
+import { holdingBlock, probeRoot } from './root-probe.js'
 import { openPath } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
@@ -31,7 +33,7 @@ export interface IpfsGathererOptions {
   readonly ipnsSequences: SequenceStore
   readonly limits?: Partial<IpfsLimits>
   /**
-   * `gateways` is the one node Orivon runs on this computer, not public gateways: its mounts say so, a bad answer
+   * `gateways` is the one node Orivon runs on this computer, not public gateways: a bad answer
    * costs it a pause rather than the session, a 5xx is its answer that it found nothing, its one endpoint takes the
    * concurrency three gateways would, and its waits are sized for the lookups it makes itself.
    */
@@ -48,6 +50,16 @@ export interface IpfsGathererOptions {
 
 /** What the one endpoint of a local node takes at once: what three gateways would, since each block it lacks is a lookup of its own. */
 export const LOCAL_NODE_CONCURRENCY = 12
+/**
+ * What one partition's block fetches hold of the node's slots at once: a third, so a site whose lookups hang (a block nobody
+ * serves is asked for up to `LOCAL_NODE_BLOCK_TIMEOUT_MS`) leaves the other two thirds to the rest, and three partitions
+ * must each hang to fill them. A share is a fixed bound, not a loan: a slot lent while nobody else asked is held by a hung
+ * lookup when someone does, and nothing takes it back. A partition reading alone is held to it too.
+ */
+export const LOCAL_NODE_PARTITION_CONCURRENCY = Math.max(1, Math.floor(LOCAL_NODE_CONCURRENCY / 3))
+
+/** The one partition every fetch that carries none shares, so requests with no site named hold a third of the node's slots together; it matches no partition a site can have. */
+const UNKEPT = 'unkept'
 /** How long a local node that sent a bad block is not asked again. */
 export const LOCAL_NODE_QUARANTINE_MS = 30_000
 /**
@@ -83,8 +95,8 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
 
 export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer {
   const local = options.localNode === true
-  const limits: IpfsLimits = { ...DEFAULT_LIMITS, ...(local && { perGatewayConcurrency: LOCAL_NODE_CONCURRENCY, blockTimeoutMs: LOCAL_NODE_BLOCK_TIMEOUT_MS, recordTimeoutMs: LOCAL_NODE_RECORD_TIMEOUT_MS, blockRetry: LOCAL_NODE_BLOCK_RETRY }), ...options.limits }
-  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(options.route !== undefined && { route: options.route }) })
+  const limits: IpfsLimits = { ...DEFAULT_LIMITS, ...(local && { perGatewayConcurrency: LOCAL_NODE_CONCURRENCY, perPartitionConcurrency: LOCAL_NODE_PARTITION_CONCURRENCY, blockTimeoutMs: LOCAL_NODE_BLOCK_TIMEOUT_MS, recordTimeoutMs: LOCAL_NODE_RECORD_TIMEOUT_MS, blockRetry: LOCAL_NODE_BLOCK_RETRY }), ...options.limits }
+  const pool = new GatewayPool(options.gateways, limits.perGatewayConcurrency, Date.now, { ...(local && { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true }), ...(limits.perPartitionConcurrency !== undefined && { partitionShare: limits.perPartitionConcurrency }), ...(options.route !== undefined && { route: options.route }) })
   const cache = new BlockCache()
   const nodeOrigins = new Set(options.gateways.map((gateway) => new URL(gateway).origin))
 
@@ -110,9 +122,9 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
   return {
     id: 'ipfs',
     supports: (records) => loadable(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)
-      const source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY) : new BlockSource(fetch, pool, limits, cache, partition)
+      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT) : new BlockSource(fetch, pool, limits, cache, partition)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []
@@ -123,7 +135,12 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       } catch (error) {
         throw new ResolutionError('unsupported', (error as Error).message)
       }
-      const pointers: PointerStep[] = [{ step: 'contenthash', name, pointer: record.pointer, provenance: record.provenance }, ...steps]
+      // With another row or value to fall back on, content is taken only once its root is served: the walk moves on only from a mount that fails.
+      if (hints?.fallback === true) {
+        const held = await probeRoot(source, root, record.pointer.kind === 'dnslink' ? record.pointer.target : undefined, signal, onRefusal)
+        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT)
+      }
+      const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
@@ -134,8 +151,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
 
       return {
         gatherer: 'ipfs',
-        servedFrom: { kind: local ? 'node' : 'gateways' },
-        root: { kind: 'ipfs', cid: root.toString() },
+        root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
         async open (path, range, openSignal = signal) {
           let file

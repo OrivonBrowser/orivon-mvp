@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { SubsystemContext } from '../../registry.js'
 
@@ -23,6 +23,10 @@ function fakeWebContents (): FakeView['webContents'] {
   emitter['setWindowOpenHandler'] = vi.fn()
   emitter['ipc'] = { on: vi.fn() }
   emitter['close'] = vi.fn()
+  // What wireView calls on a real page: without them each call logs an error, and a log written as the worker closes ends the run with a teardown error.
+  emitter['setAudioMuted'] = vi.fn()
+  emitter['isCurrentlyAudible'] = vi.fn(() => false)
+  emitter.on('-run-dialog', () => {})
   return emitter
 }
 
@@ -51,7 +55,18 @@ function newManager (dashboardUrl = DASHBOARD_URL): InstanceType<typeof TabManag
   return new TabManager(contentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), dashboardUrl, {} as SubsystemContext)
 }
 
-beforeEach(() => { createdViews.length = 0 })
+let logged: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  createdViews.length = 0
+  logged = vi.spyOn(console, 'error')
+})
+
+afterEach(() => {
+  // A tab that logs here is wired against a stand-in missing something a page has; the log would also reach the run after the test is over.
+  expect(logged.mock.calls).toEqual([])
+  logged.mockRestore()
+})
 
 describe('a dashboard tab that navigates to a page of its own opaque origin', () => {
   it('stops being the dashboard on about:blank and on a data: page, and resets the view colour', () => {

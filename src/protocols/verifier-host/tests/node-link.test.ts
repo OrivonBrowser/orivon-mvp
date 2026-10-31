@@ -242,3 +242,21 @@ describe('the links to several nodes', () => {
     expect(() => { links.notice({ type: 'node', node: 'other-node', state: 'ready' }) }).not.toThrow()
   })
 })
+
+describe('a write to the node', () => {
+  it('keeps the node awake as a read does, and is never repeated when it fails', async () => {
+    const { link, posted, clock } = harness()
+    const sent: string[] = []
+    const write = link.writing(async (url) => {
+      sent.push(url)
+      if (sent.length === 1) throw new Error('connection reset')
+      return new Response('ok')
+    })
+    await expect(write('http://127.0.0.1:1/orivon/add', { method: 'POST' })).rejects.toThrow('connection reset')
+    expect(sent).toEqual(['http://127.0.0.1:1/orivon/add'])
+    expect(posted).toEqual([{ type: 'node-wanted', node: 'swarm-node' }])
+    clock.now += 6_000
+    expect(await (await write('http://127.0.0.1:1/orivon/pins')).text()).toBe('ok')
+    expect(posted).toHaveLength(2)
+  })
+})

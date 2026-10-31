@@ -6,6 +6,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { LOAD_ORDER_PLACE } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { shoot } from '../support/auth-support.js'
 import type { Page } from 'playwright'
@@ -63,7 +64,7 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
 
       await clickAddressBarRetrying(chrome, `ipfs://${rootOne}`)
       const refused = await shown(rootOne)
-      check(`the page offers the gateways, says nothing was sent to them, and points to Settings (${refused.slice(0, 160).replaceAll('\n', ' | ')})`, /Nothing has been sent to any gateway/.test(refused) && /Settings under Web3/.test(refused))
+      check(`the page offers the gateways, says nothing was sent to them, and points to Integrations, under Loading (${refused.slice(0, 160).replaceAll('\n', ' | ')})`, /Nothing has been sent to any gateway/.test(refused) && refused.includes('set the "IPFS Public gateways" row to On in Integrations, under Loading') && refused.includes(LOAD_ORDER_PLACE.words))
       check(`no gateway was asked before the press (${JSON.stringify(publicGateway.requests)})`, publicGateway.requests.length === 0)
       expect(publicGateway.requests).toEqual([])
 

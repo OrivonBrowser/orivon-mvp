@@ -1,0 +1,111 @@
+// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec and the sheet's own bounds. The
+// sheet that carries a panel has a fixed height and fixed bands (the asker and facts at the top, the buttons at the foot), so the
+// panel's rectangle never depends on what the page measured or on text a payload wrote. What the page reports of its body is only
+// narrowed by this, never widened. Pure, no Electron.
+import type { ConfirmSpec } from './confirm-spec.js'
+import type { PanelBox } from './panel-seam.js'
+
+/** The sheet's width and its fixed height while a panel is drawn, in CSS pixels. */
+export const PANEL_SHEET_WIDTH = 800
+export const PANEL_SHEET_HEIGHT = 600
+/** The sheet's side padding, the row of small caps over the panel, and the foot that holds the buttons. */
+export const SIDE_PX = 18
+export const LABEL_PX = 30
+export const FOOT_PX = 84
+/** The least height the panel keeps; the band above it scrolls when the facts are longer than the room. */
+export const MIN_BODY_PX = 140
+/** The least the panel may be on a side; the same floor `validPanelRect` has. */
+export const MIN_SIDE_PX = 64
+/** The room the overlay host keeps between a centred sheet and the edges of the tab area (overlay-bounds.ts). */
+const AREA_EDGE_PX = 8
+/** The gap kept between the panel and everything the shell draws, taken after the rectangle is rounded inwards. */
+export const GAP_PX = 3
+
+/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel. */
+export interface PanelBands {
+  readonly top: number
+  readonly label: number
+  readonly foot: number
+  readonly height: number
+}
+
+/** The tallest the band of the asker and the facts may be. */
+export const MAX_TOP_PX = PANEL_SHEET_HEIGHT - LABEL_PX - FOOT_PX - MIN_BODY_PX
+
+// Heights and widths of one line of each part, measured on the sheet's own styles. A line count is the number of characters over how
+// many fit a line, rounded up and never fewer than one; the estimate leans high, since the band scrolls when it is short.
+const HEAD_PAD = 26
+const ORIGIN_LINE = 21
+const ORIGIN_CHARS = 40
+const ASKS_LINE = 19
+const ASKS_CHARS = 70
+const ONBEHALF_LINE = 18
+const FACTS_PAD = 24
+const HEADLINE_LINE = 22
+const HEADLINE_CHARS = 50
+const BLOCK_GAP = 10
+const CHIP_ROW = 26
+const CHIPS_PER_ROW = 3
+const ROW_LINE = 18
+const ROW_GAP = 4
+const ROW_CHARS = 55
+const PAYLOAD_CHARS = 52
+const PAYLOAD_CHROME = 36
+
+const linesOf = (text: string, perLine: number): number => Math.max(1, Math.ceil([...text].length / perLine))
+
+const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
+  rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
+
+/** How tall the asker and the facts are, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
+export function topBand (spec: ConfirmSpec): number {
+  const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
+  const head = HEAD_PAD + linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
+    (spec.onBehalfOf === undefined ? 0 : linesOf(`for ${spec.onBehalfOf}`, ASKS_CHARS) * ONBEHALF_LINE)
+  const { headline, rows, chips } = spec.facts
+  const shell = rows.filter((row) => row.payload !== true)
+  const payload = rows.filter((row) => row.payload === true)
+  const facts = FACTS_PAD + linesOf(headline, HEADLINE_CHARS) * HEADLINE_LINE +
+    (chips.length === 0 ? 0 : BLOCK_GAP + Math.ceil(chips.length / CHIPS_PER_ROW) * CHIP_ROW) +
+    (shell.length === 0 ? 0 : BLOCK_GAP + rowsHeight(shell, ROW_CHARS)) +
+    (payload.length === 0 ? 0 : BLOCK_GAP + PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS))
+  return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts)
+}
+
+/** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its full height and the room the overlay host keeps to the area's edges. */
+export function roomForPanelSheet (content: number, chrome: number): boolean {
+  return content - chrome - 2 * AREA_EDGE_PX >= PANEL_SHEET_HEIGHT
+}
+
+export function bandsOf (spec: ConfirmSpec): PanelBands {
+  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
+}
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+const isBox = (value: unknown): value is PanelBox => {
+  if (typeof value !== 'object' || value === null) return false
+  const { x, y, width, height } = value as Record<string, unknown>
+  return finite(x) && finite(y) && finite(width) && finite(height) && x >= 0 && y >= 0 && width >= 0 && height >= 0
+}
+
+/**
+ * The rectangle, in the window's content pixels, that the panel may take: what the sheet's page reported for its body (CSS pixels, from
+ * the sheet's own origin) times the sheet's zoom factor, rounded inwards with a gap, and narrowed to the room between the bands main
+ * computed. Null when nothing was reported, when the sheet is not at its full height (its page has not grown yet, or the window has no
+ * room), or when what is left is too small to be a page. `sheet` is the sheet view's bounds as main reads them.
+ */
+export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBands, zoom: number): PanelBox | null {
+  if (!isBox(reported) || !isBox(sheet)) return null
+  const scale = finite(zoom) && zoom > 0 ? zoom : 1
+  if (Math.round(sheet.height) !== Math.round(bands.height * scale)) return null
+  const side = Math.ceil(SIDE_PX * scale)
+  const left = Math.max(sheet.x + side, sheet.x + Math.ceil(reported.x * scale) + GAP_PX)
+  const top = Math.max(sheet.y + Math.ceil((bands.top + bands.label) * scale), sheet.y + Math.ceil(reported.y * scale) + GAP_PX)
+  const right = Math.min(sheet.x + sheet.width - side, sheet.x + Math.floor((reported.x + reported.width) * scale) - GAP_PX, left + Math.floor(PANEL_SHEET_WIDTH * scale))
+  const bottom = Math.min(sheet.y + sheet.height - Math.ceil(bands.foot * scale), sheet.y + Math.floor((reported.y + reported.height) * scale) - GAP_PX)
+  const width = right - left
+  const height = bottom - top
+  if (width < MIN_SIDE_PX || height < MIN_SIDE_PX) return null
+  return { x: left, y: top, width, height }
+}

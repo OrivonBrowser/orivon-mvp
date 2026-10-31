@@ -5,7 +5,7 @@
 // entry goes in the array, if your subsystem reads ctx.broker.
 //
 // ctx.broker AND ctx.loader ARE ORDER-DEPENDENT, the same way. runAfterReady
-// (registry.ts) runs this array in order; brokerIpcSubsystem is the only
+// (subsystem-run.ts) runs this array in order; brokerIpcSubsystem is the only
 // entry that writes ctx.broker, loaderSubsystem the only one that writes
 // ctx.loader. List your entry AFTER whichever one you need to read -- before
 // it, you get `undefined`, silently, with no merge conflict and no compile
@@ -29,12 +29,23 @@ import { verifierSubsystem } from './verifier/verifier-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
-import { brokerIpcSubsystem } from '../broker/transport/ipc.js'
+import { standardsSubsystem } from './standards/standards-subsystem.js'
+import { brokerIpcSubsystem } from '../broker/transport/ipc-subsystem.js'
 import { devGrantSubsystem } from './dev/dev-grant.js'
 import { requestGrantSubsystem } from './consent/request-grant-subsystem.js'
+import { codeGrantSubsystem } from './consent/code-grant-subsystem.js'
 import { embedSubsystem } from './embed/embed-subsystem.js'
 import { childrenSubsystem } from './children/children-subsystem.js'
 import { loaderSubsystem } from '../loader/subsystem.js'
+import { librariesSubsystem } from './libraries/libraries-subsystem.js'
+import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
+import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
+import { thirdPartyTunnelSubsystem } from './integrations/third-party-tunnel-subsystem.js'
+import { dashboardSubsystem } from './dashboard/dashboard-subsystem.js'
+import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
+import { revocationSubsystem } from './integrations/revocation-subsystem.js'
+import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
+import { onTheFlySubsystem } from './integrations/on-the-fly-subsystem.js'
 import { localNodePortGateSubsystem } from './sessions/local-node-port-gate.js'
 import { ownListenerMediaGateSubsystem } from './sessions/own-listener-media-gate.js'
 import { appFilesByUrlSubsystem } from './sessions/app-files-by-url.js'
@@ -43,6 +54,7 @@ import { manifestHintSubsystem } from './install/manifest-hint.js'
 import { telemetrySubsystem } from '../telemetry/runner.js'
 import { pagesSubsystem } from './pages/pages-subsystem.js'
 import { diagnosticsSubsystem } from './diagnostics/diagnostics-runner.js'
+import { walletSubsystem } from './wallet/wallet-subsystem.js'
 
 export const subsystems: Subsystem[] = [
   diagnosticsSubsystem, // native crash dumps, collected here and never uploaded -> src/main/diagnostics/. Reads neither ctx.broker nor ctx.loader.
@@ -65,6 +77,8 @@ export const subsystems: Subsystem[] = [
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
+  // The standards: the live registry checked against the pins of the official modules, the router, tracker and providers -> src/main/standards/. Critical. Publishes ctx.standards, for the broker to be given -- must stay above brokerIpcSubsystem. Reads neither ctx.broker nor ctx.loader.
+  standardsSubsystem,
   // extensions -> src/main/extensions/. Listed here, before anything else
   // touches session.defaultSession (extensions/README.md's Design notes).
   // Reads neither ctx.broker nor ctx.loader.
@@ -72,10 +86,21 @@ export const subsystems: Subsystem[] = [
   brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line. Reads ctx.senderAttributed -- must stay below sessionAttributionSubsystem.
   devGrantSubsystem, // queue item 0.3: dev-only grant hook -> src/main/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   requestGrantSubsystem, // queue item 4.1: app.requestGrant's mechanism -> src/main/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
+  codeGrantSubsystem, // orivon.use's question -> src/main/consent/. Publishes ctx.askCodeGrant. Reads ctx.broker AND ctx.standards -- must stay below brokerIpcSubsystem and standardsSubsystem.
   embedSubsystem, // ADR-0039: pages an app shows inside itself -> src/main/embed/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   childrenSubsystem, // ADR-0046: the hidden child host each app's spawn/fork/thread runs in -> src/main/children/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // build step 3: shim      -> src/shim/
+  librariesSubsystem, // the shared copies of libraries a pinned site's declared modules are served from -> src/main/libraries/. Publishes ctx.libraries, which loaderSubsystem reads -- must stay above it. Starts none in a private session.
   loaderSubsystem, // build step 4: loader -> src/loader/
+  integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
+  integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
+  thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
+  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
+  integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
+  onTheFlySubsystem, // the integrations a site runs for itself alone, ended with its last page -> src/main/integrations/. Publishes ctx.onTheFly. Reads ctx.integrations, ctx.loader, ctx.broker, ctx.standards AND ctx.integrationHost, and the page tracker childrenSubsystem feeds -- must stay below all of them.
+  revocationSubsystem, // the daily fetch of the list that switches integrations off -> src/main/integrations/. Reads ctx.integrations AND ctx.standards -- must stay below both. Fetches nothing in a private session.
+  catalogueSubsystem, // the catalogue feeds and who provides what -> src/main/integrations/. Publishes ctx.catalogue. Reads ctx.integrations, ctx.standards AND ctx.broker -- must stay below integrationsSubsystem and codeGrantSubsystem's dependencies.
+  walletSubsystem, // the built-in wallet: this profile's keystore and its first Account, made when the profile first starts -> src/main/wallet/. Reads neither ctx.broker nor ctx.loader; listed below brokerIpcSubsystem for the packages that sign through it. Makes nothing in a private session, which signs only from the keystore it was lent.
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH
   // ctx.broker and ctx.loader, and must stay below appInstallSubsystem too:

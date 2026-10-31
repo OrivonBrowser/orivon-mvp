@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
-import { ResolutionError } from '../../../resolution/records.js'
+import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
@@ -16,7 +16,9 @@ import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../l
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { RoutedSites, SITE_TTL_MS, Sites } from '../sites.js'
+import type { ServedSites, SiteRecord } from '../sites.js'
+import type { SourceHeldNotice } from '../../protocol.js'
 import { BlockSource } from '../../../ipfs/blockstore.js'
 import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
 import { openPath } from '../../../ipfs/unixfs.js'
@@ -101,7 +103,26 @@ const site: MountedSite = {
   },
   ddoc: () => ({ status: 'met', refusals: [] })
 }
+/** A source that vouches for no identity of its content: a web server's answer. */
+const { root: _unvouched, ...rootlessBase } = site
+const rootless: MountedSite = { ...rootlessBase, root: undefined, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
+/** A site anchored by a DDOC tree: its root is the tree's hash. */
+const BUNDLE = `sha256:${'ab'.repeat(32)}`
+const anchored: MountedSite = { ...site, root: { kind: 'ddoc', bundleHash: BUNDLE } }
+/** A site whose every opened file says when it is let go of unread, as a web server's response is. */
+const released: string[] = []
+const held: MountedSite = {
+  ...rootless,
+  open: async (path, range) => {
+    const file = open(path, range)
+    const iterator = file.body[Symbol.asyncIterator]()
+    return { ...file, body: { [Symbol.asyncIterator]: () => ({ next: async () => await iterator.next(), return: async () => { released.push(`${path} ${range === undefined ? 'whole' : `${String(range.start)}-${String(range.end)}`}`); return await iterator.return?.() ?? { done: true as const, value: undefined } } }) } }
+  }
+}
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+/** A site anchored by a DDOC tree is a web server's: only its row is handed the tree's record and may report the tree as the root. */
+const serverRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://ddoc.example/' }, provenance: { via: 'fixture' } }
+const treeRecord: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: BUNDLE }, provenance: { via: 'dns', domain: 'ddoc.example' } }
 const flakyResolves = new Map<string, number>()
 const resolver: NameResolver = {
   id: 'stub',
@@ -113,15 +134,16 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'held.eth') return [record]
+    if (name === 'ddoc.eth') return [serverRecord, treeRecord]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
-const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return site } }
+const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : site } }
 
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] }),
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 const certificate = createRunCertificate()
 let server: Server
@@ -136,10 +158,10 @@ afterAll(() => { server.close() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 
-async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
+async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string>, port?: number } = {}): Promise<Reply> {
   const host = options.host ?? 'site.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: options.port ?? port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })
@@ -184,11 +206,98 @@ describe('the .eth loopback server', () => {
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
   })
 
+  it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${ROOT}"` } })
+    expect(reply.status).toBe(200)
+    expect(reply.headers.etag).toBeUndefined()
+    expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('refuses a service worker script from a mount nothing checked, and serves one from a mount a check covered', async () => {
+    const worker = { 'service-worker': 'script' }
+    const refused = await get('/app.js', { host: 'rootless.eth', headers: worker })
+    expect(refused.status).toBe(403)
+    expect(refused.headers['cache-control']).toBe('no-store')
+    expect(refused.body.toString()).toContain('cannot install a service worker')
+    expect((await get('/app.js', { headers: worker })).status).toBe(200)
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: worker })).status).toBe(200)
+    // The same file asked for as a page's own subresource is served: only a worker's script is held back.
+    expect((await get('/app.js', { host: 'rootless.eth' })).status).toBe(200)
+  })
+
+  it('validates a site anchored by a DDOC tree by the tree\'s hash', async () => {
+    const reply = await get('/app.js', { host: 'ddoc.eth' })
+    expect(reply.headers.etag).toBe(`"${BUNDLE}"`)
+    expect(reply.headers['cache-control']).toBe('no-cache')
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: { 'if-none-match': `"${BUNDLE}"` } })).status).toBe(304)
+  })
+
+  it('refuses a request pinned to a root once the name loads from a source with no root', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'x-orivon-content-root': ROOT } })
+    expect(reply.status).toBe(409)
+    expect(reply.body.toString()).toContain('names no content root')
+  })
+
   it('serves a request pinned to the current root, and refuses one pinned to another', async () => {
     expect((await get('/app.js', { headers: { 'x-orivon-content-root': ROOT } })).status).toBe(200)
     const moved = await get('/app.js', { headers: { 'x-orivon-content-root': 'bafkqaaa' } })
     expect(moved.status).toBe(409)
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it("serves a page's own requests from the root its document came from after the name moved, and an install's read from where the name points now", async () => {
+    const NEXT = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+    const clock = { now: 0 }
+    let points = ROOT
+    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { kind: 'ipfs', cid: points } }) }
+    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: points }, provenance: { via: 'fixture' } }] }
+    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [{ row: 'ipfs-node', gatherer: moving }] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
+    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(new Sites(movingRegistry, () => clock.now), () => new Sites(movingRegistry)), certificate)
+    await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const at = (movingServer.address() as AddressInfo).port
+      const page = { 'sec-fetch-site': 'same-origin' }
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      points = NEXT
+      clock.now = SITE_TTL_MS + 1
+      await get('/app.js', { port: at, headers: page })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
+      expect(install.status).toBe(200)
+      expect(install.headers.etag).toBe(`"${NEXT}"`)
+      const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(fromPage.status).toBe(409)
+      expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
+    } finally {
+      movingServer.close()
+    }
+  })
+
+  it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
+    const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+    const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: other }, provenance: { via: 'fixture' } }
+    const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
+    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: records[0]?.pointer } as MountedSite) }
+    const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [{ row: 'ipfs-node', gatherer: node }] })])
+    const sites = new Sites(own)
+    const heldServer = createVerifierServer(own, new RoutedSites(sites, () => new Sites(own)), certificate)
+    await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
+    const heldPort = (heldServer.address() as AddressInfo).port
+    const ask = async (headers: Record<string, string>): Promise<number> => await new Promise((resolve) => {
+      const req = request({ host: '127.0.0.1', port: heldPort, path: '/app.js', servername: 'held.eth', rejectUnauthorized: false, headers: { host: 'held.eth', ...headers } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) })
+      req.on('error', () => { resolve(0) })
+      req.end()
+    })
+    try {
+      const partition = { 'x-orivon-partition': 'https://held.eth' }
+      await sites.get('held.eth', 'https://held.eth', false, false, { crossCheck: false, only: 'ipfs' })
+      expect(await ask({ ...partition, 'x-orivon-content-root': ROOT })).toBe(200)
+      expect(await ask({ ...partition, 'x-orivon-content-root': other })).toBe(200)
+      expect(await ask({ 'x-orivon-partition': 'https://elsewhere.example', 'x-orivon-content-root': other })).toBe(409)
+    } finally {
+      heldServer.close()
+    }
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {
@@ -291,6 +400,23 @@ describe('the .eth loopback server', () => {
 
   it('refuses any method but GET and HEAD', async () => {
     expect((await get('/', { method: 'POST' })).status).toBe(405)
+  })
+
+  it('never takes a protocol switch, and opens nothing for a request that asks for one', async () => {
+    opened.length = 0
+    const reply = await get('/app.js', { headers: { upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+    expect(reply.status).toBe(400)
+    expect(reply.headers.upgrade).toBeUndefined()
+    expect(opened).toEqual([])
+  })
+
+  it('lets go of a file it opened only for its size: when a range is asked for, on HEAD, on a refused range and on the redirect to a folder', async () => {
+    released.length = 0
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=1-3' } })).body.toString()).toBe('un(')
+    expect((await get('/app.js', { host: 'held.eth', method: 'HEAD' })).status).toBe(200)
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=10-20' } })).status).toBe(416)
+    expect((await get('/docs', { host: 'held.eth' })).status).toBe(301)
+    expect(released).toEqual(['/app.js whole', '/app.js whole', '/app.js whole', '/docs whole'])
   })
 
   it('shows the not-found page, which can run and load nothing, for a missing path or name', async () => {
@@ -536,5 +662,124 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 
   it('does not hold a file against the leaf of a path that does not exist', async () => {
     expect((await get('/missing.js', { headers: { [EXPECT_LEAF_HEADER]: await leafOfFile('/app.js') } })).status).toBe(404)
+  })
+})
+
+describe('the loopback server, for a site held back from a source nothing can check', () => {
+  const notices: Array<Omit<SourceHeldNotice, 'type'>> = []
+  const mounted: Array<{ host: string, hold: readonly string[] | undefined }> = []
+  const getHeldSite = async (host: string, choice?: { readonly holdUnchecked?: readonly string[] }): Promise<SiteRecord> => {
+    mounted.push({ host, hold: choice?.holdUnchecked })
+    if (choice?.holdUnchecked?.includes('node') === true) throw new SourceHeld('ipfs-node', 'dRPC does not prove its answer', undefined, 'dRPC')
+    if (choice?.holdUnchecked !== undefined) throw new SourceHeld('https', 'the https row is a source Orivon cannot check', 'pick.example.org')
+    return { site, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] }
+  }
+  const sites: ServedSites = {
+    get: async (host, _partition, _route, _retry, _fresh, choice) => await getHeldSite(host, choice),
+    latest: async (host, _partition, _route, _retry, choice) => await getHeldSite(host, choice)
+  }
+  let heldServer: Server
+  let heldPort: number
+
+  beforeAll(async () => {
+    heldServer = createVerifierServer(registry, sites, certificate, undefined, undefined, undefined, (notice) => { notices.push(notice) })
+    await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
+    heldPort = (heldServer.address() as AddressInfo).port
+  })
+  afterAll(() => { heldServer.close() })
+
+  async function getHeld (headers: Record<string, string>): Promise<{ status: number, headers: Record<string, string | string[] | undefined>, text: string }> {
+    return await new Promise((resolve) => {
+      const req = request({ host: '127.0.0.1', port: heldPort, path: '/', servername: 'site.eth', rejectUnauthorized: false, headers: { host: 'site.eth', ...headers } }, (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (c: Buffer) => chunks.push(c))
+        res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString() }) })
+      })
+      req.end()
+    })
+  }
+
+  const HOLD = { 'x-orivon-hold-unchecked': 'https,http' }
+  const NAVIGATE = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  /** What the shell's own loader fetch (`net.fetch` in main) carries: Chromium marks a request no page started `none`, and calls it no navigation. */
+  const LOADER = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty' }
+
+  it('serves the holding page, never cached, with Try again, and tells the shell which site, row and server it held', async () => {
+    notices.length = 0
+    const reply = await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(reply.status).toBe(503)
+    expect(reply.headers['cache-control']).toBe('no-store')
+    expect(reply.text).toContain('Orivon is asking before this site loads from its server')
+    expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
+    expect(notices).toEqual([{ host: 'site.eth', row: 'https', server: 'pick.example.org', navigation: true }])
+  })
+
+  it('serves its own holding page when an Ethereum node that does not prove its answers pointed at the site, and tells the shell which node', async () => {
+    notices.length = 0
+    const reply = await getHeld({ 'x-orivon-hold-unchecked': 'node', ...NAVIGATE })
+    expect(reply.status).toBe(503)
+    expect(reply.headers['x-orivon-failure']).toBe('held')
+    expect(reply.text).toContain('An Ethereum node you use said where this name points')
+    expect(reply.text).toContain('<a class="retry" href="">Try again</a>')
+    expect(notices).toEqual([{ host: 'site.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }])
+  })
+
+  it('mounts the site under the transports the shell stamped, so a hold over http alone is not a hold over https', async () => {
+    mounted.length = 0
+    await getHeld({ 'x-orivon-hold-unchecked': 'http', ...NAVIGATE })
+    await getHeld({ 'x-orivon-hold-unchecked': 'https', ...NAVIGATE })
+    await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(mounted.map((each) => each.hold)).toEqual([['http'], ['https'], ['https', 'http']])
+  })
+
+  it('marks the holding page so an app\'s loader shows it as it came, and no other error page', async () => {
+    const reply = await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(reply.headers['x-orivon-failure']).toBe('held')
+    expect(reply.headers['content-security-policy']).toContain("default-src 'none'")
+  })
+
+  it('reads the page load an app\'s loader marks for itself, since the browser does not call that request a navigation', async () => {
+    notices.length = 0
+    await getHeld({ ...HOLD, ...LOADER, 'x-orivon-navigation': '1' })
+    await getHeld({ ...HOLD, ...LOADER, 'x-orivon-navigation': 'true' })
+    await getHeld({ ...HOLD, ...LOADER })
+    expect(notices.map((notice) => notice.navigation)).toEqual([true, false, false])
+  })
+
+  it('holds the site in its own partition alone: for its loader and its own worker, never for another site\'s frame or worker, or a request nothing marks', async () => {
+    mounted.length = 0
+    const own: Array<Record<string, string>> = [LOADER, { 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'worker' }, { 'x-orivon-partition': 'https://site.eth' }]
+    const foreign: Array<Record<string, string>> = [{ 'x-orivon-partition': 'https://elsewhere.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, {}]
+    for (const headers of own) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(503)
+    expect(mounted.map((each) => each.hold)).toEqual(own.map(() => ['https', 'http']))
+    mounted.length = 0
+    for (const headers of foreign) expect((await getHeld({ ...HOLD, ...headers })).status, JSON.stringify(headers)).toBe(200)
+    expect(mounted.map((each) => each.hold)).toEqual(foreign.map(() => undefined))
+  })
+
+  it('offers no source on the holding page', async () => {
+    const reply = await getHeld({ ...HOLD, ...NAVIGATE })
+    expect(reply.text).not.toContain('load-through')
+  })
+
+  it('says a frame inside a page is not a page load, though the page is held all the same', async () => {
+    notices.length = 0
+    for (const dest of ['iframe', 'frame']) expect((await getHeld({ ...HOLD, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': dest })).status, dest).toBe(503)
+    expect(notices.map((notice) => notice.navigation)).toEqual([false, false])
+  })
+
+  it('says a file asked for is not a page load', async () => {
+    notices.length = 0
+    await getHeld({ ...HOLD, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' })
+    expect(notices.map((notice) => notice.navigation)).toEqual([false])
+  })
+
+  it('holds only a request that carries the stamp exactly, and tells the shell nothing otherwise', async () => {
+    notices.length = 0
+    mounted.length = 0
+    for (const forged of ['true', '0', '', '1']) expect((await getHeld({ 'x-orivon-hold-unchecked': forged })).status, forged).toBe(200)
+    expect((await getHeld({})).status).toBe(200)
+    expect(mounted.every((each) => each.hold === undefined)).toBe(true)
+    expect(notices).toEqual([])
   })
 })

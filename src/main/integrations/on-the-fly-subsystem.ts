@@ -1,0 +1,106 @@
+// Publishes ctx.onTheFly: the integrations a site runs for itself alone, closed over this process's one loader, broker, standards, pool
+// of hosts and page tracker, with the site's files held in a store of their own that is emptied at every start and every quit. Their
+// choices live in a file of their own in the profile and in memory only in a private session. Kept apart from `on-the-fly.ts`, which
+// stays free of Electron.
+//
+// Must be listed after loaderSubsystem, brokerIpcSubsystem, standardsSubsystem, integrationsSubsystem, integrationHostSubsystem and childrenSubsystem.
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { moduleCodeOf } from '../../broker/policy/standard-code.js'
+import { electronFetch } from '../../loader/electron/fetch.js'
+import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { pageTracker } from '../children/children-subsystem.js'
+import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
+import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
+import { publishOnTheFly } from '../registry.js'
+import type { Subsystem } from '../registry.js'
+import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
+import { createIntegrationProvider } from '../standards/integration-provider.js'
+import { createIntegrationBundles } from './integration-bundles.js'
+import { createOnTheFly, declarationCheck } from './on-the-fly.js'
+import { createOnTheFlyChoices } from './on-the-fly-choices.js'
+import { INTEGRATIONS_DIR } from './stored-file.js'
+
+const BUNDLES_DIR = 'on-the-fly-bundles'
+const CHOICES_FILE = 'on-the-fly.json'
+
+let leave: (() => Promise<void>) | undefined
+
+export const onTheFlySubsystem: Subsystem = {
+  name: 'on-the-fly',
+  afterReady: async (ctx) => {
+    const { integrations, loader, standards, broker } = ctx
+    if (integrations === undefined || loader === undefined || standards === undefined || broker === undefined) {
+      console.error('[integrations] a site\'s own integrations are not available: the loader, the broker, the standards or the registry of integrations did not start')
+      return
+    }
+    const userData = ctx.app.getPath('userData')
+    const root = join(userData, INTEGRATIONS_DIR, BUNDLES_DIR)
+    // What a run that did not end left behind is files of a site nobody chose to keep.
+    await rm(root, { recursive: true, force: true })
+    leave = async () => { await rm(root, { recursive: true, force: true }) }
+    // No record names a bundle here, so a newer pin replaces the tree it finds.
+    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set() })
+    // Nothing is written to the profile from a private window: its choices end with it.
+    const choices = createOnTheFlyChoices(ctx.privateSession ? null : join(userData, INTEGRATIONS_DIR, CHOICES_FILE))
+    const strike = (principal: Principal, reason: string): void => {
+      const lifetime = ctx.integrationHost?.lifetime
+      if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
+      else lifetime.strike(principal, 'malformed', reason)
+    }
+
+    const onTheFly = createOnTheFly({
+      choices,
+      servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
+      read: async (origin) => {
+        const read = await loader.readManifest(`${origin}/`)
+        return read.kind === 'app' ? read : undefined
+      },
+      check: declarationCheck(() => ({
+        entries: integrations.entries(),
+        standards: { view: standards.view, providers: standards.providers },
+        revocationFor: integrations.revocationFor,
+        ...(onTheFlySkipsHostingCheck() ? { skipRunnableGate: true } : {})
+      })),
+      isInstalled: (principal) => integrations.entries().some((entry) => !entry.builtIn && entry.principal === principal),
+      pages: pageTracker,
+      bundles,
+      endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
+      endVisit: (principal) => { broker.use.endIntegrationVisit(principal) },
+      forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
+      provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view)),
+      providerFor: (choice) => createIntegrationProvider({
+        principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
+        name: choice.name,
+        where: `a hidden page of ${new URL(choice.origin).host}`,
+        codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],
+        groups: groupsProvided(choice.codes, standards.view),
+        ...(choice.keys === undefined ? {} : { keys: choice.keys }),
+        // The files and the declaration are fetched and checked before the host may start; the channel hub exists once the standards are installed.
+        channelFor: async (principal) => {
+          await onTheFly.prepare(principal)
+          const hub = hostedChannelsOf(standards)
+          if (hub === undefined) throw new Error('the integration host is not available')
+          return await hub.channelFor(principal)
+        },
+        partiesOf: (context) => standards.router.partiesOf(context),
+        registry: standards.view,
+        strike
+      }),
+      levelOf: async (origin) => {
+        const score = await ctx.websiteScore?.(origin, new URL(origin).hostname)
+        return score === undefined || score.provider === null ? undefined : score.level
+      },
+      log: (message) => { console.warn(message) }
+    })
+
+    ctx.integrationHost?.onTheFlyFrom(onTheFly.hostSpecOf)
+    // An integration the person installs from the site ends the site's own copy: the installed one answers for the whole browser.
+    integrations.onChange(() => { onTheFly.reconcile().catch((error: unknown) => { console.error('[integrations] a site\'s own integration could not be ended after an install:', error) }) })
+    publishOnTheFly(ctx, onTheFly)
+  },
+  // The pool shuts the hosts down; the files they ran from go with the process.
+  beforeQuit: async () => { await leave?.() }
+}

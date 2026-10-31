@@ -1,11 +1,11 @@
 # `src/preload/`: the privilege boundary
 
-**What lives here.** Twelve preload scripts at twelve privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
+**What lives here.** Fourteen preload scripts at fourteen privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
 `permissions.ts`, `site-info.ts`, `overlay.ts`, `split-frame.ts`, `drop-catcher.ts`, `internal.ts`, `embed.ts`,
-`child-host.ts` and `extension-api.ts`), the
+`child-host.ts`, `integration-host.ts`, `integration-panel.ts` and `extension-api.ts`), the Account's panel focus move (`panel-focus.ts`), the
 app-tab wiring they share (`manifest-hint.ts`, `expose-shim-globals.ts`, `expose-fetch-route.ts`,
 `page-buffer.ts`, `embed-event-relay.ts`, `page-visibility.ts`, `no-drag-regions.ts`, `display-capture.ts`, `hid-announce.ts`, `permission-query.ts`, `ordinary-tab.ts`), the sign-in form watcher (`form-watch.ts`, with
-the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), and
+the decisions it makes in `login-fields.ts`), the app-tab key report (`page-keys.ts`, `find-chord.ts`), the integration host's surface (`integration-host-surface.ts`: which document it is declared to run in, and the isolated world's half of the host's channel; `integration-host-world.ts`: the one self-contained function that stands `window.orivonIntegration` in the main world, where a page's functions run and the code they throw is read; `integration-host-component.ts`: a component's document provides each code of its launch by handing every call to the component's Worker, through that same function; `integration-host-net.ts` and `integration-host-net-world.ts`, the same split for `orivonIntegration.net` in the host of an egress integration, given to a page host launched with the net argument, and to a component's Worker only; `integration-host-tunnel.ts` and the tunnel part of `integration-host-net-world.ts`, `orivonIntegration.provideTunnel` in the host of a tunnel integration, given only to a host launched with the tunnel argument: the isolated world receives the port of each stream and copies, bounds and sends what the page writes, and the main world pipes the page's streams to it), and
 `orivon-error.ts`, the plain-object error shape [`surface/`](surface/) and [`ports/`](ports/)
 share. The narrowest and most security-critical surface in the repository. Tied to Electron,
 entirely.
@@ -36,7 +36,10 @@ unmodified, so [`vendor/`](../../vendor/) is a dependency of this directory too.
 process, where broker logic would fail or, worse, appear to work. Nothing under `src/main/`,
 with one exception: [`../main/channels.ts`](../main/channels.ts), a zero-dependency leaf of
 string constants, safe in either process and the one neutral home for a channel name shared
-across this boundary.
+across this boundary; and [`../integrations/host-protocol.ts`](../integrations/host-protocol.ts), the messages of an integration
+host's channel and their checks, which reads a code with the pure parser of
+[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) and a name with the rule of
+[`../standards/type-spec.ts`](../standards/type-spec.ts) (`isUsableName`), which imports only the contracts' limits, and holds no state and no Electron.
 
 **Owner stream.** `broker` for `app.ts`, `orivon-error.ts`, `surface/`, `ports/` and `routed/`;
 `shell` for `shell.ts` and `newtab.ts`.
@@ -45,12 +48,14 @@ across this boundary.
 |---|---|---|
 | `app.ts` | every ordinary tab | `./page-dialogs.ts`'s `prompt` wrapper; `./ordinary-tab.ts`'s `exposeOrdinaryTabSurface()` only from the top frame (`./frame.ts`'s `inMainFrame()`): `window.orivon` and what depends on it -- none of that on a `chrome-extension:` page, which still gets the `prompt` wrapper |
 | `shell.ts` | only the chrome view, and only at the URL `--orivon-shell-url` names | Tab commands, typed by its `OrivonShell` |
+| `wallet-popover.ts` | only the wallet popover (`src/main/wallet/wallet-popover.ts`), and only at its expected URL | `orivonWallet`: the view, a copy of a row's address, the account and the network shown, the buttons into the wallet page, and a push on every change; `src/main/wallet/wallet-popover-ipc.ts` re-verifies the sender on every call |
 | `networks.ts` | only the Available networks popup (`src/main/networks/networks-panel.ts`), and only at its expected URL | `orivonNetworks`: the cards, a card's switch, a push on every change; `src/main/ipc/networks-ipc.ts` re-verifies the sender on every call |
 | `overlay.ts` | only an overlay view (`src/main/overlays/overlay-view.ts`), and only at the exact URL main built for it | `orivonOverlay`: which overlay this is, `ready`, `request`, `size`, `close` and `onEvent`; `src/main/overlays/overlay-ipc.ts` re-verifies the sender on every call, and the host runs only the handler of the overlay the view was built for |
+| `integration-panel.ts` | only an Account's panel in a confirmation (`src/main/integration-host/confirm-panel.ts`), in its main frame at the address main opened it at (`--orivon-panel-url=`) | `orivonPanel`: `context()` (the code, the facts and the operation id), `reject(reason)`, `setHeight(px)` and `onClose(listener)`; each call waits at most five seconds for the browser's reply, and nothing in it can confirm. `src/main/integration-host/panel-channel.ts` re-verifies the sender by frame identity and address on every call |
 | `split-frame.ts` | only the view behind a split (`src/main/shell/split-frame.ts`) | `orivonSplit`: what to draw, and drag the divider to a place or reset it |
 | `drop-catcher.ts` | only the transparent view over a window's page while a tab is dragged (`src/main/shell/drop-catcher.ts`), and only at its expected URL | nothing: it listens for the drag's events on its own document and reports where they were to main; only a drag carrying the tab type is touched |
 | `internal.ts` | only a tab the shell opened as one of its own pages (`src/main/pages/`: Settings, History, ...) | `orivonInternal`: one `request(domain, command)` and one `onEvent`, after checking the document's scheme and host against the page the shell named; `src/main/pages/internal-ipc.ts` decides on every call what the page may reach |
-| `site-info.ts` | only the per-site popup (`src/main/permissions/site-info-panel.ts`) | `orivonSiteInfo`: this site's info, switches, picked paths and browser data |
+| `site-info.ts` | only the per-site popup (`src/main/permissions/site-info-panel.ts`) | `orivonSiteInfo`: this site's info, switches, picked paths and browser data, and where the site loads from (`setLoadFrom`, `setCrossCheck`, `openLoadOrder`) |
 | `embed.ts` | only a page an app shows inside itself (`src/main/embed/embed-host.ts` sets it on every `<webview>` guest; ADR-0039) | Nothing on `window`: runs the script set with `orivon.web.setEmbedScript` before the page's own code, handing it `orivonEmbed`; also installs `./page-dialogs.ts`'s wrapper, so the shown page's `prompt` is asked in the app's tab |
 | `child-host.ts` | only the hidden child host (`src/main/children/child-host.ts`; ADR-0046), and only at its own `/.well-known/orivon/child-host` document | Nothing on `window`: builds `orivon` in this isolated world alone and runs `src/shim/worker/host.ts`'s relay over the ports main connects |
 | `page-dialogs.ts` | every tab preload (`app.ts`, `newtab.ts`, `internal.ts`), and the embed guest's top frame | Nothing new on `window`: a `Proxy` over the page's own `prompt` (Electron's renderer throws for it, and the dialog event main listens to is never raised for it; `alert` and `confirm` are answered from that event, `src/main/shell/page-dialogs.ts`) that blocks on `PAGE_DIALOG_CHANNEL` until main has the person's answer, so the page keeps its synchronous contract and `toString` and the property's descriptor are the platform's. A reply that is not a string reads as Cancel, and so does a call Chromium would have ignored: the page being left, read from `window.event` through the getter taken before page scripts run (a page can replace the property), or a top-level document with an opaque origin. It registers no listener on the window |
@@ -72,7 +77,7 @@ across this boundary.
 `location.href` against the URL main passed them (`--orivon-shell-url` and its siblings) before exposing
 anything. The chrome view, the popups and the split view are also locked to that document
 (`src/main/shell/lock-navigation.ts`); a fresh tab is not, since it navigates. Main re-verifies the sender on
-every call: `ipc.ts`'s `isFromChrome` by frame identity and URL, `newtab-ipc.ts` by URL, `networks-ipc.ts`,
+every call: `ipc.ts`'s `isFromChrome` by frame identity and URL, `newtab-ipc.ts` by URL, `networks-ipc.ts`, `wallet-popover-ipc.ts`,
 `overlay-ipc.ts` and `site-info-ipc.ts` by identity and URL (A269), and site-info fixes the origin itself.
 
 ## The rule that governs this directory

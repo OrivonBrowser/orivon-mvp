@@ -1,0 +1,529 @@
+# Integrations: the declaration
+
+A Web3site is any site; a person never installs one. An **integration** is a piece a Web3site ships
+that the browser uses for everything it does, for one **type**, and it is the only thing a person
+installs. A site names the integrations it carries in its manifest, so the browser can offer them
+and a person can add them with one click.
+
+The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts); the
+manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
+Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
+
+## What a manifest may declare
+
+Three optional top-level fields. A browser that predates them ignores them and logs a warning naming
+each, as it does for any unknown top-level field ([`capability-api.md`](capability-api.md), section
+Manifest). Declaring anything here grants nothing and installs nothing.
+
+| Field | What it holds |
+|---|---|
+| `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
+| `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
+| `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
+
+A bound holds as follows. An entry past a per-entry bound (an `id` or a `name` too long, in an
+integration or a widget) is skipped and logged, as an entry of an unknown type is, and the rest
+load. More entries than a field allows makes the browser ignore that whole field and log it. The
+widget `name` has the same 60-character bound as an integration's.
+
+```jsonc
+{
+  "integrations": [
+    {
+      "type": "network-node",
+      "id": "bitcoin-node",
+      "name": "Bitcoin node",
+      "hosting": "component",
+      "module": "node.wasm",
+      "hash": "9f2c...e1",            // SHA-256 of node.wasm, 64 lower-case hex digits
+      "codes": ["BTC_NET_0_1", "BTC_PRICE_0_1"],
+      "local": true,
+      "runner": "runner.html",        // a page that lets the person run and tune the node
+      "uses": [
+        { "code": "NAMES_0_1", "optional": true, "why": "Find peers by their names." }
+      ],
+      "onTheFly": true
+    }
+  ],
+  "standards": ["BTC_NET_0_1"],
+  "widgets": [{ "id": "price", "name": "Bitcoin price", "entry": "widgets/price.html", "minWidth": 200 }]
+}
+```
+
+### Every integration
+
+| Field | Meaning |
+|---|---|
+| `type` | One of the sixteen below. A browser that does not know a type skips that entry and loads the rest |
+| `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
+| `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
+| `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
+| `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
+| `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
+| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs |
+| `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
+| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
+| `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
+
+Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
+lower-case hexadecimal digits.
+
+### The sixteen types
+
+| Type | Supplies | Members beyond the common ones | Default hosting |
+|---|---|---|---|
+| `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
+| `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
+| `address-list` | Addresses for a crypto code | `codes` | `page` |
+| `payment` | Payment legs such as `atomic-swap:BTC>XMR` | `legs` | `page` |
+| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
+| `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol` | `namespaces` | `page` |
+| `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
+| `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
+| `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
+| `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
+| `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
+| `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
+| `dashboard` | The new-tab page | none | `page` |
+| `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
+| `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
+
+The defaults are provisional until the install step reads them; what would settle them is the first
+integration of each type installed from a real site.
+
+An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
+`capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
+the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
+the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
+(`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
+each device is still asked.
+
+A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
+implements its code: every kind except `core` is one of the types above.
+
+## Registry
+
+A profile keeps one registry of its integrations, built in or installed. A row has a type, a key, an
+origin, an order and a state (`on`, `off`, `ask` or `idle`). A declaration that lists several codes,
+namespaces, record types or schemes has one row for each, so a row is told apart by its id and its
+key. What an installed row provides, uses and is shown as comes from the declaration pinned when
+the person accepted it, never from the site's current manifest.
+
+| Group | Rows | Types, by what they are keyed on |
+|---|---|---|
+| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
+
+An address list keeps one default per crypto code and search keeps one: the list a site gets unless
+the person picks another. Replacing the active row of an exclusive key leaves the old one installed
+and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
+leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
+installed row.
+
+A widget a site offers is a row of the `dashboard` type keyed `widget:<id>`, with the id `<origin>#widget:<id>` and the widget as the
+site declared it when the person added it. It has no declaration, no principal and no files: it is a page of the site that runs as
+that site, so adding one asks a single low-risk question ('Show Weather from https://weather.eth on your new tab?') and grants nothing. The
+group is additive and its own, so a widget never becomes the active dashboard. A dashboard learns of the widgets through
+`WIDGETS_0_1`, which the browser answers itself, and places them in its own page: each is a view of the window laid over the
+dashboard's tab, kept inside the area the tab fills and below the browser's own panels. Orivon's own new tab shows them in a Widgets
+row under Featured, two to a row, each cell headed with the widget's name and site and a menu that moves it one place down or up
+and removes it; the new tab asks the browser for the same views through its own channel. A private window shows only a widget the
+person let in there.
+
+A link scheme is keyed by the scheme, and its first built-in row is active while no app is chosen: for most schemes that
+is 'Ask each time', where a link asks which app should open it, and for `bitcoin:` it is the payment sheet. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
+made only to remember such a choice goes when the choice is taken back, and an integration the person installed stays,
+idle; taking a choice back activates the scheme's first built-in. For every scheme, an integration added never becomes the active row by arriving: a scheme
+that has no built-in row gets 'Ask each time' when the first app declaring it is added.
+
+Every built-in is an integration like any other and can be replaced, reordered and switched. It can
+be turned off and is never removed. An installed integration runs in a private window only when its
+'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
+does unless the person turns it off.
+
+A profile keeps its registry in `integrations/` of its folder: `builtins.json` holds what the person
+chose for each built-in, `installed.json` the installed rows with the declaration each was accepted
+under, and `grants.json` the grant records. A row, or a record, of an integration offered from a
+loopback or plain-`http` origin is held until the browser quits and never written. A private window
+starts from copies: the built-ins' choices, and for each installed integration that is not off and has
+the switch on, its rows, its record and the code grants of its own principal, never a site's. It runs
+the built-ins whose own switch is on, holds every change in memory, and refuses an install, a removal
+and a change to the switch.
+
+What a person accepted for an installed integration is its grant record, asked at install and at
+update only: the grants listed with their risk, the codes it uses and the groups granted, the
+providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
+pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
+risk table by type. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
+
+An install is refused when the codes the integration provides and uses close a cycle with those of
+the integrations already there, built-ins included. A node and a crypto integration provide the
+codes they list, a resolver provides `NAMES_0_1`, a score provider `WEB3_SCORE_0_1` and a data
+gatherer that runs a page `DATA_GATHERING_0_1`; an address list, a standard and a data gatherer that
+asks a server provide none.
+
+### Data gathering
+
+The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
+are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
+`bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
+table the person edits (owner record, IPFS node, Swarm node, gateways, HTTPS, HTTP, and any installed source among them)
+is the registry's order. The order inside one record type is the relative order of its rows.
+
+| Edit | What it does to the list |
+|---|---|
+| Switch a row (`setState`) | Puts the row in the mode: On, Ask or Off. The owner record has no Ask |
+| Move a row (`moveInList`) | Takes a place among all the rows, whatever their record types |
+| Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
+| A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
+
+The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
+browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
+
+A profile whose `settings.json` still holds the earlier setting `web3.loadOrder`, or `web3.ipfsSource` before it, has it
+written into the registry at the start; the key is dropped once the registry kept the result, and a private window never
+writes it. A private window reads the order from its copy of `builtins.json`, and changes it for that window alone.
+
+The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
+rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
+re-reads the order when a mode or a place changes, and for no other change of the registry.
+
+A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
+own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
+and its place as a gap, and the Loading view draws the place where it stands as a row that reads 'No source yet' with a 'Find one'
+button. The row has a grip and no mode, moves like any other and is kept in `builtins.json` with the rest of the order; the order
+the walk follows has no row for it, and it cannot be switched. A new profile starts with them right before the first row a
+server is trusted for (Arweave, then Torrent, ahead of HTTPS and HTTP), so a source of such a type that is checked is tried before a
+server that is only trusted; a profile whose stored order has none gains one for each such type after its other rows. The first source of the type that is installed lands right after the placeholder, which is the place the
+row held, and the placeholder is no longer drawn; it stays in the list, so the place is there again if the last source goes.
+'Find one' (`findSource`) matches the person's
+catalogues by record type, on this computer, and opens a single-choice sheet 'Find a source for <name> records' with an
+'Add <name> to the browser' row for each entry that lists the type and 'Not now' last; Continue on an entry asks the install
+question of its site, as every other add does. A type no catalogue lists is said so, and a private window is told that nothing
+can be added there.
+
+### A data source that runs as a page
+
+A data-gathering integration with an `entry` and no `endpoint` is a page the browser hosts, and it provides the gather group
+of `DATA_GATHERING_0_1` (`src/standards/official/data-gathering-0-1.json`) for the record types it declares. The group is
+browser-only: no site reaches it.
+
+| Call | What the source answers |
+|---|---|
+| `mount(recordType, value, partition)` | The record's value (an Arweave transaction id, a magnet info-hash, a content identifier) is opened. The answer is a mount id, the identity it says it loaded (`arw:<id>`), up to four hops it followed through a mutable pointer, and what it checked of the site's declared files |
+| `read(mountId, path, offset, length)` | One range, at most 1 MiB, of one file, with the size of the file and the path it was served under |
+| `report(mountId)` | What it has checked of the site's declared files so far, asked again after each body |
+
+The verifier host is the party that asks and does not believe the answer. It builds the first step of the pointer chain itself
+from the record, so the source never names where a load started; it keeps only the hops a record of that type allows (a record
+that names its content by hash allows none, because the hash already fixes the identity) and files each as the source's word,
+which the chain never counts as verified; it takes the source's identity as a claim and runs the identity check of the record
+type on it, so a source that says it loaded another site's content is refused with a source fault; and it checks the files
+against the declared tree itself when a site anchors one, so the source's report can lower the result and never raise it.
+Chunks come back checked for bounds, for the path they were served under, and for size and progress between reads.
+
+Main answers the host's calls (`gather-call`) as the verifier, on behalf of the load, to the provider of the row alone. A row is
+asked only while it is an installed data-gathering entry of the record type, not Off (an Ask row the person answered yes to
+for the load is asked), and a mount id belongs to the provider, host generation and profile space it was minted for.
+
+The `partition` every call carries is not the profile space but a key made from it and the profile's salt, so a source can file
+what it caches under one space and tell two spaces apart, and cannot read the name of either. A load with no profile space gets
+a new key each time. A website in a tunnel's profile is not read through such a source unless the whole browser is on that
+tunnel, because the page's own connection is outside the tunnel otherwise; the load fails with a message that says so. The
+`fetch` group of the same code is answered by the browser and never by a source; nothing above depends on it.
+
+### Built-ins
+
+The browser registers the rows below at each start; a row that is already there keeps the order, state and answers the
+person gave it, and a row can be switched off but never removed.
+
+| Row | Type (group), key | Provides, uses | Where its state comes from |
+|---|---|---|---|
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:helios` | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
+| `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
+
+A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
+(asking belongs to loading), and a provider the browser ships with no row of its own, such as the Web3 Score
+provider, answers after the rows. An integration that named a row for a code in its own record is answered by that row
+alone while it is on.
+
+**Health.** Each row reports `working`, `starting`, `needs setup` or `failing`. A node, the light client and a tunnel
+read their switch first ('Turned off in Settings'; the IPFS node's is its row in Integrations, under Loading), then what the node says ('still syncing' for a light
+client that has not caught up). A row that works on its own but uses a code that nothing which is on and works can
+answer needs setup for that code: ENS reads 'no Ethereum node' while the light client is off, and the Health view
+offers to find one for the code.
+
+## Install checks
+
+Adding an integration from a site starts with a plan. The plan reads the site's declarations through the
+loader, at the root the site's name leads to now and never from a page, and writes nothing. For each
+declaration it lists the rows to add, the grants of the integration itself with their risk, the codes it
+uses with the groups of each and who answers them now, the paths in the site's bundle that it needs at run
+time, and the offering site's score. It carries the root and the manifest it read, so the bundle is pinned
+at the same root. A declaration that fails a check is listed with the reason in words and is not installed;
+the others of the same site still are.
+
+| Check | What it refuses |
+|---|---|
+| Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
+| Runnable | A type or a hosting this version of Orivon cannot run yet |
+| Namespace | A `name-resolution` namespace that is reserved, or that Orivon cannot route (section Name resolution) |
+| Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
+| Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
+| Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
+| Reach | Below |
+
+**Reach follows the type** (the egress and logic classes are named under Reach in
+[`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
+gathering, tunnel) uses no code that reaches keys, addresses, an Account or payments. A type that holds
+keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
+whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
+profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
+it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may use those, and the prompt
+names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
+A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
+verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
+
+### Adding it
+
+After the plan, an install fetches the site's files if any item needs them, checks what each integration claims, asks the
+person once and then writes. The files are fetched and verified by the loader against the root the plan read, into a
+store of their own (`integrations/bundles/<originHash>/`). They are pinned once the person agrees, except that a page node's bundle is pinned for its tests before the question and released on any refusal or cancel (unless another integration of the site runs from it). The checks:
+
+| Type | What is checked before the question |
+|---|---|
+| Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
+| Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
+| Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
+| Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
+| Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
+
+An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
+the record and shown as 'Checked: N tests passed'. 'Verified implementation' needs every vector that ran to pass and at
+least one of them to have expected a value or a shape, so a run that passed only refusals does not earn it.
+
+A node is held to the vectors of the groups it declares, not to those of the whole module. A code on a profile
+(`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
+router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
+is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
+ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
+host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
+
+A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
+
+The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
+content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
+
+The question has one row for each grant of the integration itself and each group of each code it uses. A row the
+integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
+second press while a High or Severe row is on. Only Add to browser adds anything.
+
+The writes follow one order, and a failing step takes back the ones before it: the bundle is pinned, a standard's module
+is added to the live registry, the code grants of each integration's own principal are recorded (marked as asked at
+install), each grant record is written with the hash of its declaration, the hash of the bundle and the conformance run,
+and the rows are added last as one change. The site's current manifest is never read again for an integration that is
+added: what runs is what the person accepted, until an update is accepted. Adding what is added already asks nothing, and
+a declaration the site has changed since is refused with that reason.
+
+**One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
+site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
+
+**Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
+defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
+If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
+and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
+cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+with the site's last integration the bundle is removed.
+A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
+bundle into the live registry.
+
+**Deleting a site that added integrations.** The Delete of a site in Settings > Web3sites takes away what the site added. The
+armed Delete names it: 'Press again to delete. This also removes what <site> added to your browser: <names>.' The second press
+removes each integration through the removal above, after the site's own grants and choices and before its browser storage, so
+nothing it added runs on over data that is gone. A removal that is refused is named *integrations* among what the delete could
+not do, and the others are still removed. A site that added integrations but holds no permission and is not kept offline is
+not listed in Settings > Web3sites: its integrations are removed in the Integrations page.
+
+### Where an install starts
+
+Three places lead to the one install above, and none adds anything itself.
+
+- **The site info popover.** Its Uses page lists, under 'Brings its own', each integration the site's manifest declares that the
+  browser does not have: the name the site gave it, its type in words and an Add to browser button. The list is read from the
+  manifest the browser already holds for the site, so opening the popover asks the site nothing. The button starts an install
+  for that one integration, and the question opens in the tab. In a private window the rows are listed and the button is
+  replaced by 'Not available in a private window'.
+- **The Integrations page.** 'Add from a site...' takes an address typed by the person. It is read as the origin of a site (a
+  name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
+  install is asked for everything that site offers.
+- **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
+
+Each entry point refuses a private window before it reads an address, with the install's own words.
+
+## Name resolution
+
+A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers `NAMES_0_1` for the names
+under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
+(`--host-resolver-rules`), so a namespace opens from the start after its resolver was added and not before.
+
+**What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
+`.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
+`.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
+a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
+namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
+checks run for an install.
+
+**At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
+(`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
+`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
+or whose namespace is reserved or not routable is left out on its own, never the list. What is left is learned once into the
+address table (`ProtocolAddresses.learnNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
+developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
+command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
+the table, so a learned namespace is treated as `.eth` is. A second `learnNamespaces` is refused: a namespace added while the
+browser runs is not routed, whatever else happens. A private window starts with the copies of the integrations allowed in it
+already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
+
+**In the verifier host.** `HostConfig.namespaces` carries the list main learned, the host reads each entry again, and every
+protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
+host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
+here'.
+
+**After an install.** A resolver added for a namespace this run does not route draws a second question after the rows are
+written: 'Restart Orivon to open .sol names.' with Later and Restart now. The rows are kept whatever the answer. Restart now
+starts the browser again with the switches it started with (the profile, the data directory) and without the addresses and files
+it was started with, and closes this run the way a quit does, so the stores flush. A private window adds no integrations and so
+asks nothing.
+
+**After a removal.** The row, the record and the grants go at once. The namespace stays mapped to the verifier until the next
+start, and a name under it answers 'Nothing here'.
+
+## The page
+
+`orivon://integrations` is where the registry is read and changed. A sidebar lists the types, each with how many integrations
+it holds, and Health last; the main pane shows the chosen type with its rows under a heading for each key, in the person's
+order. A row shows its place, name, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne` and `findSource` from the page
+(`src/main/integrations/integrations-domain.ts`) and checks every field again; the page decides nothing. A private window
+lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
+only, and offers no add, no remove and no change to the private-windows switch.
+
+## Running for the site alone
+
+A declaration with `onTheFly` is not added to the browser: it is the site's own copy, run for that site only
+([ADR-TBD](../decisions/ADR-TBD-on-the-fly-integrations.md)).
+
+- **When it is offered.** After the person allows a site a code and the browser has no provider for it (per code, per key, a row in
+  any state counting), the missing-provider sheet lists the site's own integration first and selected, with where it runs and the
+  site's score. The same declaration checks as an install apply (`checkDeclaration`), except the private-window refusal.
+- **What is kept.** The choice (origin, declaration id, declaration hash) in `integrations/on-the-fly.json`, in memory in a private
+  window. A site whose declaration changes is checked and chosen again.
+- **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
+  code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
+  told what a browser without the integration tells them.
+- **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<64 hex>`), serving the verified
+  files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
+  A call from a page that loaded other files is answered as unavailable.
+- **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
+
+## The kill switch
+
+Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
+It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
+standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
+100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
+Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
+`issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
+
+What a list does, with no question to the person:
+
+- **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
+  Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
+  group hands its place to the built-in beside it. A built-in is never named.
+- **A revoked row is not switched on,** made the active one or added again. The router and the providers of the standards
+  registry skip it. A standard whose code or module is named leaves the live registry at once.
+- **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
+  question is drawn. Removing it is allowed.
+- **A turned-off standard keeps its grants,** so that a newer list can turn it back on as it was. Another declaration of the
+  same code is therefore refused while the row is installed ('An integration that defined <code> is installed and turned off
+  by Orivon ...'), whatever the list names: a module that took its place would answer every grant given on the code without a
+  question. The same holds for a code the row's grants also cover: a higher or lower minor of it (at MAJOR 1 or above) and its
+  profiles, and a row whose definition is not in the live registry is held the same way, whatever the list names. Removing
+  the row forgets the grants, and a new MAJOR, or a new MINOR at MAJOR 0, is a new definition.
+- **A newer list that no longer names it** lets the row be switched on and the integration added again.
+
+A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given
+beside the integrations allowed there.
+
+`RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
+top-level domain, the special-use names, the names networks use inside themselves and `.orivon` as a namespace, and any code only
+Orivon may define. They are built on
+`RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
+
+## Hosting shapes
+
+- **Page-hosted.** A hidden page at the integration's own origin, answering the browser through a
+  channel it is handed. Suits accounts, resolvers, the dashboard and anything light or with a screen.
+- **Component-hosted.** A hash-pinned WebAssembly component the browser runs, sealed, inside the
+  integration's hidden host; it has no sockets of its own unless its type carries traffic and it
+  holds that grant.
+- **Data.** No running code: a declaration or a feed the browser reads.
+
+How each is hosted, and what a page or a component is handed, is in [`integration-hosting.md`](integration-hosting.md).
+
+None of the three needs anything Electron supplies, so an engine beneath Orivon without Electron can host them. An integration is never Electron-shaped.
+
+## The panel
+
+An account or a payment integration often has something to show while a person confirms an
+operation: the steps on a hardware device, its options, a QR code. `panel` names that page. The
+browser draws the frame (who asks, the Web3 Score), the facts it decoded from the payload itself,
+and the Reject and Confirm buttons; the panel fills the space between. It is sandboxed at the
+integration's own origin, it can reject, and it cannot confirm.
+
+## What older and newer browsers do
+
+A browser that does not know a field or a type ignores it; the manifest's other fields apply as
+written. Nothing in this page changes what a site without these fields does.
+
+## What developers are told
+
+Orivon runs sites shaped for Electron (the Node shim, native modules, `spawn`) so that existing
+desktop programs can be ported. The Node bridge belongs to this build's Electron shell. An integration
+on the web platform, `window.orivon` and WebAssembly depends on nothing Electron supplies, so an engine
+beneath Orivon without Electron can host it ([ADR-0002](../decisions/ADR-0002-capability-api-is-the-durable-asset.md)).
+
+**Build new Web3sites and every integration on the web platform, `window.orivon` and WebAssembly.**
+
+For an integration this is a rule, not advice: it is page-hosted or component-hosted, and a
+declaration that needs more than that has no hosting to name. Nothing written that way depends
+on the Electron shell.
+
+## Where it lives
+
+| Part | Where |
+|---|---|
+| The types and their bounds | `src/contracts/integrations.ts` |
+| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
+| The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
+| The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
+| The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
+| The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

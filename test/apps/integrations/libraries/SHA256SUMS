@@ -1,0 +1,10 @@
+f61fd62f57c41269c3c23f360eeaf1090b1db9c38651106674d48bc65dba88ba  files/add.wasm
+562e74cfe438e3b2691f397619f87ca76d9f22f558e4f9eb3f81f606238f7d31  files/component/libs/lib-hash.wasm
+fca5d465328831e6e026b7d65a0469984d8cc95ffa02fb5fa04a43ca9f5f6544  files/component/libs/lib-hash.p2/lib-hash.core.wasm
+2e1c7eea0a190650f16e20c1c96871071713f0e40a2bef01397f1a57bf5f9422  files/component/libs/lib-hash.p2/lib-hash.js
+8f68da05d1750c55199f3a6a2cf5161582a14e9d1deb941636865a655fb41ff1  files/component/logic/consumer.wasm
+b58edb810818dc7ae81bb6f850a17e5b43b40ef6fb656a81594099a9e48d41e3  files/component/logic/consumer.p2/consumer.core.wasm
+eeacdfd943a62069669be7970a6a568a48599b68ccda89be68091ee8802db517  files/component/logic/consumer.p2/consumer.core2.wasm
+536e084c4037229343e4328127f129ebf2c20912cb20743f0bd9518185d06272  files/component/logic/consumer.p2/consumer.core3.wasm
+cf53233871a260cd8ac8043011f7b14186f75ee1d753f0651c18a3be7fa4b660  files/component/logic/consumer.p2/consumer.js
+213d717f2c422029829ccf40fd1166fd32d975b9f986038709577ea843f17893  files/component/standards/libhash-0-1.json

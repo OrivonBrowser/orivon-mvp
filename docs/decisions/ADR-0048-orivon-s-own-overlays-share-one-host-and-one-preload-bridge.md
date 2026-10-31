@@ -1,9 +1,9 @@
 # ADR-0048: Orivon's own overlays share one host and one preload bridge, each view reaching only its own handler
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-09-30
 - **Type:** security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** owner (accepted 2026-10-22; drafted as an AI recommendation)
 
 ## Decision
 

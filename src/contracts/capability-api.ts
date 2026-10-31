@@ -38,9 +38,11 @@ import type {
   UdpSocket,
   WebContext
 } from './handles.js'
-import type { OrivonApp } from './app.js'
+import type { OrivonApp, OrivonSite } from './app.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
+import type { OrivonPay } from './pay.js'
 import type { OrivonTrust } from './trust.js'
+import type { OrivonUse } from './standards.js'
 
 export type { ConnectOptions, SecureConnectOptions }
 
@@ -48,12 +50,22 @@ export type { ConnectOptions, SecureConnectOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
+  /**
+   * The same object as `app` (`orivon.site === orivon.app` in a page), named
+   * for the Web3site it describes. Either name may be used; neither is
+   * deprecated.
+   */
+  readonly site: OrivonSite
   readonly net: OrivonNet
   readonly fs: OrivonFs
   readonly id: OrivonId
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  /** Ask the browser for standard codes (`standards.ts`); the site never names who answers. */
+  readonly use: OrivonUse
+  /** Ask the browser for a payment (`pay.ts`); the site never names a wallet, a facilitator or a route. */
+  readonly pay: OrivonPay
 }
 
 /**
@@ -324,7 +336,7 @@ export interface OrivonWeb {
   openContext(origin: string, options?: WebContextOptions): Promise<WebContext>
   /**
    * ADR-0039. Sets the script that runs first in every page this app shows
-   * inside itself (`manifest.js`'s `EmbedCapability`): before that page's
+   * inside itself (`embed.js`'s `EmbedCapability`): before that page's
    * own code, in the page's main world, whatever the page's own
    * Content-Security-Policy says. A classic script, called with one
    * argument, `orivonEmbed`, a bridge to the app's own `<webview>` element:

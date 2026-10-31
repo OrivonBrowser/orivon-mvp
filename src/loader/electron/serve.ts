@@ -31,6 +31,8 @@ import { createPinCoverageTracker } from '../serve/pin-coverage.js'
 import type { PinCoverageSnapshot } from '../serve/pin-coverage.js'
 import { createAppRequestHandler, fetchThirdParty, resolveVerifiedBundle } from '../serve/serve.js'
 import { createLiveRequestHandler } from '../serve/live-serve.js'
+import { pageLoads } from '../serve/page-loads.js'
+import { watchPageLoads } from './page-load-marks.js'
 import type { LiveBundle } from '../serve/live-serve.js'
 import { fetchFromVerifier } from './fetch.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
@@ -38,6 +40,7 @@ import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrSto
 export { beforeAppSessionServes, forEachAppSession, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
 import type { AppRequestHandler, AuthoriseReach } from '../serve/serve.js'
+import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
@@ -272,9 +275,11 @@ export function reachOnlyHandlerFor (broker: Broker, opener: string): (request: 
 export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promise<void> {
   const { origin } = bundle
   const reachSlots = broker === undefined ? undefined : reachSlotsFor(broker, origin)
+  await watchPageLoads()
   const handler = createLiveRequestHandler({
     ...bundle,
     fetchVerified: bundle.fetchNetwork === undefined ? fetchFromVerifier : undefined,
+    takePageLoad: (url) => pageLoads.take(url),
     grantedConnectPatterns: broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
@@ -298,6 +303,18 @@ export async function endLiveFor (origin: string): Promise<void> {
   const { session } = await import('electron')
   retireAppOrigin(session.fromPartition(partitionFor(origin)), origin)
   coverageTrackers.delete(origin)
+}
+
+/**
+ * Stops serving `origin` whatever served it, its pin included: the one caller that may do what `endLiveFor` refuses,
+ * because it is deleting that pin. Its next tab is built on the shared session and its next visit is a first visit. A
+ * partition is fetched only for an origin that has a handler on it, so an origin never served creates nothing.
+ */
+export async function forgetServingFor (origin: string): Promise<void> {
+  coverageTrackers.delete(origin)
+  if (!isOriginServedFromCacheSync(origin)) return
+  const { session } = await import('electron')
+  retireAppOrigin(session.fromPartition(partitionFor(origin)), origin)
 }
 
 /**
@@ -339,7 +356,7 @@ export async function endLiveFor (origin: string): Promise<void> {
  * about what gets served -- only how many times the tree is hashed to
  * decide.
  */
-export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker): Promise<void> {
+export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker, libraries?: LibrarySource): Promise<void> {
   const resolved = await resolveVerifiedBundle(storage, origin)
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
@@ -370,7 +387,8 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
     reachSlots?.release,
     pin === null ? undefined : retainedAssets(origin, pin),
     resolved,
-    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin)
+    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
+    libraries
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
@@ -398,7 +416,7 @@ async function pruneToPin (storage: LoaderStorage, origin: string): Promise<void
   try {
     const pin = parsePinRecord(await storage.readPin(origin))
     if (pin !== null) await storage.pruneAssets(origin, pin.assets.map((asset) => asset.path))
-    await storage.clearStaging(origin)
+    await storage.sweepStaging(origin)
   } catch (error) {
     console.error('[loader] could not prune superseded files at start', origin, error)
   }
@@ -418,7 +436,7 @@ export interface RestoredOrigin {
  *
  * One origin's failure (a corrupted pin, an unreadable asset) is logged and
  * does not stop the rest -- the same "one bad entry does not take down
- * everything else" stance `runAfterReady` (main/registry.ts) already takes
+ * everything else" stance `runAfterReady` (main/subsystem-run.ts) already takes
  * for subsystems, applied here per app instead of per subsystem.
  *
  * A158 (docs/open-questions.md): RESOLVED for every directive, including
@@ -433,13 +451,13 @@ export interface RestoredOrigin {
  * not (no pin, or one that failed re-verification), and either way what is
  * served and what is actually granted now agree from the first request.
  */
-export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker): Promise<readonly RestoredOrigin[]> {
+export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker, libraries?: LibrarySource): Promise<readonly RestoredOrigin[]> {
   const origins = await storage.listPinnedOrigins()
   const results: RestoredOrigin[] = []
 
   for (const origin of origins) {
     try {
-      await registerServingFor(storage, origin, broker)
+      await registerServingFor(storage, origin, broker, libraries)
       await pruneToPin(storage, origin)
       results.push({ origin, ok: true })
     } catch (error) {

@@ -1,0 +1,110 @@
+{
+  "format": "orivon-standard/1",
+  "code": "BTC_PRICE_0_1",
+  "kind": "network-node",
+  "title": "Bitcoin price",
+  "waitWords": "your Bitcoin price source",
+  "description": "The price of bitcoin in a fiat currency.",
+  "groups": {
+    "read": {
+      "words": "See the price of bitcoin",
+      "risk": 2,
+      "section": "read",
+      "learns": "that you asked for a price, and in which currency",
+      "privacy": "the current price, which every visitor sees"
+    }
+  },
+  "functions": {
+    "price": {
+      "group": "read",
+      "args": [
+        {
+          "name": "fiat",
+          "type": {
+            "kind": "enum",
+            "values": [
+              "USD",
+              "EUR",
+              "GBP",
+              "CHF",
+              "JPY",
+              "CAD",
+              "AUD",
+              "NZD",
+              "CNY",
+              "HKD",
+              "SGD",
+              "KRW",
+              "INR",
+              "BRL",
+              "MXN",
+              "ARS",
+              "CLP",
+              "COP",
+              "TRY",
+              "RUB",
+              "UAH",
+              "PLN",
+              "CZK",
+              "SEK",
+              "NOK",
+              "DKK",
+              "HUF",
+              "RON",
+              "ZAR",
+              "NGN",
+              "AED",
+              "THB"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "price": {
+            "kind": "string",
+            "maxLength": 32
+          },
+          "at": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "sources": {
+            "kind": "integer",
+            "min": 1,
+            "max": 64
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "price answers the price of one bitcoin in the currency as a decimal string, the time it was taken in milliseconds since 1970, and the number of independent sources that agreed. A provider that asks several sources asks them in order and moves to the next when one does not answer within 5 seconds. The answer is the median of the sources that answered; when two of them differ by more than 2 percent, or fewer than 2 answer, the call fails with unavailable. A provider whose one source is an on-chain feed that many operators report to answers with 1 source, refuses an update older than 2 hours, and fails with unavailable for a currency it has no feed for. These limits are provisional until a provider that asks several sources implements the code.",
+    "vectors": [
+      {
+        "fn": "price",
+        "args": [
+          "XXX"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "price",
+        "args": [
+          "USD"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

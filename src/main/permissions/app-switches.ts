@@ -1,8 +1,9 @@
-// The Settings apps card's one door for what an app may do: the row of each capability, and the switch that
+// The Settings Web3sites rows' one door for what an app may do: the row of each capability, and the switch that
 // turns one off or on. It reads the broker through the context so it always sees the broker now published, and
 // moves a switch only through `./site-switches.ts`, the door the key popup uses, so the two never disagree.
 
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
@@ -26,11 +27,16 @@ export interface AppSwitches {
   readonly set: (origin: string, capability: CapabilityKind, on: boolean, shown: readonly Pattern[]) => Promise<TurnOnResult>
 }
 
-/** The Website level an origin is displayed at, when one is forced (ADR-0037: at Level 4 its rows carry no warning); none by default. */
-type LevelOverrideFor = (origin: string) => ScoreLevel | undefined
+/** Rows built with no softening; the Website level is asked, and the rows rebuilt, only when a row warns. */
+async function softenedRows (origin: string, build: (level?: ScoreLevel) => readonly SiteCapabilityRow[], softeningFor: SofteningFor): Promise<readonly SiteCapabilityRow[]> {
+  const plain = build()
+  if (!plain.some((row) => row.warning)) return plain
+  const level = await softeningFor(origin)
+  return level === undefined ? plain : build(level)
+}
 
 /** `changed` tells the chrome that what it knows of an app's permissions moved, so the key's dot follows a switch of this card at once (`../app-setup/entry-changes.ts`). */
-export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: LevelOverrideFor = () => undefined, changed: () => void = () => {}): AppSwitches {
+export function createAppSwitches (ctx: SubsystemContext, softeningFor: SofteningFor = () => undefined, changed: () => void = () => {}): AppSwitches {
   return {
     async rowsFor (origin) {
       const broker = ctx.broker
@@ -38,13 +44,16 @@ export function createAppSwitches (ctx: SubsystemContext, levelOverrideFor: Leve
       if (broker.app.isRegisteredSync(origin)) {
         try {
           const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
-          return withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, levelOverrideFor(origin)).capabilityRows, grants, levelOverrideFor(origin))
+          const build = (level?: ScoreLevel): readonly SiteCapabilityRow[] => withUndeclaredHeld(buildSiteInfo(origin, manifest, grants, pickedPaths, true, level).capabilityRows, grants, level)
+          return await softenedRows(origin, build, softeningFor)
         } catch {
           // A manifest that cannot be read this moment: the record on disk still says what is held.
         }
       }
       const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)
-      return persisted === undefined ? [] : persistedCapabilityRows(persisted, (await broker.declinedCapabilitiesFor(origin)) ?? [], levelOverrideFor(origin))
+      if (persisted === undefined) return []
+      const declined = (await broker.declinedCapabilitiesFor(origin)) ?? []
+      return await softenedRows(origin, (level) => persistedCapabilityRows(persisted, declined, level), softeningFor)
     },
 
     async idleApps (listed) {

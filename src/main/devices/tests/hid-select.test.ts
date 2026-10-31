@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHidGate } from '../hid-gate.js'
-import { handleSelectHidDevice, type HidSelectDeps } from '../hid-select.js'
+import { forgetRevokedDevice, handleSelectHidDevice, type HidSelectDeps } from '../hid-select.js'
 import { deviceKey } from '../hid-policy.js'
 import type { ChooserSpec } from '../../auth/chooser-store.js'
 
@@ -106,5 +106,21 @@ describe('handleSelectHidDevice', () => {
     await run()
     expect(callback).toHaveBeenCalledWith('')
     quiet.mockRestore()
+  })
+})
+
+describe('forgetRevokedDevice', () => {
+  const details = { device: NANO, origin: `${SITE}/page` }
+
+  it('takes back the approval of the page\'s origin and device in an ordinary session', () => {
+    const forget = vi.fn(() => true)
+    forgetRevokedDevice({ forget }, false, details)
+    expect(forget).toHaveBeenCalledWith(SITE, deviceKey(NANO))
+  })
+
+  it('leaves the site\'s approval alone when an integration\'s session gives the device back', () => {
+    const forget = vi.fn(() => true)
+    forgetRevokedDevice({ forget }, true, details)
+    expect(forget).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,6 @@
 # ADR-0058: A page asks the chosen Web3 Score provider through a declared grant
 
-- **Status:** accepted
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists.
 - **Date:** 2026-10-05
 - **Type:** product
 - **Decided by:** owner (a declared capability with consent, rather than an ungated call; the

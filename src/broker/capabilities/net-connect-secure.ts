@@ -24,6 +24,10 @@ import { classifyAddress } from '../policy/address.js'
 import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
+import { directEgress } from '../policy/egress-reach.js'
+import type { EgressReachOptions } from '../policy/egress-reach.js'
+import type { EgressCaller, EgressCallers } from './egress-callers.js'
+import { planEgress, stillReaches } from './net-egress.js'
 
 export interface ConnectSecureOptions {
   readonly deps: CreateBrokerOptions
@@ -33,6 +37,9 @@ export interface ConnectSecureOptions {
   readonly socketAllowance: (origin: string) => number
   /** ./net.ts's own wrapper, shared so both paths attach the same handle-table escape hatches (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
+  /** Who is served as an integration, and how far such a caller reaches: it checks the egress rule in place of an `https.connect` grant. */
+  readonly egress: EgressCallers
+  readonly reach: EgressReachOptions
 }
 
 /**
@@ -57,7 +64,7 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, egress, reach }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve)
@@ -78,7 +85,65 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     return { host, port, addresses }
   }
 
+  /**
+   * An integration's secure connection. The name is resolved once, here, and every answer must pass the egress rule: the
+   * handshake binding the name does not stand in for it, because a hostile name can point at the local network. The checked
+   * addresses are dialled under the name, so `servername` and the certificate identity stay the name. A route resolves nothing
+   * here (T20); only address literals are classified.
+   */
+  async function connectSecureEgress (caller: EgressCaller, opts: SecureConnectOptions): Promise<FailableSecureTcpSocket> {
+    const { key, grantId } = caller
+    const { host: hostArg, port, signal: abandon, ...options } = opts
+    const plan = planEgress(deps, caller, hostArg, port, reach)
+    const { target, route } = plan
+
+    return await handleTable.run(key, { on: 'grant', grantId }, async (signal) => {
+      let dialed: DialedSecureSocket
+      try {
+        if (route !== undefined) {
+          if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSocketRoom(handleTable, key, socketAllowance(key))
+          dialed = await dialSecureThroughRoute(route, { host: target.host, port }, options, signal)
+        } else {
+          const reached = await directEgress(target, port, { resolve: deps.resolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
+          if (!reached.allowed) throw fail(reached.code, 'the secure connection was not authorised')
+          if (reachesOwnLoopbackPort(reached.addresses, port, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
+          if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSocketRoom(handleTable, key, socketAllowance(key))
+          dialed = await deps.dialSecure({ host: target.host, port, addresses: reached.addresses }, options, signal)
+        }
+      } catch (error) {
+        throw mapTlsError(error)
+      }
+
+      if (signal.aborted) {
+        await dialed.destroy('revoked')
+        throw fail('revoked', 'the grant authorising this connection was withdrawn')
+      }
+      if (!stillReaches(plan, dialed.remoteAddress, reach)) {
+        await dialed.destroy('failed')
+        throw fail('denied', 'the secure connection was not authorised')
+      }
+
+      const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...socketFields } = dialed
+      const entry = handleTable.acquire({
+        origin: key,
+        kind: 'tcpSocket',
+        authorisedBy: { by: 'grant', grantId },
+        destroy,
+        socketLimit: socketAllowance(key),
+        stillCovered: () => stillReaches(plan, socketFields.remoteAddress, reach)
+      })
+      const handshake = authorizationError === undefined
+        ? { authorized, alpnProtocol, peerCertificate }
+        : { authorized, authorizationError, alpnProtocol, peerCertificate }
+      return { ...toFailableSocket(key, entry, socketFields), ...handshake }
+    }, abandon)
+  }
+
   return async function connectSecure (origin, opts) {
+    const integration = egress.callerOf(origin)
+    if (integration !== undefined) return await connectSecureEgress(integration, opts)
     const key = canonical(origin)
     const { host: hostArg, port, signal: abandon, ...options } = opts
 

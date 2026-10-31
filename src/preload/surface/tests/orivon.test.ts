@@ -751,6 +751,41 @@ describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
   })
 })
 
+// orivon.use through the REAL executeInMainWorld path: use.ts's bridge closures, control-call.ts's call() and the handle
+// building in main-world-socket.ts's installOrivon, wired together.
+describe('exposeOrivon -- orivon.use, real wiring end to end', () => {
+  it('asks once, builds a handle, and sends a function call with the code, the function and the arguments', async () => {
+    const target = installViaFakeMainWorld()
+    invoke.mockImplementation(async (_channel: string, envelope: { method: string, payload: unknown }) => {
+      if (envelope.method === 'use.request') return okEnvelope([{ code: 'BTC_0_1', functions: ['balance'] }, null])
+      return okEnvelope({ sats: 5 })
+    })
+    exposeOrivon()
+    const orivon = asPage(target.orivon) as { use: (codes: string[]) => Promise<[{ code: string, balance: (address: string) => Promise<unknown> }, null]> }
+
+    const [handle, none] = await orivon.use(['BTC_0_1', 'ETH_0_1'])
+    const answer = await asPage(handle).balance('addr')
+
+    expect(none).toBeNull()
+    expect(answer).toEqual({ sats: 5 })
+    const sent = invoke.mock.calls.map(([, envelope]) => envelope as { method: string, payload: unknown, timeoutMs: number })
+    expect(sent.map(({ method, payload }) => ({ method, payload }))).toEqual([
+      { method: 'use.request', payload: { codes: ['BTC_0_1', 'ETH_0_1'] } },
+      { method: 'use.call', payload: { code: 'BTC_0_1', fn: 'balance', args: ['addr'] } }
+    ])
+    expect(sent.map((envelope) => envelope.timeoutMs)).toEqual([TIMEOUT_MS.useAsk, TIMEOUT_MS.useCall])
+  })
+
+  it('rejects with the broker\'s code when the person says Not now', async () => {
+    const target = installViaFakeMainWorld()
+    invoke.mockResolvedValue({ id: 'r', ok: false, code: 'denied', message: 'the request was declined' })
+    exposeOrivon()
+    const orivon = asPage(target.orivon) as { use: (code: string) => Promise<unknown> }
+
+    await expect(orivon.use('BTC_0_1')).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
+  })
+})
+
 /** A minimal stand-in for the DOM MessagePort wrapPort() adapts -- enough for postMessage/onmessage/close to be exercised without throwing. */
 function fakeMessagePort (): { postMessage: () => void, onmessage: unknown, close: () => void } {
   return { postMessage: () => {}, onmessage: undefined, close: () => {} }

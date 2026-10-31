@@ -1,0 +1,67 @@
+import type { PopoverView } from '../../main/wallet/wallet-popover-view.js'
+import { closeOnEscape } from '../pages/shared/escape-closes.js'
+import { viewNodes } from './view.js'
+
+// The wallet popover's whole job: ask for the view once, draw it, draw again whenever main pushes (a balance landed), and send
+// a press to main by the row it names. It is built fresh on every open (src/main/wallet/wallet-popover.ts), so nothing here
+// outlives one open, and the reads it causes start with the first ask below.
+
+interface OrivonWallet {
+  summary: () => Promise<PopoverView | null>
+  onChange: (listener: (view: PopoverView) => void) => void
+  copyAddress: (account: string, chain: 'ethereum' | 'bitcoin' | 'nostr') => Promise<boolean>
+  switchAccount: (account: string) => Promise<PopoverView | null>
+  setNetwork: (network: string) => Promise<PopoverView | null>
+  openWallet: (to: 'wallet' | 'backup' | 'import') => void
+  openSettings: () => void
+  close: () => void
+  reportHeight: (height: number) => void
+}
+
+declare global {
+  interface Window {
+    orivonWallet?: OrivonWallet
+  }
+}
+
+function must<T> (value: T | null | undefined, message: string): T {
+  if (value === null || value === undefined) throw new Error(message)
+  return value
+}
+
+const wallet = must(window.orivonWallet, 'orivonWallet not exposed -- preload did not run')
+const page = must(document.querySelector<HTMLElement>('#page'), '#page missing')
+
+closeOnEscape(document, () => { wallet.close() })
+
+/** Measured from where the content ends, not from any element's own height: `.page` fills the popover, so its own height can grow but never shrink. */
+function reportContentHeight (): void {
+  let bottom = 0
+  for (const child of page.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom)
+  wallet.reportHeight(Math.ceil(bottom + parseFloat(getComputedStyle(page).paddingBottom)))
+}
+
+function show (view: PopoverView): void {
+  const kept = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
+  page.replaceChildren(...viewNodes(view, {
+    copy: (account, chain) => {
+      void wallet.copyAddress(account, chain).then((done) => {
+        const pressed = page.querySelector<HTMLElement>(`[data-key="copy-${chain}"]`)
+        if (done && pressed !== null) pressed.textContent = 'Copied'
+      })
+    },
+    switchAccount: (account) => { void wallet.switchAccount(account).then(showIf) },
+    setNetwork: (network) => { void wallet.setNetwork(network).then(showIf) },
+    openWallet: (to) => { wallet.openWallet(to) },
+    openSettings: () => { wallet.openSettings() }
+  }))
+  if (kept !== undefined) page.querySelector<HTMLElement>(`[data-key="${CSS.escape(kept)}"]`)?.focus()
+  reportContentHeight()
+}
+
+function showIf (view: PopoverView | null): void {
+  if (view !== null) show(view)
+}
+
+wallet.onChange(show)
+void wallet.summary().then(showIf)

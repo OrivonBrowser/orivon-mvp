@@ -4,13 +4,13 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
+import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { requestPartition, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withNavigation, withPartition, withRoute } from './partition.js'
 
 /** Only a request whose host a protocol actually routes to the verifier --
  * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
@@ -42,12 +42,18 @@ export function verifiedHostFilter (): WebRequestFilter {
  * session and on each website's session of its own (see README.md's Design notes for why no other), LAST among
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
+ * The navigation mark is kept only when it carries the run's secret, which the shell's own loader alone knows, and then reads `1`.
  * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
  * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
  * through that tunnel.
+ * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
+ * that site's own page or one no page started (a worker's, the loader's own fetch of the site): the verifier honours a choice in the
+ * site's own partition alone, so a frame of another site's page follows the person's order.
+ * `choiceOf` may wait, for what a site keeps in this browser to be read, on a page load only: every other request is stamped from the
+ * last answer, so the key an open page mounts under does not move when the answer goes stale. The handler is one the owner already awaits.
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined): void {
-  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>): void {
+  webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -55,7 +61,10 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    return { ...current, requestHeaders: withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) }
+    const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
+    const origin = originOf(details.url)
+    const own = origin !== undefined && (partition === undefined || partition === origin)
+    return { ...current, requestHeaders: withLoadChoice(stamped, own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }) }
   })
 }
 

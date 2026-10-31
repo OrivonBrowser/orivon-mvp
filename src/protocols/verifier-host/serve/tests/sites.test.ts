@@ -1,55 +1,34 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GatewaysOffered, ResolutionError } from '../../../resolution/records.js'
+import { GatewaysOffered, ResolutionError, SourceOffered } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
+import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_SITES, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { nodeSource } from '../../ipfs-sources.js'
+import { referenceCid } from '../../../swarm/reference.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, mustRemount, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 
 const P = 'https://top.example'
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
-const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: 'bafkqaaa' }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
+/** Two CIDs of each kind that a source of that kind may report: the walk refuses a report of any other shape. */
+const CID_A = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const CID_B = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+const SWARM_A = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e')
+const SWARM_B = referenceCid('ab'.repeat(32))
+const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
+const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function registry (resolve: () => Promise<NameRecord[]>): { registry: ProtocolRegistry, calls: { n: number } } {
   const calls = { n: 0 }
   const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => { calls.n++; return await resolve() } }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-  return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), calls }
+  return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), calls }
 }
 
 describe('Sites', () => {
-  it('mounts again for a page load the person starts once the site holds a newer version, and keeps serving the one it has to every other request', async () => {
-    let newer = false
-    const mounted: MountedSite[] = []
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
-    const gatherer: DataGatherer = {
-      id: 'stub',
-      supports: () => true,
-      mount: async () => {
-        const made: MountedSite = { ...site, hasNewer: () => newer }
-        mounted.push(made)
-        return made
-      }
-    }
-    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]))
-    const first = (await sites.get('a.eth', P)).site
-    newer = true
-    expect((await sites.get('a.eth', P)).site).toBe(first)
-    expect((await sites.get('a.eth', P, true)).site).toBe(first)
-    expect((await sites.get('a.eth', P, false, false)).site).toBe(first)
-    expect(mounted).toHaveLength(1)
-    newer = false
-    expect((await sites.get('a.eth', P, true, true)).site).toBe(first)
-    newer = true
-    const second = (await sites.get('a.eth', P, true, true)).site
-    expect(second).not.toBe(first)
-    expect(mounted).toHaveLength(2)
-    newer = false
-    expect((await sites.get('a.eth', P, true, true)).site).toBe(second)
-    expect(mounted).toHaveLength(2)
-  })
-
   it('mounts a host once while it is fresh, and again once it is stale', async () => {
     const clock = { now: 0 }
     const { registry: r, calls } = registry(async () => [record])
@@ -62,40 +41,41 @@ describe('Sites', () => {
     expect(calls.n).toBe(2)
   })
 
-  it('tells the observer which gatherer is chosen, and a throwing observer does not fail the mount', async () => {
+  it('tells the observer which row is chosen, and a throwing observer does not fail the mount', async () => {
     const { registry: r } = registry(async () => [record])
     const seen: string[] = []
-    const sites = new Sites(r, Date.now, 50, (host, gatherer) => { seen.push(`${host} ${gatherer}`); throw new Error('observer bug') })
+    const sites = new Sites(r, Date.now, 50, (host, row) => { seen.push(`${host} ${row}`); throw new Error('observer bug') })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect((await sites.get('a.eth', P)).site).toBe(site)
-    expect(seen).toEqual(['a.eth stub'])
+    expect((await sites.get('a.eth', P)).site).toMatchObject({ root: site.root, servedFrom: { source: 'ipfs-node' } })
+    expect(seen).toEqual(['a.eth ipfs-node'])
     errors.mockRestore()
   })
 
-  it('tells the observer before the gatherer has mounted anything, so a mount that never settles still reports', async () => {
+  it('tells the observer before the row has mounted anything, so a mount that never settles still reports', async () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
     const gatherer: DataGatherer = { id: 'slow', supports: () => true, mount: async () => await new Promise<MountedSite>(() => {}) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })])
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
     const seen: string[] = []
     const sites = new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) })
     await expect(sites.get('a.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
-    expect(seen).toEqual(['a.eth slow'])
+    expect(seen).toEqual(['a.eth ipfs-node'])
   })
 
-  it('tells the observer of each gatherer tried, in order, when one fails and the next takes over', async () => {
+  it('tells the observer of each row tried, in order, when one fails and the next takes over', async () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
     const failing: DataGatherer = { id: 'first', supports: () => true, mount: async () => { throw new ResolutionError('unavailable', 'down') } }
     const working: DataGatherer = { id: 'second', supports: () => true, mount: async () => site }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [failing, working] })])
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(failing), rowOf(working, 'ipfs-gateways')] })])
     const seen: string[] = []
-    await new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) }).get('a.eth', P)
-    expect(seen).toEqual(['a.eth first', 'a.eth second'])
+    await new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) }, () => false, () => false, GATEWAYS_ON).get('a.eth', P)
+    expect(seen).toEqual(['a.eth ipfs-node', 'a.eth ipfs-gateways'])
   })
 
-  it('tells the observer nothing for a name whose records no gatherer can load, or that does not resolve', async () => {
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => name === 'none.eth' ? [] : [record] }
-    const picky: DataGatherer = { id: 'picky', supports: () => false, mount: async () => site }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [picky] })])
+  it('tells the observer nothing for a name whose records no row can load, or that does not resolve', async () => {
+    const unsupported: NameRecord = { type: 'contenthash', pointer: { kind: 'unsupported', protocol: 'odd' }, provenance: { via: 'fixture' } }
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => name === 'none.eth' ? [] : [unsupported] }
+    const picky: DataGatherer = { id: 'picky', supports: () => true, mount: async () => site }
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(picky)] })])
     const seen: string[] = []
     const sites = new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) })
     await expect(sites.get('a.eth', P)).rejects.toMatchObject({ failure: 'unsupported' })
@@ -160,9 +140,9 @@ describe('Sites', () => {
     up = true
     await expect(sites.get('flaky.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(calls.n).toBe(1)
-    expect((await sites.get('flaky.eth', P, true)).site).toBe(site)
+    expect((await sites.get('flaky.eth', P, true)).site).toMatchObject({ root: site.root, servedFrom: { source: 'ipfs-node' } })
     expect(calls.n).toBe(2)
-    expect((await sites.get('flaky.eth', P)).site).toBe(site)
+    expect((await sites.get('flaky.eth', P)).site).toMatchObject({ root: site.root, servedFrom: { source: 'ipfs-node' } })
     expect(calls.n).toBe(2)
   })
 
@@ -221,136 +201,8 @@ function switchableRegistry (): { registry: ProtocolRegistry, resolve: { current
   const resolve = { current: async () => [record] }
   const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => { calls.n++; return await resolve.current() } }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
-  return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })]), resolve, calls }
+  return { registry: new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })]), resolve, calls }
 }
-
-describe('Sites.latest: whether a name moved', () => {
-  it('asks the name although a fresh record is kept, and keeps the answer for the requests that follow', async () => {
-    const clock = { now: 0 }
-    const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    await sites.get('a.eth', P)
-    expect(calls.n).toBe(1)
-
-    clock.now = 1
-    const proven = await sites.latest('a.eth', P)
-    expect(calls.n).toBe(2)
-    expect(proven.mountedAt).toBe(1)
-    expect(await sites.get('a.eth', P)).toBe(proven)
-    expect(calls.n).toBe(2)
-  })
-
-  it('waits for the name past the fresh window, where a page load is served what is kept', async () => {
-    const clock = { now: 0 }
-    const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    await sites.get('a.eth', P)
-
-    clock.now = SITE_TTL_MS + 1
-    expect((await sites.latest('a.eth', P)).mountedAt).toBe(SITE_TTL_MS + 1)
-    expect(calls.n).toBe(2)
-  })
-
-  it('joins a re-prove already running, and starts none of its own', async () => {
-    const clock = { now: 0 }
-    const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    await sites.get('a.eth', P)
-
-    clock.now = SITE_TTL_MS + 1
-    let answer!: () => void
-    resolve.current = async () => await new Promise<NameRecord[]>((resolve) => { answer = () => { resolve([record]) } })
-    await sites.get('a.eth', P)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const asked = sites.latest('a.eth', P)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    answer()
-    expect((await asked).mountedAt).toBe(SITE_TTL_MS + 1)
-    expect(calls.n).toBe(2)
-  })
-
-  it('joins the mount running for a name too old to serve, and starts none of its own', async () => {
-    const clock = { now: 0 }
-    const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    await sites.get('a.eth', P)
-
-    clock.now = STALE_SERVE_MS + 1
-    let answer!: () => void
-    resolve.current = async () => await new Promise<NameRecord[]>((resolve) => { answer = () => { resolve([record]) } })
-    const loading = sites.get('a.eth', P)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const asked = sites.latest('a.eth', P)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    answer()
-    expect(await asked).toBe(await loading)
-    expect(calls.n).toBe(2)
-  })
-
-  it('paces a name that cannot be proven, as a stale page load does', async () => {
-    const clock = { now: 0 }
-    const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    await sites.get('a.eth', P)
-
-    clock.now = 1
-    resolve.current = async () => { throw new Error('down') }
-    await expect(sites.latest('a.eth', P)).rejects.toThrow('down')
-    await expect(sites.latest('a.eth', P)).rejects.toThrow(ResolutionError)
-    expect(calls.n).toBe(2)
-
-    clock.now = 1 + FAILURE_TTL_MS
-    await expect(sites.latest('a.eth', P)).rejects.toThrow('down')
-    expect(calls.n).toBe(3)
-  })
-
-  it('asks one name at a time, so a page load never waits behind a round of checks', async () => {
-    const { registry: r, resolve, calls } = switchableRegistry()
-    const sites = new Sites(r)
-    const hosts = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, index) => `name${String(index)}.eth`)
-    for (const host of hosts) await sites.get(host, P)
-
-    calls.n = 0
-    const answers: Array<() => void> = []
-    resolve.current = async () => await new Promise<NameRecord[]>((resolve) => { answers.push(() => { resolve([record]) }) })
-    const asked = Promise.all(hosts.map(async (host) => await sites.latest(host, P)))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(calls.n).toBe(1)
-
-    const page = sites.get('cold.eth', P)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(calls.n).toBe(2)
-
-    answers[1]?.()
-    await page
-    answers[0]?.()
-    for (let done = 2; done <= hosts.length; done++) {
-      await vi.waitFor(() => { expect(calls.n).toBe(done + 1) })
-      answers[done]?.()
-    }
-    await asked
-  })
-
-  it('mounts a name nothing holds, and keeps it', async () => {
-    const { registry: r, calls } = switchableRegistry()
-    const sites = new Sites(r)
-    const proven = await sites.latest('a.eth', P)
-    expect(await sites.get('a.eth', P)).toBe(proven)
-    expect(calls.n).toBe(1)
-  })
-
-  it('fails when the name cannot be proven, and leaves what is kept to serve', async () => {
-    const clock = { now: 0 }
-    const { registry: r, resolve } = switchableRegistry()
-    const sites = new Sites(r, () => clock.now)
-    const kept = await sites.get('a.eth', P)
-
-    clock.now = 1
-    resolve.current = async () => { throw new Error('down') }
-    await expect(sites.latest('a.eth', P)).rejects.toThrow('down')
-    expect(await sites.get('a.eth', P)).toBe(kept)
-  })
-})
 
 describe('Sites -- stale-while-revalidate', () => {
   it('serves the last good record past SITE_TTL_MS, without waiting on a re-prove', async () => {
@@ -421,6 +273,116 @@ describe('Sites -- stale-while-revalidate', () => {
     expect(calls.n).toBe(3)
   })
 
+  describe('a revalidation that lands somewhere else than the open document came from', () => {
+    const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: SWARM_B }, provenance: { via: 'fixture' } }
+    const NODE_FIRST = { from: 'ipfs-node', crossCheck: false }
+
+    function movable () {
+      const clock = { now: 0 }
+      const mounts = { node: true }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
+      const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(swarm, 'swarm-node')] })])
+      return { clock, mounts, sites: new Sites(r, () => clock.now) }
+    }
+
+    /** A request past the TTL, which serves the last mount and re-proves in the background; waits for that re-prove to end. */
+    async function revalidated (sites: Sites, choice?: { from: string, crossCheck: boolean }): Promise<void> {
+      await sites.get('a.eth', P, false, false, choice)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    it("leaves what the page shows as it was: current() keeps naming the row and root the open document was served from", async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      expect(first.site.servedFrom?.source).toBe('ipfs-node')
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const shown = await sites.current('a.eth', P)
+      expect(shown).toBe(first)
+      expect(shown?.site.servedFrom?.source).toBe('ipfs-node')
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('takes the new mount for the next page load the person starts, and shows it from then on', async () => {
+      const { clock, mounts, sites } = movable()
+      await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const reloaded = await sites.get('a.eth', P, false, true)
+      expect(reloaded.site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.current('a.eth', P))?.site.servedFrom?.source).toBe('swarm-node')
+    })
+
+    it('tells a reader that asks where the name points now, while the open document goes on describing what it runs', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.get('a.eth', P))).toBe(first)
+      expect(await sites.current('a.eth', P)).toBe(first)
+    })
+
+    it('refuses a request past the stale window that would swap in other content, and keeps naming the open document', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = STALE_SERVE_MS + 1
+      mounts.node = false
+      await expect(sites.get('a.eth', P)).rejects.toThrow('now loads from other content')
+      expect(await sites.current('a.eth', P)).not.toBeDefined()
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect(first.site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('answers a reader that asks where the name points with what `get` gives, when nothing has moved', async () => {
+      const { sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      expect(await sites.latest('a.eth', P)).toBe(first)
+      expect((await sites.latest('a.eth', undefined)).site.servedFrom?.source).toBe('ipfs-node')
+    })
+
+    it('does not re-prove on every request while it waits for that load', async () => {
+      const { clock, mounts, sites } = movable()
+      await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      const mounted = vi.spyOn(sites as unknown as { mount: () => unknown }, 'mount')
+      for (let i = 0; i < 5; i++) await sites.get('a.eth', P)
+      expect(mounted).not.toHaveBeenCalled()
+    })
+
+    it('swaps in a revalidation that lands on the same row and root, and one that comes back to it clears the wait', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites)
+      clock.now = 2 * SITE_TTL_MS + FAILURE_TTL_MS
+      mounts.node = true
+      await revalidated(sites)
+      const again = await sites.current('a.eth', P)
+      expect(again?.site.servedFrom?.source).toBe('ipfs-node')
+      expect(again).not.toBe(first)
+      expect((await sites.get('a.eth', P, false, true))).toBe(again)
+    })
+
+    it('keeps a choice for the site apart: the same move under a choice leaves that mount as it was too', async () => {
+      const { clock, mounts, sites } = movable()
+      const first = await sites.get('a.eth', P, false, true, NODE_FIRST)
+      clock.now = SITE_TTL_MS + 1
+      mounts.node = false
+      await revalidated(sites, NODE_FIRST)
+      expect(await sites.current('a.eth', P, NODE_FIRST)).toBe(first)
+      expect((await sites.get('a.eth', P, false, true, NODE_FIRST)).site.servedFrom?.source).toBe('swarm-node')
+    })
+  })
+
   it('current() also serves a stale-but-servable record without resolving anything', async () => {
     const clock = { now: 0 }
     const { registry: r, calls } = switchableRegistry()
@@ -455,20 +417,214 @@ describe('Sites -- stale-while-revalidate', () => {
     expect(await sites.current('a.eth', P)).toBeUndefined()
   })
 
-  it('keeps an offer of gateways when the deadline ends a mount, since the gatherer says so the moment it is aborted', async () => {
+  it('keeps an offer of gateways when the deadline ends a mount, since the walk says so the moment the abort reaches it', async () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
     const searching: DataGatherer = { id: 'ipfs', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new GatewaysOffered('the node did not find it in time')) }) }) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [searching] })])
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(searching)] })])
     await expect(new Sites(r, Date.now, 50).get('a.eth', P)).rejects.toBeInstanceOf(GatewaysOffered)
   })
 
+  it('answers for the offer of any row when the deadline ends a mount, not only the gateways', async () => {
+    const swarmRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_A }, provenance: { via: 'fixture' } }
+    const ipfsRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [swarmRecord, ipfsRecord] }
+    const searching: DataGatherer = { id: 'swarm', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) }) }
+    const never: DataGatherer = { id: 'ipfs', supports: () => true, mount: async () => { throw new Error('asked before the person said so') } }
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(searching, 'swarm-node'), rowOf(never)] })])
+    const order = setMode(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'), 'ipfs-gateways', 'off'), 'https', 'off')
+    const failure = await new Sites(r, Date.now, 50, () => {}, () => false, () => false, order).get('a.eth', P).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(SourceOffered)
+    expect(failure).toMatchObject({ row: 'ipfs-node' })
+  })
+
+  describe('under a changed order', () => {
+    it('mounts again once the order changes, and not before', async () => {
+      const { registry: r, calls } = registry(async () => [record])
+      const sites = new Sites(r, Date.now, 50)
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P)
+      expect(calls.n).toBe(1)
+      sites.setOrder(GATEWAYS_ON)
+      await sites.get('a.eth', P)
+      expect(calls.n).toBe(2)
+      expect(await sites.current('a.eth', P)).toBeDefined()
+    })
+
+    it('does not serve, as current, a mount the old order made', async () => {
+      const { registry: r } = registry(async () => [record])
+      const sites = new Sites(r, Date.now, 50)
+      await sites.get('a.eth', P)
+      sites.setOrder(GATEWAYS_ON)
+      expect(await sites.current('a.eth', P)).toBeUndefined()
+    })
+
+    it('loads by the new order: a row set to Off is not tried', async () => {
+      const { registry: r } = registry(async () => [record])
+      const seen: string[] = []
+      const sites = new Sites(r, Date.now, 50, (_host, row) => { seen.push(row) })
+      await sites.get('a.eth', P)
+      sites.setOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'))
+      await expect(sites.get('a.eth', P)).rejects.toBeInstanceOf(ResolutionError)
+      expect(seen).toEqual(['ipfs-node'])
+    })
+  })
+
+  describe("under the person's choice for the site", () => {
+    function twoRows () {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => { calls.n++; return [record] } }
+      const calls = { n: 0 }
+      const mounted: string[] = []
+      const gatherer = (id: string): DataGatherer => ({ id, supports: () => true, mount: async () => { mounted.push(id); return site } })
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer('node')), rowOf(gatherer('gateways'), 'ipfs-gateways')] })])
+      return { sites: new Sites(r, Date.now, 50), calls, mounted }
+    }
+
+    it("tries the chosen row first, even though the person's order has it set to Ask", async () => {
+      const { sites, mounted } = twoRows()
+      const loaded = await sites.get('a.eth', P, false, false, { from: 'ipfs-gateways', crossCheck: false })
+      expect(mounted).toEqual(['gateways'])
+      expect(loaded.site.servedFrom?.source).toBe('ipfs-gateways')
+    })
+
+    it("follows the person's order for a site with no choice", async () => {
+      const { sites, mounted } = twoRows()
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('ipfs-node')
+      expect(mounted).toEqual(['node'])
+    })
+
+    it('keeps the mount made under a choice apart from the same site mounted under another', async () => {
+      const { sites, calls } = twoRows()
+      const gateways = { from: 'ipfs-gateways', crossCheck: false }
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('ipfs-node')
+      expect((await sites.get('a.eth', P, false, false, gateways)).site.servedFrom?.source).toBe('ipfs-gateways')
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('ipfs-node')
+      expect((await sites.get('a.eth', P, false, false, gateways)).site.servedFrom?.source).toBe('ipfs-gateways')
+      expect((await sites.get('a.eth', P, false, false, { crossCheck: true })).site.servedFrom?.source).toBe('ipfs-node')
+      expect(calls.n).toBe(3)
+    })
+
+    it('names, as current, only the mount made under the same choice', async () => {
+      const { sites } = twoRows()
+      const gateways = { from: 'ipfs-gateways', crossCheck: false }
+      await sites.get('a.eth', P, false, false, gateways)
+      expect(await sites.current('a.eth', P)).toBeUndefined()
+      expect((await sites.current('a.eth', P, gateways))?.site.servedFrom?.source).toBe('ipfs-gateways')
+    })
+
+    it("tells the observer which row serves a page load answered from an earlier mount, so the address follows a choice taken back", async () => {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const gatherer = (id: string): DataGatherer => ({ id, supports: () => true, mount: async () => site })
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer('node')), rowOf(gatherer('gateways'), 'ipfs-gateways')] })])
+      const told: string[] = []
+      const sites = new Sites(r, Date.now, 50, (_host, row) => { told.push(row) })
+      const gateways = { from: 'ipfs-gateways', crossCheck: false }
+      await sites.get('a.eth', P, false, true)
+      await sites.get('a.eth', P, false, true, gateways)
+      await sites.get('a.eth', P, false, true)
+      await sites.get('a.eth', P, false, false)
+      expect(told).toEqual(['ipfs-node', 'ipfs-gateways', 'ipfs-node'])
+    })
+
+    it('offers the http row of a site the shell says keeps data, fetching nothing, and keeps that mount apart from one that does not', async () => {
+      const httpRecord: NameRecord = { type: 'http', key: 'content.http', pointer: { kind: 'url', scheme: 'http', url: 'http://example.com/' }, provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [httpRecord] }
+      const fetched: string[] = []
+      const http: DataGatherer = { id: 'http', supports: () => true, mount: async () => { fetched.push('http'); return { ...site, root: undefined } } }
+      const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(http, 'http')] })]), Date.now, 50)
+      sites.setOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))
+      await expect(sites.get('a.eth', P, false, false, { crossCheck: false, holdsSiteData: true })).rejects.toMatchObject({ row: 'http' })
+      expect(fetched).toEqual([])
+      expect((await sites.get('a.eth', P)).site.servedFrom?.source).toBe('http')
+      expect(fetched).toEqual(['http'])
+    })
+
+    it('holds a mount to the record asked for, and keeps it apart from the same site mounted without it', async () => {
+      const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
+      const asked: string[] = []
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => { asked.push(records.map((r) => r.type).join()); return { ...site, root: records[0]?.pointer.kind === 'ipfs' ? { kind: 'ipfs', cid: records[0].pointer.cid } : site.root } } }
+      const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), Date.now, 50)
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'contenthash' })
+      await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+      expect(asked).toEqual(['contenthash', 'ipfs', 'contenthash'])
+      await expect(sites.get('a.eth', P, false, false, { crossCheck: false, only: 'bzz' })).rejects.toMatchObject({ failure: 'not-found' })
+    })
+
+    describe('found by the root it serves', () => {
+      const mounted = (cid: string): MountedSite => ({ ...site, root: { kind: 'ipfs', cid } })
+      function held () {
+        const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
+        const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ ...record, pointer: { kind: 'ipfs', cid: CID_B } }, textRecord] }
+        const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => mounted(records[0]?.pointer.kind === 'ipfs' ? records[0].pointer.cid : '') }
+        const clock = { now: 0 }
+        return { sites: new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node)] })]), () => clock.now, 50), clock }
+      }
+
+      it('is the mount held to a record, in the partition that made it, and no mount made without one', async () => {
+        const { sites } = held()
+        await sites.get('a.eth', P)
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        expect((await sites.held('a.eth', P, CID_A))?.site.root).toEqual({ kind: 'ipfs', cid: CID_A })
+        expect(await sites.held('a.eth', P, CID_B)).toBeUndefined()
+        expect(await sites.held('a.eth', 'https://other.example', CID_A)).toBeUndefined()
+        expect(await sites.held('b.eth', P, CID_A)).toBeUndefined()
+      })
+
+      it('is nothing once the mount is older than a stale one is served', async () => {
+        const { sites, clock } = held()
+        await sites.get('a.eth', P, false, false, { crossCheck: false, only: 'ipfs' })
+        clock.now = STALE_SERVE_MS + 1
+        expect(await sites.held('a.eth', P, CID_A)).toBeUndefined()
+      })
+    })
+
+    it('is followed by a load kept in no partition too', async () => {
+      const { sites, mounted } = twoRows()
+      await sites.get('a.eth', undefined, false, false, { from: 'ipfs-gateways', crossCheck: false })
+      expect(mounted).toEqual(['gateways'])
+    })
+  })
+
+  describe('with the person\'s yes', () => {
+    function world () {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { throw new ResolutionError('unavailable', 'no peer') } }
+      const gateways: DataGatherer = { id: 'gateways', supports: () => true, mount: async () => site }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(gateways, 'ipfs-gateways')] })])
+      const asked: string[] = []
+      return { r, asked, sites: (yes: boolean) => new Sites(r, Date.now, 50, () => {}, () => false, (partition, row) => { asked.push(`${partition} ${row}`); return yes }) }
+    }
+
+    it('offers the gateways when the node could not serve and there is no yes', async () => {
+      const { sites, asked } = world()
+      await expect(sites(false).get('a.eth', P)).rejects.toBeInstanceOf(GatewaysOffered)
+      expect(asked).toEqual([`${P} ipfs-gateways`])
+    })
+
+    it('loads from the gateways, and says the person chose them, when the walk takes a yes for that row', async () => {
+      const { sites } = world()
+      const loaded = await sites(true).get('a.eth', P)
+      expect(loaded.site.servedFrom).toMatchObject({ source: 'ipfs-gateways', record: 'ipfs', checks: 'verified' })
+      expect(loaded.site.servedFrom?.reason).toBeDefined()
+      expect(loaded.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-gateways', 'ipfs-node'])
+    })
+
+    it('asks no yes for a mount that has no partition', async () => {
+      const { sites, asked } = world()
+      await expect(sites(true).get('a.eth', undefined)).rejects.toBeInstanceOf(GatewaysOffered)
+      expect(asked).toEqual([])
+    })
+  })
+
   describe('a site loaded by the person\'s yes for one load', () => {
-    const byYes: MountedSite = { ...site, servedFrom: { kind: 'gateways', reason: 'the person said yes' } }
+    const byYes: MountedSite = { ...site, servedFrom: { source: 'ipfs-gateways', reason: 'the person said yes' } }
     function world () {
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
       const mounts = { n: 0 }
       const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { mounts.n++; return byYes } }
-      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] })])
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
       return { sites: new Sites(r, Date.now, 50, () => {}, (mounted) => mounted.servedFrom?.reason !== undefined), mounts }
     }
 
@@ -489,5 +645,137 @@ describe('Sites -- stale-while-revalidate', () => {
       await sites.get('a.eth', P, true, true)
       expect(calls.n).toBe(1)
     })
+  })
+
+  describe('consent pending for another row than the one that served', () => {
+    function world () {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const mounts = { n: 0 }
+      const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => { mounts.n++; return site } }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+      const pending: { current: string | undefined } = { current: undefined }
+      return { sites: new Sites(r, Date.now, 50, () => {}, (mounted) => mustRemount(mounted, pending.current)), mounts, pending }
+    }
+
+    it('mounts again for a page load the person starts, so a node-served root is not reused after a yes to the gateways', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(1)
+      pending.current = 'ipfs-gateways'
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(2)
+    })
+
+    it('does not mount again when the pending row is the one that served, or when none is pending', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      pending.current = 'ipfs-node'
+      await sites.get('a.eth', P, true, true)
+      pending.current = undefined
+      await sites.get('a.eth', P, true, true)
+      expect(mounts.n).toBe(1)
+    })
+
+    it('never mounts again for a file of the page, however the consent stands', async () => {
+      const { sites, mounts, pending } = world()
+      await sites.get('a.eth', P, true, true)
+      pending.current = 'ipfs-gateways'
+      await sites.get('a.eth', P)
+      await sites.get('a.eth', P, true)
+      expect(mounts.n).toBe(1)
+    })
+  })
+
+  describe('a node that runs out of time under the default order', () => {
+    it('keeps its own words in the offer, whichever timer is first', async () => {
+      const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
+      const stalled: DataGatherer = {
+        id: 'stalled',
+        supports: () => true,
+        mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'aborted')) }, { once: true })
+        })
+      }
+      const never: DataGatherer = { id: 'gateways', supports: () => true, mount: async () => { throw new Error('asked before the person said yes') } }
+      const node = nodeSource({ gatherer: stalled, ready: async () => {} })
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(never, 'ipfs-gateways')] })])
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const error = await new Sites(r, Date.now, 50).get('a.eth', P).catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(GatewaysOffered)
+        expect((error as GatewaysOffered).message).toContain("Orivon's IPFS node did not find this site in time")
+      }
+    })
+  })
+})
+
+describe('Sites, when each partition has a share of the proofs', () => {
+  const EVIL = 'code:evil.example'
+  const VICTIM = 'code:victim.example'
+
+  /** Names starting `dead` are never answered until the mount's deadline aborts them; the others answer after `delayMs`. `running` counts the names starting `evil` being proved now, and `peak` the most at once. */
+  function world (options: { delayMs?: number, perPartition?: number | undefined } = {}) {
+    const state = { running: 0, peak: 0 }
+    const resolver: NameResolver = {
+      id: 'stub',
+      namespaces: ['.eth'],
+      resolve: async (name, signal) => {
+        if (name.startsWith('dead')) await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }, { once: true }) })
+        const counted = name.startsWith('evil')
+        if (counted) { state.running++; state.peak = Math.max(state.peak, state.running) }
+        await new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0))
+        if (counted) state.running--
+        return [record]
+      }
+    }
+    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+    const sites = new Sites(r, Date.now, 400, () => {}, () => false, () => false, DEFAULT_LOAD_ORDER, 'perPartition' in options ? options.perPartition : MAX_MOUNTS_PER_PRINCIPAL)
+    return { sites, state }
+  }
+
+  it('does not queue another partition\'s mount behind a partition that keeps every proof waiting', async () => {
+    const { sites } = world()
+    const hostile = Array.from({ length: 16 }, async (_, i) => await sites.get(`dead${String(i)}.eth`, EVIL).catch((error: unknown) => error))
+    const began = Date.now()
+    await expect(sites.get('good.eth', VICTIM)).resolves.toBeDefined()
+    expect(Date.now() - began).toBeLessThan(300)
+    expect((await Promise.all(hostile)).every((outcome) => outcome instanceof ResolutionError)).toBe(true)
+  })
+
+  it('holds a partition to its share, and still gives its other names their turns in its own queue', async () => {
+    const { sites, state } = world({ delayMs: 10 })
+    const names = Array.from({ length: 6 }, (_, i) => `evil${String(i)}.eth`)
+    await Promise.all(names.map(async (name) => await sites.get(name, EVIL)))
+    expect(state.peak).toBe(MAX_MOUNTS_PER_PRINCIPAL)
+    for (const name of names) expect(await sites.current(name, EVIL)).toBeDefined()
+  })
+
+  it('holds a partition to a share above one while a mount of it is still running', async () => {
+    const { sites, state } = world({ delayMs: 10, perPartition: 2 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(state.peak).toBe(2)
+  })
+
+  it('lets several partitions prove at once, each within its share', async () => {
+    const { sites, state } = world({ delayMs: 20 })
+    const partitions = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, i) => `code:p${String(i)}.example`)
+    await Promise.all(partitions.flatMap((partition) => [0, 1].map(async (n) => await sites.get(`evil-${partition}-${String(n)}.eth`, partition))))
+    expect(state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+  })
+
+  it('keeps no queue for a partition that has nothing waiting', async () => {
+    const { sites } = world()
+    for (let i = 0; i < 20; i++) await sites.get('good.eth', `code:p${String(i)}.example`)
+    await expect(sites.get('dead.eth', EVIL)).rejects.toBeInstanceOf(ResolutionError)
+    expect((sites as unknown as { turns: Map<string, unknown> }).turns.size).toBe(0)
+  })
+
+  it('lets a mount kept in no partition, and a table made without a share, fill the shared slots', async () => {
+    const shared = world({ delayMs: 10, perPartition: undefined })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await shared.sites.get(`evil${String(i)}.eth`, EVIL)))
+    expect(shared.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+    const loose = world({ delayMs: 10 })
+    await Promise.all(Array.from({ length: 6 }, async (_, i) => await loose.sites.get(`evil${String(i)}.eth`, undefined)))
+    expect(loose.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
   })
 })

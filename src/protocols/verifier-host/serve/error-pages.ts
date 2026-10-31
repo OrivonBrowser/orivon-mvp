@@ -3,14 +3,19 @@
 // line beneath it says the rest. Static text only: each is served with
 // `default-src 'none'`, so nothing on it can run or load.
 
-import type { ResolutionFailure } from '../../resolution/records.js'
+import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
+import { rowWordsOf } from '../../resolution/load-order.js'
+import type { RowWords } from '../../resolution/load-order.js'
+import { shortDnslinkValue } from '../../resolution/pointer-text.js'
+import { recordTypeOf } from '../../resolution/walk.js'
 
-export type ErrorPage = ResolutionFailure
+/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node`: the same, because an Ethereum node that does not prove its answers said where the name points. */
+export type ErrorPage = ResolutionFailure | 'held' | 'held-node'
 
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 /** The failures a later attempt may pass: the page offers to make one. */
-const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable'])
+const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node'])
 
 const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: string }>> = {
   'not-synced': {
@@ -38,6 +43,16 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
     title: 'Not a name or address Orivon can look up',
     lead: 'This is not written in the one form its protocol uses, or is written in a form this version of Orivon refuses. Nothing was looked up.'
   },
+  held: {
+    status: 503,
+    title: 'Orivon is asking before this site loads from its server',
+    lead: "This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also choose another source under Load from in the site panel."
+  },
+  'held-node': {
+    status: 503,
+    title: 'Orivon is asking before this site loads',
+    lead: "An Ethereum node you use said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also put Orivon's own light client, Helios, first in Integrations."
+  },
   unsupported: {
     status: 501,
     title: 'This kind of site is not supported',
@@ -49,27 +64,74 @@ function escapeHtml (text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
 }
 
-/** What a page offers when the person's own node could not serve the site: one load through public gateways, `href` being the link that says yes. */
-export interface GatewayOffer {
+/** What a page offers when a source set to Ask, or the person's own node's failure, leaves one way on: one load through the row `row`, `href` being the link that says yes. */
+export interface SourceOffer {
+  readonly row: string
   readonly href: string
   /** The site is in the tunnel, so a gateway would see the tunnel's exit and not this computer. */
   readonly tunnelled: boolean
+  /** The web server the row would load from, for an https or http row. */
+  readonly server?: string
 }
 
-function offerWords (tunnelled: boolean): string {
-  return `Public IPFS gateways can serve this site instead. They would see ${tunnelled ? "the tunnel's exit address" : "this computer's address"} and which content you ask for, so Orivon asks first. Nothing has been sent to any gateway.`
-}
-const OFFER_SETTINGS = 'To read IPFS from public gateways every time, choose it in Settings under Web3 (IPFS source).'
+const GATEWAYS = 'ipfs-gateways'
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: GatewayOffer): { status: number, html: string } {
-  const { status, title, lead } = PAGES[page]
+/** What the offer says the row would do and what it costs the person, before they press. */
+function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
+  if (offer.row === GATEWAYS) {
+    return `Public IPFS gateways can serve this site instead. They would see ${offer.tunnelled ? "the tunnel's exit address" : "this computer's address"} and which content you ask for, so Orivon asks first. Nothing has been sent to any gateway.`
+  }
+  if (offer.row === 'https' || offer.row === 'http') {
+    const server = offer.server === undefined ? 'Its server' : `Its server, ${offer.server},`
+    const plain = offer.row === 'http' ? ', over plain HTTP, which anyone on the network can change' : ''
+    return `${server} can serve this site instead${plain}. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.`
+  }
+  if (words === undefined) return 'Another source can serve this site instead, so Orivon asks first.'
+  return `${words.source} can load this site instead. It would ask the ${words.badge} network's peers for it, so Orivon asks first. Nothing has been asked of it yet.`
+}
+
+function offerHtml (offer: SourceOffer): string {
+  const words = rowWordsOf(offer.row)
+  const id = offer.row === GATEWAYS ? 'load-through-gateways' : `load-through-${offer.row}`
+  const hint = words === undefined ? '' : `<p class="detail">${escapeHtml(`To load this way every time, ${words.hint}.`)}</p>`
+  return `<p>${escapeHtml(offerWords(offer, words))}</p><p><a class="retry" id="${escapeHtml(id)}" href="${escapeHtml(offer.href)}">${escapeHtml(words?.offer ?? 'Load it once')}</a></p>${hint}`
+}
+
+/** The website a name's owner lists (its `url` record), when it is one a person can follow. */
+function listedWebsite (records: readonly NameRecord[]): string | undefined {
+  for (const record of records) {
+    if (record.pointer.kind !== 'link' || !URL.canParse(record.pointer.url)) continue
+    const url = new URL(record.pointer.url)
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href
+  }
+  return undefined
+}
+
+/** What a name points to that this build cannot load yet, said as plainly as the record allows. */
+function unsupportedLead (records: readonly NameRecord[]): string | undefined {
+  for (const record of records) {
+    const type = recordTypeOf(record)
+    const where = record.pointer.kind === 'dnslink' && record.pointer.target !== undefined ? `its DNSLink value ${shortDnslinkValue(record.pointer.target)}` : record.key
+    const key = where === undefined ? '' : ` (${where})`
+    if (type === 'arw') return `This name points to Arweave content${key}, which this version of Orivon cannot load yet.`
+    if (type === 'magnet') return `This name points to a torrent${key}, which this version of Orivon cannot load yet.`
+  }
+  return undefined
+}
+
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = []): { status: number, html: string } {
+  const { status, title } = PAGES[page]
+  const lead = page === 'unsupported' ? unsupportedLead(records) ?? PAGES[page].lead : PAGES[page].lead
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
-  const gateways = offer === undefined ? '' : `<p>${escapeHtml(offerWords(offer.tunnelled))}</p><p><a class="retry" id="load-through-gateways" href="${escapeHtml(offer.href)}">Load through public gateways</a></p><p class="detail">${escapeHtml(OFFER_SETTINGS)}</p>`
+  const sources = offer === undefined ? '' : offerHtml(offer)
+  const website = page === 'not-found' ? listedWebsite(records) : undefined
+  // The host never follows it: the person does, and nothing is sent with it.
+  const listed = website === undefined ? '' : `<p>Its owner lists a website: <a href="${escapeHtml(website)}" rel="noreferrer">${escapeHtml(website)}</a></p>`
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${gateways}${retry}</body></html>
+<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${listed}${sources}${retry}</body></html>
 `
   return { status, html }
 }

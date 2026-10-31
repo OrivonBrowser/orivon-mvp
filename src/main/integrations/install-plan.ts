@@ -1,0 +1,305 @@
+// What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
+// through the loader at the root the site's name leads to now, never from a page, and writes nothing.
+import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { ContentAddress } from '../../broker/policy/pin.js'
+import { gluePathOf } from '../../integrations/component-files.js'
+import { keysOf } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
+import { subjectOfDeclaration } from '../../integrations/revocations.js'
+import type { RevocationSubject } from '../../integrations/revocations.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { NewInstalled } from '../../integrations/registry-edit.js'
+import type { FirstManifestApp, Loader } from '../../loader/index.js'
+import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
+import { SHARE_GROUP } from '../../standards/floors.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
+import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
+import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
+import { cycleRefusal, registryIdOf } from './cycle-check.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import type { Refusal } from './install-refusals.js'
+import type { IntegrationsService } from './integrations-service.js'
+import { plannedUses } from './planned-uses.js'
+import type { PlannedUse, StandardsRead } from './planned-uses.js'
+import { reachRefusals } from './reach-checks.js'
+
+export type { Refusal, RefusalCode } from './install-refusals.js'
+export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
+
+/**
+ * The hostings this build can run, by type; `none` is a type that runs as an extension. A declaration of a type or a
+ * hosting not listed is refused until the build can run it, however sound it is.
+ */
+const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHosting | 'none')[]>>> = {
+  library: ['component'],
+  'data-gathering': ['page'],
+  'name-resolution': ['page', 'component'],
+  'network-node': ['page', 'component'],
+  'web3-score': ['data'],
+  extension: ['none'],
+  catalogue: ['data'],
+  search: ['data'],
+  standard: ['data'],
+  tunnel: ['page'],
+  dashboard: ['page']
+}
+
+/** What the site's declarations are checked against. */
+export interface DeclarationContext {
+  /** The site that offers it: the canonical origin its name leads to. */
+  readonly origin: string
+  /** The registry's rows now. */
+  readonly entries: readonly IntegrationEntry[]
+  readonly standards: StandardsRead
+  /** The other declarations installed in the same step, which count beside the registry's rows. */
+  readonly alongside?: readonly Integration[]
+  /** Leaves out the check that this build can run the declaration's hosting. Only a test build's install seam sets it. */
+  readonly skipRunnableGate?: boolean
+  /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
+  readonly revocationFor: (subject: RevocationSubject) => string | undefined
+}
+
+/** Why this build cannot run the declaration's type in its hosting, or null. */
+export function runnableRefusal (declaration: Integration): Refusal | null {
+  const hosting = effectiveHosting(declaration) ?? 'none'
+  if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
+  // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
+  if (declaration.type === 'tunnel' && !declaration.kinds.includes('tcp')) return onlyDatagrams()
+  // A dashboard is a page in a tab, so one that names none has nothing to open.
+  if (declaration.type === 'dashboard' && declaration.entry === undefined) return noDashboardPage()
+  return null
+}
+
+/** Each namespace a resolver claims that the internet or Orivon keeps, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
+function namespaceRefusals (declaration: Integration): readonly Refusal[] {
+  if (declaration.type !== 'name-resolution') return []
+  return declaration.namespaces.flatMap((namespace): Refusal[] => {
+    if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
+    return installedNamesDescriptor([namespace], []) === undefined ? [unroutableNamespace(namespace)] : []
+  })
+}
+
+/** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
+function pageRefusal (declaration: Integration): Refusal | null {
+  if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
+  const runs = declaration.type === 'network-node' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  return runs ? noPage(declaration.name) : null
+}
+
+function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
+  const { origin, entries, standards, alongside = [] } = context
+  if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
+  const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
+  if (turnedOff !== undefined) return [revoked(turnedOff)]
+  const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
+  const cycle = cycleRefusal(declaration, origin, entries, alongside)
+  const page = pageRefusal(declaration)
+  return [
+    ...(gate === null ? [] : [gate]),
+    ...(page === null ? [] : [page]),
+    ...governanceRefusals(declaration, origin, standards.view),
+    ...redefinitionRefusals(declaration, origin, entries, standards.view),
+    ...namespaceRefusals(declaration),
+    ...reachRefusals(declaration, uses),
+    ...(cycle === null ? [] : [cycle])
+  ]
+}
+
+/**
+ * Every reason `declaration` may not be installed or run for its site, in words. Install and on-the-fly use both ask it;
+ * only an install also refuses a private window (`buildInstallPlan`).
+ */
+export function checkDeclaration (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
+  return checksOf(declaration, context, plannedUses(declaration, context.standards))
+}
+
+/** A grant the install prompt lists for the integration itself, with its risk from the one table. */
+export interface PlannedGrant {
+  readonly id: string
+  readonly risk: number
+  readonly words: string
+  readonly optional: boolean
+}
+
+export interface PlanItem {
+  /** The registry id: the site's origin, then the declaration's id. */
+  readonly id: string
+  /** Null only when the site's address cannot name a publisher, which refuses the item. */
+  readonly principal: Principal | null
+  readonly declaration: Integration
+  /** SHA-256 of the declaration as read, which the grant record pins. */
+  readonly declarationHash: string
+  /** The rows to add, one for each key the declaration lists. */
+  readonly entries: readonly NewInstalled[]
+  readonly grants: readonly PlannedGrant[]
+  readonly uses: readonly PlannedUse[]
+  /** The paths in the site's bundle that the integration needs at run time; empty when it runs from its declaration alone. */
+  readonly files: readonly string[]
+  /** Why the item cannot be installed; empty when it can. */
+  readonly refusals: readonly Refusal[]
+  /** The declaration holds no grant and uses no code, so an install adds it without a question: a library. */
+  readonly asksNothing: boolean
+}
+
+export interface InstallPlan {
+  /** The canonical origin of the offering site. */
+  readonly origin: string
+  /** The root the declarations were read at, which the bundle is pinned at. Absent for a site not served from content. */
+  readonly root: ContentAddress | undefined
+  /** The manifest read, so the bundle is fetched from the same root and the same manifest. */
+  readonly read: FirstManifestApp
+  /** The offering site's score, as a consent surface reads it. */
+  readonly score: SofteningAnswer
+  readonly items: readonly PlanItem[]
+  /** Some item that can be installed needs files from the site at run time. */
+  readonly needsBundle: boolean
+}
+
+export type InstallPlanResult =
+  | { readonly ok: true, readonly plan: InstallPlan }
+  | { readonly ok: false, readonly refusal: Refusal }
+
+export interface InstallPlanDeps {
+  readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor'>
+  readonly standards: StandardsRead
+  readonly softeningFor: SofteningLookup
+  readonly now: () => number
+  /** See `DeclarationContext.skipRunnableGate`. */
+  readonly skipRunnableGate?: boolean
+}
+
+export interface InstallPlanRequest {
+  /** Any address of the offering site; its origin is what is read. */
+  readonly hintedUrl: string
+  /** The declarations to plan, by id. Omitted, every declaration the site makes. */
+  readonly ids?: readonly string[] | undefined
+  /** Stops waiting for the manifest after this many milliseconds. */
+  readonly boundMs?: number | undefined
+}
+
+/** Integrations are added in a normal window only. The first line of every entry point that reads. */
+export function privateRefusal (integrations: Pick<IntegrationsService, 'privateSession'>): Refusal | null {
+  return integrations.privateSession ? privateWindow() : null
+}
+
+/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
+export function filesOf (declaration: Integration): readonly string[] {
+  const hosting = effectiveHosting(declaration)
+  const paths = [
+    hosting === 'page' ? declaration.entry : undefined,
+    hosting === 'component' ? declaration.module : undefined,
+    hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
+    declaration.type === 'network-node' ? declaration.runner : undefined,
+    declaration.type === 'extension' ? declaration.crx : undefined,
+    declaration.type === 'standard' ? declaration.module : undefined,
+    declaration.panel
+  ]
+  return [...new Set(paths.filter((path): path is string => path !== undefined))]
+}
+
+/** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
+function sharingRisk (declaration: Integration, standards: StandardsRead): number | undefined {
+  if (declaration.type !== 'network-node') return undefined
+  const risks = declaration.codes.flatMap((code) => {
+    const group = standards.view.groupsFor(code).includes(SHARE_GROUP) ? standards.view.lookup(code)?.groups[SHARE_GROUP] : undefined
+    return group === undefined ? [] : [codeGroupRisk(group.risk, group.section)]
+  })
+  return risks.length === 0 ? undefined : Math.max(...risks)
+}
+
+function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
+  // A library has no grants of its own: it runs with its caller's.
+  if (declaration.type === 'library') return []
+  const own = integrationGrantRow(declaration.type)
+  const sharing = sharingRisk(declaration, standards)
+  // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
+  const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
+  return [
+    { id: declaration.type, risk: own.risk, words: own.words, optional: false },
+    ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
+    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
+    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])
+  ]
+}
+
+/** A library is added without a question, so only from a site whose files the person keeps or whose integrations they have added (or are adding in the same step). */
+function libraryRefusals (declaration: Integration, others: readonly Integration[], origin: string, kept: boolean, entries: readonly IntegrationEntry[]): readonly Refusal[] {
+  if (declaration.type !== 'library' || kept) return []
+  const trusted = others.some((other) => other.type !== 'library') || entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.type !== 'library')
+  return trusted ? [] : [libraryNeedsKeptSite(origin)]
+}
+
+function itemOf (declaration: Integration, others: readonly Integration[], read: FirstManifestApp, deps: InstallPlanDeps, kept: boolean): PlanItem {
+  const origin = read.canonicalOrigin
+  const principal = integrationPrincipal(origin, declaration.id)
+  const declarationHash = declarationHashOf(declaration)
+  const uses = plannedUses(declaration, deps.standards)
+  const entries = deps.integrations.entries()
+  const refusals = [
+    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
+    ...libraryRefusals(declaration, others, origin, kept, entries)
+  ]
+  const grants = grantsOf(declaration, deps.standards)
+  return {
+    id: registryIdOf(origin, declaration),
+    principal,
+    declaration,
+    declarationHash,
+    entries: keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+    grants,
+    uses,
+    files: filesOf(declaration),
+    refusals,
+    asksNothing: grants.length === 0 && uses.length === 0
+  }
+}
+
+async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<SofteningAnswer> {
+  try {
+    return await deps.softeningFor(origin, true)
+  } catch {
+    return { level: undefined, badge: undefined }
+  }
+}
+
+/**
+ * A library the site declares that a component being added links, which the registry does not hold yet: the component cannot
+ * start without it, and a library is never a dependency the person names. One the registry holds is left out, as a second add is refused.
+ */
+function linkedLibrary (declaration: Integration, declared: readonly Integration[], ids: readonly string[], origin: string, entries: readonly IntegrationEntry[]): boolean {
+  if (declaration.type !== 'library') return false
+  const linking = declared.some((other) => ids.includes(other.id) && other.type !== 'library' && effectiveHosting(other) === 'component')
+  const held = entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.declaration?.type === 'library' && entry.declaration.id === declaration.id)
+  return linking && !held
+}
+
+export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
+  const refusedHere = privateRefusal(deps.integrations)
+  if (refusedHere !== null) return { ok: false, refusal: refusedHere }
+  const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(request.hintedUrl, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
+  const origin = read.canonicalOrigin
+  const declared = read.manifest.integrations ?? []
+  if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
+  const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
+  if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
+  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
+  const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
+  const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept))
+  return {
+    ok: true,
+    plan: {
+      origin,
+      root: read.content,
+      read,
+      score: await scoreOf(deps, origin),
+      items,
+      needsBundle: items.some((item) => item.refusals.length === 0 && item.files.length > 0)
+    }
+  }
+}

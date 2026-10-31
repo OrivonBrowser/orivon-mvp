@@ -1,0 +1,337 @@
+# Integration hosting: what a hosted integration is handed
+
+An integration answers the browser from one of two hosts: a hidden page of its own origin, or a
+WebAssembly component the browser runs inside that origin's hidden host (`hosting` in
+[`integrations.md`](integrations.md), section Hosting shapes). This page defines what each is handed
+to answer with. The page-hosted surface is written as types in
+[`src/contracts/integration-host.ts`](../../src/contracts/integration-host.ts) and the component's in
+[`resources/wit/orivon-integration.wit`](../../resources/wit/orivon-integration.wit); both transcribe this page, and where
+they disagree this page wins.
+
+Neither surface needs anything Electron supplies: a page, a message channel and WebAssembly are the
+web platform's, so an engine beneath Orivon without Electron can host both
+([`ADR-0002`](../decisions/ADR-0002-capability-api-is-the-durable-asset.md)).
+
+## The host
+
+One sealed hidden host exists for each hosted declaration: an offscreen view that is never attached to a window, in a session
+of its own. The session is named by the declaration, `persist:integration-<64 hex>` where the hex is the SHA-256 of
+`<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
+browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
+channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
+integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
+
+A host:
+
+- **Serves only the integration's own bundle.** The handler is built from that pin each time the host starts and checks the pin's
+  hash against the accepted one; any other pin, a changed file or a missing pin denies every request. It is given no reach, no grant
+  and no policy of its own, so the page's policy names no host and a request for any other origin is refused, a host the site is
+  granted included. It is never the site's own pinned copy, and it never falls through to a session of the site's.
+- **Is sealed at the session.** One listener, registered through the web-request owner ahead of the route guard, cancels every
+  WebSocket and every request whose origin is not the integration's own; `data:` and `blob:` pass, and plain http passes only for
+  an integration offered from a plain-http origin, which the same handler answers.
+- **Cannot leave by what the handler and the seal never see.** The session is pointed at a port nothing listens on with the
+  loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
+  reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
+  address on the same dead port, and a service worker's script is refused.
+- **Shows nothing and asks nothing.** Navigation away, popups, dialogs, downloads, every permission and every device are refused.
+- **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
+  channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
+- **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
+  at the same origin and declaration inherits nothing.
+
+A page-hosted integration is the document of its `entry`; a component runs in a Worker started from a document of its own, never
+from another declaration's. Each document holds exactly one channel, which the browser binds to its declaration's principal: who is
+speaking is the port a message arrived on, never the message or the frame's origin. The channel is the only thing a document has that a
+site's page has not. The network is the browser's alone: a type of the egress class reaches it through the browser's socket path
+(`net`), under the integration's own route, and never from the host's session.
+
+Which hosts run, and when:
+
+- **In the background, or on demand.** A declaration the person gave Background execution is started when the browser starts,
+  once the standards' providers exist, with or without a tab of its site, and runs until the browser quits or it is switched off. Any other host starts
+  when something asks for it and sleeps after ten minutes without a call (`IDLE_MS`); the next call starts it afresh. A host that
+  stops is started again on the supervisor's backoff, one second doubling to a minute.
+- **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
+  ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
+  private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
+- **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
+  least recently to sleep, never one that runs in the background; when every live host does, the fifth is refused and the
+  integration shows as needing setup, with that reason.
+- **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
+  the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
+  leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
+  every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
+  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
+  execution off ends the host that ran under it. In an ordered
+  group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
+  group in the Available networks popup say which integration and why; nothing is announced.
+- **Not an open page.** A host is no tab of its site: the Web3sites panel does not call a site open because an integration it
+  offers runs in the background, so Delete, Export's storage copy and Import still go ahead.
+- **Ended before anything else is removed.** Removing an integration stops its host and does not restart it, waits for the host to
+  exit, clears its session, and only then releases its grants, its record and the files it ran from.
+- **Gone when switched off.** An integration whose every row is off, by the person's switch or by Orivon's list, has its host put
+  to sleep at once, whether or not it has Background execution, and is not started again while it is off. Its session keeps what
+  the host stored and its grants stay: off is not removal. A request the host sends before it has exited is answered `denied`.
+  Switching a row on starts a Background host again at once, also after the browser restarted with the row off; any other starts
+  at its next call. A private session reads the rows and the list when it starts, so a host running there stays until that
+  session ends unless the row is switched off in that window.
+- **In a private window,** only what the person allowed there. A private session hosts the installed integrations they allowed in
+  private windows, from copies, in sessions kept in the private directory that go with it, and starts each with empty storage.
+
+## Panels
+
+A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
+declaration). A panel is never a tab and never its site's page. It is a view attached over the window,
+in the session of the integration's own host, loading a page of the pinned bundle that the host's handler answers. It therefore has
+the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download) and its storage, and it
+reaches the hosted document of the same declaration through a `BroadcastChannel`, which is not a new surface. It has no
+`window.orivonIntegration`, cannot navigate or open a window, and is not counted as an open page of its site. Only the browser draws
+the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
+pixels on a side, hides the panel. `createPanelView` in `src/main/integration-host/panel-view.ts` is the one place a panel is made.
+
+### The node runner
+
+A network node that declares a `runner` page, a path in its bundle, shows a Node runner section on its page in the Integrations tab with
+Open node runner. The button opens a sheet over that tab. The sheet is the browser's: the node's name and "Node runner", whether its host
+runs, and a Close button. The runner page is a panel laid over the sheet's body, in the session of the node's own declaration, so it hears
+the node's hosted document on a `BroadcastChannel` and asks it to pause or resume. The runner page decides
+what it shows (sync progress, peers, disk use) and the browser decides nothing about it but where it sits: the sheet reports where its body
+is, main works out the rectangle and the panel host validates it. Opening the sheet starts the host if it does not run (not one the supervisor gave up on, which the sheet reports as failing), and while the sheet
+shows, the host is marked busy to the pool and the lifetime manager, so neither the idle timer nor a full pool takes it from a person who is watching it. A
+node with Background execution runs with or without the sheet, and the sheet says so. Closing the sheet closes the panel and does
+not stop the host. A node that is removed or has no `runner` offers no sheet, and an open sheet closes when the node's record changes
+to one without it.
+A node that runs as a component has no page to show: its host answers only the component's checked files, so a page of the bundle cannot
+be loaded in its session. When it declares a background instance it still has a Node runner section, and its sheet is the status line alone
+("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
+component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
+a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
+
+### Sharing resources
+
+A network node that seeds, relays or provides storage or bandwidth to the network says so with the `share` group of its code
+([`standard-boundary-module.md`](standard-boundary-module.md) section Sharing resources). The install question shows it as a fixed line of its own,
+"Shares your bandwidth and storage with the network", separate from the rows for the codes it answers. It is not a switch: nothing in the
+browser tells a node to stop sharing, so the line says what the node does.
+
+## The page-hosted API
+
+`window.orivonIntegration` exists in the host document of a `page` integration only. It is absent in every other document: an ordinary tab, a Web3site's own page, a
+dashboard, an extension page. A page that finds it in any of those has found a defect.
+
+| Member | Present | What it does |
+|---|---|---|
+| `version` | always | `0` |
+| `provide(code, implementation)` | always | Answers a code the entry declares |
+| `use` | always | `orivon.use`, on the integration's own grants |
+| `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
+| `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
+
+**Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
+them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes`, the
+code its type answers (`NAMES_0_1` for `name-resolution`, keyed by its `namespaces`, and likewise for the others the
+module registry maps). A `tunnel` entry provides no code and uses `provideTunnel`. It throws `'invalid'` for a code the entry does not declare, for
+a second call on a code, for a name the module does not define, for a function the module defines that
+the object lacks and for a group the module marks `coreAnswered`: the core answers those itself, so an
+integration implements only the groups it provides. A call arriving before `provide` has run for its
+code is answered `'unavailable'`, and the router goes on to the next provider in the person's order.
+
+**What a function receives.** The context first, then the standard's positional arguments, already
+checked against the module's shape:
+
+```ts
+(context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse }, ...args) => result
+```
+
+`depth` is 1 for a call a site or the browser made and one more for each call made inside it. This is everything the router hands any provider (`ProviderContext`). The integration is told neither
+the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
+carries and nothing of what the person browses. The browser checks the result against the shape the
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
+
+**Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
+difference: the grants are the integration's own, the codes of its entry's `uses` as the person
+granted them at install. It holds nothing of the site it works for. The caller's grants never flow
+down, so a site with Name resolution gets no Ethereum reads through the resolver. `use` never prompts. A code
+the entry does not declare in `uses` rejects `'denied'`; a declared code the person declined at install resolves
+`null`, as an ungranted code does for a site.
+
+Two `use`s exist. `OrivonIntegrationHost.use` is for calls on the integration's own behalf: a fresh request, depth 1. The
+`use` in a function's context is bound to the call that function serves: what it asks carries that
+request, what is left of its deadline and a depth one greater. Attribution is explicit because a function may
+be async with many calls in flight, and JavaScript has no context that tells which one a nested call belongs to.
+The depth limit (provisional: 4; a measured chain that needs more settles it) stops a chain the install-time graph missed.
+
+**Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
+that holds the grant, and is typed to the three operations that open traffic. A logic type
+(account, crypto, address list, payment, name resolution, library, standard) has no way out but
+codes, and its session refuses every request that is not its own bundle. The person's route for the
+integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
+
+The page's own `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` in that host are the routed ones
+([`src/preload/routed/`](../../src/preload/routed/)), dialling through `net`, so a node that is a page speaks
+HTTP the way any page does while every byte leaves on a broker socket. The sockets are not carried on the host's channel: a
+request arrives on a channel of the host's web contents of its own and is answered
+([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
+to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
+`net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
+a change that takes it away ends the sockets already open. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
+
+**Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
+`open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
+`writable` carrying plaintext bytes, as a `TcpSocket`'s do. The target and its isolation token are all the integration is told
+of a connection. The token is the same for every connection of one identity the browser keeps apart (a site, a profile, a temporary
+session, a node) and differs between identities, and it names no origin: a tunnel that isolates its circuits by it, as Tor does by a
+SOCKS sign-in, gives each identity circuits of its own. The browser cannot check that a tunnel does; a Web3 Score judges that. `open` carries the `tcp` kind; a `udp` kind has no opener on this surface yet (provisional: the first UDP tunnel integration settles its shape), so an entry whose `kinds` lack `tcp` is not installed.
+
+The browser serves a tunnel integration on a SOCKS5 server of its own
+([`src/main/route/integration-tunnel-server.ts`](../../src/main/route/integration-tunnel-server.ts)), one per integration, so the
+route providers and fronts that carry a tunnel carry this one. It listens on loopback only and takes one password, a secret made for
+each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
+route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
+token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
+never see the same one. A stream asked for a destination on the local network is refused by the broker when the integration dials it.
+
+A stream does not travel on the host's channel. The browser asks for one with `tunnel-open { id, host, port, isolation }` and the
+document answers `tunnel-opened { id, ok }`; the stream's bytes travel on a port made for it, which only the host's main frame
+receives, behind the credit windows a socket has (256 KiB each way, frames of at most 64 KiB). The page's `readable` and `writable`
+cannot cross the bridge between the host's two worlds, so the main world pipes them to the socket the isolated world built over that
+port, with the stream code `net` uses; only bytes cross. A chunk the page writes that is not bytes is refused, and the rest is copied
+and cut to frames before it is sent. The browser trusts nothing the document sends on that port
+([`src/main/integration-host/tunnel-bridge.ts`](../../src/main/integration-host/tunnel-bridge.ts)): it counts each stream's bytes
+against the credit it gave and errors the stream on an overrun, an oversize frame or a frame that is not one a stream may send, and it
+gives credit back only once the client of the loopback server has taken what the document sent. A host carries 64 streams at once,
+apart from the 32 calls of its channel. An open the document does not answer ends after 50 s; a stream with bytes owed to it that the
+document does not take ends after 120 s; a quiet stream with nothing owed never ends. When the host exits, is replaced or is removed,
+every stream ends and the client socket of each is destroyed in the same turn, and a stream the document opens after its client left is
+closed at once.
+
+## The channel
+
+The browser and the document of a hosted declaration speak over one `MessageChannelMain` port, made when the pool forks the host
+and bound to the declaration's principal. The messages are plain structured clones with no transferable: one that carries a port
+is dropped and its ports are closed. The types and their validators are in
+[`src/integrations/host-protocol.ts`](../../src/integrations/host-protocol.ts); the browser's end is
+[`src/main/integration-host/channel.ts`](../../src/main/integration-host/channel.ts).
+
+| Message | Direction | What it says |
+|---|---|---|
+| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
+| `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
+| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
+| `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
+| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
+| `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
+
+- **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
+  `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.
+- **A nested call is made inside the call it serves, or it is not nested.** `serving` is honoured only for a call this channel is
+  answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
+  own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
+- **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
+  checked, its in-flight slot is held until the call ends, and the grant is checked again when the answer arrives. A slot of a
+  nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
+  through a resolver leaves the slots and the calls another site's need.
+- **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
+  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  strike, so a provider that answers wrongly cannot end the router's walk.
+- **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
+  integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
+  nothing but the chain.
+- **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
+  call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
+  and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
+  issued is struck. Strikes are logged; the integration's health record is what they are meant to feed (provisional).
+
+## The component
+
+A component exports the reactor `orivon:integration/provider`: `call(code, function, args, context)`
+returns a `value` or a `failure`, which the browser reads as `'unavailable'` whatever its kind. The context carries an `id` the component
+passes back as `serving` on `uses.call` to attribute a nested call. Values are the module's bounded type language as a table of nodes, because WIT has no
+recursive types. Every node except `root` is listed exactly once, by a container at a lower index. Any other table is refused
+`'invalid'` before it is expanded. The one import is `orivon:integration/uses`, the component's `use`, on the integration's own
+grants. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
+an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
+page, and never ones of its own.
+
+**Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
+beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
+output is made as `reactorTranspileCommand` in `src/shim/wasi-p2/jco-output.ts` says (`jco transpile logic/calc.wasm --name calc -o calc.p2`, with the
+asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
+`hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
+module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as
+a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a type
+that holds its egress grant), and a refusal leaves no row, no record and no file.
+
+**How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
+script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
+leaf in the pin and the module against the declared hash, and serves exactly those bytes for that run: a file changed on disk
+afterwards never runs, and one changed before it is refused. The document's preload provides each function of each declared code and
+makes the Worker at the first call, from the glue by its own address, so the page policy stays the loader's baseline: no `data:` or
+`blob:` module is ever imported. It stands the same `provide` and `use` a page host gets in its main world, on an object only the preload's isolated world holds, so a function is handed the same context and a failure carries its kind the same way. The Worker's files are the host session's, over its private file system.
+
+**Libraries.** A component may link libraries its site declares (`type: library`, whose `module` is a component and whose jco output sits
+beside it, as a component's does). Its world imports `orivon:lib/<name>@<version>`, a WIT interface, and the browser links it to the
+library declared as `lib.<name>@<version>`: the library is instantiated from its own output, in the component's Worker, and what it exports
+is handed to the component as that import. The library has its own memory and no grants of its own: it is given the clocks, the random
+numbers and the stream types of the component's host and nothing else, never its files, command line or sockets, and it cannot call a
+code. Its output is held and checked at the host's start as the component's is (each file against its leaf in the pin, the module against its
+declared hash), and an install refuses a library whose glue names a socket, a file, the command line, http or a code. A library is
+transpiled with nothing asynchronous (`jco transpile lib.wasm --name lib -o lib.p2 --instantiation async --async-mode sync --no-nodejs-compat`),
+because it answers where it is called; a function it exports that would answer later is refused when the component starts. A site that
+declares no library for an import leaves the component unstarted, with the id it lacks in the log.
+
+**Who asks.** The rows of a component are providers of the router, as the rows of a page are: the provider is made from the codes the pinned declaration provides, spelt as the declaration spells them (`CALC_0_1@component-logic.eth` with its definer, or a bare code), and answers a caller only after the broker has checked that caller's grant for the code (for an integration, its declared `uses`). A site's `orivon.use` of the code, and a call the browser makes for itself, reach the component through the host's channel. The host starts at the first call when none runs, and a failure of any kind reaches the asker as `'unavailable'`. The question that asks what a site may use and the site's Uses page name the answerer by its row's name and where it runs: a hidden page of the site's host for a page row, and a hidden program of the site's host for a component row.
+
+**What crosses.** A `value` becomes the browser's own: an integer is a safe integer (a number outside that range, or an integer
+beyond it, is `'invalid'`), a number is finite, bytes are a `Uint8Array`, an object is built without a prototype with each name once,
+and a table is walked to a depth of eight and at most 65,536 nodes. The provider's failure kind reaches the host document as the
+code of the rejection, unchanged.
+
+**One call at a time.** A component has one instance, and a call that waits on `uses.call` leaves memory mid-call, so the host
+document queues calls and sends the next only when the last has answered. A call that passes its deadline cannot be stopped from
+inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
+fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
+answered through the `use` bound to that call, and any other value is `'invalid'`.
+
+**Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
+its integration holds that type's grant, and the answer is read from the browser's record at each Worker start, never from the
+bundle, the declaration or the host document: a Worker started after the grant was taken back has no sockets, and glue that names
+them is refused. The sockets are the integration's own broker sockets, filed under `integration:<origin>#<declarationId>` with its
+own route identity and the reach rule of an egress integration (no loopback, local network or link-local address), reached through
+the host document by one request and answer for each connect, lookup, read and write, and for each of a socket's other calls. A
+read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfer is many round trips; the cost is measured in
+the practice tests. The component has no listener and no datagram socket at any scope: a bind is refused, so a component never
+makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
+it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
+the same way, so a node can sync there.
+An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
+but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
+reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
+reads as `PermissionDenied`. Glue that names `wasi:http` is refused there as everywhere. The vectors of the node's codes go through
+the host's channel, so a vector that expects an answer from the network fails the node unless the author marked it `live`, which an
+install skips. The host is ended and its storage cleared before the install goes on, and a component that fails a vector is never
+added.
+
+A component may also export `orivon:integration/background`, `run`, which keeps it working between calls. The browser starts it once, only
+under the integration's Background execution grant, in a second instance that shares the host's files with the instance serving
+`provider.call` and nothing else: no memory, no handle and no message crosses between them. A component without the export runs only inside calls,
+and its world is `integration`; one that has it is built against `integration-with-background`.
+
+The host's document starts the second instance when the host is up and the launch argument main sets says the switch is on, and starts it
+again each time it ends, after a wait of one second that doubles up to a minute and starts over after a run that lasted a minute. It
+tells the browser of every ending over the host's channel (`background-ended`, with the failure the run ended in or none), and the
+browser counts each as the host having stopped: the third in ten minutes makes the integration failing and puts its host to sleep, which
+ends both instances. The two instances are Workers of one document, so they are one host to the pool's cap.
+
+## Errors
+
+The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code
+the integration did not declare in `uses`, `'unavailable'` for a call
+before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context, `'limit'` for
+the in-flight bounds of `USE_LIMITS`.

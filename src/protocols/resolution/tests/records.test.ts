@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+
+describe('rootId', () => {
+  it('is the CID of an IPFS or Swarm root', () => {
+    expect(rootId({ kind: 'ipfs', cid: 'bafyipfs' })).toBe('bafyipfs')
+    expect(rootId({ kind: 'swarm', cid: 'bagaswarm' })).toBe('bagaswarm')
+  })
+
+  it("is the bundle hash of a DDOC root", () => {
+    expect(rootId({ kind: 'ddoc', bundleHash: `sha256:${'c'.repeat(64)}` })).toBe(`sha256:${'c'.repeat(64)}`)
+  })
+})
+
+describe('rootId, a reported identity', () => {
+  it('is the identity text the source reported', () => {
+    expect(rootId({ identity: `btih:${'0a'.repeat(20)}` })).toBe(`btih:${'0a'.repeat(20)}`)
+  })
+})
+
+describe('SourceOffered', () => {
+  it('is an unavailable ResolutionError that names its row', () => {
+    const offered = new SourceOffered('https', 'the web server answered')
+    expect(offered).toBeInstanceOf(ResolutionError)
+    expect(offered.failure).toBe('unavailable')
+    expect(offered.sourceFault).toBe(false)
+    expect(offered.row).toBe('https')
+  })
+
+  it('is what GatewaysOffered is, for the row ipfs-gateways', () => {
+    const offered = new GatewaysOffered('your node could not')
+    expect(offered).toBeInstanceOf(SourceOffered)
+    expect(offered).toBeInstanceOf(ResolutionError)
+    expect(offered.row).toBe('ipfs-gateways')
+    expect(offered.failure).toBe('unavailable')
+    expect(offered.offersGateways).toBe(true)
+  })
+})
+
+describe('integrationSourceName', () => {
+  it('is the name of the resolver row, cleaned and cut', () => {
+    expect(integrationSourceName('Fixture names')).toBe('Fixture names')
+    expect(integrationSourceName('  Fix\u202eture\u200b names  ')).toBe('Fixture names')
+    expect(integrationSourceName('x'.repeat(200)).length).toBeLessThanOrEqual(MAX_NODE_NAME)
+    expect(integrationSourceName(' \u200b ')).toBe('Name resolver')
+  })
+
+  it.each(['Helios', 'helios', 'HELIOS', ' H e l i o s ', 'Hel\u00ADios', 'Orivon', "Orivon's ENS resolver", 'DNS', 'the address'])('qualifies %j, which would pass for one of Orivon\'s own sources', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(true)
+    const shown = integrationSourceName(name)
+    expect(shown).toMatch(/ \(installed resolver\)$/)
+    expect(shown.length).toBeLessThanOrEqual(MAX_NODE_NAME)
+    expect(isBuiltinSourceName(shown)).toBe(false)
+  })
+
+  it('leaves a name that only contains one alone', () => {
+    expect(integrationSourceName('Helios Pro')).toBe('Helios Pro')
+  })
+})

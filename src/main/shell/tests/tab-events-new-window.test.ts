@@ -33,7 +33,7 @@ vi.mock('../question/ask-question.js', () => ({ askQuestion }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: (origin: string) => origin === 'https://app.example' }))
 
 const { wireView } = await import('../tab-view.js')
-const { MAX_NEW_WINDOWS_PER_MINUTE_PROCESS, processWindowBudget } = await import('../popups.js')
+const { MAX_NEW_WINDOWS_PER_MINUTE_PROCESS, pageOpenedTabs, processWindowBudget } = await import('../popups.js')
 type Record_ = Parameters<typeof wireView>[1]
 type Host = Record_['host']
 
@@ -102,6 +102,7 @@ function openHandler (wc: FakeContents): (details: Partial<HandlerDetails>) => W
 }
 
 beforeEach(() => {
+  pageOpenedTabs.reset()
   askQuestion.mockReset()
   buildFromTemplate.mockClear()
   adoptedViews.length = 0
@@ -258,8 +259,9 @@ describe('wireView -- a shift-click opens a window', () => {
     // 5, 25, 125 windows. Only the shared process budget can catch this.
     processWindowBudget.reset()
     const openWindow = vi.fn((): never => fakeContents('https://other.example/') as never)
-    const openAsNewOpener = (): void => {
-      const wc = fakeContents()
+    // Each opener is its own origin, so only the window budget (not the bound on what one origin holds open) stops it.
+    const openAsNewOpener = (n: number): void => {
+      const wc = fakeContents(`https://news${String(n)}.example/`)
       const host = fakeHost({ openWindow })
       wireView('tab-1', record(wc, undefined, host))
       openHandler(wc)({ url: 'https://other.example/', disposition: 'new-window' }).createWindow?.({ webPreferences: {} } as never)
@@ -270,7 +272,7 @@ describe('wireView -- a shift-click opens a window', () => {
       const attempts = MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 10
       for (let seconds = 0; seconds < attempts; seconds++) {
         vi.setSystemTime(seconds * 1000)
-        openAsNewOpener()
+        openAsNewOpener(seconds)
       }
       expect(openWindow.mock.calls.length).toBeLessThan(attempts)
       expect(openWindow.mock.calls.length).toBeLessThanOrEqual(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS)

@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Manifest } from '../../../contracts/index.js'
+import { activeFor } from '../../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { FirstManifest } from '../../../loader/first-visit.js'
+import type { RegistryChange } from '../../integrations/integrations-service.js'
+import { addedWidgets, createWidgetAdder, widgetQuestion, widgetUrl } from '../widget-entries.js'
+import { builtinRow, installedRow } from './dashboard-fixtures.js'
+import { CLOCK, WEATHER, WIDGET_SITE, widgetRow } from './widget-fixtures.js'
+
+const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
+  kind: 'app',
+  canonicalOrigin: WIDGET_SITE,
+  manifest: { orivonApiVersion: 0, id: 'weather.example', name: 'Weather', version: '1.0.0', entry: 'index.html', capabilities: {}, ...(widgets === undefined ? {} : { widgets }) },
+  bytes: new Uint8Array(),
+  content: undefined
+})
+
+function rig (read: FirstManifest, answer = 1, privateSession = false) {
+  let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
+  const asked: unknown[] = []
+  const adder = createWidgetAdder({
+    loader: { readManifest: async () => read },
+    integrations: {
+      privateSession,
+      entries: () => rows,
+      change: (edit: RegistryChange) => {
+        const result = edit(rows)
+        if (!result.ok) return { ok: false, reason: result.reason }
+        rows = result.entries
+        return { ok: true, entries: rows }
+      }
+    },
+    ask: async (_caller, spec) => { asked.push(spec); return { response: answer, checkboxChecked: false } },
+    now: () => 42
+  })
+  return { adder, asked, rows: () => rows }
+}
+
+describe('the widgets of a site, read from its manifest', () => {
+  it('are added as rows of the dashboard type after one low-risk question that names the widget and the site', async () => {
+    const { adder, asked, rows } = rig(manifest([WEATHER, CLOCK]))
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'installed' })
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ title: 'Show Weather from https://weather.eth on your new tab?', risk: 'low', buttons: ['Not now', 'Add'], origin: WIDGET_SITE })
+    expect(rows().find((entry) => entry.key === 'widget:weather')).toMatchObject({ id: `${WIDGET_SITE}#widget:weather`, type: 'dashboard', state: 'on', widget: WEATHER, installedAt: 42 })
+  })
+
+  it('never become the active dashboard: the one that was active still is', async () => {
+    const { adder, rows } = rig(manifest([WEATHER]))
+    await adder.add(WIDGET_SITE, 'widget:weather')
+    expect(activeFor(rows(), 'dashboard', 'dashboard')?.id).toBe('builtin:newtab')
+    expect(rows().filter((entry) => entry.key === 'dashboard').map((entry) => `${entry.id}:${entry.state}`)).toEqual(['builtin:newtab:on', `${installedRow().id}:idle`])
+  })
+
+  it('add nothing when the person says Not now, and ask nothing of a widget the site does not offer', async () => {
+    const declined = rig(manifest([WEATHER]), 0)
+    expect(await declined.adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'cancelled' })
+    expect(declined.rows().some((entry) => entry.widget !== undefined)).toBe(false)
+    const unknown = rig(manifest([WEATHER]))
+    expect(await unknown.adder.add(WIDGET_SITE, 'widget:clock')).toMatchObject({ outcome: 'refused' })
+    expect(await unknown.adder.add(WIDGET_SITE, 'home')).toMatchObject({ outcome: 'refused' })
+    expect(unknown.asked).toEqual([])
+  })
+
+  it('refuse a site that cannot be read, a site with no manifest and a widget that is added already', async () => {
+    expect(await rig({ kind: 'unread', reason: 'offline' }).adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
+    expect(await rig({ kind: 'website' }).adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
+    const twice = rig(manifest([WEATHER]))
+    await twice.adder.add(WIDGET_SITE, 'widget:weather')
+    expect(await twice.adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: 'Weather is already added.' })
+    expect(twice.asked).toHaveLength(1)
+  })
+
+  it('are not added in a private window, and the site is not even read', async () => {
+    const read = vi.fn()
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
+    expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('addedWidgets', () => {
+  it('lists the widget rows that are on, and in a private window only those the person let in', () => {
+    const rows = [builtinRow(), installedRow(), widgetRow(WEATHER), widgetRow(CLOCK, { state: 'off' }), widgetRow({ ...CLOCK, id: 'clock2' }, { privateWindows: true })]
+    expect(addedWidgets(rows, false).map((each) => each.widget.id)).toEqual(['weather', 'clock2'])
+    expect(addedWidgets(rows, true).map((each) => each.widget.id)).toEqual(['clock2'])
+  })
+})
+
+describe('the address of a widget', () => {
+  it('is the origin and the canonical path of its entry, and never another site\'s page', () => {
+    expect(widgetUrl({ origin: WIDGET_SITE, widget: WEATHER })).toBe('https://weather.eth/widgets/weather.html')
+    expect(widgetUrl({ origin: WIDGET_SITE, widget: { ...CLOCK, entry: 'https://elsewhere.example/up.html' } })).toBe('https://weather.eth/up.html')
+  })
+
+  it('is asked about without granting the site anything', () => {
+    expect(widgetQuestion(WEATHER, WIDGET_SITE).message).toMatch(/Your new tab shows it\. It runs as that site/)
+  })
+})

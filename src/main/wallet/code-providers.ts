@@ -1,0 +1,142 @@
+// The providers of ETH_0_1, BTC_0_1 and NOSTR_0_1: the browser's own Cryptos, answering over the Account the caller was
+// given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
+// ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
+import { fail } from '../../broker/errors.js'
+import type { StandardCode } from '../../contracts/index.js'
+import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
+import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
+import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
+import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
+import type { CodeProvider } from '../standards/standard-router.js'
+import { BTC_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
+import { btcContextOf } from './btc-context.js'
+import type { NetReads } from './net-reads.js'
+import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
+import type { SignFlowDeps } from './sign-flow.js'
+import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
+import type { Session, SessionDeps } from './wallet-session.js'
+import type { WalletService } from './wallet-service.js'
+
+export interface WalletProvidersDeps extends SessionDeps {
+  readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists'>
+  readonly reads: Pick<NetReads, 'eth' | 'transaction'>
+  readonly flow: SignFlowDeps
+}
+
+const WHERE = 'this computer'
+
+const PROVIDER_FIELDS = (id: string, name: string, code: StandardCode): Pick<CodeProvider, 'id' | 'name' | 'where' | 'codes'> => ({ id, name, where: WHERE, codes: [code] })
+
+/** What a refusal of a Crypto is to the page: its own arguments, or a source that cannot answer now. */
+function refused (reason: CryptoRefusal): never {
+  if (reason === 'bad-arguments' || reason === 'unsupported-operation') throw fail('invalid', 'the request was refused')
+  throw fail('unavailable', 'no provider can answer this call now')
+}
+
+type Prepared = PreparedOperation & { readonly ok: true }
+
+async function prepared (crypto: CryptoProvider, fn: string, args: readonly unknown[], session: Session): Promise<Prepared> {
+  const result = await crypto.prepare({ name: fn, args: args as readonly PlainValue[] }, session.source)
+  return result.ok ? result : refused(result.reason)
+}
+
+async function finished (crypto: CryptoProvider, fn: string, args: readonly unknown[], carry: PlainValue | undefined, signature: Uint8Array): Promise<PlainValue> {
+  const result = await crypto.finish({ name: fn, args: args as readonly PlainValue[] }, carry, signature)
+  return result.ok ? result.result : refused(result.reason)
+}
+
+const unknownFunction = (): never => { throw fail('invalid', 'not a function of this code') }
+
+const ETH_VERBS: Readonly<Record<string, string>> = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
+
+function ethProvider (deps: WalletProvidersDeps): CodeProvider {
+  const code = 'ETH_0_1'
+  return {
+    ...PROVIDER_FIELDS(ETH_WALLET_PROVIDER_ID, 'Orivon Ethereum', code),
+    async call (_code, fn, args, context) {
+      mustBeWanted(context)
+      const net = deps.reads.eth(context, partiesOfCall(deps, context))
+      if (fn === 'chainId') return await net('chainId', [])
+      const crypto = createEthCrypto({ net })
+      const session = await openSession(deps, crypto, code, context)
+      if (fn === 'getAddresses') return [session.text]
+      const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
+      if (verb === undefined) return unknownFunction()
+      const ready = await prepared(crypto, fn, args, session)
+      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts' })
+      return await finished(crypto, fn, args, ready.carry, signature)
+    }
+  }
+}
+
+const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message' }
+
+/** The public keys of the Account the caller was given, for the Crypto that builds a payment from them. */
+const keysOf = (session: Session) => async (scheme: string, path: string): Promise<Uint8Array | null> => {
+  const key = await session.account.accountGetKey(session.address.accountId, { scheme, path }).catch(() => null)
+  return key?.ok === true ? key.publicKey : null
+}
+
+function btcProvider (deps: WalletProvidersDeps): CodeProvider {
+  const code = 'BTC_0_1'
+  return {
+    ...PROVIDER_FIELDS(BTC_WALLET_PROVIDER_ID, 'Orivon Bitcoin', code),
+    async call (_code, fn, args, context) {
+      mustBeWanted(context)
+      const getTransaction = deps.reads.transaction(context, partiesOfCall(deps, context))
+      // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
+      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
+      if (fn === 'getAddresses') return [session.text]
+      if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
+      const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction })
+      if (fn === 'buildTransaction') {
+        const built = await crypto.build(args as readonly PlainValue[], session.source)
+        return built.ok ? built.result : refused(built.reason)
+      }
+      const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
+      if (verb === undefined) return unknownFunction()
+      const ready = await prepared(crypto, fn, args, session)
+      const btc = await btcContextOf(session)
+      mustBeWanted(context)
+      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc })
+      return await finished(crypto, fn, args, ready.carry, signature)
+    }
+  }
+}
+
+function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
+  const code = 'NOSTR_0_1'
+  const crypto = createNostrCrypto()
+  return {
+    ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
+    async call (_code, fn, args, context) {
+      mustBeWanted(context)
+      const session = await openSession(deps, crypto, code, context)
+      if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
+      if (fn === 'signEvent') {
+        const ready = await prepared(crypto, fn, args, session)
+        const signature = await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences' })
+        return await finished(crypto, fn, args, ready.carry, signature)
+      }
+      if (fn === 'nip44Encrypt' || fn === 'nip44Decrypt') {
+        const operation = { name: fn, args: args as readonly PlainValue[] }
+        const cipher = prepareNostrCipher(operation, session.source)
+        if (!cipher.ok) return refused(cipher.reason)
+        const { request } = cipher
+        const factsPayload = nostrCipherFactsPayload(request.direction, request.peerPublicKey, request.payload)
+        if (factsPayload === null) return refused('bad-arguments')
+        const verb = request.direction === 'encrypt' ? 'encrypt a private message' : 'read a private message'
+        const result = await confirmAndCipher(deps.flow, { session, context, code, verb, request, factsPayload, confirmLabel: request.direction === 'encrypt' ? 'Encrypt' : 'Read' })
+        const done = finishNostrCipher(operation, result)
+        return done.ok ? done.result : refused(done.reason)
+      }
+      return unknownFunction()
+    }
+  }
+}
+
+/** The three providers, each of which answers only while the registry lists its Crypto as active. */
+export function createWalletProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
+  return [ethProvider(deps), btcProvider(deps), nostrProvider(deps)]
+}

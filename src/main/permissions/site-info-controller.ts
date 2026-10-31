@@ -5,35 +5,46 @@
 // single god-object covering both the grant list and the per-site
 // popover (code-guidelines.md Rule 2).
 
-import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
-import type { CapabilityKind, Pattern } from '../../contracts/index.js'
+import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
-import type { BrowserTunnel, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, SiteUpdate } from './site-info.js'
-import { NO_TABS, tabVia } from './site-info-tab.js'
-import type { TabTunnels } from './site-info-tab.js'
-import { createTabTunnelController, nymSwitchedOff } from './site-info-tab-controller.js'
-import { browserTunnel, NO_BROWSER } from './site-info-browser.js'
+import { declaredCodeNames } from './declared-code-names.js'
+import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteUpdate } from './site-info.js'
+import { nymSwitchedOff, proxyUsers, tunnelFor } from './site-info-tunnel.js'
+import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { NO_TABS } from './site-info-tab.js'
+import { createTabTunnelController } from './site-info-tab-controller.js'
+import { NO_BROWSER } from './site-info-browser.js'
 import type { BrowserTunnels } from './site-info-browser.js'
+import { createBrowserTunnelController } from './site-info-browser-controller.js'
+import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import type { CodeUseRow } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
-import { buildSiteTrust, providerIdFor, withProviderVerdict } from '../browsing/site-trust.js'
-import { readHome } from '../browsing/site-home.js'
+import { buildSiteTrust, providerIdFor, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
+import type { SourceLevelFor } from '../browsing/site-trust.js'
+import { buildSiteLoading } from '../browsing/site-loading.js'
+import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
+import type { LoadChoiceAccess } from './load-choice-access.js'
+import { placementOf } from '../browsing/site-home.js'
+import { shownAt } from '../browsing/shown-name.js'
 import { reasonText } from '../../trust/app-update-trust.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 import type { SiteTrust } from '../browsing/site-trust.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
-import type { ProviderVerdict } from '../../trust/score-provider.js'
+import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import type { NameEvidence } from '../verifier/name-evidence.js'
 import { canTunnel } from '../route/site-partition.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { ProxyTestReply } from '../route/route-domain.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import type { ExtensionLister } from '../extensions/site-reach-runner.js'
 
@@ -74,12 +85,18 @@ export interface SiteTrustSources {
   readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
+  /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
+  readonly softeningFor?: SofteningFor
   /** The same, for the Delivery level. */
   readonly deliveryOverrideFor: (origin: string) => DeliveryLevel | undefined
   /** The bundle hash of the DDOC hash tree a local origin serves in developer mode (`../dev/local-ddoc.ts`). */
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
-  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<ProviderVerdict>
+  readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
+  /** Where the person chose each site loads from; without it nothing can be chosen. */
+  readonly loadChoices?: LoadChoiceAccess
+  /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
+  readonly sourceLevelFor?: SourceLevelFor
 }
 
 /** How long the popover and shield wait on a provider before showing the lookup as under way. */
@@ -97,7 +114,7 @@ export interface ProxySetup {
   /** Saves `text`, as Settings does: refused when the settings hold the choice fixed, invalid when the settings do not take it. */
   readonly save: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether the tunnel answers, as Settings' Test asks it. */
-  readonly test: (kind: SiteTunnelKind) => Promise<ProxyTestReply>
+  readonly test: (kind: BuiltInTunnelKind) => Promise<ProxyTestReply>
 }
 
 const NO_PROXY_SETUP: ProxySetup = { address: () => '', save: () => 'refused', test: async () => ({ ok: false, reason: 'no-proxy' }) }
@@ -115,6 +132,8 @@ export interface SiteInfoController {
    * cannot read themselves (that file stays broker/loader-free). `null`
    * for an unregistered origin: nothing here to declare. */
   storageDeclarationFor: (url: string) => Promise<StorageDeclaration | null>
+  /** Adds the integration `id` that the site at `origin` brings, asking the person in the tab that asked; the words of a refusal are the install's. */
+  addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
   /** The tunnel popover's facts about the tab `tabId`: the tunnel its websites go through and what it is doing, and for a tab showing a website everything that website's own panel tells and its "Always" switch. Undefined for a tab that is not open, and while routes are not running. */
@@ -131,14 +150,21 @@ export interface SiteInfoController {
   setSiteAlways: (tabId: string, on: boolean, shownOrigin: string) => Promise<boolean>
   /** Sends a website or an installed app through the tunnel `kind`, or through none (null): false when it could not be done (no address for that tunnel, Nym switched off, this computer, or the choice could not be kept). */
   setTunnel: (origin: string, kind: SiteTunnelKind | null) => Promise<boolean>
-  /** Sends the whole browser through the tunnel `kind`, or takes it off its tunnel (null): false when it could not be done (no address for that tunnel, Nym switched off, the settings cannot be read, a window held to Nym). */
+  /** Sends the whole browser through the tunnel `kind`, or takes it off its tunnel (null): false when it could not be done (no address for that tunnel, Nym switched off, no installed tunnel active, the settings cannot be read, a window held to Nym). */
   setBrowserTunnel: (kind: SiteTunnelKind | null) => boolean
   /** Whether the IPFS and Swarm nodes follow the tunnel too: false when it could not be done (the settings cannot be read, a window held to Nym). */
   setNodesTunnel: (on: boolean) => boolean
   /** Saves the address of the person's proxy from the menu: refused in a window held to Nym, invalid when it is not host:port. */
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to Nym, which never tests the person's own proxy. */
-  testTunnel: (kind: SiteTunnelKind) => Promise<ProxyTestReply | null>
+  testTunnel: (kind: BuiltInTunnelKind) => Promise<ProxyTestReply | null>
+  /** The groups of standard codes `origin` holds, one row each. Empty for an origin that holds none or is no origin. */
+  usesFor: (origin: string) => readonly CodeUseRow[]
+  /**
+   * The switch of one code group on the Uses page. Off takes the grant back. On grants it for good: the person put the switch there
+   * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
+   */
+  useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
   turnOn: (origin: string, capability: CapabilityKind, shownPatterns: readonly Pattern[]) => Promise<TurnOnResult>
   turnOff: (origin: string, capability: CapabilityKind) => Promise<void>
   revokePickedPath: (origin: string, pickId: string) => Promise<void>
@@ -146,16 +172,13 @@ export interface SiteInfoController {
   deleteLocalFileData: (key: string) => Promise<boolean>
   /** Gives the first-visit question back for an app that was never let in; false when the origin is not one. */
   reviewPermissions: (origin: string) => Promise<boolean>
+  /** Loads the site from `row` before the others, or by the person's order again (null). False for an origin the verifier does not serve and for a row that is not one of the table. */
+  setLoadFrom: (origin: string, row: string | null) => boolean
+  /** Compares two sources for the site, or stops. False for an origin the verifier does not serve. */
+  setCrossCheck: (origin: string, on: boolean) => boolean
+  /** After a stored change of where `origin` loads from: waits until the site's service workers are gone, then reloads every tab on it but `front`, which the caller reloads itself. */
+  afterLoadChoice: (origin: string, front: object | undefined) => Promise<void>
 }
-
-type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The tunnel the person chose for everything that has no choice of its own: Nym, or their own address (also while none is set). */
-function tunnelKindOf (routes: Routes): 'nym' | 'socks5' {
-  return routes.defaultKind()
-}
-
-const TUNNELS: readonly SiteTunnelKind[] = ['nym', 'socks5']
 
 export function createSiteInfoController (ctx: SubsystemContext, trustSources: SiteTrustSources, deleteLocalFile: (key: string) => Promise<boolean> = async () => false, entry: AppEntry = NO_ENTRY, proxySetup: ProxySetup = NO_PROXY_SETUP, tabTunnels: TabTunnels = NO_TABS, browser: BrowserTunnels = NO_BROWSER): SiteInfoController {
   // The extensions disclosure (docs/planning/extensions-exploration.md) -- see
@@ -171,135 +194,40 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   function updateFor (origin: string): SiteUpdate | undefined {
     const offer = ctx.appUpdates?.pending(origin)
     if (offer === undefined) return undefined
-    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer.newDomain)) }
+    return { toCid: offer.toCid, toVersion: offer.toVersion, fromVersion: offer.fromVersion, verified: offer.verified, level: offer.level, reasons: offer.reasons.map((reason) => reasonText(reason, offer)) }
+  }
+
+  /** The codes the manifest of an app never let in declares; none when it cannot be read. */
+  async function declaredCodesOf (origin: string): Promise<readonly string[]> {
+    if (ctx.broker === undefined) return []
+    try {
+      return await declaredCodeNames(ctx.broker, ctx.standards, origin)
+    } catch {
+      return []
+    }
   }
 
   async function siteInfoFor (url: string): Promise<SiteInfo> {
     const info = await builtSiteInfoFor(url)
     const notLetIn = entry.notLetIn(info.origin)
+    const codes = notLetIn === undefined ? [] : await declaredCodesOf(info.origin)
     const update = updateFor(info.origin)
     const route = ctx.routes?.hub.state(info.origin)
-    const tunnel = tunnelFor(info.origin)
+    const tunnel = tunnelOf(info.origin)
     // What Nym is doing is asked only for an origin whose route is on and leaves through it.
     const routedKind = route === undefined || route === 'off' ? undefined : ctx.routes?.hub.kindOf(info.origin)
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
-    const kind = ctx.routes === undefined ? undefined : routedKind ?? tunnelKindOf(ctx.routes)
-    return { ...info, ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
+    return { ...info, uses: usesFor(info.origin), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
-  /** The tunnel of the whole browser, for the popup's Browser-wide panel. */
-  function browserTunnelFor (routes: Routes): BrowserTunnel {
-    const everywhere = routes.hub.isEverywhere()
-    const defaultKind = routes.defaultKind()
-    const unreadableKind = unreadableTunnel(routes.hub)
-    const via = tabVia(undefined, everywhere, defaultKind, unreadableKind)
-    const route = via === null ? 'off' : routes.hub.state(unreadableKind === undefined ? SHARED_ORIGIN : profileOrigin(via))
-    return browserTunnel({
-      everywhere, defaultKind, nodes: browser.nodes(), unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }),
-      blocked: tabBlocked(routes), proxy: { address: proxySetup.address(), users: proxyUsers(routes) }, tabs: browser.tabs(),
-      ...(route === 'off' ? {} : { route }), ...(via === 'nym' ? { nym: routes.nym.state() } : {})
-    })
-  }
-
-  /** The profile the website lives in now. */
-  function profileOf (origin: string): { readonly profile?: SiteTunnelProfile } {
-    const profile = ctx.routes?.hub.profileFor(origin)
-    return profile === undefined ? {} : { profile }
-  }
-
-  /** What goes through the person's proxy now: the sites and apps that picked it, the tabs whose choice it is, and the whole browser when it is on the proxy. */
-  function proxyUsers (routes: Routes): SiteTunnel['proxy']['users'] {
-    let sites = 0
-    let apps = 0
-    for (const [origin, entry] of routes.store.entries()) {
-      if (entry !== 'socks5') continue
-      if (trustSources.isOriginServedFromCacheSync(origin)) apps += 1
-      else sites += 1
-    }
-    const tabs = browser.tabs().filter((tab) => tab.choice === 'socks5').length
-    return { sites, apps, tabs, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
-  }
-
-  /** Why each tunnel cannot be chosen for a tab: the proxy has no address, Nym is switched off. */
-  function tabBlocked (routes: Routes): SiteTunnel['blocked'] {
-    return { ...(routes.targetOf('socks5') === undefined ? { socks5: 'no-proxy' as const } : {}), ...(nymSwitchedOff(routes) ? { nym: 'nym-off' as const } : {}) }
-  }
+  /** How many tabs, in every window, have the person's proxy as their choice. */
+  const proxyTabs = (): number => browser.tabs().filter((tab) => tab.choice === 'socks5').length
+  const proxyOf = (routes: Parameters<typeof proxyUsers>[0]): SiteTunnel['proxy'] => ({ address: proxySetup.address(), users: proxyUsers(routes, trustSources.isOriginServedFromCacheSync, proxyTabs()) })
 
   /** The tunnel switches of a website or an installed app; not for a local file or this computer. `lit` is the tunnel the notices are for: the one the page goes through, which a tab's choice can make another than the website's own. */
-  function tunnelFor (origin: string, lit?: SiteTunnelKind | null): SiteTunnel | undefined {
-    const routes = ctx.routes
-    const subject = trustSources.isOriginServedFromCacheSync(origin) ? 'app' : 'site'
-    if (routes === undefined || (subject === 'site' && !canTunnel(origin))) return undefined
-    const own = routes.hub.kindOf(origin) ?? null
-    const via = lit === undefined ? own : lit
-    const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
-    const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
-    for (const kind of TUNNELS) {
-      const why = routes.routeSwitch.blockedFor(origin, kind)
-      if (why === 'no-proxy' || why === 'not-cached') blocked[kind] = why === 'no-proxy' ? 'no-proxy' : 'not-kept'
-      if (kind !== via) {
-        const moves = routes.routeSwitch.noticeFor(origin, kind)
-        if (moves !== undefined) notices[kind] = moves
-      }
-    }
-    if (via !== null) {
-      const leaves = routes.routeSwitch.noticeFor(origin, null)
-      if (leaves !== undefined) notices.off = leaves
-    }
-    if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
-    return {
-      via: own,
-      following: routes.store.stateOf(origin) === undefined,
-      subject,
-      blocked,
-      notices,
-      ...profileOf(origin),
-      swarm: BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace === 'bzz:',
-      unreadable: routes.hub.unreadable(),
-      defaultKind: routes.defaultKind(),
-      proxy: { address: proxySetup.address(), users: proxyUsers(routes) }
-    }
-  }
-
-  /**
-   * `info` for the tab the popover is about, whose session decides how it goes: a page opened through an app's tunnel (a temporary
-   * session) or by an app whose session it was adopted into (a popup) goes through that session's tunnel, whatever its own origin
-   * would, and its switches are fixed.
-   */
-  function inSession (info: SiteInfo, session: object | undefined): SiteInfo {
-    const routes = ctx.routes
-    if (routes === undefined || session === undefined || info.tunnel === undefined) return info
-    const sessionKind = routes.controller.tunnelOf(session)
-    if (sessionKind === 'held') return info
-    // A page of a tunnelled origin in a session that is not pointed at a tunnel yet (the tab is still moving, or the move failed) is not on its tunnel: it is not shown as if it were.
-    if (sessionKind === undefined) return info.tunnel.via === null ? info : { ...info, route: 'moving' }
-    const temporary = isTemporaryRouteSession(session)
-    if (!temporary && sessionKind === info.tunnel.via) return info
-    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel: { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }, ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
-  }
-
-  async function builtSiteInfoFor (url: string): Promise<SiteInfo> {
-    // A local file is its own key; every other address is its web origin.
-    const origin = isolationKeyFromUrl(url)
-    // No canonical origin (about:, chrome://, a malformed url) -- nothing
-    // to show, and no address for `broker` to look anything up under.
-    if (origin === null) return emptySiteInfo(url)
-    const extensionsOnSite = await extensionsFor(origin)
-    const broker = ctx.broker
-    if (broker === undefined || !broker.app.isRegisteredSync(origin)) return emptySiteInfo(origin, extensionsOnSite)
-    try {
-      const [manifest, grants, pickedPaths] = await Promise.all([
-        broker.app.manifest(origin),
-        broker.app.grants(origin),
-        broker.app.pickedPaths(origin)
-      ])
-      return buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
-    } catch {
-      // A registered origin whose manifest read transiently fails -- the
-      // same "drop the row rather than throw into a renderer" stance
-      // permissions.ts's own describeOrigin takes.
-      return emptySiteInfo(origin, extensionsOnSite)
-    }
+  function tunnelOf (origin: string, lit?: SiteTunnelKind | null): SiteTunnel | undefined {
+    return ctx.routes === undefined ? undefined : tunnelFor({ routes: ctx.routes, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs }, origin, lit)
   }
 
   async function setTunnel (origin: string, kind: SiteTunnelKind | null): Promise<boolean> {
@@ -317,10 +245,77 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return true
   }
 
-  const tabs = createTabTunnelController({
-    ctx, tabTunnels, isApp: trustSources.isOriginServedFromCacheSync, websiteTunnel: tunnelFor, blocked: tabBlocked, extensionsFor, setWebsiteTunnel: setTunnel,
-    proxy: (routes) => ({ address: proxySetup.address(), users: proxyUsers(routes) })
-  })
+  const tabs = createTabTunnelController({ ctx, tabTunnels, isApp: trustSources.isOriginServedFromCacheSync, websiteTunnel: tunnelOf, extensionsFor, setWebsiteTunnel: setTunnel, proxy: proxyOf })
+  const wide = createBrowserTunnelController({ ctx, browser, proxy: proxyOf })
+
+  /**
+   * `info` for the tab the popover is about, whose session decides how it goes: a page opened through an app's tunnel (a temporary
+   * session) or by an app whose session it was adopted into (a popup) goes through that session's tunnel, whatever its own origin
+   * would, and its switches are fixed.
+   */
+  function inSession (info: SiteInfo, session: object | undefined): SiteInfo {
+    const routes = ctx.routes
+    if (routes === undefined || session === undefined || info.tunnel === undefined) return info
+    const sessionTunnel = routes.controller.tunnelOf(session)
+    if (sessionTunnel === 'held') return info
+    const sessionKind = sessionTunnel
+    // A page of a tunnelled origin in a session that is not pointed at a tunnel yet (the tab is still moving, or the move failed) is not on its tunnel: it is not shown as if it were.
+    if (sessionKind === undefined) return info.tunnel.via === null ? info : { ...info, route: 'moving' }
+    const temporary = isTemporaryRouteSession(session)
+    if (!temporary && sessionKind === info.tunnel.via) return info
+    const tunnel: SiteTunnel = { ...info.tunnel, via: sessionKind, following: false, fixed: temporary ? 'temporary' : 'opened', notices: {} }
+    return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
+  }
+
+  /** What the site holds of the standards, by its grants; none for an address that is no origin, which the broker refuses. */
+  function usesFor (origin: string): readonly CodeUseRow[] {
+    const broker = ctx.broker
+    try {
+      // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
+      if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
+      const standards = ctx.standards
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group))
+    } catch {
+      return []
+    }
+  }
+
+  /** `info` with the integrations the manifest declares that the browser does not have yet. Read from the manifest the broker already holds, so a popover that is only looked at asks no one. */
+  function withBrings (info: SiteInfo, manifest: Manifest): SiteInfo {
+    const integrations = ctx.integrations
+    if (integrations === undefined || (manifest.integrations === undefined && manifest.widgets === undefined)) return info
+    const held = new Set([...integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id), ...carriedIds(info.origin, ctx.extensions?.list().map((entry) => entry.source) ?? [])])
+    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets)
+    return brings.length === 0 ? info : { ...info, brings }
+  }
+
+  async function builtSiteInfoFor (url: string): Promise<SiteInfo> {
+    // A local file is its own key; every other address is its web origin.
+    const origin = isolationKeyFromUrl(url)
+    // No canonical origin (about:, chrome://, a malformed url) -- nothing
+    // to show, and no address for `broker` to look anything up under.
+    if (origin === null) return emptySiteInfo(url)
+    const extensionsOnSite = await extensionsFor(origin)
+    const broker = ctx.broker
+    if (broker === undefined || !broker.app.isRegisteredSync(origin)) return emptySiteInfo(origin, extensionsOnSite)
+    try {
+      const [manifest, grants, pickedPaths] = await Promise.all([
+        broker.app.manifest(origin),
+        broker.app.grants(origin),
+        broker.app.pickedPaths(origin)
+      ])
+      const forced = buildSiteInfo(origin, manifest, grants, pickedPaths, true, trustSources.levelOverrideFor(origin), extensionsOnSite)
+      // The score is asked only for a page with a warned row: the toolbar asks for every page it shows.
+      const warned = forced.capabilityRows.some((row) => row.warning) || forced.pickedPathRows.some((row) => row.warning)
+      if (!warned || trustSources.softeningFor === undefined) return withBrings(forced, manifest)
+      return withBrings(buildSiteInfo(origin, manifest, grants, pickedPaths, true, await trustSources.softeningFor(origin), extensionsOnSite), manifest)
+    } catch {
+      // A registered origin whose manifest read transiently fails -- the
+      // same "drop the row rather than throw into a renderer" stance
+      // permissions.ts's own describeOrigin takes.
+      return emptySiteInfo(origin, extensionsOnSite)
+    }
+  }
 
   return {
     async siteSummaryFor (url) {
@@ -336,9 +331,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     inSession,
 
-    withBrowserTunnel (info) {
-      return ctx.routes === undefined ? info : { ...info, browserTunnel: browserTunnelFor(ctx.routes) }
-    },
+    withBrowserTunnel: wide.withBrowserTunnel,
 
     async siteTrustFor (url) {
       const loader = ctx.loader
@@ -354,9 +347,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         origin, pin, servedFromCache, trustSources.pinCoverageFor(origin), published, Date.now(), name,
         trustSources.levelOverrideFor(origin), trustSources.deliveryOverrideFor(origin), localDevHash
       )
-      const verdict = await trustSources.providerVerdictFor(providerIdFor(trust), PROVIDER_WAIT_MS, origin)
-      const home = await readHome(loader, origin, pin, trust.level.assessable?.kind === 'cid' ? name?.content?.cid : undefined, verdict, PROVIDER_WAIT_MS)
-      return withProviderVerdict(trust, verdict, home)
+      const choices = trustSources.loadChoices
+      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
+      const judgedId = providerIdFor(trust)
+      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      const at = shownAt(origin, judgedId, localDevHash !== undefined)
+      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap)
     },
 
     async storageDeclarationFor (url) {
@@ -371,6 +368,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       }
       const pin = ctx.loader === undefined ? null : await ctx.loader.pinFor(origin)
       return { filesQuotaBytes: manifest.capabilities.fs?.quotaBytes, codeVersion: pin?.version }
+    },
+
+    async addIntegration (origin, id, caller) {
+      const install = ctx.integrationInstall
+      return install === undefined ? { outcome: 'refused', words: 'Adding integrations is not available.' } : await install.addOne(origin, id, caller)
     },
 
     async applyUpdate (origin, cid, caller) {
@@ -398,20 +400,29 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     setTunnel,
 
-    setBrowserTunnel (kind) {
-      const routes = ctx.routes
-      // A window held to Nym keeps every setting where it is, whatever the popup asks (the store refuses it too).
-      if (routes === undefined || ctx.privateTunnel === 'nym' || routes.hub.unreadable()) return false
-      if (kind === null) return browser.setEverywhere(false)
-      if (tabBlocked(routes)[kind] !== undefined) return false
-      // The tunnel first: the routes then never see the whole browser switched on with the old one.
-      return browser.setKind(kind) && browser.setEverywhere(true)
-    },
+    setBrowserTunnel: wide.setBrowserTunnel,
 
-    setNodesTunnel (on) {
-      const routes = ctx.routes
-      if (routes === undefined || ctx.privateTunnel === 'nym' || routes.hub.unreadable()) return false
-      return browser.setNodes(on)
+    setNodesTunnel: wide.setNodesTunnel,
+
+    usesFor,
+
+    useSwitch (origin, code, group, on) {
+      const broker = ctx.broker
+      if (broker === undefined) return 'refused'
+      if (parseStandardCode(code) === null || !isGroupId(group)) return 'refused'
+      try {
+        if (!on) {
+          broker.use.revoke(origin, code, group)
+          return 'ok'
+        }
+        const plan = broker.use.plan(origin, [code], [group])
+        if (plan.codes[0]?.groups.some((candidate) => candidate.id === group) !== true) return 'refused'
+        broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group] }] })
+        return 'ok'
+      } catch (error) {
+        console.error('[site-info] a code grant could not be switched:', error)
+        return 'refused'
+      }
     },
 
     async turnOn (origin, capability, shownPatterns) {
@@ -441,6 +452,21 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async reviewPermissions (origin) {
       if (entry.notLetIn(origin) === undefined) return false
       return await entry.askAgain(origin)
+    },
+
+    setLoadFrom (origin, row) {
+      return servedByVerifier(origin) && trustSources.loadChoices?.setFrom(origin, row ?? undefined) === true
+    },
+
+    setCrossCheck (origin, on) {
+      return servedByVerifier(origin) && trustSources.loadChoices?.setCrossCheck(origin, on) === true
+    },
+
+    async afterLoadChoice (origin, front) {
+      await trustSources.loadChoices?.workersDropped?.(origin)
+      for (const tab of ctx.openTabs?.on(origin) ?? []) {
+        if (tab !== front && !tab.isDestroyed()) tab.reload()
+      }
     }
   }
 }

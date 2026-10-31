@@ -1,0 +1,103 @@
+# `src/integrations/`: the registry of integrations and what a person accepted for each
+
+**What lives here.** The registry of one profile as plain data and the changes made to it
+(`registry-model.ts`, `registry-edit.ts`), what an integration reports about itself (`health.ts`), the record of
+what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
+integration needs one that needs it (`dependency-graph.ts`) and the catalogue feed: its format, how an untrusted file
+is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
+revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
+codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
+the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
+minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
+[`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
+A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or one that cannot be observed), how a read of it is compared with the one recorded when an integration was added, and why an integration was stopped.
+
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
+origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
+[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains), the type rules of
+[`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
+package (which top-level domains the public suffix list holds). Nothing else.
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, `src/loader/`, or anything that performs I/O. The
+hash of a declaration is computed by the loader and handed in; a file is read and written by `src/main/integrations/`.
+
+**Tied to Electron?** No: pure data and decisions.
+
+**Owner stream.** `broker`, as for [`src/standards/`](../standards/).
+
+**An entry is a row of a key.** A declaration that lists several codes, namespaces, record types or schemes has one
+row for each, all with the declaration's `id` (`builtin:<name>` or `<origin>#<declarationId>`), so every change
+addresses a row by `{ id, key }`. The principal is one per declaration. The load-order codec and the install
+runner read that id.
+
+**Every consumer reads the pinned declaration.** An installed row holds the declaration the person accepted, with
+its hash. What a row provides and uses, and what the Integrations page shows, come from that snapshot and never from
+the site's current manifest; an update changes the snapshot only when the person accepts it again.
+
+## Design notes
+
+**The three group kinds are a table, not code paths.** [`registry-model.ts`](registry-model.ts)'s `GROUP_BY_TYPE`
+says whether a type is exclusive (one row active), ordered (rows tried in the person's order) or additive (every row
+on is available), and `STATES_BY_GROUP` says which states a group may use. Adding a type is a line in each table
+and the compiler refuses the type until it has one.
+
+**A widget is a row of the dashboard type in a group of its own.** [`registry-model.ts`](registry-model.ts)'s `groupOf(type, key)` is the
+one place that answers which kind a group is: `GROUP_BY_TYPE` for every key, except that the keys `widget:<id>` of the dashboard type
+are additive. A widget row carries the widget the site declared (`widget`) and no principal, declaration or hash; its id is
+`<origin>#widget:<id>`, which no declaration id can spell, and `addWidget` is the one edit that makes one. Because the group is its
+own, a widget never takes the place of the dashboard a new tab opens.
+The widgets are kept in the order of the list: `moveWidget` puts one in the place of another and shifts the widgets between, whatever their
+keys, leaving every other row where it was, so the order a person sees is the order the rows are kept in.
+
+**A change answers new entries or a reason.** [`registry-edit.ts`](registry-edit.ts) never mutates, reads the clock
+or writes a file; the service in `src/main/integrations/` persists what it returns and publishes the change. A
+refusal is a reason a page can say in words.
+
+**A built-in is turned off, never removed.** `remove` and `removeIntegration` refuse a built-in whatever asks, so a
+person cannot lock themselves out of what the browser ships. The model has no `removed` state to hide one behind.
+
+**A placeholder holds a place and gathers nothing.** A one-list type can list a built-in row with `placeholder` set: the
+stand-in for a record type no source gathers yet. It starts Off and `setState` refuses it, a key going back to its built-ins
+leaves it Off, and it moves like any row. A source of its key lands right after it, so it takes the place the placeholder held;
+the placeholder is never removed, so that place is there again once the last source goes.
+
+**Default rows.** An address list keeps one default per code, and search keeps one. The first row of a key becomes
+the default, `makeDefault` moves it and turns the row on, and a default that is turned off or removed passes to the
+next row that is on. A default that is off and alone stays flagged, so turning it on again restores it.
+
+**Back to the built-in.** An exclusive key hands back to its first built-in; where it has none nothing is active,
+which a link scheme shows as 'Ask each time'. An ordered key turns its built-ins on and moves them above every
+installed row.
+
+**Allow in private windows is one answer per integration.** `setPrivateWindows` sets it on every row of an
+integration. Until the person answers the field is unset and `allowedInPrivateWindows` gives the default: off for an
+installed row and for an Account, on for any other built-in. A payment is never allowed in a private window: the
+answer is refused as 'not-switchable' and the predicate stays false.
+
+**A cycle is a use that can close a chain.** `findCycle` follows every use, one that the integration can do without
+included, to every node whose provided code serves it by the standard-code rules, because the person's order, not
+the graph, picks the answerer. `providesOf` follows the type that implements a code: a node and a crypto integration
+provide the codes they list, a resolver `NAMES_0_1`, a score provider `WEB3_SCORE_0_1`. An address list is not called
+under its crypto code and a standard defines a code without answering it, so neither is a provider.
+
+**The verified badge is one predicate.** `isVerifiedImplementation` holds when every vector that ran passed and at
+least one passed vector expected a value or a shape. A run that passed only refusals installs with its count and
+without the badge.
+
+**A revocation turns a row off; it never removes one.** `turnOffRevoked` sets every installed row the list names to `off`
+and answers the same array when no row changes, so the service writes only a real change. A built-in is never named, and the
+`hash` an entry carries is read from the pinned declaration (`declarationHash`) and from the module a standard points at,
+so a site that changes what it serves cannot slip past an entry for what the person accepted. A revoked active row of an
+exclusive group hands its place to the built-in that waits beside it, so a code is never left with nothing behind it.
+
+**A list is bounded so it can always be read.** `parseRevocations` takes at most 4096 entries of at most 100 characters of
+value and of reason, so the largest list stays under the 1 MiB cap of the fetch; it leaves out an entry that does not hold
+and counts it, and refuses a list dated more than a day ahead, which a mistaken clock or a hostile server could use to make
+every later list look older.
+
+**Lifetime and strikes are rules over a clock that comes in.** [`lifetime.ts`](lifetime.ts) steps a host between `idle`, `starting`,
+`running`, `sleeping` and `failed` and says which on-demand host is due to sleep; [`strikes.ts`](strikes.ts) keeps three strikes inside
+ten minutes as the line between working and failing, lets one call through a minute after the last strike and no other while it is out, counts calls in flight together as one miss, and clears the strikes on a
+clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
+clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
+predecessor was leaving finds the state `idle`.

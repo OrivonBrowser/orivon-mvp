@@ -5,9 +5,11 @@ import { join } from 'node:path'
 import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
-import { startHost } from '../service.js'
+import { schemeOfRow, startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { partitionStoreKey } from '../partition-key.js'
+import { chunkStoreKeys } from '../swarm-chunk-sites.js'
+import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../resolution/load-order.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { referenceCid } from '../../swarm/reference.js'
@@ -35,6 +37,7 @@ function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test -- config().unproxiedGateways is empty') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
+    recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') },
     ...overrides
   }
@@ -116,6 +119,41 @@ describe('startHost with Swarm', () => {
     )
     running.push(host)
     expect((await get(host.port, 'feed.eth')).status).toBe(502)
+  })
+
+  describe('a name with an owner record on IPFS and a record on Swarm', () => {
+    const NODE_CONFIG = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
+
+    async function recordsWorld (loadOrder?: HostConfig['loadOrder']) {
+      const { site, swarm } = await swarmWorld()
+      const world = deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) })
+      const host = await startHost(config({ ipfsNode: NODE_CONFIG, swarmEndpoints: [ENDPOINT], ...(loadOrder === undefined ? {} : { loadOrder }), fixtures: { 'records.eth': { contenthash: `ipfs://${dag.root.toString()}`, 'content.bzz': `bzz://${site}` } } }), world)
+      running.push(host)
+      return { host, swarm, posted: world.posted }
+    }
+
+    it('loads from Swarm when the IPFS node cannot, at the name\'s own origin, and says which rows were tried', async () => {
+      const { host, posted } = await recordsWorld()
+      const page = get(host.port, 'records.eth', '/', undefined, DOCUMENT)
+      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+      host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
+      expect(await page).toEqual({ status: 200, body: '<h1>on swarm</h1>' })
+      expect(await host.answer({ kind: 'provenance', host: 'records.eth', partition: 'https://records.eth' })).toMatchObject({
+        servedFrom: { source: 'swarm-node', record: 'bzz', failed: [{ source: 'ipfs-node', record: 'ipfs' }] }
+      })
+      expect(posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'records.eth', scheme: 'ipfs' }, { type: 'name-scheme', host: 'records.eth', scheme: 'bzz' }])
+    })
+
+    it('stops at the Swarm row when it asks, and offers it in its own words', async () => {
+      const { host, swarm, posted } = await recordsWorld(setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask'))
+      const page = get(host.port, 'records.eth', '/', undefined, DOCUMENT)
+      await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
+      host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
+      const asked = await page
+      expect(asked.status).toBe(502)
+      expect(asked.body).toContain('id="load-through-swarm-node"')
+      expect(swarm.requests).toEqual([])
+    })
   })
 
   describe('when the endpoint is the node Orivon runs', () => {
@@ -224,6 +262,55 @@ describe('startHost with Swarm', () => {
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 const PRESS = { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
 
+describe('startHost with the Swarm chunk store', () => {
+  const ENDPOINT = 'https://swarm.endpoint'
+  const SALT = 'ab'.repeat(32)
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  /** A host that reads Swarm from `chunks` and keeps what it reads in `dir`. */
+  async function hostOver (dir: string, chunks: Map<string, Uint8Array>): Promise<RunningHost> {
+    const swarm = fakeSwarm(chunks)
+    const host = await startHost(config({ swarmEndpoints: [ENDPOINT], swarmChunks: { dir, salt: SALT } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
+    running.push(host)
+    return host
+  }
+
+  it('serves a site from disk after the node is gone, and from nowhere once the shell asked it to forget the site\'s partition', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
+    dirs.push(dir)
+    const chunks = new Map<string, Uint8Array>()
+    const cid = referenceCid(buildSite({ 'index.html': '<h1>kept</h1>' }, chunks))
+    const name = `${cid}.bzz.orivon`
+    const partition = `https://${name}`
+
+    expect(await get((await hostOver(dir, chunks)).port, name), 'read from the node').toEqual({ status: 200, body: '<h1>kept</h1>' })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const offline = await hostOver(dir, new Map())
+    expect(await get(offline.port, name), 'kept on disk').toEqual({ status: 200, body: '<h1>kept</h1>' })
+
+    const reply = await offline.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, partition) })
+    expect(reply).toEqual({ removed: expect.any(Number) })
+    expect((reply as { removed: number }).removed).toBeGreaterThan(0)
+    const forgotten = await hostOver(dir, new Map())
+    expect((await get(forgotten.port, name)).status, 'nothing kept').not.toBe(200)
+  })
+
+  it('refuses a list of more partitions than a request may carry, and a key that is no partition\'s', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-service-chunks-'))
+    dirs.push(dir)
+    const host = await hostOver(dir, new Map())
+    await expect(host.answer({ kind: 'swarm-forget', sites: Array.from({ length: 257 }, () => chunkStoreKeys(SALT, 'x')[0]!) })).rejects.toThrow(/at once/)
+    await expect(host.answer({ kind: 'swarm-forget', sites: ['https://one.example'] })).rejects.toThrow(/partition key/)
+  })
+
+  it('has nothing to forget when the profile keeps no chunks', async () => {
+    const host = await startHost(config(), deps())
+    running.push(host)
+    expect(await host.answer({ kind: 'swarm-forget', sites: chunkStoreKeys(SALT, 'https://one.example') })).toEqual({ removed: 0 })
+  })
+})
+
 describe('startHost with the IPFS node', () => {
   const NODE = 'http://127.0.0.1:20123'
   const SALT = 'ab'.repeat(32)
@@ -248,7 +335,7 @@ describe('startHost with the IPFS node', () => {
     expect(await page).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'node' } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' }, rows: [{ row: 'ipfs-node', record: 'ipfs' }] })
   })
 
   it('reads no gateway, and offers one, when the node cannot run; the person\'s yes loads this site through them and says why', async () => {
@@ -264,20 +351,20 @@ describe('startHost with the IPFS node', () => {
     expect(refused.body).toContain('Load through public gateways')
     expect(gw.requests).toEqual([])
     const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&')
-    expect(href).toMatch(/^\/\.orivon\/load-through-gateways\?token=/)
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=ipfs-gateways&token=/)
     const accepted = await get(host.port, 'fixture.eth', href, undefined, { ...PRESS })
     expect(accepted).toMatchObject({ status: 303, location: '/' })
     // The way back is a path on this site and nothing else: another host, a backslash and the host's own paths all come back to the root.
     const token = /token=([^&]+)/.exec(href ?? '')?.[1] ?? ''
-    for (const to of ['//evil.example/', '/\\evil.example', '/.orivon/load-through-gateways', 'https://evil.example/']) {
-      const back = await get(host.port, 'fixture.eth', `/.orivon/load-through-gateways?token=${token}&to=${encodeURIComponent(to)}`, undefined, { ...PRESS })
+    for (const to of ['//evil.example/', '/\\evil.example', '/.orivon/load-through', 'https://evil.example/']) {
+      const back = await get(host.port, 'fixture.eth', `/.orivon/load-through?source=ipfs-gateways&token=${token}&to=${encodeURIComponent(to)}`, undefined, { ...PRESS })
       expect(back).toMatchObject({ status: 303, location: '/' })
     }
     // The press asked for the gateways: the load that follows reads them at once, without asking the node again.
     const again = get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
     expect(await again).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'gateways', reason: expect.stringContaining('you loaded this page through them') } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways', reason: expect.stringContaining('through public gateways after your node could not serve it') } })
     // The page's own files are read from the site that was loaded, without asking again.
     expect((await get(host.port, 'fixture.eth', '/index.html')).status).toBe(200)
     // The yes was for that load: the next page load of the site asks again.
@@ -321,13 +408,48 @@ describe('startHost with the IPFS node', () => {
     expect((await get(host.port, 'fixture.eth', href)).status).toBe(403)
     // A navigation the person did not start (a script's) is refused even with the page's own token.
     expect((await get(host.port, 'fixture.eth', href, undefined, { 'sec-fetch-mode': 'navigate' })).status).toBe(403)
-    expect((await get(host.port, 'fixture.eth', '/.orivon/load-through-gateways?token=forged', undefined, { ...PRESS })).status).toBe(403)
+    expect((await get(host.port, 'fixture.eth', '/.orivon/load-through?source=ipfs-gateways&token=forged', undefined, { ...PRESS })).status).toBe(403)
     const asks = posted.filter((message) => message.type === 'node-wanted').length
     const other = get(host.port, 'fixture.eth', '/', 'https://other.eth', DOCUMENT)
     await vi.waitFor(() => { expect(posted.filter((message) => message.type === 'node-wanted').length).toBeGreaterThan(asks) })
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'off' })
     expect((await other).status).toBe(502)
     expect(gw.requests).toEqual([])
+  })
+
+  it('follows a new load order from the next load: the page is read from the source the order now puts first, with no restart', async () => {
+    const { gw, made, posted } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG }), made)
+    running.push(host)
+    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
+    gw.requests.length = 0
+    host.loadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.length).toBeGreaterThan(0)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways' } })
+    expect(posted.filter((message) => message.type === 'node-wanted')).toHaveLength(1)
+  })
+
+  it('reads the order the config gives at start', async () => {
+    const { gw, made } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG, loadOrder: withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') }), made)
+    running.push(host)
+    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+  })
+
+  it('asks for a yes before the gateways when the order has them set to Ask, and for no other row', async () => {
+    const { gw, made, posted } = world()
+    const host = await startHost(config({ ipfsNode: NODE_CONFIG, loadOrder: setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask') }), made)
+    running.push(host)
+    const refused = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
+    expect(refused.status).toBe(502)
+    expect(refused.body).toContain('Load through public gateways')
+    expect(gw.requests).toEqual([])
+    expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
   })
 
   it('reads from the gateways, as before, when no node is chosen, and never asks for one', async () => {
@@ -337,7 +459,7 @@ describe('startHost with the IPFS node', () => {
     expect((await get(host.port, 'fixture.eth')).status).toBe(200)
     expect(posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
-    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { kind: 'gateways' } })
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: 'ipfs-gateways' } })
     expect(await provenanceOf(host)).not.toHaveProperty('servedFrom.reason')
   })
 })
@@ -477,5 +599,65 @@ describe('startHost', () => {
     const first = await startHost(config(), deps())
     running.push(first)
     await expect(startHost(config({ port: first.port }), deps())).rejects.toThrow(/EADDRINUSE/)
+  })
+})
+
+describe('the scheme a row\'s content is shown under', () => {
+  it('is the record type\'s own network, and none for a web server, which makes the name its own plain origin', () => {
+    expect(schemeOfRow('ipfs-node')).toBe('ipfs')
+    expect(schemeOfRow('ipfs-gateways')).toBe('ipfs')
+    expect(schemeOfRow('swarm-node')).toBe('bzz')
+    expect(schemeOfRow('https')).toBe('')
+    expect(schemeOfRow('http')).toBe('')
+    expect(schemeOfRow('owner')).toBeUndefined()
+    expect(schemeOfRow('nothing')).toBeUndefined()
+  })
+
+  it('is the type an installed row loads, which its id says nothing of', () => {
+    expect(schemeOfRow('https://integrations.example#mirror', 'ipfs')).toBe('ipfs')
+    expect(schemeOfRow('https://integrations.example#bee', 'bzz')).toBe('bzz')
+    expect(schemeOfRow('https://integrations.example#unknown')).toBeUndefined()
+  })
+})
+
+describe('what a name with nothing to load says', () => {
+  it('shows the website of a name that has only a url record, on the not-found page and never as unsupported', async () => {
+    const host = await startHost(config({ fixtures: { 'link.eth': { url: 'https://bisq.network/' } } }), deps())
+    running.push(host)
+    const page = await get(host.port, 'link.eth', '/', undefined, DOCUMENT)
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('Its owner lists a website: <a href="https://bisq.network/" rel="noreferrer">https://bisq.network/</a>')
+    expect(page.body).not.toContain('not supported')
+  })
+
+  it('says an Arweave or torrent record is not loadable yet, in its own words', async () => {
+    const arweave = `${'a'.repeat(43)}`
+    const host = await startHost(config({ fixtures: { 'arw.eth': { 'content.arw': arweave } } }), deps())
+    running.push(host)
+    const page = await get(host.port, 'arw.eth', '/', undefined, DOCUMENT)
+    expect(page.status).toBe(501)
+    expect(page.body).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+  })
+})
+
+describe('a source set to Ask', () => {
+  it('offers the Swarm node once, with its own button, and the press says yes to that row only', async () => {
+    const { site, swarm } = await (async () => {
+      const chunks = new Map<string, Uint8Array>()
+      const built = buildSite({ 'index.html': '<h1>on swarm</h1>' }, chunks)
+      return { site: built, swarm: fakeSwarm(chunks) }
+    })()
+    const order = setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask')
+    const host = await startHost(config({ loadOrder: order, swarmEndpoints: ['https://swarm.endpoint'], swarmNode: true, fixtures: { 'swarm.eth': `bzz://${site}` } }), deps({ fetch: async (url, init) => await swarm.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) }))
+    running.push(host)
+    const asked = await get(host.port, 'swarm.eth', '/', undefined, DOCUMENT)
+    expect(asked.status).toBe(502)
+    expect(swarm.requests).toEqual([])
+    expect(asked.body).toContain('id="load-through-swarm-node"')
+    expect(asked.body).toContain('Load from Orivon&#39;s Swarm node once')
+    const href = /id="load-through-swarm-node" href="([^"]+)"/.exec(asked.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
+    expect(href).toMatch(/^\/\.orivon\/load-through\?source=swarm-node&token=/)
+    // The token is for this row: pressed as another row's source it is refused.
+    expect((await get(host.port, 'swarm.eth', href.replace('source=swarm-node', 'source=ipfs-gateways'), undefined, { ...PRESS })).status).toBe(403)
   })
 })

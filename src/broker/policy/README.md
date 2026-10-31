@@ -31,9 +31,22 @@ an extension's permissions live.** `PERMISSION_WORDS` and `hostWords` are read b
 `describeExtensionInstall`, the permission prompt and the details page, so the three never word
 one permission differently.
 
+**[`extension-install-description.ts`](extension-install-description.ts) words the install question and nothing else.**
+It turns the manifest facts into rows (host access, API permissions, the standards an extension uses, the Web3 Score line) and
+reports how far the host access reaches, never how risky that is: the risk of a reach is read from `src/standards/risk-table.ts`
+in `src/main/`, because this directory depends on `src/contracts/` alone.
+
 **[`extension-manifest.ts`](extension-manifest.ts)'s `loadableManifest` strips `webRequest*`,
 `declarativeNetRequest*` and `nativeMessaging` from the manifest copy Orivon actually loads.**
 Why, and what loads the resulting copy: [`src/main/extensions/README.md`](../../main/extensions/README.md)'s Design notes.
+
+**An extension is a principal, and only `extensionPrincipalOf` makes one.** [`origin.ts`](origin.ts)'s `extensionPrincipalOf`
+takes the sending frame, the window's main frame and a predicate for "this extension is loaded now", and answers
+`chrome-extension://<id>` only when the frame is that main frame, its address is exactly the scheme and a 32-letter id
+([`extension-id.ts`](extension-id.ts)), and Chromium's own origin for the frame is the same string (an opaque `null` is
+refused). `callerKeyFromSenderFrame` never returns one, so the sites' and apps' paths cannot be handed an extension, and
+the transport lets an extension make `use.*` calls only. What an extension asks for is read by
+[`extension-orivon-key.ts`](extension-orivon-key.ts): a list of at most 16 standard codes under `orivon.codes`, and nothing else.
 
 **[`bind.ts`](bind.ts) is not a mode flag on `connect.ts`.** `checkConnect` resolves a hostname,
 because patterns must be matched against resolved addresses (T12); a bind names a local port, so
@@ -103,7 +116,9 @@ where it leads:
   needs an answer somebody else chose; this one is a constant, which is also why
   `connect('localhost', p)` dials only the literals the grant covers.
 - **It grants what the two literal patterns would, and the person saw it:** `localhost:8080`
-  names this computer as plainly as `127.0.0.1:8080` does.
+  names this computer as plainly as `127.0.0.1:8080` does, so the consent prompt words it as
+  `your own device` and the risk table rates it broad, in whatever spelling `hostMatches` reads as
+  `localhost` (`LOCALHOST`, `localhost.`, `[localhost]`), exactly as the literals are.
 - **It is narrow.** Another name resolving to `127.0.0.1`, the rest of `127.0.0.0/8` and every
   `*.localhost` name stay refused. `*` still means public unicast only, and `https.connect` is
   unaffected: its patterns match names, and the certificate binds them.
@@ -161,3 +176,19 @@ copy and passes the original through. A function, symbol, `bigint` or DOM object
 this file: structured clone refuses it, `executeJavaScript` rejects, and
 `../capabilities/web.ts` answers `'invalid'`. Depth is bounded because the script is untrusted
 input to the broker's own process: a clean `'invalid'`, never a stack overflow.
+
+**[`egress-reach.ts`](egress-reach.ts) is a class rule, not a pattern list.** An integration holds a grant for its
+type and names no host, so what it may connect to is decided by the address alone: any public unicast address on any
+port, and never this machine, the local network, a link-local address (the cloud metadata endpoint included), a
+multicast group or a reserved one. A name is refused whole when any one of its answers is not public, and only the
+checked list is dialled: the name is resolved once, so a second answer cannot differ from the one that was checked
+(DNS rebinding). The numeric spellings a resolver may still take for an address (`2130706433`, `0x7f.1`) are refused as
+names, and the `.localhost` namespace with them. The host lists of `connect.ts` are not reused: a site's connect grant
+names the hosts it may reach, and a rule that names none needs no pattern grammar.
+
+**[`principal.ts`](principal.ts)'s `integrationNetKey` is the one place a principal becomes a key, and only the
+network path asks it.** The broker's shared origin key (`isolationKeyFromUrl`) never answers for a principal, so the
+capabilities that read it (`fs`, `id`, `secrets`, `web`, `embed`, `trust`) refuse one with `internal`. Widening that key
+would hand an integration every one of them at once; `integrationNetKey` is read only by the net path
+(`../capabilities/egress-callers.ts`) and by the handle table's key; every other capability derives its key through the
+broker's `canonical` first, which refuses a principal, so the net path is the only place a principal holds anything.

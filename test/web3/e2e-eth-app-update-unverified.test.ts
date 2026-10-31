@@ -1,7 +1,8 @@
 // An installed app at a `.eth` name whose name moves to a version nothing vouches for: the person is
 // told, never asked to switch, and the version in use keeps running. Only the key icon's Trust & Force
-// update, after its confirmation, takes it. The tick "Don't ask again for this version" is kept, and the
-// key keeps offering. The same content under another name shows Level 2 and the home it names.
+// update, after its confirmation, takes it. The new build's evaluation lists another name, so the notice
+// says the name is missing. The tick "Don't ask again for this version" is kept, and the key keeps
+// offering. The same content under another name shows Level 2 and the home it names.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -42,7 +43,7 @@ it('tells the person about an unverified version and keeps the old one, takes it
       b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'app.eth' }),
       c: updateApp({ version: '2.0.0', build: 'C', net: true, domain: 'other.eth' }),
       a2: updateApp({ version: '1.0.0', build: 'A2', net: true, extra: '// a second file' })
-    }, { b: 3, c: 3, a2: 3 })
+    }, { b: 3, c: 3, a2: 3 }, { c: ['elsewhere.eth'] })
     const root = (site: string): string => rig.gateway.roots[site]!
     const visit = async (app: ElectronApplication, url: string): Promise<void> => {
       await clickAddressBarRetrying(findChrome(app), url)
@@ -66,7 +67,8 @@ it('tells the person about an unverified version and keeps the old one, takes it
       const notice = await readQuestion(await waitQuestion(app, 40_000))
       check(`a notice says the Web3 Score is not verified and where to switch (${notice.message})`, notice.message.includes('Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.'))
       check(`it has no Yes (${notice.buttons.join(', ')})`, notice.buttons.join(',') === 'OK')
-      check('it gives the reason', notice.detail.includes('names other.eth as its home'))
+      check('it says the evaluation does not list the name', notice.detail.includes('The Web3 Score provider\'s evaluation of this version does not list app.eth.'))
+      check('it keeps the home the manifest names as information', notice.detail.includes('This Web3site names other.eth as its home.'))
       await answerQuestion(app, 'OK')
       check('the tab stays on build B', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'B'))
       check('the pin still holds build B', pinOf(app, ORIGIN)?.content?.cid === root('b'))
@@ -86,7 +88,7 @@ it('tells the person about an unverified version and keeps the old one, takes it
       await answerQuestion(app, 'Switch anyway')
       check('the tab says it is updating the moment Switch anyway is answered, with both versions', await eventually(async () => {
         const words = await coverWords(app)
-        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.1 to 2.0.0. The app reloads when the new version is ready.'
+        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.1 to 2.0.0. The site reloads when the new version is ready.'
       }, 10_000))
       check('the pin now holds build C', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === root('c'), 30_000))
       check('the tab shows build C', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'C', 30_000))
@@ -121,13 +123,13 @@ it('tells the person about an unverified version and keeps the old one, takes it
 
       await visit(app, 'https://evil.eth/')
       const home = await readQuestion(await waitQuestion(app, 40_000))
-      check(`the install question says where the app says it lives (${home.detail})`, home.detail.includes('This app names app.eth as its home.'))
+      check(`the install question says where the app says it lives (${home.detail})`, home.detail.includes('This Web3site names app.eth as its home.'))
       await answerAccepting(app)
       check('the tab has reloaded and runs as the app', await eventually(async () => await runsAsApp(app, 'https://evil.eth/')))
       const shield = await readShield(findChrome(app))
       check(`build B under another name shows Level 2, not the judged 3 (${String(shield.level)})`, shield.level === '2')
       popup = await openKey(app)
-      check('the key says so too', (await popup.textContent('.site-home'))?.includes('This app names app.eth as its home.') === true)
+      check('the key says so too', (await popup.textContent('.site-home'))?.includes('This Web3site names app.eth as its home.') === true)
       check('and offers to open it', (await popup.textContent('.link-button'))?.includes('Open app.eth') === true)
       await closeKey(app)
       expect(await noNativeDialogs(app)).toEqual([])

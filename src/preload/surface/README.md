@@ -2,9 +2,11 @@
 
 **What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
 (`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
-definition), `control-call.ts` (the `CONTROL_CHANNEL` call and timeout machinery), `net.ts` and
-`web.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
-main world, with its types in `main-world-bridges.ts`.
+definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `socket-bridge-result.ts` (a socket's descriptor and port as the closures the main world gets, shared with an integration host),
+`web.ts` and `use.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
+main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
+serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page.
+`webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
 types, [`../../main/channels.ts`](../../main/channels.ts) (the parent README's one exception),
@@ -20,9 +22,12 @@ with this folder's.
 other capability lives in. `control-call.ts` is a leaf both import, which is how `net.ts` shares
 `call()` without a cycle back through `orivon.ts`.
 
-**`TIMEOUT_MS.trust` is longer than any other plain request.** `orivon.trust.websiteScore` can wait on a `.eth` name the
-verifier takes up to 25 s to prove and then on two provider files at 10 s each, so its budget must exceed their 45 s: a
-shorter one would answer `timeout` where the broker answers `level: null`.
+**A budget in `TIMEOUT_MS` whose step has a deadline in the broker sits above that deadline**, so the broker's specific
+answer reaches the page and this transport-level `timeout` never replaces it: `net`, `webEvaluate`, `trust` (60 s, over a
+`.eth` name the verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all) and `useCall`
+(65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` and `useAsk` wait on a
+person, have no deadline below them and are themselves the bound; `useAsk` (130 s) is kept above `grant` so a standard's
+question never gets less time than a capability's. `tests/use.test.ts` keeps `useCall` and `useAsk` ordered.
 
 **Why the streams are built in the main world.** `contextBridge` copies a stream built in the
 isolated world as a dead, frozen object, so `main-world-socket.ts`'s `installOrivon` runs in the
@@ -31,13 +36,49 @@ page and builds real streams over proxied closures
 locks `window.orivon`, the one page global that stays locked
 ([ADR-0021](../../../docs/decisions/ADR-0021-page-globals-carry-the-platform-descriptor.md)).
 
+**The stream builders reach `installOrivon` through a one-shot slot.** `installOrivon` is serialised whole and cannot
+import, and it holds no line budget for the three stream builders (`buildSocket`, `buildServer`, `buildUdpSocket`).
+`exposeOrivon()` therefore makes two `contextBridge.executeInMainWorld` calls in one synchronous preload turn:
+`installStreamBuilders` first, which leaves `makeStreamBuilders` at `target[Symbol.for('orivon.stream-builders')]`
+(non-enumerable, configurable), and `installOrivon` immediately after, which reads that property's own value without a
+getter, deletes it, and calls it with its `toOrivonError`, `callRevived` and `pageClosed` and the window limits. No page
+or extension script gets a turn between the two calls, which `test/capabilities/e2e-stream-builders-slot.test.ts`
+measures with a MAIN-world `document_start` extension script on a sandboxed launch. A slot that is missing, is not a
+function or throws leaves the install standing and makes `net.connect`, `connectSecure`, `udpBind` and `listen` reject
+`denied` before they reach the bridge. When a non-configurable property already sits at the slot's key,
+`installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
+The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
+instead, frees about 65 lines; it is the plan only if that spec ever finds the slot readable.
+
 **What is wired, and what is left off.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
 ([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Left
-off under the parent README's rule, because the broker does not implement them: `fs.open`'s
-`readable()`/`writable()`, and `id.requestIdentity`, which needs the connect-prompt UI.
+off under the parent README's rule, because the broker does not implement it: `id.requestIdentity`,
+which needs the connect-prompt UI.
+
+**`orivon.use` builds its handles in the main world, from an answer it does not trust.** `use.ts` carries two round
+trips: `use.request`, which answers one `{ code, functions }` entry or null per code asked, and `use.call`, which sends a
+code, a function name and arguments and nothing that names an origin or a deadline. `installOrivon` turns the answer into
+handles: each is frozen, has a null prototype, holds `code` and one guarded async function per name, and is null when
+no name survives. Every name is checked again there against the rule the broker applies to a standard's functions
+(`src/standards/type-spec.ts`: a lower-case start, letters and digits, at most 64 characters, and none of the reserved
+names that reach a prototype or make a handle thenable); `tests/main-world-socket-use.test.ts` compares the copy
+installed here with that rule and list. An entry that names another code than the one asked, or that is not a plain
+object with its own data fields, is null. The answer is read through own data descriptors with the intrinsics saved at install, never
+through a getter or the prototype chain, and a page's list of codes or groups is copied into a fresh list of strings
+(at most 64) before it crosses the bridge. A function is guarded like every other member, so a script an extension runs from its own
+files (a main-world content script, `chrome.scripting`, a web-accessible script) is refused at `use()` and at a handle's
+functions. The filter cannot tell an inline script an extension writes into the page from the page's own: it is stopped
+by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
+request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
+signal, so nothing abandons one from the page.
+
+**`orivon.site` is `orivon.app`.** `installOrivon` builds the frozen `app` object once and puts it on `api` under both
+names, so identity holds in a page and in a child host's install. `exposeFallback` builds the denied object once and
+exposes it under both names; `contextBridge` copies what it exposes, so identity is not promised there, and every member
+still refuses. A Worker forwards `site` paths like any other namespace.
 
 **`main-world-socket.ts`'s `toOrivonError` builds a real `Error`, unlike `../orivon-error.ts`'s
 isolated-world twin.** That file's plain-object choice is load-bearing there because a thrown
@@ -110,6 +151,14 @@ since none of these can be told apart from `chrome-extension://` code covering i
 Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
+
+**An extension's own page gets `orivon.use` from [`extension-orivon.ts`](extension-orivon.ts), which shares nothing with the
+website's installer.** `installExtensionOrivon` is serialised into the main world like `installOrivon`, so it declares every
+helper in its own body, but it builds a frozen `{ version, use }` and does not attribute callers: every script on a page of the
+extension is the extension's, and the broker derives `chrome-extension://<id>` from the sending frame. It installs only in the
+top frame of a `chrome-extension:` page that is not sandboxed and not a service worker, and a failure leaves no `orivon` at all.
+The website filter above is unchanged, so a content script in a website's main world is still refused, and one in the isolated
+world has no `window.orivon`. `tests/extension-orivon.test.ts` holds its handle logic to the website's.
 
 **A known remaining route: page code that itself evaluates a string an
 extension supplies.** If a page exposes an eval gadget of its own -- a function that runs a

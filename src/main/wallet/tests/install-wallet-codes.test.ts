@@ -1,0 +1,85 @@
+import type { App } from 'electron'
+import { describe, expect, it } from 'vitest'
+import { setState } from '../../../integrations/registry-edit.js'
+import { NOT_RATED } from '../../../trust/operation-mix.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createSubsystemContext, publishIntegrations, publishStandards } from '../../registry.js'
+import type { SubsystemContext } from '../../registry.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { profile } from '../../integrations/tests/support.js'
+import { createStandardsService } from '../../standards/standards-service.js'
+import { SigningLog } from '../signing-log.js'
+import { SignerService } from '../../../protocols/account-signer/service.js'
+import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { installWalletCodes } from '../install-wallet-codes.js'
+import { createMnemonicAccount } from '../mnemonic-account.js'
+import { createTriageStore } from '../triage-store.js'
+import type { WalletServices } from '../wallet-subsystem.js'
+import { PHRASE_A, make } from './keystore-support.js'
+
+const CODES = ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']
+const settled = async (): Promise<void> => { for (let turn = 0; turn < 30; turn += 1) await new Promise((resolve) => setTimeout(resolve, 5)) }
+
+async function setup (options: { privateSession?: boolean, phrase?: boolean } = {}) {
+  const made = make({ privateSession: options.privateSession ?? false })
+  if (options.phrase !== false) {
+    const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account', memoryOnly: true })
+    if (!created.ok) throw new Error(created.reason)
+  }
+  const signer = new SignerService()
+  const supervisor = { unlock: async (id: string, hex: string) => signer.unlock(id, hex), request: async (id: string, job: never) => await signer.request(id, job), onStarting: () => () => {}, onGone: () => () => {}, processInfo: () => undefined }
+  const integrations = createIntegrationsService({ userData: profile(), privateSession: options.privateSession ?? false, log: () => {} })
+  integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
+  const standards = createStandardsService()
+  publishStandards(ctx, standards)
+  publishIntegrations(ctx, integrations)
+  const wallet = {
+    keystore: made.keystore,
+    account: createMnemonicAccount({ keystore: made.keystore, signer: supervisor, privateSession: options.privateSession ?? false, allowedInPrivate: () => integrations.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID), log: () => {} }),
+    signer: supervisor,
+    signingLog: new SigningLog({}),
+    triage: createTriageStore({ log: () => {} })
+  } as unknown as WalletServices
+  installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {} })
+  await settled()
+  const held = (): string[] => CODES.flatMap((code) => standards.providers.held(code).map((provider) => provider.id))
+  return { held, integrations, made, standards }
+}
+
+describe('the providers of the wallet codes', () => {
+  it('are added once an Account can answer for each code', async () => {
+    const { held } = await setup()
+    expect(held()).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+  })
+
+  it('are added for no code while there is no Account: the codes then have no provider and a site that was allowed reads null', async () => {
+    const { held } = await setup({ phrase: false })
+    expect(held()).toEqual([])
+  })
+
+  it('are not added in a private window that did not allow the Account, which has no row', async () => {
+    const { held, integrations } = await setup({ privateSession: true, phrase: false })
+    expect(integrations.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID)).toBe(false)
+    expect(held()).toEqual([])
+  })
+
+  it('follow the registry: the Account switched off takes all three away, and on brings them back', async () => {
+    const { held, integrations } = await setup()
+    integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off'))
+    await settled()
+    expect(held()).toEqual([])
+    integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'on'))
+    await settled()
+    expect(held()).toHaveLength(3)
+  })
+
+  it('follow the keystore: an account made after the start brings them', async () => {
+    const { held, made } = await setup({ phrase: false })
+    expect(held()).toEqual([])
+    await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account', memoryOnly: true })
+    await settled()
+    expect(held()).toHaveLength(3)
+  })
+})

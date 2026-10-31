@@ -1,0 +1,58 @@
+# `src/standards/`: the Standard boundary module
+
+**What lives here.** The one format of a Standard boundary module (`module-format.ts`), the bounded
+type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
+(`floors.ts`) and the one risk table that reads a capability grant, a code group or an integration's grant as a risk from 0 to 10 (`risk-table.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
+must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
+its result (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
+validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It also holds
+Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
+the record types that sources report identities by (`record-types/`, with the format and its validator in
+`record-type.ts`), the one check of what a source reports against the record it was asked to load
+(`record-identity.ts`) and the built-in decoders that need no outside code (`decoders/`). The format
+and every rule are written in
+[`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
+standard code and the rule for who may define one are in
+[`../broker/policy/standard-code.ts`](../broker/policy/standard-code.ts).
+
+**What it depends on.** [`src/contracts/`](../contracts/) and [`src/broker/policy/`](../broker/policy/),
+and, for the types of a name's record only, [`src/protocols/resolution/records.ts`](../protocols/resolution/records.ts)
+(`record-identity.ts` imports types and nothing that runs). Nothing else.
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, or anything that performs I/O.
+Whatever a module needs from the outside world (its bytes, a hash, a run of its decoder) is handed in
+by the caller.
+
+**Tied to Electron?** No: pure data and decisions.
+
+**Owner stream.** `broker`.
+
+**Official modules are JSON and nothing else.** `official/` is the only home of an official module: a change
+edits a `*.json` file and re-pins its hash in `official/index.ts`, and a new module is a new file there. A
+`*.module.ts` that defines one in code would be a second format.
+
+**What this component exists to prevent.** A module that weakens safety by what it declares: a risk
+below its section's floor, a name that reaches a prototype, a value with no size, a decoder that
+cannot be checked.
+
+## Design notes
+
+**One format, with the flags defined once.** `browserOnly` and `coreAnswered` are fields of the module
+and of a group, and every consumer (the registry, the router, the prompt) reads them from the same
+validated object. A flag defined in a second place would be a second answer to "may a site ask for
+this".
+
+**The validator names every problem, and trusts nothing.** It receives parsed JSON, never a typed
+module, refuses any field it does not know, and returns the input unchanged on success. Names that
+reach a handle are matched by a pattern and a reserved list because the handle is built from them.
+
+**A call is checked as data, not as a typed value.** `call-shape.ts` reads a value as it arrives over a
+message port and refuses accessors, symbol keys, foreign prototypes and holes before it looks at a type,
+because the value is chosen by the page or the integration and a getter would run their code in main.
+
+**The registry validates on install.** A module handed to `install` is validated again even though the caller
+validated it: the registry is what the router and the prompt trust, and a second pass costs less than a
+module that slipped past a caller.
+
+**Principals live in `broker/policy/principal.ts`,** beside origin derivation, because they are keys the grant
+store and the call checks are built on; this directory only imports the type.

@@ -4,7 +4,9 @@
 domain), and the `NameResolver` ([`../resolution/`](../resolution/)) for it: a host checked
 against ENSIP-15 normalisation, the name's contenthash read through ENS's Universal Resolver with
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
-domain, or a kind this build does not load.
+domain, an Arweave id, or a kind this build does not load. The name's text records are read with it: the
+`content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
+[`text-records.ts`](text-records.ts).
 
 **Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
 
@@ -12,13 +14,24 @@ domain, or a kind this build does not load.
 normalisation, ABI coding and CCIP-Read), and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
-It is given an EIP-1193 provider and a CCIP-Read request function, and owns neither: the verifier
-host backs the provider with the light client, so every answer is proven, and decides where an
-offchain lookup may go.
+It is given the person's Ethereum nodes ([`eth-net-selection.ts`](eth-net-selection.ts)) and a CCIP-Read
+request function, and owns neither: the verifier host backs Helios's provider with the light client, so
+every answer from it is proven, and decides where an offchain lookup may go.
 
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**The resolver asks the Ethereum nodes the person chose, in their order, and uses the first that answers.**
+[`eth-net-selection.ts`](eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
+order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
+still syncing) passes the name to the next; an answer about the name itself (`not-found`,
+`invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)
+are final, and a cancelled load stops the walk. When no node answers, the failure is the most
+specific one. Every record then carries `answeredBy` (the node's id and name, and whether it proves its answers; [the decision](../../../docs/decisions/ADR-TBD-integrations-use-each-other-through-codes.md)), and only a
+proven answer counts toward the proof of the name (`pointer-chain.ts`). The selection holds Helios, in this process, which is the speed shortcut of two built-ins sharing one, and any node the person ordered, which the verifier host reaches through main; an entry that `followsOffchain` is a node that follows EIP-3668 lookups itself. All nodes share the one offchain budget of a resolution, and each but the last is given a share of the time (`subDeadlineMs`), so a node that never answers leaves the next some.
+
+**A node that follows offchain lookups itself is asked in two steps.** The resolver turns its own CCIP-Read off for such an entry and sends every request with `ccipRead` (`Eip1193Request`): the multicall of all the records with `false`, and, only when that reverted with `OffchainLookup` (selector `0x556f1830`, read by `isOffchainLookup`), each record in a call of its own with `true`. A node follows at most four lookups in one call, and a record can need two, so the call for nine records could need more than it follows. An onchain name still takes one call. The records say `offchain` when a lookup took part, and name the node that answered with `proven: false` unless it is Helios.
 
 **A `.eth` name is shown under the scheme of where its content lives, not ENS's.** The descriptor
 names no scheme: the verifier host reports the scheme of the protocol whose gatherer it chose for the
@@ -33,3 +46,27 @@ could only matter for a name whose record changed in them.
 **Do not swap in viem's own ENS actions.** They read every Universal Resolver revert as "no
 record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from a failed offchain
 gateway or resolver (`unavailable`).
+
+**[`owner.ts`](owner.ts) reads who controls a name at the one block the light client has verified.** The registry's `owner(namehash)`, and, when that is the NameWrapper, the wrapper's `ownerOf(uint256)`, since a wrapped name keeps the wrapper as its registry owner when it is sold; the nodes are tried in the person's order as the name's records are, and a node that does not answer passes the name on while an answer about the name, or a failed proof, ends it. A name nobody owns is `not-found`, never an empty owner.
+
+**The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
+Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so
+the records of a name are consistent with each other and the site info can name the one block. A key the resolver does not
+hold, or holds empty, is absent; an item that failed (the resolver reverted, or its gateway did) is absent for that item and
+leaves the others; and a name from which nothing could be read because items failed is `unavailable`, never absent. A
+revert about the whole name keeps its meaning (`not-found`, `invalid-name`). Any other revert of the multicall itself, or an
+answer that is not one entry per item, makes the resolver read each record in a call of its own on the same pinned client and
+tells `options.log` why. All of a resolution's offchain queries share one budget (`MAX_CCIP_QUERIES`, two for each record
+read, 18 in all), so a name's resolver can make this browser send at most 18 offchain queries per resolution, however many its
+batch gateway names.
+
+**`url` is a link, and never loads under the name.** ENSIP-5's `url` is a page about the name, usually a homepage. It is
+returned as a `link` record, which the person can follow and which no row of the load order fetches. Only
+`content.https` and `content.http` name a server the name loads from, and only `https` or `http` URLs without
+credentials, query or fragment are read.
+
+**A text value is parsed strictly or dropped.** [`text-records.ts`](text-records.ts) trims nothing and repairs nothing: a
+CID with a path, a bare host where a URL belongs, or a value over 2048 characters is no record, and the others of the name
+still load. `content.ipfs` also takes `ipns://` and `/ipns/` forms, because the key names where the content is, not which
+network resolves it. This directory may not import `src/broker`, so the bundle hash pattern of `content.ddoc` is repeated
+there, beside a note naming the original.

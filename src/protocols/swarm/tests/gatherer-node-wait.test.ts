@@ -18,7 +18,7 @@ const BIG = Uint8Array.from({ length: 4096 * 5 + 300 }, (_, i) => 97 + (i % 26))
 const REFUSAL = new NodeUnavailable('Swarm content loads only from the Swarm node Orivon runs on this computer, and it is off: Swarm is switched off', 'Swarm is switched off')
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false } }
+  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 const noFeeds: FeedIndexStore = { highest: () => undefined, record: () => {} }

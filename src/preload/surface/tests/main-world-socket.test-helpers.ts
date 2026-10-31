@@ -5,6 +5,8 @@
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
 import vm from 'node:vm'
+import { installOrivon } from '../main-world-socket.js'
+import { installStreamBuilders } from '../main-world-streams.js'
 import type {
   MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
@@ -13,6 +15,12 @@ import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
+
+/** What `exposeOrivon` does in one preload turn: the stream builders onto `target`, then `installOrivon` over them. */
+export function installWithStreams (bridge: Parameters<typeof installOrivon>[0], limits: Parameters<typeof installOrivon>[1], target: { orivon?: unknown }, attributeCallers = true): void {
+  installStreamBuilders(target)
+  installOrivon(bridge, limits, target, attributeCallers)
+}
 
 export const LIMITS = {
   readWindowBytes: 1_000, writeWindowBytes: 1_000,
@@ -201,6 +209,8 @@ export function fakeBridge (
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
+  useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
 } {
   return {
     appManifest: async () => ({ orivonApiVersion: 0 }),
@@ -249,7 +259,10 @@ export function fakeBridge (
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).
-    netLookup: async () => []
+    netLookup: async () => [],
+    // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
+    useRequest: async (codes) => codes.map(() => null),
+    useCall: async () => undefined
   }
 }
 

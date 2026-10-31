@@ -50,7 +50,7 @@ describe('describeInstallConsent -- extensionsOnSite', () => {
 
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'Extensions that can also act on this site: Ad Blocker. Orivon keeps their code from using what you grant here, but they can change what the site shows and sends.\n' +
       'https://app.example'
     )

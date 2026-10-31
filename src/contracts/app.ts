@@ -3,7 +3,8 @@
 // app.ts - What an app can ask about itself
 //
 // Held in its own file so capability-api.ts stays under the source-size
-// limit; `Orivon.app` there is the only member that points here.
+// limit; `Orivon.app` and `Orivon.site` there are the only members that
+// point here.
 
 import type { Grant, Manifest, Pattern } from './manifest.js'
 
@@ -45,3 +46,10 @@ export interface CapabilityRequest {
   readonly capability: string
   readonly patterns?: readonly Pattern[]
 }
+
+/**
+ * The object `orivon.site` names: in a page, the very object `orivon.app` is,
+ * under the name of the Web3site it describes; inside a Worker each name
+ * forwards to that same object. A page may use either name.
+ */
+export type OrivonSite = OrivonApp

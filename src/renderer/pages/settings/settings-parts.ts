@@ -9,6 +9,7 @@ import { PasswordsPart } from './passwords/passwords-part.js'
 import { RoutePart } from './route-part.js'
 import { SiteDataPart } from './site-data/site-data-part.js'
 import { SitesPart } from './sites/sites-part.js'
+import { Web3sitesPart } from './web3sites/web3sites-part.js'
 
 export interface SettingsPart {
   /** Runs once, after the settings themselves are loaded. */
@@ -29,5 +30,6 @@ export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
   { name: 'passwords', create: (bridge, notify) => new PasswordsPart(bridge, notify) },
   { name: 'route', create: (bridge, notify) => new RoutePart(bridge, notify) },
   { name: 'siteData', create: (bridge, notify) => new SiteDataPart(bridge, notify) },
-  { name: 'sites', create: (bridge, notify) => new SitesPart(bridge, notify) }
+  { name: 'sites', create: (bridge, notify) => new SitesPart(bridge, notify) },
+  { name: 'web3sites', create: (bridge, notify) => new Web3sitesPart(bridge, notify) }
 ]

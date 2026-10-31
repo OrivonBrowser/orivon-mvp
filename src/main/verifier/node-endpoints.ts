@@ -1,4 +1,4 @@
-// Where the host reads Swarm and IPFS from, and what the popover calls each node's endpoint. A test build names fixtures of its own.
+// Where the host reads Swarm from, and what the popover calls each node's endpoint. A test build names fixtures of its own.
 
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
@@ -14,9 +14,4 @@ export function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[
 export function nodeEndpointNames (): Readonly<Record<string, string>> {
   if (ethTestSeam() !== undefined) return {}
   return { [ipfsNodeEndpoint()]: "Orivon's IPFS node", [swarmNodeEndpoint()]: "Orivon's Swarm node" }
-}
-
-/** Whether IPFS is read from the node Orivon runs: the person's choice; a test build serves IPFS from its own endpoints, or from a fixture standing in for the node when it names one. */
-export function ipfsReadFromNode (seam: EthTestSeam | undefined, choice: 'node' | 'gateways'): boolean {
-  return seam === undefined ? choice === 'node' : seam.ipfsNode !== undefined
 }

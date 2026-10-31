@@ -4,7 +4,8 @@
 import { createHash } from 'node:crypto'
 import { MAX_SCORE_FILE_BYTES, SCORE_STANDARD, findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
 import { isSettled, verdictToShow } from '../../trust/score-provider.js'
-import type { ProviderDescriptor, ProviderVerdict } from '../../trust/score-provider.js'
+import { isCaip10 } from '../../trust/operation-subject.js'
+import type { ProviderDescriptor, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
 import { StallClock } from '../../protocols/gateways/stall.js'
@@ -23,7 +24,7 @@ export type FetchedJson =
   | { readonly kind: 'failed', readonly reason: string, readonly transient?: true, readonly route?: RoutePace }
 
 export interface ScoreProviderDeps {
-  /** The `web3.scoreProvider` setting, read on every lookup so a change applies at once. */
+  /** The address of the provider this client asks, read on every lookup so a change applies at once. */
   readonly providerAddress: () => string
   readonly isDevEthName: (host: string) => boolean
   /** `origin` is the app the lookup is made for, when it is one: a routed app's lookup goes through its route. */
@@ -36,10 +37,16 @@ export interface ScoreProviderDeps {
 }
 
 export interface ScoreProviderClient {
-  /** The verdict on a website identifier (`sha256:…` or `cid:…`), `undefined` for a page with none.
+  /** The verdict on a website identifier (`sha256:…`, `cid:…`, `arw:…`, `btmh:…` or `btih:…`), `undefined` for a page with none.
    * Past `waitMs` it answers `pending` and the lookup carries on, kept for the next ask. `origin` is the app asked
    * about, so a routed app's lookup leaves through its route. Never throws. */
   readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
+  /** The verdict on the connection of an installed integration, by the identifier of the content it was pinned from (`connectionIdOf`). Asked, kept and answered as `verdictFor` is, from the provider's `connection/` buckets. */
+  readonly connectionVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
+  /** What the provider last settled for that connection, without asking; undefined before it did, and after `forget`. */
+  readonly connectionSettled: (id: string, origin?: string) => ProviderVerdict | undefined
+  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
+  readonly operationVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** The chosen provider's own name; its address when its description cannot be read; undefined with none chosen. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
   /** Forgets the verdicts kept for pages, so none is shown when the provider cannot be asked. */
@@ -52,6 +59,8 @@ const FAILURE_KEPT_MS = 60_000
 const SLOW_FAILURE_KEPT_MS = 10_000
 /** How many pages' last settled verdicts are remembered. */
 const SETTLED_KEPT = 256
+/** How many integrations' last settled connection verdicts are remembered, apart from the pages' so browsing never evicts a rating. */
+const CONNECTION_SETTLED_KEPT = 64
 /**
  * The waits below are written for a direct connection and stretched by the route the lookup travels (../../protocols/route-pace.ts).
  * A fetch of a provider's file waits this long for a first byte.
@@ -83,6 +92,40 @@ export function bucketOf (id: string, hexChars: number): string {
   return createHash('sha256').update(id, 'utf8').digest('hex').slice(0, hexChars)
 }
 
+/** Could not be reached; `retryMs` says when asking again is worth it, only if the fetch did not get an answer, and later on a slower route. */
+function unreachable (address: string, failed: Extract<FetchedJson, { kind: 'failed' }>): ProviderVerdict {
+  return { status: 'unreachable', address, reason: failed.reason, ...(failed.transient === true && { retryMs: (failed.route ?? DIRECT_ROUTE).wait(UNREACHABLE_RETRY_MS) }) }
+}
+
+export type Described =
+  | { readonly kind: 'unreachable', readonly verdict: ProviderVerdict }
+  | { readonly kind: 'described', readonly base: string, readonly descriptor: ProviderDescriptor }
+
+/**
+ * Reads the description of the provider at `address` through `get`, and finds the base its files are under: the address, or its
+ * `score/` folder. Every file a provider publishes, a bucket or its block list, is a path under that base.
+ */
+export async function describeProvider (address: string, isDevEthName: (host: string) => boolean, get: (url: string) => Promise<FetchedJson>): Promise<Described> {
+  const typed = providerBase(address, isDevEthName)
+  if (typed === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: 'It is not an address Orivon can open.' } }
+  const descriptorUrl = `${typed}/provider.json`
+  let base = typed
+  let fetched = await get(descriptorUrl)
+  // A person types the name a provider is known by; web3-score-manager publishes its files in `score/` under it.
+  if (fetched.kind === 'missing' && !typed.endsWith(`/${PUBLISHED_FOLDER}`)) {
+    const inFolder = await get(`${typed}/${PUBLISHED_FOLDER}/provider.json`)
+    if (inFolder.kind !== 'missing') {
+      base = `${typed}/${PUBLISHED_FOLDER}`
+      fetched = inFolder
+    }
+  }
+  if (fetched.kind === 'missing') return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} does not exist.` } }
+  if (fetched.kind === 'failed') return { kind: 'unreachable', verdict: unreachable(address, fetched) }
+  const descriptor = parseDescriptor(fetched.body)
+  if (descriptor === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} is not an ${SCORE_STANDARD} provider description.` } }
+  return { kind: 'described', base, descriptor }
+}
+
 export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProviderClient {
   const now = deps.now ?? Date.now
   const answerKeptMs = deps.answerKeptMs ?? ANSWER_KEPT_MS
@@ -91,14 +134,17 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   // The last verdict the provider settled per page, which an ask it cannot answer does not withdraw (verdictToShow).
   // Unlike `kept` it does not expire: it is replaced by the next answer the provider does give.
   const settled = new Map<string, ProviderVerdict>()
+  const connectionSettled = new Map<string, ProviderVerdict>()
+  const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'connection' ? connectionSettled : settled
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
 
-  function remember (key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
+  function remember (subject: ScoreSubject, key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
     if (!isSettled(verdict) || askedIn !== generation) return verdict
-    settled.delete(key)
-    settled.set(key, verdict)
-    if (settled.size > SETTLED_KEPT) settled.delete(settled.keys().next().value as string)
+    const map = settledOf(subject)
+    map.delete(key)
+    map.set(key, verdict)
+    if (map.size > (subject === 'connection' ? CONNECTION_SETTLED_KEPT : SETTLED_KEPT)) map.delete(map.keys().next().value as string)
     return verdict
   }
 
@@ -143,53 +189,48 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     return answer
   }
 
-  /** Could not be reached; `retryMs` says when asking again is worth it, only if the fetch did not get an answer, and later on a slower route. */
-  function unreachable (address: string, failed: Extract<FetchedJson, { kind: 'failed' }>): ProviderVerdict {
-    return { status: 'unreachable', address, reason: failed.reason, ...(failed.transient === true && { retryMs: (failed.route ?? DIRECT_ROUTE).wait(UNREACHABLE_RETRY_MS) }) }
-  }
+  const describe = async (address: string, origin?: string): Promise<Described> => await describeProvider(address, deps.isDevEthName, async (url) => await cachedFetch(url, origin))
 
-  type Described =
-    | { readonly kind: 'unreachable', readonly verdict: ProviderVerdict }
-    | { readonly kind: 'described', readonly base: string, readonly descriptor: ProviderDescriptor }
-
-  async function describe (address: string, origin?: string): Promise<Described> {
-    const typed = providerBase(address, deps.isDevEthName)
-    if (typed === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: 'It is not an address Orivon can open.' } }
-    const descriptorUrl = `${typed}/provider.json`
-    let base = typed
-    let fetched = await cachedFetch(descriptorUrl, origin)
-    // A person types the name a provider is known by; web3-score-manager publishes its files in `score/` under it.
-    if (fetched.kind === 'missing' && !typed.endsWith(`/${PUBLISHED_FOLDER}`)) {
-      const inFolder = await cachedFetch(`${typed}/${PUBLISHED_FOLDER}/provider.json`, origin)
-      if (inFolder.kind !== 'missing') {
-        base = `${typed}/${PUBLISHED_FOLDER}`
-        fetched = inFolder
-      }
-    }
-    if (fetched.kind === 'missing') return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} does not exist.` } }
-    if (fetched.kind === 'failed') return { kind: 'unreachable', verdict: unreachable(address, fetched) }
-    const descriptor = parseDescriptor(fetched.body)
-    if (descriptor === undefined) return { kind: 'unreachable', verdict: { status: 'unreachable', address, reason: `${descriptorUrl} is not an ${SCORE_STANDARD} provider description.` } }
-    return { kind: 'described', base, descriptor }
-  }
-
-  async function lookup (address: string, id: string, origin: string | undefined): Promise<ProviderVerdict> {
+  async function lookup (subject: ScoreSubject, address: string, id: string, origin: string | undefined): Promise<ProviderVerdict> {
     const described = await describe(address, origin)
     if (described.kind === 'unreachable') return described.verdict
     const { base, descriptor } = described
     const provider = { name: descriptor.name, address }
     const bucket = bucketOf(id, descriptor.bucketHexChars)
-    const bucketUrl = `${base}/website/${bucket}.json`
+    const bucketUrl = `${base}/${subject}/${bucket}.json`
     const file = await cachedFetch(bucketUrl, origin)
     if (file.kind === 'missing') return { status: 'no-score', provider }
     if (file.kind === 'failed') return unreachable(address, file)
-    const found = findEvaluation(file.body, 'website', bucket, id)
+    const found = findEvaluation(file.body, subject, bucket, id)
     if (found.kind === 'malformed') return { status: 'unreachable', address, reason: `${bucketUrl}: ${found.reason}.` }
     return found.kind === 'none' ? { status: 'no-score', provider } : { status: 'judged', provider, evaluation: found.evaluation }
   }
 
+  // The settled verdicts of a page and of an integration's connection are told apart by subject: one identifier names the content of both.
+  const keyOf = (subject: ScoreSubject, origin: string | undefined, address: string, id: string): string => `${subject} ${origin ?? ''} ${address} ${id}`
+
+  async function verdictOf (subject: ScoreSubject, id: string | undefined, waitMs: number | undefined, origin: string | undefined): Promise<ProviderVerdict> {
+    const address = deps.providerAddress().trim()
+    if (address === '') return { status: 'off' }
+    if (id === undefined) return { status: 'not-assessable', address }
+    const key = keyOf(subject, origin, address, id)
+    const askedIn = generation
+    // An operation is shown as the provider rates it now or as not rated: a level the provider has since lowered must not be read from memory over a signature.
+    const carriesLast = subject !== 'operation'
+    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict)
+    const toShow = (verdict: ProviderVerdict): ProviderVerdict => carriesLast ? verdictToShow(verdict, settledOf(subject).get(key)) : verdict
+    if (waitMs === undefined) return toShow(await answer)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = new Promise<ProviderVerdict>((resolve) => { timer = setTimeout(() => { resolve({ status: 'pending', address }) }, waitMs) })
+    try {
+      return toShow(await Promise.race([answer, pending]))
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   return {
-    forget: () => { generation += 1; settled.clear() },
+    forget: () => { generation += 1; settled.clear(); connectionSettled.clear() },
     async providerName (origin) {
       const address = deps.providerAddress().trim()
       if (address === '') return undefined
@@ -200,22 +241,10 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
         return address
       }
     },
-    async verdictFor (id, waitMs, origin) {
-      const address = deps.providerAddress().trim()
-      if (address === '') return { status: 'off' }
-      if (id === undefined) return { status: 'not-assessable', address }
-      const key = `${origin ?? ''} ${address} ${id}`
-      const askedIn = generation
-      const answer = lookup(address, id, origin).then((verdict) => remember(key, verdict, askedIn))
-      if (waitMs === undefined) return verdictToShow(await answer, settled.get(key))
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const pending = new Promise<ProviderVerdict>((resolve) => { timer = setTimeout(() => { resolve({ status: 'pending', address }) }, waitMs) })
-      try {
-        return verdictToShow(await Promise.race([answer, pending]), settled.get(key))
-      } finally {
-        clearTimeout(timer)
-      }
-    }
+    verdictFor: async (id, waitMs, origin) => await verdictOf('website', id, waitMs, origin),
+    connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
+    operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && isCaip10(id) ? id : undefined, waitMs, origin),
+    connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id))
   }
 }
 

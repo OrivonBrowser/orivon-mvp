@@ -1,7 +1,11 @@
-// What the Available networks popup shows: one card per node Orivon runs on this computer, in words. Pure: the
-// facts come in (networks-source.ts gathers them), nothing here reads a process, a setting or a clock.
+// What the Available networks popup shows: one card per node Orivon runs on this computer, in words, and under them a card
+// for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
+// gathers them), nothing here reads a process, a setting or a clock.
 
+import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { ago } from '../verifier/status-view.js'
@@ -33,9 +37,36 @@ export interface NetworkCard {
   readonly metrics: readonly Metric[]
 }
 
+/** An integration that does not work now, an installed one or the built-in Account: the one card the popup gives it, with a button into the Integrations page. */
+export interface IntegrationCard {
+  /** The row's id, `<origin>#<declarationId>` or `builtin:<name>`. */
+  readonly id: string
+  readonly name: string
+  /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
+  readonly typeWords: string
+  /** `Failing: did not answer 3 times` or `Needs setup: no Bitcoin node`. */
+  readonly state: string
+  /** `bad` for a failing integration, `busy` for one that waits for the person. */
+  readonly tone: 'bad' | 'busy'
+  /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
+  readonly needsOk?: true
+  /** Set on the built-in Account while it needs setup: the card then also offers Import a recovery phrase, which opens the wallet page's import view. */
+  readonly importPhrase?: true
+}
+
 export interface NetworksView {
   readonly cards: readonly NetworkCard[]
+  /** Empty while every installed integration works, which is most of the time. */
+  readonly integrations: readonly IntegrationCard[]
   readonly dot: Dot
+}
+
+/** One installed integration as the registry and its health describe it. */
+export interface IntegrationFacts {
+  readonly id: string
+  readonly name: string
+  readonly typeWords: string
+  readonly health: IntegrationHealth
 }
 
 /** What `app.getAppMetrics()` and the supervisor say of one process; a field not known is absent. */
@@ -47,8 +78,8 @@ export interface ProcessFacts {
 }
 
 export interface NodeFacts {
-  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it. Absent: the node connects directly. */
-  readonly through?: 'Nym' | 'your tunnel'
+  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it, and what the node's peers see of it. Absent: the node connects directly. */
+  readonly through?: { readonly name: string, readonly seen: string }
   readonly state: LocalNodeState
   readonly process?: ProcessFacts
   /** Reads in flight and bytes read this session, as the verifier host counted them. */
@@ -57,6 +88,8 @@ export interface NodeFacts {
 
 export interface NetworkFacts {
   readonly now: number
+  /** Every installed integration row, and the built-in Account: the other built-in rows have the cards above. */
+  readonly integrations: readonly IntegrationFacts[]
   readonly lightClient: {
     readonly view: LightClientView
     /** The person's switch (`web3.lightClient`). */
@@ -65,13 +98,18 @@ export interface NetworkFacts {
     readonly forcedOff: boolean
     readonly process?: ProcessFacts
   }
-  readonly ipfs: NodeFacts & { readonly enabled: boolean }
+  /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
+  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean }
   readonly swarm: NodeFacts & { readonly enabled: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
-    /** Whether the tunnel the person chose is Nym, and not their own SOCKS5 address. */
+    /** Whether the default tunnel is Nym, or a site, an app or the node uses it, and it is not only the person's own SOCKS5 address or the tunnel they installed. */
     readonly inUse: boolean
+    /** With Nym not the default: what the default tunnel is, as a sentence names it ("your own SOCKS5 address"). */
+    readonly instead?: string
+    /** The name of the tunnel integration that is active while it is not the default tunnel: the sites that chose it still go through it. */
+    readonly alongside?: string
     /** This is a private window that always goes through Nym: the switch is on and cannot be moved. */
     readonly held?: boolean
     readonly state: NymState
@@ -147,8 +185,15 @@ function lightClientCard (facts: NetworkFacts['lightClient'], now: number): Netw
   }
 }
 
+/** What an IPFS node that is not the source means: the gateways answer for it while their row is On, else the next IPFS row in the order does. */
+function ipfsOffNote (gatewaysOn: boolean): string {
+  return gatewaysOn
+    ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.'
+    : `Switched off: ipfs:// pages load from the next IPFS row in ${LOAD_ORDER_PLACE.words}.`
+}
+
 /** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean }, now: number): NetworkCard {
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
   const ipfs = kind === 'ipfs'
   const base = {
     id: kind,
@@ -160,10 +205,10 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
       : 'Fetches bzz:// pages from the Swarm network and checks every chunk before it is shown.'
   } as const
   if (!facts.enabled) {
-    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.' : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
+    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
   }
   const { state, through } = facts
-  const slower = through === undefined ? undefined : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`
+  const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`
   const peers = state.state === 'ready' || state.state === 'starting' ? state.peers : undefined
   const metrics = (): Metric[] => [
     ...(!ipfs && peers !== undefined ? [{ label: 'Peers', value: String(peers) }] : []),
@@ -173,23 +218,25 @@ function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled
   ]
   switch (state.state) {
     case 'ready': return { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through}: the first connection takes a little while.` }), metrics: metrics() }
+    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through.name}: the first connection takes a little while.` }), metrics: metrics() }
     case 'failed': return { ...base, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
     case 'off': return state.reason === undefined
-      ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through}.`, metrics: [] }
+      ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through.name}.`, metrics: [] }
       : { ...base, status: 'Off', tone: 'idle', note: `${state.reason}.`, metrics: [] }
   }
 }
 
 function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
-  const does = 'Carries the traffic of every app and website you set to use the tunnel through the Nym mixnet.'
-  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does } as const
+  const does = 'Carries the traffic of every site you set to use the tunnel through the Nym mixnet.'
+  const carried = facts.alongside === undefined || !facts.inUse ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`
+  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: `${facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does}${carried}` } as const
   if (!facts.inUse) {
-    return { ...base, disabled: true, status: 'Off', tone: 'idle', note: 'Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.', metrics: [] }
+    const note = `Nym is not in use: your tunnel is ${facts.instead ?? 'your own SOCKS5 address'}.${facts.alongside === undefined ? '' : ` ${facts.alongside}, the tunnel you installed, carries the sites that chose it.`} Choose Nym under Tunnels in Settings to use it.`
+    return { ...base, disabled: true, status: 'Off', tone: 'idle', note, metrics: [] }
   }
   const movable = { ...base, disabled: facts.held === true } as const
   if (!facts.enabled) {
-    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every app and website set to use the tunnel is stopped, not sent directly.', metrics: [] }
+    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every site set to use the tunnel is stopped, not sent directly.', metrics: [] }
   }
   const { state, tunnels } = facts
   const metrics = (): Metric[] => [
@@ -198,7 +245,7 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
     ...processMetrics(facts.process, now)
   ]
   switch (state.state) {
-    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when an app or website set to use the tunnel connects.', metrics: [] }
+    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a site set to use the tunnel connects.', metrics: [] }
     case 'idle': return { ...movable, status: 'Running', tone: 'ok', note: 'No tunnel is open now.', metrics: metrics() }
     case 'connecting': return { ...movable, status: 'Starting', tone: 'busy', metrics: metrics() }
     case 'ready': return { ...movable, status: 'Running', tone: 'ok', ...(state.reason === undefined ? {} : { note: state.reason }), metrics: metrics() }
@@ -209,14 +256,36 @@ function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
 
 /**
  * The toolbar button's dot, from the cards a person has switched on: red when one of them failed, amber while one starts
- * or syncs, green when one runs, none when nothing does (a node that sleeps or is off shows nothing).
+ * or syncs or while an integration card shows, green when one runs, none when nothing does (a node that sleeps or is off
+ * shows nothing).
  */
-export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>): Dot {
+export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>, integrations: readonly unknown[] = []): Dot {
   const live = cards.filter((card) => card.on)
   if (live.some((card) => card.tone === 'bad')) return 'red'
-  if (live.some((card) => card.tone === 'busy')) return 'amber'
+  if (integrations.length > 0 || live.some((card) => card.tone === 'busy')) return 'amber'
   if (live.some((card) => card.tone === 'ok')) return 'green'
   return 'none'
+}
+
+/** The integrations that do not work: failing, or waiting for something the person must do. One card for each declaration, however many codes it answers. */
+export function integrationCards (facts: readonly IntegrationFacts[]): IntegrationCard[] {
+  const seen = new Set<string>()
+  return facts.flatMap((fact): IntegrationCard[] => {
+    if (seen.has(fact.id)) return []
+    const { health } = fact
+    if (health.status !== 'failing' && health.status !== 'needs-setup' && health.status !== 'needs-ok') return []
+    seen.add(fact.id)
+    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : `Needs setup: ${health.reason}`
+    return [{
+      id: fact.id,
+      name: fact.name,
+      typeWords: fact.typeWords,
+      state,
+      tone: health.status === 'failing' ? 'bad' : 'busy',
+      ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
+      ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {})
+    }]
+  })
 }
 
 export function buildNetworksView (facts: NetworkFacts): NetworksView {
@@ -226,5 +295,6 @@ export function buildNetworksView (facts: NetworkFacts): NetworksView {
     nodeCard('swarm', facts.swarm, facts.now),
     nymCard(facts.nym, facts.now)
   ]
-  return { cards, dot: dotOf(cards) }
+  const integrations = integrationCards(facts.integrations)
+  return { cards, integrations, dot: dotOf(cards, integrations) }
 }

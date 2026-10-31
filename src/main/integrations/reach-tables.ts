@@ -1,0 +1,125 @@
+// What each kind of integration can reach, and what a call of each official function lets a logic integration send out.
+// The reasons are in README.md's Design notes.
+import type { IntegrationType } from '../../contracts/index.js'
+import type { StandardModule } from '../../standards/module-format.js'
+import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
+
+/** `logic` reaches no network of its own, `egress` is the network, `open` is data or pages that act as a site does. */
+export type ReachClass = 'logic' | 'egress' | 'open'
+
+export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> = {
+  account: 'logic',
+  crypto: 'logic',
+  'address-list': 'logic',
+  payment: 'logic',
+  'network-node': 'egress',
+  tunnel: 'egress',
+  'name-resolution': 'logic',
+  'data-gathering': 'egress',
+  'web3-score': 'open',
+  extension: 'open',
+  library: 'logic',
+  standard: 'logic',
+  catalogue: 'open',
+  dashboard: 'open',
+  search: 'open',
+  'link-scheme': 'open'
+}
+
+/** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
+export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
+
+/**
+ * `free`: the arguments stay with the provider the person ordered. `sends`: a read whose argument picks the party it
+ * reaches. `writes`: a function of a group in section `write`, which puts data on a network.
+ */
+export type Reach = 'free' | 'sends' | 'writes'
+
+/** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
+export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  'BOLTZ_NET_0_1.pairs': 'free',
+  'BOLTZ_NET_0_1.createSubmarine': 'writes',
+  'BOLTZ_NET_0_1.swapStatus': 'free',
+  'BTC_0_1.getAddresses': 'free',
+  'BTC_0_1.getAddressLists': 'free',
+  'BTC_0_1.buildTransaction': 'free',
+  'BTC_0_1.signTransaction': 'free',
+  'BTC_0_1.signMessage': 'free',
+  'BTC_NET_0_1.getUTXOs': 'free',
+  'BTC_NET_0_1.getTransaction': 'free',
+  'BTC_NET_0_1.getAddressHistory': 'free',
+  'BTC_NET_0_1.estimateFees': 'free',
+  'BTC_NET_0_1.getBlockHeight': 'free',
+  'BTC_NET_0_1.addressActivity': 'free',
+  'BTC_NET_0_1.broadcastTransaction': 'writes',
+  'BTC_PRICE_0_1.price': 'free',
+  'CRYPTO_ACCESS_0_1.supported': 'free',
+  // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
+  ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
+  'ETH_0_1.getAddresses': 'free',
+  'ETH_0_1.chainId': 'free',
+  'ETH_0_1.signMessage': 'free',
+  'ETH_0_1.signTypedData': 'free',
+  'ETH_0_1.signTransaction': 'free',
+  'ETH_NET_0_1.chainId': 'free',
+  'ETH_NET_0_1.blockNumber': 'free',
+  'ETH_NET_0_1.getBalance': 'free',
+  'ETH_NET_0_1.getTransactionCount': 'free',
+  'ETH_NET_0_1.getCode': 'free',
+  'ETH_NET_0_1.getStorageAt': 'free',
+  'ETH_NET_0_1.call': 'free',
+  'ETH_NET_0_1.estimateGas': 'free',
+  'ETH_NET_0_1.gasPrice': 'free',
+  'ETH_NET_0_1.maxPriorityFeePerGas': 'free',
+  'ETH_NET_0_1.feeHistory': 'free',
+  'ETH_NET_0_1.getBlock': 'free',
+  'ETH_NET_0_1.getTransaction': 'free',
+  'ETH_NET_0_1.getTransactionReceipt': 'free',
+  'ETH_NET_0_1.getLogs': 'free',
+  'ETH_NET_0_1.getProof': 'free',
+  'ETH_NET_0_1.sendRawTransaction': 'writes',
+  'ETH_PRICE_0_1.price': 'free',
+  'INTEGRATION_LIST_0_1.list': 'free',
+  'IPFS_0_1.get': 'sends',
+  'IPFS_0_1.stat': 'sends',
+  'IPFS_0_1.add': 'writes',
+  'IPFS_0_1.pin': 'writes',
+  'IPFS_0_1.unpin': 'writes',
+  'IPFS_0_1.pins': 'writes',
+  'NAMES_0_1.resolve': 'sends',
+  'NOSTR_0_1.getPublicKey': 'free',
+  'NOSTR_0_1.signEvent': 'free',
+  'NOSTR_0_1.nip44Encrypt': 'free',
+  'NOSTR_0_1.nip44Decrypt': 'free',
+  // Browser-only: no integration can use it, so these only keep the table whole.
+  'PASSWORD_0_1.listForSite': 'free',
+  'PASSWORD_0_1.reveal': 'free',
+  'PASSWORD_0_1.save': 'writes',
+  'PASSWORD_0_1.remove': 'writes',
+  'SWARM_0_1.get': 'sends',
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
+  'WEB3_SCORE_0_1.websiteScore': 'free',
+  'WIDGETS_0_1.list': 'free',
+  'WIDGETS_0_1.place': 'free',
+  'WIDGETS_0_1.move': 'free',
+  'WIDGETS_0_1.remove': 'free'
+}
+
+/** What the install prompt says of a group that can carry data out, by `CODE.group`. */
+export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
+  'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
+  'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
+  'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
+  'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
+  'IPFS_0_1.store': 'Can send data out through IPFS (add)',
+  'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
+  'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
+  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
+}
+
+/** Whether Orivon ships the module: a code with no definer that the browser pins. A third party never defines one. */
+export function isOfficialModule (module: StandardModule): boolean {
+  return Object.hasOwn(OFFICIAL_MODULE_SHA256, module.code)
+}

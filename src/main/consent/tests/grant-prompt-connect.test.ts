@@ -98,7 +98,7 @@ describe('describeCapabilityGrant -- A133: "and N other sites" gets a breadth wa
     expect(summary.warning).toBe(true)
     expect(summary.message).toBe('⚠ Connect to a large number of sites')
     expect(summary.explanation).toBe(
-      'This app can connect to 128 specific sites, starting with host0.example -- more than can be weighed individually.'
+      'This Web3site can connect to 128 specific sites, starting with host0.example -- more than can be weighed individually.'
     )
   })
 
@@ -168,6 +168,35 @@ describe('describeCapabilityGrant -- A197: a private/loopback/link-local address
     expect(summary.warning).toBe(true)
     expect(summary.message).toContain('127.0.0.1')
     expect(summary.explanation).toContain('your own device')
+  })
+
+  it('words the name `localhost`, in every spelling a grant reads as it, as the loopback literal it reaches', () => {
+    for (const kind of ['tcp.connect', 'https.connect', 'udp.send'] as const) {
+      for (const port of ['*', '5432', '1024-2048']) {
+        const literal = describeCapabilityGrant(kind, [`127.0.0.1:${port}`])
+        expect(literal.warning).toBe(true)
+        for (const spelling of ['localhost', 'LOCALHOST', 'localhost.', '[localhost]']) {
+          const summary = describeCapabilityGrant(kind, [`${spelling}:${port}`])
+          const host = spelling.replace(/^\[|\]$/g, '')
+          expect(summary.warning, `${kind} ${spelling}:${port}`).toBe(true)
+          expect(summary.message, `${kind} ${spelling}:${port}`).toBe(literal.message.replace('127.0.0.1', host))
+          expect(summary.explanation, `${kind} ${spelling}:${port}`).toBe(literal.explanation?.replace('127.0.0.1', host))
+        }
+      }
+    }
+  })
+
+  it('names `localhost` beside a public host without folding it into the count of other sites', () => {
+    const summary = describeCapabilityGrant('tcp.connect', ['api.example.com:443', 'cdn.example.com:443', 'localhost:9000'])
+
+    expect(summary.warning).toBe(true)
+    expect(summary.message).toContain('localhost')
+    expect(summary.explanation).toContain('localhost is your own device')
+  })
+
+  it('does not warn about a name that only contains `localhost`', () => {
+    expect(describeCapabilityGrant('tcp.connect', ['localhost.example.com:443']).warning).toBe(false)
+    expect(describeCapabilityGrant('tcp.connect', ['app.localhost:443']).warning).toBe(false)
   })
 
   it('names a private RFC 1918 address and calls it a computer on the local network, not a website', () => {
@@ -275,7 +304,7 @@ describe('describeCapabilityGrant -- A198: blank-line padding does not survive i
 // only when its own pattern names that port exactly, so the prompt must say
 // so, and say what the port is for: "Limited to port 6697" alone reads as a
 // narrowing, and for a reserved port it is an exception a person should see.
-const ANY_COMPUTER = 'This app can connect to any computer on the internet, not just specific ones.'
+const ANY_COMPUTER = 'This Web3site can connect to any computer on the internet, not just specific ones.'
 
 describe('describeCapabilityGrant -- a wildcard pattern that names a reserved port', () => {
   it('says so, by purpose, for a mixed grant naming two reserved ports, at the unlimited level', () => {

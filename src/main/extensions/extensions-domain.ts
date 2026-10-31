@@ -8,6 +8,7 @@ import type { WebContents } from 'electron'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import type { ShellServices } from '../shell/shell-services.js'
+import { absentBuiltIns, isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { buildExtensionDetails, buildExtensionRow, findExtension } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
 import { DETAIL_PARTS, mergeParts, ROW_PARTS } from './extensions-detail-parts.js'
@@ -53,7 +54,7 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
   }
 
   return {
-    pages: ['extensions'],
+    pages: ['integrations'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as ExtensionsRequest
       switch (request.type) {
@@ -65,7 +66,8 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
             const row = buildExtensionRow(entry, facts)
             return { ...row, parts: mergeParts(ROW_PARTS, entry, facts, deps) }
           }))
-          return { rows }
+          // A built-in extension that was taken away stays listed as a row to turn on; a private runtime installs nothing, so it offers none.
+          return { rows, absent: deps.isPrivate ? [] : absentBuiltIns(entries()) }
         }
         case 'details': {
           const entry = findExtension(entries(), request.id)
@@ -83,7 +85,7 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
         }
         case 'remove': {
           const entry = findExtension(entries(), request.id)
-          if (deps.isPrivate || entry === undefined) return undefined
+          if (deps.isPrivate || entry === undefined || isBuiltInExtension(entry.id)) return undefined
           await deps.extensions.uninstall(entry.id)
           deps.notify()
           return { ok: true }

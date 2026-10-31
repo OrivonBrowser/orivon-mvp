@@ -1,0 +1,243 @@
+// What the Integrations page is sent: each row of the registry with the words and facts a page cannot work out itself,
+// and one record per group of rows (a type and a key) with its heading and whether it can go back to the built-in.
+// Pure over the registry's rows; the page decides nothing about what an integration may do.
+import { INTEGRATION_TYPES } from '../../contracts/index.js'
+import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { entryProvides } from '../../integrations/dependency-graph.js'
+import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { RECORD_TYPES } from '../../standards/record-types/index.js'
+import { askEachTimeId } from './builtins/link-schemes.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
+import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
+
+/** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
+export interface ModuleFacts {
+  readonly code: string
+  readonly title: string
+  readonly kind: string
+  readonly profiles?: Readonly<Record<string, readonly string[]>>
+  readonly browserOnly?: true
+  readonly coreAnswered?: true
+}
+
+export interface PageHealth {
+  readonly status: IntegrationHealth['status']
+  readonly reason?: string
+  /** The code a row that needs setup is missing a provider of, so the Health view can offer to find one. */
+  readonly code?: string
+  /** When a failing row started to fail (milliseconds since the epoch). */
+  readonly since?: number
+}
+
+export interface PageRow {
+  readonly id: string
+  readonly key: string
+  readonly type: IntegrationType
+  readonly name: string
+  readonly builtIn: boolean
+  /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
+  readonly site?: string
+  /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
+  readonly endpoint?: string
+  readonly state: EntryState
+  /** From 0, within the rows of its group. */
+  readonly order: number
+  readonly isDefault: boolean
+  readonly health: PageHealth
+  /** Whether a private window runs the row. */
+  readonly privateWindows: boolean
+  /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
+  readonly turnedOff?: string
+  /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
+  readonly widget?: true
+  /** A few words after "Built in" on a built-in's row, such as the node it works through. */
+  readonly note?: string
+  /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
+  readonly blockList?: PageBlockList
+}
+
+export interface PageBlockList {
+  readonly on: boolean
+  /** "1,203 rules", "none published"; absent before the provider was asked. */
+  readonly note?: string
+}
+
+/** What the domain knows of the block lists of the Web3 Score providers. */
+export interface BlockListFacts {
+  readonly isOn: (id: string) => boolean
+  readonly noteOf: (id: string) => string | undefined
+}
+
+/** `list` with the block list of each Web3 Score provider's row. */
+export function withBlockLists (list: PageList, facts: BlockListFacts): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => {
+      if (row.type !== 'web3-score') return row
+      const note = facts.noteOf(row.id)
+      return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
+    })
+  }
+}
+
+export interface PageGroup {
+  readonly type: IntegrationType
+  readonly key: string
+  readonly kind: GroupKind
+  /** Whether the key keeps one default row, which is a different thing from the row that is active. */
+  readonly keepsDefault: boolean
+  /** 'Ethereum network · ETH_NET_0_1_READONLY'; null for a type with one list. */
+  readonly heading: string | null
+  /** A key the browser knows a code for and no row answers. */
+  readonly empty: boolean
+  /** The name of the row, listed under another key, that answers this key, when this group has no row of its own. */
+  readonly answeredBy?: string
+  readonly canGoBack: boolean
+  readonly backWords: 'Back to built-in' | 'Ask each time'
+}
+
+/**
+ * The place a record type no source gathers yet holds in the load order. It is no row of any group: Loading draws it
+ * where `order` puts it among the data-gathering rows, until a source of its type is among them.
+ */
+export interface PageGap {
+  readonly id: string
+  readonly key: string
+  /** Its place in the list of every data-gathering row, as the rows' `order` counts. */
+  readonly order: number
+}
+
+export interface PageList {
+  readonly rows: readonly PageRow[]
+  readonly groups: readonly PageGroup[]
+  readonly gaps: readonly PageGap[]
+  /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
+  readonly scoreMix?: boolean
+}
+
+/** The words for a row's health when nothing reports it: a switched-off row is off, any other works. */
+export function defaultHealth (entry: IntegrationEntry): IntegrationHealth {
+  return entry.state === 'off' ? { status: 'off' } : { status: 'working' }
+}
+
+/** What the page is told of a row's health: the status and its reason, the code a row lacks a provider of, and since when a row fails. */
+function pageHealth (health: IntegrationHealth): PageHealth {
+  return {
+    status: health.status,
+    ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
+    ...(health.status === 'needs-setup' && health.code !== undefined ? { code: health.code } : {}),
+    ...(health.status === 'failing' ? { since: health.since } : {})
+  }
+}
+
+export function siteOf (origin: string): string {
+  try {
+    return new URL(origin).host
+  } catch {
+    return origin
+  }
+}
+
+/** The module a code belongs to: the code without its profile. */
+function moduleCodeOf (key: string): string | undefined {
+  const parsed = parseStandardCode(key)
+  if (parsed === null) return undefined
+  const { profile: _, ...rest } = parsed
+  return formatStandardCode(rest)
+}
+
+/** The heading over a group's rows. A type with one list has none. */
+export function headingFor (type: IntegrationType, key: string, modules: readonly ModuleFacts[]): string | null {
+  switch (KEY_KIND_BY_TYPE[type]) {
+    case 'type': return null
+    case 'code': {
+      const code = moduleCodeOf(key)
+      const title = code === undefined ? undefined : modules.find((module) => module.code === code)?.title
+      return title === undefined ? key : `${title} · ${key}`
+    }
+    case 'namespace': return `Names ending ${key}`
+    case 'record-type': return `Records of type ${key}`
+    case 'scheme': return `${key}: links`
+    case 'scope': return key === BROWSER_SCOPE ? 'The whole browser' : `Only ${siteOf(key)}`
+  }
+}
+
+/**
+ * The keys a type's rows are listed under even before any row answers them, so an unserved code is visible, and so is a
+ * record type no source gathers yet (Loading draws it as 'no source yet').
+ */
+export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
+  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType)
+  if (KEY_KIND_BY_TYPE[type] !== 'code') return []
+  const keys: string[] = []
+  for (const module of modules) {
+    if (module.kind !== type || module.browserOnly === true || module.coreAnswered === true) continue
+    keys.push(module.code, ...Object.keys(module.profiles ?? {}).map((profile) => `${module.code}_${profile}`))
+  }
+  return keys
+}
+
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[]): PageGroup {
+  const rows = entriesOf(entries, type, key)
+  const firstBuiltIn = rows.find((row) => row.builtIn)
+  // One row can answer several codes while standing under one key: its other codes are not unserved.
+  const elsewhere = rows.length > 0 ? undefined : entries.find((row) => row.type === type && row.key !== key && row.state !== 'off' && entryProvides(row).includes(key as StandardCode))
+  const back = backToBuiltIn(entries, type, key)
+  const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
+  // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
+  // other group with no built-in has nothing to go back to.
+  const asks = type === 'link-scheme' && (firstBuiltIn === undefined || firstBuiltIn.id === askEachTimeId(key))
+  const canGoBack = changes && (firstBuiltIn !== undefined || type === 'link-scheme')
+  return {
+    type,
+    key,
+    kind: kindOf(type, key),
+    keepsDefault: DEFAULTED_TYPES.has(type),
+    heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
+    empty: rows.length === 0 && elsewhere === undefined,
+    ...(rows.length === 0 && elsewhere !== undefined ? { answeredBy: elsewhere.name } : {}),
+    canGoBack,
+    backWords: asks ? 'Ask each time' : 'Back to built-in'
+  }
+}
+
+/** The rows of the registry in the order the page draws them, and the groups they fall into. A placeholder is none of them: it is a gap. */
+export function pageList (
+  all: readonly IntegrationEntry[],
+  modules: readonly ModuleFacts[],
+  healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
+  turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined
+): PageList {
+  const entries = all.filter((entry) => entry.placeholder !== true)
+  const seen = new Map<string, { type: IntegrationType, key: string }>()
+  for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
+  for (const type of INTEGRATION_TYPES) {
+    for (const key of expectedKeys(type, modules)) seen.set(`${type}\n${key}`, { type, key })
+  }
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules))
+  const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
+    const health = healthOf(entry)
+    const turnedOff = turnedOffOf(entry)
+    return {
+      id: entry.id,
+      key: entry.key,
+      type: entry.type,
+      name: entry.name,
+      builtIn: entry.builtIn,
+      ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
+      ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
+      state: entry.state,
+      order: entry.order,
+      isDefault: entry.isDefault === true,
+      health: pageHealth(health),
+      privateWindows: allowedInPrivateWindows(entry),
+      ...(entry.widget === undefined ? {} : { widget: true as const }),
+      ...(turnedOff === undefined ? {} : { turnedOff }),
+      ...(entry.note === undefined ? {} : { note: entry.note })
+    }
+  })
+  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))
+  return { rows, groups, gaps }
+}

@@ -6,8 +6,8 @@ windows: `shell-services.ts` is what they share, and `window-registry.ts` is how
 window holding it. `window-frame.ts` is the native window itself and `window-options.ts` says how a new one
 opens. `window.ts` is the composition; its parts are `window-layout.ts` (where the chrome and the page
 area sit: the one place a page area is computed), `window-size-settle.ts` (lays the views out again after every size event, and again for a second after while the window's size keeps changing), `window-state.ts` (the `ShellState` push, and which
-overlays a tab switch or a navigation dismisses), `window-panels.ts` (the permissions and site-info
-popovers, and the extension popup's panel for the overlay host) and `shell-state-parts.ts` (the `ShellState` fields a feature adds; `state/update-offered.ts` is the one that lights the key icon's dot while the page in front has an update offer, and `pre-partition.ts` stops a link or redirect into a cache-served address before it commits so the pinned files answer, `ADR-0056`, and stops a move to the shared session before it commits when the tab's session would send the address differently from it). `window-context.ts` is
+overlays a tab switch or a navigation dismisses), `window-panels.ts` (the permissions, site-info and wallet
+popovers, and the extension popup's panel for the overlay host) and `shell-state-parts.ts` (the `ShellState` fields a feature adds; `state/update-offered.ts` is the one that lights the key icon's dot while the page in front has an update offer, `state/integration-wait.ts` the one that says what the page in front (or the name it is loading) has waited half a second on from a standard code, for the status chip, and `pre-partition.ts` stops a link or redirect into a cache-served address before it commits so the pinned files answer, `ADR-0056`, and stops a move to the shared session before it commits when the tab's session would send the address differently from it). `window-context.ts` is
 the `{ window, services }` pair a hook or an overlay handler receives.
 `tabs.ts` owns the tab collection, with `tab-state.ts` (the state a tab reports, plus what each
 `TAB_SIGNALS` entry adds), `tab-navigation.ts`, `tab-open.ts` (every way a tab is created) and
@@ -51,7 +51,7 @@ bookmark, and the sheet for "Bookmark all tabs", are [`bookmark-bubble/`](bookma
 A tab is opened for an address that the person or a store of the browser's own names through `open-from-browser.ts`: a web
 address is an ordinary tab, a local file goes through `TabOpener.openLocalFile` (which reads the binary's file-protocol
 fuse on the first open of a run, `../local-files/README.md`), and typed text that names a file opens it in a new tab
-(`navigateFromBrowser`). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
+(`navigateFromBrowser`). `open-beside.ts` is a new tab in front, in the window of the tab a question was asked in, for an address the browser chose itself (the missing-provider sheet's Explore search). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
 navigation to a file and opens a file dropped on a web page as a local file.
 
 The question panel: every question the browser puts to the person is asked through `question/ask-question.ts`'s
@@ -60,7 +60,7 @@ The question panel: every question the browser puts to the person is asked throu
 `question/question-overlay.ts` is the overlay and the map of questions main holds under random ids (it also decides a
 `doublePress` button: one that answers only on a second press within 1,500 ms, armed after the guard and an arrival of the
 pointer or the focus on it) and answers the switches of a spec's `choices` (a row each, off unless the spec says; the answer names the ids left on, and main keeps only ids it offered), and
-`question/install-questions.ts` binds the ask to this process's windows. The panel is drawn in the window of the tab
+`question/install-questions.ts` binds the ask to this process's windows. A row may carry a `risk` (the chip at its right edge: low, medium, high or severe, never green), a `tag` and a `fixed` flag (stated, not asked); a spec may carry a `badge` (the asker's Web3 Score beside the origin), up to four `facts` lines and an `options` list of which exactly one is picked (the answer names it). `doublePressWhenRisky` lists buttons that become double-press while a high or severe row is on, and `question/question-rows.ts` is the one place that reads that rule, so the page's hint and the overlay's check cannot disagree; the page only names a button. `question/question-test-hook.ts` lets the e2e build ask a spec directly. The panel is drawn in the window of the tab
 the question belongs to, under the address pill with its top edge inside the toolbar; a background tab's question waits
 for its tab, a kiosk draws it centred, and only a question asked when no shell window exists opens a native box. A caller
 that must tell a question the person saw from one that ended unseen (no toolbar in time, tab or window gone) passes
@@ -88,10 +88,10 @@ test-hook.ts` is the e2e-only record of what each was actually set to.
 `grants/origin-hash.ts`, `broker-contracts.ts` types);
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts);
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts); and, inside `src/main/`,
-[`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../ipc/`](../ipc/), [`../permissions/`](../permissions/),
+[`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../wallet/wallet-popover.ts`](../wallet/wallet-popover.ts) and [`../wallet/wallet-popover-source.ts`](../wallet/wallet-popover-source.ts) (`window-panels.ts` builds the wallet popover from them), [`../ipc/`](../ipc/), [`../permissions/`](../permissions/),
 [`../shortcuts/`](../shortcuts/) (the command table and the service the menu reads, and the command bus a window runs a chosen command through), [`../overlays/`](../overlays/) (the question panel is an overlay shown through the tab slots),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts) (the origin line every
-permission dialog shows), [`../sessions/`](../sessions/) (the two questions' types, and
+permission dialog shows), [`../consent/risk-scale.ts`](../consent/risk-scale.ts) (the four risk levels the question panel's chips and double press read), [`../consent/score-softening.ts`](../consent/score-softening.ts) (`shell-softening.ts` answers it from the shield's score and the `consent.softenForLevel4` setting, and gives the same read's badge; `window-panels.ts` hands the site-info popover its reader), [`../sessions/`](../sessions/) (the two questions' types, and
 `permission-gate.ts`'s notification store; `web-request-owner.ts` and `handler-while-needed.ts`, for `eth-gateway-redirect.ts`),
 [`../dev/`](../dev/) (the developer-mode flag, the score-level override, the local resolvers),
 [`../verifier/`](../verifier/), the stores and services a window reads ([`../settings/`](../settings/),
@@ -248,6 +248,19 @@ opens without the person's own click or key press is refused before any of this,
 in [`../site-settings/`](../site-settings/) that `PopupHost.popupBlocked` asks. A window opened at an address
 another program handles (`mailto:`, `magnet:`) is never opened: `PopupHost.openExternal` puts the same
 question to the person that a click on a link to it raises, and a tab at that address would stay blank.
+
+**What pages open by themselves is bounded across the process, not only per window.**
+The window budget (20 a minute for the process, 5 a minute and a second apart for a tab) sends an
+over-budget `new-window` open to a tab of the opener's window, and a window holds `MAX_TABS`
+(`tab-limits.ts`), so a page that replicates into every window it is let open would otherwise reach
+`MAX_TABS` times the windows. `pageOpenedTabs` counts the tabs and windows pages opened and that are
+still open, in all (`MAX_PAGE_OPENED_TABS`, one window's worth) and per opener origin
+(`MAX_PAGE_OPENED_TABS_PER_ORIGIN`), and a count at either bound denies the open before any tab,
+window or question is made, as the pop-up blocker does. An open that follows the person's own click or
+key press (`PopupHost.personInput`, read before the blocker spends it) and the tab a person's answer to
+the leave question opens are never counted, nor is a tab the shell opens itself. A slot belongs to the
+tab: when the shell swaps a tab's web contents (a move to another session, sleep), `install-page-tabs.ts`
+carries the slot to the new one, so a page cannot free slots by navigating its tabs between sessions.
 
 **`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
 A held grant alone puts no origin in its own partition (`ADR-0044`), so a granted,

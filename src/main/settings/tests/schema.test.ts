@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_SCORE_PROVIDER, SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES, useEngineSource } from '../../browsing/search-engines.js'
+import { DEFAULT_LOAD_ORDER, ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
+import { SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
 
 describe('validateSetting', () => {
@@ -31,6 +33,41 @@ describe('validateSetting', () => {
   })
 })
 
+describe('the search engine settings', () => {
+  let stop: (() => void) | undefined
+  afterEach(() => { stop?.(); stop = undefined })
+  const SITE = 'https://site.eth#search'
+
+  it('keep every value an earlier build wrote: a built-in engine\'s id, and custom', () => {
+    for (const value of ['duckduckgo', 'google', 'brave', 'custom']) expect(validateSetting(SETTINGS['search.engine'], value), value).toBe(value)
+    expect(validateSetting(SETTINGS['search.web3Engine'], 'explore')).toBe('explore')
+  })
+
+  it('take the id of an engine a site added once it is open, and refuse one that is not', () => {
+    stop = useEngineSource({ web2: () => [...SEARCH_ENGINES, { id: SITE, label: 'Site search', template: 'https://search.example/?q=%s', origin: 'https://site.eth' }], web3: () => WEB3_SEARCH_ENGINES })
+    expect(validateSetting(SETTINGS['search.engine'], SITE)).toBe(SITE)
+    expect(validateSetting(SETTINGS['search.engine'], 'https://other.eth#search')).toBeUndefined()
+    expect(validateSetting(SETTINGS['search.web3Engine'], SITE)).toBeUndefined()
+    expect(validateSetting(SETTINGS['search.engine'], 'x'.repeat(1101))).toBeUndefined()
+  })
+
+  it('read the registry at each check, so an engine turned off cannot be chosen', () => {
+    let engines: typeof SEARCH_ENGINES = SEARCH_ENGINES
+    stop = useEngineSource({ web2: () => engines, web3: () => WEB3_SEARCH_ENGINES })
+    expect(validateSetting(SETTINGS['search.engine'], 'bing')).toBe('bing')
+    engines = SEARCH_ENGINES.filter((engine) => engine.id !== 'bing')
+    expect(validateSetting(SETTINGS['search.engine'], 'bing')).toBeUndefined()
+  })
+
+  it('are described as text, so the page is told no list of engines that could go stale', () => {
+    const described = describeSettings().filter((setting) => setting.key === 'search.engine' || setting.key === 'search.web3Engine')
+    expect(described).toEqual([
+      { key: 'search.web3Engine', kind: 'text', default: 'explore', maxLength: 1100 },
+      { key: 'search.engine', kind: 'text', default: 'duckduckgo', maxLength: 1100 }
+    ])
+  })
+})
+
 describe('the settings schema', () => {
   it('gives every setting a default that its own validator accepts', () => {
     for (const key of Object.keys(SETTINGS) as Array<keyof typeof SETTINGS>) {
@@ -58,8 +95,8 @@ describe('the settings schema', () => {
 
   it('searches the Web3 with Explore by default, and keeps the Web2 engine apart under its own key', () => {
     expect(SETTINGS['search.mode']).toMatchObject({ kind: 'enum', default: 'web3', options: ['web3', 'web2'], labels: { web3: 'Web3', web2: 'Web2' } })
-    expect(SETTINGS['search.web3Engine']).toMatchObject({ kind: 'enum', default: 'explore', options: ['explore'], labels: { explore: 'Explore' } })
-    expect(SETTINGS['search.engine'].default).toBe('duckduckgo')
+    expect(SETTINGS['search.web3Engine']).toMatchObject({ kind: 'text', default: 'explore' })
+    expect(SETTINGS['search.engine']).toMatchObject({ kind: 'text', default: 'duckduckgo' })
     expect(validateSetting(SETTINGS['search.mode'], 'web2')).toBe('web2')
     expect(validateSetting(SETTINGS['search.mode'], 'web4')).toBeUndefined()
   })
@@ -77,9 +114,17 @@ describe('the settings schema', () => {
     expect(SETTINGS['appearance.newTabBackground']).toMatchObject({ kind: 'enum', default: 'orivon', options: ['orivon', 'none', 'custom'] })
   })
 
-  it('reads IPFS from the node on this computer, with a lookup service, unless told otherwise', () => {
-    expect(SETTINGS['web3.ipfsSource']).toMatchObject({ kind: 'enum', options: ['node', 'gateways'], default: 'node' })
+  it('leaves the load order to the registry, and reads IPFS from a lookup service unless told otherwise', () => {
+    expect('web3.loadOrder' in SETTINGS).toBe(false)
+    expect('web3.ipfsSource' in SETTINGS).toBe(false)
+    expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBe('node')
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
+  })
+
+  it('leaves the Ethereum test networks off unless the person turns them on', () => {
+    expect(SETTINGS['developer.ethTestnets']).toEqual({ kind: 'bool', default: false })
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], true)).toBe(true)
+    expect(validateSetting(SETTINGS['developer.ethTestnets'], 'on')).toBeUndefined()
   })
 
   it('opens gateway addresses as .eth names unless told not to', () => {
@@ -96,11 +141,26 @@ describe('the settings schema', () => {
   })
 })
 
-describe('the Web3 Score provider setting', () => {
-  it('defaults to the official provider, an address the setting itself accepts, and lets a person clear it', () => {
-    expect(DEFAULT_SCORE_PROVIDER).toBe('ipfs://attila.orivonstack.eth/score')
-    expect(SETTINGS['web3.scoreProvider'].default).toBe(DEFAULT_SCORE_PROVIDER)
-    expect(validateSetting(SETTINGS['web3.scoreProvider'], DEFAULT_SCORE_PROVIDER)).toBe(DEFAULT_SCORE_PROVIDER)
-    expect(validateSetting(SETTINGS['web3.scoreProvider'], '')).toBe('')
+describe('the softening setting', () => {
+  it('softens high-risk requests for a Level 4 site unless told otherwise', () => {
+    expect(SETTINGS['consent.softenForLevel4']).toEqual({ kind: 'bool', default: true })
+  })
+})
+
+describe('the Web3 Score settings', () => {
+  it('has no provider setting: the registry of integrations lists the providers, and the file keeps a retired value only for it to read', () => {
+    expect(isSettingKey('web3.scoreProvider')).toBe(false)
+    expect(describeSettings().some((description) => description.key === ('web3.scoreProvider' as string))).toBe(false)
+  })
+
+  it('mixes the providers that are on unless the person turns it off', () => {
+    expect(SETTINGS['web3.scoreMix']).toEqual({ kind: 'bool', default: true })
+  })
+
+  it('uses every provider\'s block list until the person names the providers whose list is off', () => {
+    const spec = SETTINGS['web3.scoreFilterOff']
+    expect(spec).toMatchObject({ kind: 'text', default: '' })
+    expect(validateSetting(spec, 'builtin:attila\nhttps://kann.example#kann')).toBe('builtin:attila\nhttps://kann.example#kann')
+    expect(validateSetting(spec, 'a\n\nb')).toBeUndefined()
   })
 })

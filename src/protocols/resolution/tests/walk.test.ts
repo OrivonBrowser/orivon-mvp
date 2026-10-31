@@ -1,0 +1,326 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../load-order.js'
+import type { LoadRow } from '../load-order.js'
+import { unprovenNodeOf } from '../records.js'
+import type { ContentPointer, NameRecord, Provenance, RecordType } from '../records.js'
+import { HELD_TRANSPORTS, heldTransportOf, isCheckedSource, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from '../walk.js'
+import type { WalkOptions } from '../walk.js'
+
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+const ALL_ROWS: WalkOptions = { gathered: new Set(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http']) }
+const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
+
+const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
+const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = CHAIN): NameRecord => ({ type: 'contenthash', key: 'contenthash', pointer, provenance })
+const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: CHAIN })
+const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
+const url = (scheme: 'https' | 'http', host = 'example.com'): ContentPointer => ({ kind: 'url', scheme, url: `${scheme}://${host}/` })
+const ddoc = (): NameRecord => ({ type: 'ddoc', key: 'content.ddoc', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` }, provenance: CHAIN })
+
+/** The plan as `try row`, `ask row` words, for tables. */
+function words (records: readonly NameRecord[], order: readonly LoadRow[] = DEFAULT_LOAD_ORDER, options: WalkOptions = ALL_ROWS): string[] {
+  return planWalk(records, order, options).steps.map((step) => `${step.kind} ${step.row}`)
+}
+
+describe('recordTypeOf', () => {
+  it.each([
+    [contenthash(ipfs()), 'ipfs'],
+    [contenthash({ kind: 'ipns-key', key: 'k51' }), 'ipfs'],
+    [contenthash({ kind: 'dnslink', domain: 'example.com' }), 'ipfs'],
+    [contenthash(swarm), 'bzz'],
+    [contenthash({ kind: 'arweave', id: 'abc' }), 'arw'],
+    [contenthash(url('https')), 'https'],
+    [contenthash(url('http')), 'http'],
+    [contenthash({ kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), 'magnet'],
+    [contenthash({ kind: 'unsupported', protocol: 'skynet' }), undefined],
+    [record('ipfs', ipfs()), 'ipfs'],
+    [record('bzz', swarm), 'bzz'],
+    [ddoc(), 'ddoc']
+  ])('types %j as %s', (input, expected) => {
+    expect(recordTypeOf(input)).toBe(expected)
+  })
+})
+
+describe('pointerKey', () => {
+  it('is equal for one pointer and differs for another', () => {
+    expect(pointerKey(ipfs())).toBe(pointerKey(ipfs()))
+    expect(pointerKey(ipfs())).not.toBe(pointerKey(ipfs(OTHER_CID)))
+    expect(pointerKey(ipfs())).not.toBe(pointerKey(swarm))
+  })
+
+  it('keys a DNSLink pointer on its target when it has one', () => {
+    const withTarget = (target: string): ContentPointer => ({ kind: 'dnslink', domain: 'example.com', target } as ContentPointer)
+    expect(pointerKey(withTarget('/ipfs/a'))).not.toBe(pointerKey(withTarget('/ipfs/b')))
+    expect(pointerKey(withTarget('/ipfs/a'))).not.toBe(pointerKey({ kind: 'dnslink', domain: 'example.com' }))
+  })
+})
+
+describe('planWalk', () => {
+  it('tries the node, then stops at the gateways, for a default IPFS contenthash', () => {
+    expect(words([contenthash()])).toEqual(['try ipfs-node', 'ask ipfs-gateways'])
+  })
+
+  it('tries the gateways alone under the gateways-only order', () => {
+    expect(words([contenthash()], withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))).toEqual(['try ipfs-gateways'])
+  })
+
+  it('walks an IPFS contenthash and a Swarm record through their rows, asking last', () => {
+    expect(words([contenthash(), record('bzz', swarm)])).toEqual(['try ipfs-node', 'try swarm-node', 'ask ipfs-gateways'])
+  })
+
+  it('drops the owner record when the owner row is Off, and keeps the other ipfs record', () => {
+    const order = setMode(DEFAULT_LOAD_ORDER, 'owner', 'off')
+    expect(words([contenthash(ipfs(OTHER_CID))], order)).toEqual([])
+    const plan = planWalk([contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())], order, ALL_ROWS)
+    expect(plan.steps.map((step) => step.kind === 'try' ? `try ${step.row} ${step.record.key ?? ''}` : `ask ${step.row}`)).toEqual(['try ipfs-node content.ipfs', 'ask ipfs-gateways'])
+  })
+
+  it('walks an address whatever the owner mode is', () => {
+    const address = contenthash(ipfs(), { via: 'address' })
+    expect(words([address], setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'))).toEqual(['try ipfs-node', 'ask ipfs-gateways'])
+  })
+
+  it('expands the owner record at the owner row, and tries other records at their own rows', () => {
+    const order = [{ id: 'ipfs-node', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }] as const
+    const plan = planWalk([contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())], order, ALL_ROWS)
+    expect(plan.steps.map((step) => step.kind === 'try' ? `${step.row} ${step.record.key}` : 'ask')).toEqual([
+      'ipfs-node content.ipfs', 'ipfs-node contenthash', 'ipfs-gateways contenthash', 'ipfs-gateways content.ipfs'
+    ])
+  })
+
+  it('tries a consented row first, as On', () => {
+    expect(words([contenthash()], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, consented: new Set(['ipfs-gateways']) })).toEqual(['try ipfs-gateways', 'try ipfs-node'])
+  })
+
+  it('puts a preferred row first even when it is Off in the table', () => {
+    const records = [contenthash(), record('https', url('https'))]
+    expect(words(records, setMode(DEFAULT_LOAD_ORDER, 'https', 'off'), { ...ALL_ROWS, prefer: 'https' })).toEqual(['try https', 'try ipfs-node', 'ask ipfs-gateways'])
+  })
+
+  it('skips an Off row such as HTTP', () => {
+    expect(words([record('http', url('http'))])).toEqual([])
+    expect(words([record('http', url('http'))], setMode(DEFAULT_LOAD_ORDER, 'http', 'on'))).toEqual(['try http'])
+  })
+
+  it('skips a row with no source', () => {
+    expect(words([contenthash()], DEFAULT_LOAD_ORDER, { gathered: new Set(['swarm-node']) })).toEqual([])
+  })
+
+  it('gives an empty plan with no candidates for records no row gathers', () => {
+    const plan = planWalk([record('arw', { kind: 'arweave', id: 'a' }), record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }), record('link', { kind: 'link', url: 'https://x.example/' })], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan).toEqual({ steps: [], candidates: [] })
+  })
+
+  it('never tries or offers a ddoc record', () => {
+    const plan = planWalk([ddoc()], setMode(DEFAULT_LOAD_ORDER, 'http', 'on'), ALL_ROWS)
+    expect(plan).toEqual({ steps: [], candidates: [] })
+  })
+
+  it('tries one pointer once per row, whichever records name it', () => {
+    const plan = planWalk([contenthash(), record('ipfs', ipfs())], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps.map((step) => `${step.kind} ${step.row}`)).toEqual(['try ipfs-node', 'ask ipfs-gateways'])
+    const ask = plan.steps[1]
+    expect(ask?.kind === 'ask' ? ask.records.length : 0).toBe(1)
+  })
+
+  it('keeps only the first record of the type asked for', () => {
+    const records = [record('ipfs', ipfs(OTHER_CID)), record('ipfs', ipfs()), record('bzz', swarm)]
+    const plan = planWalk(records, DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' })
+    expect(plan.steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
+    expect(planWalk([record('bzz', swarm)], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' }).steps).toEqual([])
+  })
+
+  it('keeps the owner\'s contenthash for contenthash and the text record for its own type, whatever each names', () => {
+    const records = [contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())]
+    const keptBy = (only: RecordType): string[] => planWalk(records, DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only }).steps.map((step) => step.kind === 'try' ? pointerKey(step.record.pointer) : 'ask')
+    expect(keptBy('contenthash')).toEqual([`ipfs:${OTHER_CID}`, 'ask'])
+    expect(keptBy('ipfs')).toEqual([`ipfs:${CID}`, 'ask'])
+    expect(planWalk([record('ipfs', ipfs())], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'contenthash' }).steps).toEqual([])
+  })
+
+  it('walks two address records of one type in record order on each row', () => {
+    const first = contenthash(ipfs(), { via: 'address' })
+    const second: NameRecord = { type: 'ipfs', key: 'dnslink', pointer: ipfs(OTHER_CID), provenance: { via: 'address' } }
+    const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+    const triesOf = (rows: readonly LoadRow[]): string[] => planWalk([first, second], rows, ALL_ROWS).steps.map((step) => step.kind === 'try' ? `${step.row} ${pointerKey(step.record.pointer)}` : 'ask')
+    const expected = [`ipfs-node ipfs:${CID}`, `ipfs-node ipfs:${OTHER_CID}`, `ipfs-gateways ipfs:${CID}`, `ipfs-gateways ipfs:${OTHER_CID}`]
+    expect(triesOf(order)).toEqual(expected)
+    expect(triesOf(setMode(order, 'owner', 'off'))).toEqual(expected)
+  })
+
+  it('marks an https or http try unchecked unless the name has a ddoc record', () => {
+    const server = record('https', url('https'))
+    const checkedOf = (records: readonly NameRecord[]): (boolean | undefined)[] => planWalk(records, DEFAULT_LOAD_ORDER, ALL_ROWS).steps.map((step) => step.kind === 'try' ? step.checked : undefined)
+    expect(checkedOf([server])).toEqual([false])
+    expect(checkedOf([server, ddoc()])).toEqual([true])
+    expect(checkedOf([contenthash(), server])).toEqual([true, undefined])
+    expect(planWalk([contenthash(), server], setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off'), ALL_ROWS).steps.map((step) => step.kind === 'try' && step.checked)).toEqual([true, false])
+  })
+
+  it('lists the pairs past an Ask row as candidates, and not the Ask row itself', () => {
+    const plan = planWalk([contenthash(), record('https', url('https'))], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps.map((step) => step.kind)).toEqual(['try', 'ask'])
+    expect(plan.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'https'])
+  })
+
+  it('leaves an Ask row with nothing to offer out of the plan', () => {
+    expect(words([record('https', url('https'))])).toEqual(['try https'])
+  })
+})
+
+describe('planWalk, with a source an installed integration brought', () => {
+  const FAST = 'https://fast.example#gateway'
+  const BEE = 'https://bee.example#swarm'
+  const installed = { [FAST]: { type: 'ipfs', name: 'Fast gateway' }, [BEE]: { type: 'bzz', name: 'Bee' } } as const
+  const order = (mode: 'on' | 'ask' | 'off', gateways: 'on' | 'ask' | 'off' = 'ask'): readonly LoadRow[] => [
+    { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: gateways }, { id: FAST, mode }, { id: BEE, mode }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+  ]
+  const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, FAST, BEE]), installed }
+
+  it('tries a row below the last IPFS row after the rows above it, and only for the records of its type', () => {
+    expect(words([contenthash(), record('bzz', swarm)], order('on', 'on'), options)).toEqual(['try ipfs-node', 'try ipfs-gateways', `try ${FAST}`, 'try swarm-node', `try ${BEE}`])
+    expect(words([contenthash()], order('on', 'on'), options)).toEqual(['try ipfs-node', 'try ipfs-gateways', `try ${FAST}`])
+  })
+
+  it('stops at an Ask row above it for a record of the name\'s own, so the row is reached when the person moves it up or turns the Ask row Off', () => {
+    expect(words([record('ipfs', ipfs())], order('on'), options)).toEqual(['try ipfs-node', 'ask ipfs-gateways'])
+    expect(words([record('ipfs', ipfs())], order('on', 'off'), options)).toEqual(['try ipfs-node', `try ${FAST}`])
+  })
+
+  it('asks at the row itself when it is set to Ask, and skips it when it is Off', () => {
+    expect(words([contenthash()], order('ask', 'off'), options)).toEqual(['try ipfs-node', `ask ${FAST}`])
+    expect(words([contenthash()], order('off', 'off'), options)).toEqual(['try ipfs-node'])
+  })
+
+  it('skips a row in the order that no source loads for, or that nothing says the type of', () => {
+    expect(words([contenthash()], order('on', 'on'), { gathered: ALL_ROWS.gathered, installed })).toEqual(['try ipfs-node', 'try ipfs-gateways'])
+    expect(words([contenthash()], order('on', 'on'), { gathered: options.gathered })).toEqual(['try ipfs-node', 'try ipfs-gateways'])
+  })
+
+  it('lists a row the site would be tried through as a candidate, and tries the same value on it as on the rows above', () => {
+    const plan = planWalk([contenthash(), record('ipfs', ipfs())], order('on', 'on'), options)
+    expect(plan.candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'ipfs-gateways', FAST])
+  })
+
+  it('loads the owner\'s record through it when the owner row is On, and never when it is Off', () => {
+    expect(words([contenthash(ipfs(OTHER_CID))], setMode(order('on', 'on'), 'owner', 'off'), options)).toEqual([])
+  })
+})
+
+describe('planWalk, for the values of a DNS name\'s DNSLink', () => {
+  const dnslink = (type: RecordType, target: string): NameRecord => ({ type, key: 'dnslink', pointer: { kind: 'dnslink', domain: 'docs.example', target }, provenance: { via: 'address' } })
+  const A = dnslink('contenthash', `/ipfs/${CID}`)
+  const B = dnslink('ipfs', `/ipfs/${OTHER_CID}`)
+  const ARW = dnslink('arw', `/arw/${'a'.repeat(43)}`)
+  const MAGNET = dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)
+  const ANCHOR: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` }, provenance: { via: 'dns', domain: 'docs.example' } }
+  const targets = (records: readonly NameRecord[], order: readonly LoadRow[] = DEFAULT_LOAD_ORDER, options: WalkOptions = ALL_ROWS): string[] =>
+    planWalk(records, order, options).steps.map((step) => step.kind === 'try' ? `try ${step.row} ${(step.record.pointer as { target: string }).target.slice(-6)}` : `ask ${step.row}`)
+
+  it('tries each value on the node in order, then stops at the gateways, on the default order', () => {
+    expect(targets([A, B])).toEqual([`try ipfs-node ${CID.slice(-6)}`, `try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('tries each value on the gateways alone under the gateways-only order', () => {
+    expect(targets([A, B], withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))).toEqual([`try ipfs-gateways ${CID.slice(-6)}`, `try ipfs-gateways ${OTHER_CID.slice(-6)}`])
+  })
+
+  it('tries the IPFS values and skips an Arweave and a torrent value no row loads', () => {
+    expect(targets([ARW, A, MAGNET, B])).toEqual([`try ipfs-node ${CID.slice(-6)}`, `try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('plans nothing for a name with only Arweave and torrent values', () => {
+    const plan = planWalk([ARW, MAGNET], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps).toEqual([])
+    expect(plan.candidates).toEqual([])
+  })
+
+  it('keeps the first value only when asked for the type of the Site Owner Default', () => {
+    expect(targets([A, B], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'contenthash' })).toEqual([`try ipfs-node ${CID.slice(-6)}`, 'ask ipfs-gateways'])
+    expect(targets([A, B], DEFAULT_LOAD_ORDER, { ...ALL_ROWS, only: 'ipfs' })).toEqual([`try ipfs-node ${OTHER_CID.slice(-6)}`, 'ask ipfs-gateways'])
+  })
+
+  it('never tries a ddoc record from the domain, nor lists it as a candidate', () => {
+    const plan = planWalk([A, B, ANCHOR], DEFAULT_LOAD_ORDER, ALL_ROWS)
+    expect(plan.steps.some((step) => step.kind === 'try' && step.record.type === 'ddoc')).toBe(false)
+    expect(plan.candidates.some((candidate) => candidate.record.type === 'ddoc')).toBe(false)
+    expect(targets([A, B, ANCHOR])).toEqual(targets([A, B]))
+    expect(planWalk([ANCHOR], DEFAULT_LOAD_ORDER, ALL_ROWS).steps).toEqual([])
+  })
+
+  it('tries two values naming the same content once each, by their value', () => {
+    const same = dnslink('ipfs', `/ipns/docs.example`)
+    expect(planWalk([A, same, same], DEFAULT_LOAD_ORDER, ALL_ROWS).candidates.map((candidate) => candidate.row)).toEqual(['ipfs-node', 'ipfs-node'])
+  })
+})
+
+describe('subDeadlineMs', () => {
+  it('gives the last attempt the remainder', () => {
+    expect(subDeadlineMs(9_000, 1)).toBe(9_000)
+    expect(subDeadlineMs(9_000, 0)).toBe(9_000)
+  })
+
+  it('shares the remainder between the attempts left', () => {
+    expect(subDeadlineMs(9_000, 3)).toBe(3_000)
+    expect(subDeadlineMs(6_000, 2)).toBe(3_000)
+  })
+
+  it('never goes below zero', () => {
+    expect(subDeadlineMs(-5, 2)).toBe(0)
+  })
+})
+
+describe('what no check can vouch for: a record an Ethereum node said without proving it', () => {
+  const NODE: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider: 'dRPC', proven: false } }
+  const fromNode = (pointer: ContentPointer = ipfs()): NameRecord => contenthash(pointer, NODE)
+  const step = (records: readonly NameRecord[]): Extract<ReturnType<typeof planWalk>['steps'][number], { kind: 'try' }> => {
+    const found = planWalk(records, DEFAULT_LOAD_ORDER, ALL_ROWS).steps.find((each) => each.kind === 'try')
+    if (found?.kind !== 'try') throw new Error('no try step')
+    return found
+  }
+
+  it('names the node a record came from only when that node did not prove its answer', () => {
+    expect(unprovenNodeOf(NODE)).toBe('dRPC')
+    for (const proved of [CHAIN, { via: 'address' } as Provenance, { via: 'dns', domain: 'example.com' } as Provenance, { via: 'fixture' } as Provenance]) expect(unprovenNodeOf(proved)).toBeUndefined()
+  })
+
+  it('makes the step unchecked, whatever the row and whatever else the name has, and keeps the node on it', () => {
+    expect(step([fromNode()])).toMatchObject({ row: 'ipfs-node', checked: false, unprovenBy: 'dRPC' })
+    expect(step([contenthash()])).toMatchObject({ row: 'ipfs-node', checked: true })
+    expect(step([contenthash()])).not.toHaveProperty('unprovenBy')
+    const web = planWalk([record('https', url('https')), ddoc()], DEFAULT_LOAD_ORDER, ALL_ROWS).steps.find((each) => each.kind === 'try')
+    expect(web).toMatchObject({ row: 'https', checked: true })
+    const unprovenWeb = planWalk([{ ...record('https', url('https')), provenance: NODE }, ddoc()], DEFAULT_LOAD_ORDER, ALL_ROWS).steps.find((each) => each.kind === 'try')
+    expect(unprovenWeb).toMatchObject({ row: 'https', checked: false, unprovenBy: 'dRPC' })
+  })
+
+  it('leaves a name read from DNS, and a fixed address, as they were', () => {
+    expect(step([contenthash(ipfs(), { via: 'address' })]).checked).toBe(true)
+    expect(isCheckedSource('ipfs', false, contenthash(ipfs(), { via: 'dns', domain: 'example.com' }))).toBe(true)
+    expect(isCheckedSource('https', false)).toBe(false)
+    expect(isCheckedSource('https', true)).toBe(true)
+  })
+
+  it('is held over the node transport, which an https or http hold does not stop', () => {
+    expect(HELD_TRANSPORTS).toEqual(['https', 'http', 'node'])
+    const unproven = step([fromNode()])
+    expect(heldTransportOf(unproven)).toBe('node')
+    expect(isHeldStep(unproven, ['node'])).toBe(true)
+    expect(isHeldStep(unproven, ['https', 'http'])).toBe(false)
+    expect(isHeldStep(unproven, [])).toBe(false)
+    expect(isHeldStep(unproven)).toBe(false)
+  })
+
+  it('is held over the node when the web server it named is also unchecked, so one question is asked', () => {
+    const web = planWalk([{ ...record('https', url('https')), provenance: NODE }], DEFAULT_LOAD_ORDER, ALL_ROWS).steps.find((each) => each.kind === 'try')
+    if (web?.kind !== 'try') throw new Error('no try step')
+    expect(heldTransportOf(web)).toBe('node')
+    expect(isHeldStep(web, ['https'])).toBe(false)
+    expect(isHeldStep(web, ['node'])).toBe(true)
+  })
+
+  it('has no transport for a step that is checked', () => {
+    expect(heldTransportOf(step([contenthash()]))).toBeUndefined()
+  })
+})

@@ -77,10 +77,43 @@ describe('HostSupervisor', () => {
     hosts[0]?.answer({ type: 'ipns-sequence', key: 'k51', sequence: '7' })
     hosts[0]?.answer({ type: 'swarm-feed-index', feed: 'owner/topic', index: '91' })
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' })
+    hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: '' }) // a source with no scheme: the name is its plain origin
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'gopher' }) // no protocol serves it
     hosts[0]?.answer({ type: 'name-scheme', host: 'example.com', scheme: 'bzz' }) // not a .eth name
     hosts[0]?.answer({ type: 'failed', stage: 'listen', message: 'EADDRINUSE' })
-    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'down the verifier host could not listen on its port: EADDRINUSE'])
+    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
+  })
+
+  it('tells the events when a resolution starts and stops waiting on a code, and drops a wait on another code', () => {
+    const waits: string[] = []
+    const hosts: FakeHost[] = []
+    const supervisor = new HostSupervisor({
+      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
+      config: () => CONFIG,
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, codeWait: (w) => waits.push(`${w.state} ${String(w.id)} ${w.code} ${w.onBehalfOf}`) }
+    })
+    supervisor.start()
+    hosts[0]?.answer({ type: 'code-wait', id: 1, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' })
+    hosts[0]?.answer({ type: 'code-wait', id: 2, code: 'IPFS_0_1', onBehalfOf: 'load of bisq.eth', state: 'start' })
+    hosts[0]?.answer({ type: 'code-wait', id: 1, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'end' })
+    expect(waits).toEqual(['start 1 ETH_NET_0_1_READONLY load of bisq.eth', 'end 1 ETH_NET_0_1_READONLY load of bisq.eth'])
+  })
+
+  it('tells the events which test network\'s light client asks for a checkpoint, and drops a question about any other network', () => {
+    const wanted: string[] = []
+    const hosts: FakeHost[] = []
+    const supervisor = new HostSupervisor({
+      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
+      config: () => CONFIG,
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpointWanted: (m) => wanted.push(`${String(m.id)} ${m.network}`) }
+    })
+    supervisor.start()
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 1, network: 'sepolia' })
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 2, network: 'mainnet' })
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 3, network: 'hoodi' })
+    expect(wanted).toEqual(['1 sepolia', '3 hoodi'])
+    expect(supervisor.send({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })).toBe(true)
+    expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })
   })
 
   it('tells the events which node a mount needs, and posts main\'s answer to the host', () => {
@@ -173,6 +206,81 @@ describe('HostSupervisor', () => {
     const reply = supervisor.request({ kind: 'status' }, 100)
     timers.find((t) => t.ms === 100)?.run()
     await expect(reply).rejects.toThrow(/did not answer status within 100 ms/)
+  })
+
+  describe('a request nobody waits for any more', () => {
+    const cancelsSent = (host: FakeHost | undefined): unknown[] => (host?.sent ?? []).filter((message) => (message as { type?: string }).type === 'cancel')
+
+    it('tells the host to stop it when its caller gives up, and stays open until the host says the work has ended', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      const settled = vi.fn()
+      reply.then(settled, settled)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      expect(cancelsSent(hosts[0])).toEqual([])
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([{ type: 'cancel', id: sent.id }])
+      await Promise.resolve()
+      expect(settled).not.toHaveBeenCalled()
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: false, message: 'the request was cancelled' })
+      await expect(reply).rejects.toThrow('the request was cancelled')
+    })
+
+    it('tells the host once, however many times the caller gives up and the deadline passes', async () => {
+      const { supervisor, hosts, timers } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 100, left.signal)
+      left.abort()
+      timers.find((t) => t.ms === 100)?.run()
+      await expect(reply).rejects.toThrow(/did not answer/)
+      expect(cancelsSent(hosts[0])).toHaveLength(1)
+    })
+
+    it('sends nothing for a caller that had already given up before the request was made', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      left.abort()
+      await expect(supervisor.request({ kind: 'status' }, 60_000, left.signal)).rejects.toThrow()
+      expect(hosts[0]?.sent).toEqual([{ type: 'start', config: CONFIG }])
+    })
+
+    it('tells the host to stop a request whose deadline passed, and drops the reply that comes after', async () => {
+      const { supervisor, hosts, timers } = harness()
+      supervisor.start()
+      const reply = supervisor.request({ kind: 'status' }, 100)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      timers.find((t) => t.ms === 100)?.run()
+      await expect(reply).rejects.toThrow(/did not answer/)
+      expect(cancelsSent(hosts[0])).toEqual([{ type: 'cancel', id: sent.id }])
+      expect(() => { hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { state: 'off' } }) }).not.toThrow()
+    })
+
+    it('sends no cancel for a caller that gives up after the answer', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      const sent = hosts[0]?.sent[1] as { id: number }
+      hosts[0]?.answer({ type: 'reply', id: sent.id, ok: true, value: { state: 'off' } })
+      expect(await reply).toEqual({ state: 'off' })
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([])
+    })
+
+    it('sends nothing to a host that exited before the caller gave up', async () => {
+      const { supervisor, hosts } = harness()
+      supervisor.start()
+      const left = new AbortController()
+      const reply = supervisor.request({ kind: 'status' }, 60_000, left.signal)
+      hosts[0]?.crash(9)
+      await expect(reply).rejects.toThrow(/exited with code 9/)
+      left.abort()
+      expect(cancelsSent(hosts[0])).toEqual([])
+    })
   })
 
   it('rejects a request while the host is down, and every pending one when it exits', async () => {

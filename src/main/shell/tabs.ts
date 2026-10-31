@@ -12,7 +12,7 @@ import type { SubsystemContext } from '../registry.js'
 import { TabFactory } from './tab-factory.js'
 import { clampToRun, clearOfPairs, moveInOrder, pinnedCount } from './tab-order.js'
 import { SplitController } from './split-controller.js'
-import { MAX_TABS } from './tab-view.js'
+import { MAX_TABS } from './tab-limits.js'
 import { closeParkedViews } from './tab-parking.js'
 import { buildTabState } from './tab-state.js'
 import type { TabStateEnv } from './tab-state.js'
@@ -48,6 +48,7 @@ export class TabManager {
   private pendingPush: ReturnType<typeof setTimeout> | null = null
   /** The narrow surface tab-view.ts's per-view wiring calls back through. */
   private readonly viewHost: TabViewHost
+  private readonly factory: TabFactory
   private readonly panes: TabPanes
   private readonly opener: TabOpener
   private readonly navigation: NavigationEnv
@@ -126,6 +127,7 @@ export class TabManager {
       services: shell?.services,
       runCommand: (id) => { shell?.runCommand?.(id) }
     }
+    this.factory = new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages, () => ctx.dashboard)
     this.opener = new TabOpener({
       add: (id, record) => { this.add(id, record) },
       activate: (id) => { this.activateTab(id) },
@@ -135,7 +137,7 @@ export class TabManager {
       activeId: () => this.activeId,
       records: () => this.tabs,
       freshTabInFront: (id, contents) => { this.watchFreshTab(id, contents) }
-    }, new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages))
+    }, this.factory)
     this.splits = new SplitController({
       order: this.order,
       activate: (id) => { this.activateTab(id) },
@@ -228,6 +230,9 @@ export class TabManager {
 
   /** A new tab: `active`, `loadOptions` and `tunnelChoice` (the choice of the tab it is opened from) are tab-open.ts's. */
   createTab (url?: string, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string { return this.opener.createTab(url, active, loadOptions, tunnelChoice) }
+
+  /** A tab that shows the dashboard shows the one chosen now: the person asked to try theirs again, or it no longer loads. */
+  refreshDashboard (id: string): void { const record = this.tabs.get(id); if (record !== undefined) this.factory.refreshDashboard(id, record) }
 
   /** Tells a tab to send every website it opens through `choice` until it closes; `null` gives each website back its own entry (tab-tunnel-choice.ts). */
   setTunnelChoice (id: string, choice: TabTunnelChoice | null): void {
@@ -414,20 +419,14 @@ export class TabManager {
 
   reload (id: string): void { reloadTab(this.navigation, id) }
 
-  /** The icon this tab is currently showing, already fetched, size-capped
-   * and re-encoded to a `data:` URL by favicon-fetch.ts. `null` when the page
-   * declares none, or when its fetch has not landed yet. Read when a page
-   * is starred, so the bookmark keeps the icon rather than the shell going
-   * back to the network for one (bookmarks.ts's `favicon`). */
+  /** The icon this tab shows, already fetched, size-capped and re-encoded to a `data:` URL by favicon-fetch.ts; `null` when the page
+   * declares none or its fetch has not landed. Read when a page is starred, so the bookmark keeps the icon (bookmarks.ts's `favicon`). */
   faviconFor (id: string): string | null {
     return this.tabs.get(id)?.favicon ?? null
   }
 
-  /** Resolves an IPC event's own sender back to a tab id -- used by the
-   * dashboard's `navigate` command (newtab-ipc.ts), which must act on
-   * the CALLING tab, never a tab id the page could simply claim. Linear
-   * scan is fine here: bounded by MAX_TABS, and called once per
-   * dashboard interaction, not per frame. */
+  /** Resolves an IPC event's own sender back to a tab id -- used by the dashboard's `navigate` command (newtab-ipc.ts), which must act on
+   * the CALLING tab, never a tab id the page could simply claim. A linear scan is fine: bounded by MAX_TABS, once per dashboard interaction. */
   findTabIdByWebContents (wc: Electron.WebContents): string | null {
     for (const [id, record] of this.tabs) {
       if (record.view.webContents === wc) return id

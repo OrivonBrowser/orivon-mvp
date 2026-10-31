@@ -34,8 +34,8 @@ const launched = new WeakMap<Rig, ElectronApplication[]>()
 
 const bucketOf = (id: string): string => createHash('sha256').update(id, 'utf8').digest('hex').slice(0, 2)
 
-function evaluation (id: string, level: number): Record<string, unknown> {
-  return { id, name: 'Update fixture', evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 } }
+function evaluation (id: string, level: number, names: readonly string[]): Record<string, unknown> {
+  return { id, name: 'Update fixture', evaluated: '2026-10-05', trustlessity: { level, privacy: level === 4 }, ...(names.length === 0 ? {} : { names }) }
 }
 
 async function listen (server: Server): Promise<number> {
@@ -44,16 +44,17 @@ async function listen (server: Server): Promise<number> {
 }
 
 /**
- * The sites a spec builds, a gateway serving them, and a provider that judges `judged` (site name -> level)
- * at the CID each root has. A static server, as a built provider is.
+ * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
+ * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
+ * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it.
  */
-export async function startRig (sites: Record<string, Record<string, string>>, judged: Record<string, number>): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
   const gateway = await startFixtureGateway(sites, { dnslinks })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
-    byBucket.set(bucketOf(id), [...(byBucket.get(bucketOf(id)) ?? []), evaluation(id, level)])
+    byBucket.set(bucketOf(id), [...(byBucket.get(bucketOf(id)) ?? []), evaluation(id, level, listed[site] ?? [])])
   }
   const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
   for (const [bucket, entries] of byBucket) files.set(`/score/website/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'website', bucket, entries }))
@@ -79,24 +80,39 @@ export async function startRig (sites: Record<string, Record<string, string>>, j
 }
 
 export interface PhaseOptions {
-  /** Name -> where it points: a site of the rig, or `dnslink://<domain>`. */
-  readonly names: Record<string, string>
+  /** Name -> where it points: a site of the rig, `dnslink://<domain>` or `ar://<transaction id>`; or the name's records, each key (`contenthash`, `content.ipfs`) with the same. */
+  readonly names: Record<string, string | Record<string, string>>
+  /** Name -> the account that controls it (a 0x address), which the verifier answers an owner read with as proven. A name without one is controlled by a fixed account. */
+  readonly owners?: Record<string, string>
   /** The profile a former phase kept; absent for the first launch. */
   readonly reuse?: string
   readonly env?: Record<string, string>
+  /** Launch arguments after the hermetic resolver, such as `--orivon-private`. */
+  readonly args?: readonly string[]
+  /** Writes more into the new profile before the shell starts: an installed integration, a kept file. */
+  readonly seed?: (dir: string) => void | Promise<void>
+  /** The colour scheme the shell runs in; a launch with none follows the system. */
+  readonly scheme?: 'light' | 'dark'
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, reuse, env = {} }: PhaseOptions): Promise<ElectronApplication> {
-  const fixtures = Object.fromEntries(Object.entries(names).map(([name, target]) => [name, target.startsWith('dnslink://') ? target : `ipfs://${rig.gateway.roots[target]!}`]))
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
+  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
+    const owner = owners[name]
+    return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
+  }
+  const fixtures = Object.fromEntries(Object.entries(names).map(([name, to]) => [name, ownedBy(name, typeof to === 'string' ? pointerTo(to) : Object.fromEntries(Object.entries(to).map(([key, target]) => [key, pointerTo(target)])))]))
   const app = await launchElectron({
     appPath: '.',
-    args: [HERMETIC_RESOLVER],
+    args: [HERMETIC_RESOLVER, ...args],
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
+    ...(scheme === undefined ? {} : { scheme }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
+      await seed?.(dir)
     },
     env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ORIVON_TEST_IPFS_GATEWAYS: rig.gateway.url, ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
   })
@@ -117,9 +133,17 @@ export const profileOf = (app: ElectronApplication): string => {
 }
 
 /** What the pin of `origin` records, or undefined while there is none. */
-export function pinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, pointersVerified: boolean }, version: string } | undefined {
+export function pinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } | undefined {
   const file = join(profileOf(app), 'apps', originHash(origin), 'pin.json')
-  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, pointersVerified: boolean }, version: string } : undefined
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string, pointersVerified: boolean }, version: string } : undefined
+}
+
+/** When the last update check of `origin` finished (its record's `checkedAt`), or undefined while none is saved. */
+export function checkedAtOf (app: ElectronApplication, origin: string): number | undefined {
+  const file = join(profileOf(app), 'apps', originHash(origin), 'update-check.json')
+  if (!existsSync(file)) return undefined
+  const { checkedAt } = JSON.parse(readFileSync(file, 'utf8')) as { checkedAt?: unknown }
+  return typeof checkedAt === 'number' ? checkedAt : undefined
 }
 
 export function quietOf (app: ElectronApplication, origin: string): unknown {

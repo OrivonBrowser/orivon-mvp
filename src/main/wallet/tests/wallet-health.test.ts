@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { accountHealth, createWalletHealth } from '../wallet-health.js'
+import type { WalletFacts } from '../wallet-health.js'
+
+const unlocked = { locked: false, persisted: true }
+const locked = { locked: true, persisted: true }
+
+describe('the built-in Account', () => {
+  it('is starting until the first start has been decided', () => {
+    expect(accountHealth({ outcome: undefined, accounts: [] })).toEqual({ status: 'starting' })
+  })
+
+  it('works in a private runtime, where there is nothing to report', () => {
+    expect(accountHealth({ outcome: { kind: 'private' }, accounts: [] })).toEqual({ status: 'working' })
+  })
+
+  it('works in a private runtime that was lent accounts and can open some, and needs the keyring unlocked when it can open none', () => {
+    expect(accountHealth({ outcome: { kind: 'private' }, accounts: [{ locked: false, persisted: true }, { locked: true, persisted: true }] })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome: { kind: 'private' }, accounts: [{ locked: true, persisted: true }] })).toEqual({ status: 'needs-setup', reason: 'the OS keyring is locked' })
+  })
+
+  it('needs setup with the words "no OS keyring" when the first start could not make an account', () => {
+    expect(accountHealth({ outcome: { kind: 'needs-setup', reason: 'no-keyring' }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+  })
+
+  it('says the account could not be saved when the keyring was there and the disk refused', () => {
+    expect(accountHealth({ outcome: { kind: 'needs-setup', reason: 'not-saved' }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the account could not be saved' })
+  })
+
+  it('works once there is an account to use, even one imported in memory after the first start found no keyring', () => {
+    expect(accountHealth({ outcome: { kind: 'needs-setup', reason: 'no-keyring' }, accounts: [unlocked] })).toEqual({ status: 'working' })
+  })
+
+  it.each([
+    [{ kind: 'created', id: 'a' } as const],
+    [{ kind: 'test-account' } as const],
+    [{ kind: 'existing', opening: 'existing', keyring: true } as const]
+  ])('works for an account that was made, found or given by a test build (%j)', (outcome) => {
+    expect(accountHealth({ outcome, accounts: [unlocked] })).toEqual({ status: 'working' })
+  })
+
+  it('needs setup when every account is locked by the keyring, and works when one still opens', () => {
+    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing', keyring: true }
+    expect(accountHealth({ outcome, accounts: [locked, locked] })).toEqual({ status: 'needs-setup', reason: 'the OS keyring is locked' })
+    expect(accountHealth({ outcome, accounts: [locked, unlocked] })).toEqual({ status: 'working' })
+  })
+
+  it('needs setup, saying so, when the saved accounts could not be read', () => {
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'set-aside', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'unreadable', keyring: true }, accounts: [] })).toEqual({ status: 'needs-setup', reason: 'the saved accounts could not be read' })
+  })
+
+  it('needs setup with the words "no OS keyring" when saved accounts remain but the computer no longer has a keyring', () => {
+    const outcome: WalletFacts['outcome'] = { kind: 'existing', opening: 'existing', keyring: false }
+    expect(accountHealth({ outcome, accounts: [unlocked] })).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+    expect(accountHealth({ outcome, accounts: [{ locked: false, persisted: false }] })).toEqual({ status: 'working' })
+    expect(accountHealth({ outcome, accounts: [] })).toEqual({ status: 'working' })
+  })
+
+  it('works with no accounts when the person removed the last one', () => {
+    expect(accountHealth({ outcome: { kind: 'existing', opening: 'existing', keyring: true }, accounts: [] })).toEqual({ status: 'working' })
+  })
+})
+
+describe('what the registry reads', () => {
+  it('works until a source is published, then follows it, and tells its listeners when told it changed', () => {
+    const health = createWalletHealth()
+    expect(health.account()).toEqual({ status: 'working' })
+
+    let facts: WalletFacts = { outcome: { kind: 'needs-setup', reason: 'no-keyring' }, accounts: [] }
+    health.publish(() => facts)
+    expect(health.account()).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+
+    let heard = 0
+    const stop = health.onChange(() => { heard += 1 })
+    facts = { outcome: { kind: 'needs-setup', reason: 'no-keyring' }, accounts: [unlocked] }
+    health.changed()
+    expect(heard).toBe(1)
+    expect(health.account()).toEqual({ status: 'working' })
+    stop()
+    health.changed()
+    expect(heard).toBe(1)
+  })
+
+  it('does not let one failing listener keep the others from hearing', () => {
+    const health = createWalletHealth()
+    let heard = 0
+    health.onChange(() => { throw new Error('a listener failed') })
+    health.onChange(() => { heard += 1 })
+    health.changed()
+    expect(heard).toBe(1)
+  })
+})

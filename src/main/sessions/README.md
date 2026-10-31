@@ -9,7 +9,7 @@ origin redeeming a live `chrome.tabCapture` grant (`tab-capture-media.ts`, with
 gate asks `site-asks.ts`, a registry of per-site askers: each answers only the permissions it owns,
 only for a tab, and answers `undefined` otherwise, so the gate's rules decide. An asker may be added first (`addFirst`) when
 it must see a request before the general askers do, and may hear every grant once the gate has told
-Electron (`afterGrant`). `device-permission-handler.ts` is the slot `setDevicePermissionHandler` points at: it answers no for every device until [`../devices/`](../devices/) binds the handler for a HID device, and no for USB and serial always. `display-media-handler.ts` is the slot `setDisplayMediaRequestHandler`
+Electron (`afterGrant`). `device-permission-handler.ts` is the slot `setDevicePermissionHandler` points at: it answers no for every device until [`../devices/`](../devices/) binds the handler for a HID device, and no for USB and serial always. `integration-hid.ts` is the slot an installed Account's host session asks for its USB questions, and the mark that says whose session it is: the host session closes its device handlers over its principal, and [`../devices/`](../devices/) binds the answer (types and two slots; no `electron` value). `display-media-handler.ts` is the slot `setDisplayMediaRequestHandler`
 points at on every session: it answers no stream (the page's call fails) until
 [`../display-capture/`](../display-capture/) binds the handler that gives the source the person picked. `wake-lock-asker.ts` is the asker that owns `screen-wake-lock` (`ADR-0090`): yes for a tab's top frame, no for any other contents or frame, never a question.
 `external-links.ts` and
@@ -24,6 +24,7 @@ logic; see this file's Design notes below. `own-listener-media-gate.ts` is `ADR-
 it cancels a loopback image or media request from a page that holds a `tcp.listen` grant when the
 port is not one its own listeners hold, on the default session and on each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
+`score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
 `local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
 (`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
@@ -48,7 +49,7 @@ a document is fixed for its life, so only the session can be wrong.
 question `external-link-prompt.ts`; `showing-window.ts`;
 `exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies), [`../local-files/`](../local-files/)'s `partition.ts`, the
 top-level `registry.ts`. Only `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`,
-`own-listener-media-gate.ts`, `local-node-port-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
+`score-filter-gate.ts`, `own-listener-media-gate.ts`, `local-node-port-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
 included, are unit-tested under plain vitest.
 
 **What it must never import.** Nothing security-relevant about an isolated context may live in
@@ -57,7 +58,7 @@ Electron-free by its own rule, which is why this directory exists. The partition
 construction and the network confinement have to live somewhere Electron-shaped, and this is it.
 
 **Durable or tied to Electron.** `permission-gate.ts`, `web-context-host.ts`,
-`web-request-owner.ts`, `own-listener-media-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` are tied to Electron's `Session`; the decision
+`web-request-owner.ts`, `score-filter-gate.ts`, `own-listener-media-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` are tied to Electron's `Session`; the decision
 files (`web-request-compose.ts` included), the notification store and `tab-capture-grants.ts` are
 plain Node and would survive an engine change.
 
@@ -223,6 +224,7 @@ dispatcher (`../extensions/web-request-dispatch.ts`). The embed session
 ([`../pages/internal-session.ts`](../pages/internal-session.ts)) and an isolated `WebContext`
 session (`web-context-host.ts`, above) register directly instead: each is the only thing that
 ever touches its own session's `webRequest`, so there is nothing there for an owner to arbitrate.
+The sealed host of an integration ([`../integration-host/`](../integration-host/)) registers through the owner: the route guard and the local-node port gate are registered on every session the runtime creates, its own included, and its seal runs ahead of both.
 
 **The five observer events fan out and answer nothing.** Electron's `onSendHeaders`,
 `onResponseStarted`, `onBeforeRedirect`, `onCompleted` and `onErrorOccurred` listeners take no

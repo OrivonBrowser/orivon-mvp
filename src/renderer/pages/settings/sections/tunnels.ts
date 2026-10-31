@@ -1,8 +1,9 @@
 import type { SettingKey } from '../../../../main/settings/schema.js'
-import type { Row, Section } from '../model.js'
+import type { ChoiceOptions, Row, Section } from '../model.js'
 import type { SettingsState } from '../state.js'
 import { h } from '../../shared/dom.js'
 import { nymReason, nymStatusWords } from '../../shared/nym-words.js'
+import { installedTunnelLabel, ownRequestsWords, removedTunnelWords } from '../../shared/tunnel-words.js'
 import type { RoutePart } from '../route-part.js'
 import { renderTunnelList } from './route-list-row.js'
 import { renderTunnelTest } from './route-test-row.js'
@@ -10,7 +11,7 @@ import { renderTunnelTest } from './route-test-row.js'
 const TUNNEL = 'Defaults'
 const NYM = 'Nym'
 const OWN = 'Your proxy'
-const SITES = 'Sites and apps'
+const SITES = 'Sites'
 
 /** A setting this window is held to is shown as it is, fixed. */
 const held = (key: SettingKey) => (state: SettingsState): boolean => state.isHeld(key)
@@ -23,28 +24,72 @@ const heldLine = (state: SettingsState): HTMLElement | null => {
   return note === null ? null : h('p', { className: 'muted', role: 'status', textContent: note })
 }
 
+const KIND = 'network.route.kind'
+const part = (state: SettingsState): RoutePart => state.part<RoutePart>('route')
+
+/** The choices of the default tunnel: the two Orivon provides, and the tunnel integration the person made active while there is one, named as it named itself. */
+export function defaultTunnelChoices (state: SettingsState): ChoiceOptions {
+  const described = state.description(KIND)
+  const own = described?.kind === 'enum' ? described.options.filter((value) => value !== 'integration').map((value) => ({ value, label: described.labels[value] ?? value })) : []
+  const installed = part(state).thirdParty
+  return installed === null ? own : [...own, { value: 'integration', label: installedTunnelLabel(installed) }]
+}
+
+/** Choosing the installed tunnel asks first what that makes Orivon's own requests depend on; every other choice is saved as it is made. */
+async function askBeforeInstalled (value: string, state: SettingsState): Promise<boolean> {
+  if (value !== 'integration' || part(state).thirdParty === null) return false
+  part(state).askThirdParty()
+  return true
+}
+
+/** The question before the whole browser's default tunnel is an installed one, and what is said after one went away. */
+export function installedTunnelNote (state: SettingsState): HTMLElement | null {
+  const { thirdParty, removed, confirming } = part(state)
+  if (confirming && thirdParty !== null) {
+    const answer = (use: boolean) => () => {
+      part(state).answerThirdParty()
+      if (use) void state.set(KIND, 'integration')
+    }
+    return h('div', { className: 'route-confirm', role: 'group', ariaLabel: `Use ${thirdParty.name} as the default tunnel?` },
+      h('p', { className: 'muted', textContent: ownRequestsWords(thirdParty.name) }),
+      h('div', { className: 'route-confirm-buttons' },
+        h('button', { className: 'btn', type: 'button', id: 'route-installed-cancel', textContent: 'Cancel', onclick: answer(false) }),
+        h('button', { className: 'btn', type: 'button', id: 'route-installed-use', textContent: `Use ${thirdParty.name}`, onclick: answer(true) })))
+  }
+  // The notice stays while something still chose the tunnel that went away: the default, or a site of the list.
+  const chosen = state.value(KIND) === 'integration' || (part(state).rows ?? []).some((row) => row.entry === 'integration')
+  return removed !== null && thirdParty === null && chosen ? h('p', { className: 'muted', role: 'status', textContent: removedTunnelWords(removed) }) : null
+}
+
+/** The default tunnel is the installed one and the whole browser is not on it yet: turning this on makes Orivon's own requests depend on it, said before the switch is pressed. */
+function everywhereAsksFirst (state: SettingsState): HTMLElement | null {
+  const { thirdParty } = part(state)
+  if (thirdParty === null || state.value(KIND) !== 'integration' || state.value('network.tunnel.everywhere') === true) return null
+  return h('p', { className: 'muted', role: 'status', id: 'route-everywhere-installed', textContent: ownRequestsWords(thirdParty.name) })
+}
+
 /** The row ids are stable: a deep link (`orivon://settings/tunnels#route-everywhere`) and the specs name them. */
 const rows: readonly Row[] = [
   {
     id: 'route-kind',
     label: 'Default tunnel',
-    help: 'The tunnel for everything that has no choice of its own: what Orivon sends for itself and the whole browser when you send all of it through a tunnel, and the Ethereum and IPFS nodes Orivon runs when they follow it. Each website and each app can use Nym or your own proxy whatever this says: you choose for a tab from the tunnel button in the address bar and keep it for a website with Always use for this site, and for an app under Apps; until you do, nothing goes through a tunnel. Nym is a mixnet built into Orivon: each app or website gets a tunnel of its own, and the sites it reaches see an exit address, not this computer. Your own proxy is a SOCKS5 address, such as Tor\'s.',
-    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'onion', 'route', 'vpn', 'anonymous', 'network', 'apps', 'sites', 'websites', 'nym', 'mixnet', 'built in'],
+    help: 'The tunnel for everything that has no choice of its own: what Orivon sends for itself and the whole browser when you send all of it through a tunnel, and the Ethereum and IPFS nodes Orivon runs when they follow it. Each site can use any of the tunnels whatever this says: you choose for a tab from the tunnel button in the address bar and keep it for a website with Always use for this site, and for a site kept offline under Web3sites; until you do, nothing goes through a tunnel. Nym is a mixnet built into Orivon: each site gets a tunnel of its own, and the sites it reaches see an exit address, not this computer. Your own proxy is a SOCKS5 address, such as Tor\'s. A tunnel you installed from a site is a third choice while it is the active one, named with the site it came from.',
+    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'onion', 'route', 'vpn', 'anonymous', 'network', 'apps', 'sites', 'websites', 'nym', 'mixnet', 'built in', 'installed', 'integration', 'third-party'],
     group: TUNNEL,
-    below: heldLine,
-    control: { type: 'choice', key: 'network.route.kind', locked: held('network.route.kind') }
+    below: (state) => heldLine(state) ?? installedTunnelNote(state),
+    control: { type: 'choice', key: KIND, options: defaultTunnelChoices, intercept: askBeforeInstalled, locked: held(KIND) }
   },
   {
     id: 'route-everywhere',
     label: 'Send all of Orivon\'s traffic through the default tunnel',
-    help: 'Every website and app follows this unless you set it to off or give it the other tunnel (a website keeps it with Always use for this site in the tunnel button), and so does what Orivon sends for itself: update checks, usage statistics you agreed to, search suggestions and the Web3 names Orivon reads. Left outside the tunnel: this computer, the connection to the tunnel itself, and the sites and apps you set to off. The IPFS and Swarm nodes Orivon can run connect to their peers themselves, so the switch under this one says whether they go through the tunnel too.',
+    help: 'Every site follows this unless you set it to off or give it the other tunnel (a website keeps it with Always use for this site in the tunnel button), and so does what Orivon sends for itself: update checks, usage statistics you agreed to, search suggestions and the Web3 names Orivon reads. Left outside the tunnel: this computer, the connection to the tunnel itself, and the sites you set to off. The IPFS and Swarm nodes Orivon can run connect to their peers themselves, so the switch under this one says whether they go through the tunnel too.',
     keywords: ['tunnel', 'proxy', 'tor', 'everything', 'all traffic', 'whole browser', 'everywhere', 'vpn', 'anonymous', 'default', 'enforce', 'browser-wide', 'browser wide'],
     group: TUNNEL,
     control: { type: 'toggle', key: 'network.tunnel.everywhere', locked: held('network.tunnel.everywhere'), // With your own address as the tunnel and no address set it cannot be turned on, but it can always be turned off.
-      disabled: (state) => state.value('network.route.kind') !== 'nym' && String(state.value('network.route.proxy') ?? '').trim() === '' && state.value('network.tunnel.everywhere') !== true },
+      disabled: (state) => state.value('network.route.kind') === 'socks5' && String(state.value('network.route.proxy') ?? '').trim() === '' && state.value('network.tunnel.everywhere') !== true },
     below: (state) => heldLine(state) ?? (state.part<RoutePart>('route').heldOn && state.value('network.tunnel.everywhere') === true
       ? h('p', { className: 'problem', role: 'status', textContent: 'This is on because your settings file could not be read, so Orivon does not guess that you wanted your traffic outside the tunnel; turn it off here if you did.' })
-      : null)
+      : everywhereAsksFirst(state))
   },
   {
     id: 'route-nodes',
@@ -57,7 +102,7 @@ const rows: readonly Row[] = [
   {
     id: 'route-nym-enabled',
     label: 'Let Nym run',
-    help: 'Turn it off and Nym stops. Every app and website set to use the tunnel, and the whole browser if you chose that, is then stopped rather than sent directly, until you turn it on again. A change applies at once.',
+    help: 'Turn it off and Nym stops. Every site set to use the tunnel, and the whole browser if you chose that, is then stopped rather than sent directly, until you turn it on again. A change applies at once.',
     keywords: ['nym', 'mixnet', 'tunnel', 'off', 'stop', 'switch', 'network'],
     group: NYM,
     below: heldLine,
@@ -66,7 +111,7 @@ const rows: readonly Row[] = [
   {
     id: 'route-nym-status',
     label: 'Nym',
-    help: 'Nym\'s gateways see this computer\'s address; the sites an app reaches see only an exit address. It stops some minutes after the last app stops using it.',
+    help: 'Nym\'s gateways see this computer\'s address; what a site connects to sees only an exit address. It stops some minutes after the last site stops using it.',
     keywords: ['nym', 'mixnet', 'tunnel', 'status', 'gateway'],
     group: NYM,
     control: { type: 'info', text: (state) => nymStatusWords(state.part<RoutePart>('route').nym) },
@@ -78,7 +123,7 @@ const rows: readonly Row[] = [
   {
     id: 'route-nym-privacy',
     label: 'Nym privacy',
-    help: 'Balanced: uses little power. Someone watching your connection can see roughly when you are active, not what you do. Strongest: Nym\'s full protection, a steady stream of decoy traffic that hides when you are active. It uses about a third of a processor core for each open tunnel. A tunnel that is open is replaced when its app has nothing open on it, so an app that always has a connection open keeps its old level.',
+    help: 'Balanced: uses little power. Someone watching your connection can see roughly when you are active, not what you do. Strongest: Nym\'s full protection, a steady stream of decoy traffic that hides when you are active. It uses about a third of a processor core for each open tunnel. A tunnel that is open is replaced when its site has nothing open on it, so a site that always has a connection open keeps its old level.',
     keywords: ['nym', 'mixnet', 'privacy', 'cover traffic', 'decoy', 'power', 'battery', 'cpu', 'processor', 'balanced', 'strongest', 'tunnel'],
     group: NYM,
     control: {
@@ -101,7 +146,7 @@ const rows: readonly Row[] = [
   {
     id: 'route-proxy',
     label: 'SOCKS5 address',
-    help: 'Your own SOCKS5 server, such as Tor\'s 127.0.0.1:9050. Each app signs in with a user name of its own, so a server that separates circuits by it keeps the apps apart. A site or app uses it when you choose Your proxy for it, or when it is the default tunnel.',
+    help: 'Your own SOCKS5 server, such as Tor\'s 127.0.0.1:9050. Each site kept offline signs in with a user name of its own, so a server that separates circuits by it keeps them apart. A site uses it when you choose Your proxy for it, or when it is the default tunnel.',
     keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'onion', 'route', 'anonymous', 'network', 'apps', 'host', 'port', 'address'],
     group: OWN,
     below: heldLine,
@@ -118,9 +163,9 @@ const rows: readonly Row[] = [
   },
   {
     id: 'route-sites',
-    label: 'Sites and apps with their own tunnel setting',
+    label: 'Sites with their own tunnel setting',
     help: 'A website you keep on Nym lives in your Nym profile, one you keep on your proxy in your proxy profile, and one you keep off while everything else is on in your direct profile; a tab you send through a tunnel without keeping it for the site shows its sites from the same profiles while the tab lasts. Each profile keeps its cookies and storage apart from your normal browsing. Your extensions run in each profile, each with settings of its own, and the direct profile\'s run only while one of its sites is open. The storage stays when you give the setting up, until you remove it here.',
-    keywords: ['tunnel', 'proxy', 'tor', 'sites', 'websites', 'apps', 'storage', 'cookies', 'separate', 'remove', 'sign in'],
+    keywords: ['tunnel', 'proxy', 'tor', 'sites', 'websites', 'apps', 'web3sites', 'storage', 'cookies', 'separate', 'remove', 'sign in'],
     group: SITES,
     control: { type: 'custom', wide: true, render: renderTunnelList }
   }
@@ -129,6 +174,6 @@ const rows: readonly Row[] = [
 export const tunnels: Section = {
   id: 'tunnels',
   title: 'Tunnels',
-  intro: 'A tunnel sends what a site or an app does on the network through Nym or your own SOCKS5 proxy, so the sites it reaches do not see this computer. Pick a tunnel for a tab from the tunnel button in the address bar and keep it for the website with Always use for this site, for an app under Apps, or send everything through the default one here.',
+  intro: 'A tunnel sends what a site does on the network through Nym, your own SOCKS5 proxy or a tunnel you installed, so the sites it reaches do not see this computer. Pick a tunnel for a tab from the tunnel button in the address bar and keep it for the website with Always use for this site, for a site kept offline under Web3sites, or send everything through the default one here.',
   rows
 }

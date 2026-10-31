@@ -8,7 +8,7 @@
 // `createDialTls({ ca })`'s `ca` is a testing-only seam (../adapters/
 // tls-adapter.ts's own doc) -- there is no other way to hand a local test
 // server a certificate a real trusted root actually signed. The production
-// wiring (../transport/ipc.ts's brokerIpcSubsystem) uses `dialTls` with no
+// wiring (../transport/ipc-subsystem.ts's brokerIpcSubsystem) uses `dialTls` with no
 // argument, trusting only the runtime's own default store.
 
 import { createServer } from 'node:tls'

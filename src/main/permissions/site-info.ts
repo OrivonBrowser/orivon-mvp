@@ -16,10 +16,13 @@ import type { PickedPath } from '../../broker/broker-contracts.js'
 import { offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
+import { integrationOf } from '../route/integration-identity.js'
+import type { BuiltInTunnel } from '../route/route-state.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
+import type { BringsRow, CodeUseRow, ExclusiveRow } from './site-uses.js'
 
 export interface SiteCapabilityRow {
   readonly capability: CapabilityKind
@@ -63,8 +66,32 @@ export interface SiteUpdate {
 /** What a routed app's route is doing, as the popover says it. An app that is not routed has none. `temporary` is a website opened through the proxy from a routed app: its session holds nothing past its last tab. */
 export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'moving'
 
-/** A tunnel a website or an installed app can be sent through. */
-export type SiteTunnelKind = 'nym' | 'socks5'
+/** A tunnel Orivon provides itself. */
+export type BuiltInTunnelKind = BuiltInTunnel
+
+/** A tunnel a website or an installed app can be sent through: the two built in, or the tunnel integration the person made active. */
+export type SiteTunnelKind = BuiltInTunnelKind | 'integration'
+
+/** The tunnel integration the person made active, as a page names it: the name they read for it and the origin of the site it came from. */
+export interface ThirdPartyTunnelView {
+  readonly name: string
+  readonly origin: string
+}
+
+/** What the person is told when the tunnel integration they chose went away and what chose it moved to a built-in tunnel. */
+export interface TunnelRemoved {
+  readonly name: string
+  readonly builtIn: BuiltInTunnelKind
+  /** The integration is still installed, switched off or turned off by Orivon, so it was not removed. */
+  readonly stillInstalled?: true
+}
+
+/** The active tunnel integration (`integration:<origin>#<declarationId>`) as a page names it; undefined when none is active or the principal is not an integration's. */
+export function thirdPartyTunnelView (active: { readonly principal: string, readonly name: string } | undefined): ThirdPartyTunnelView | undefined {
+  if (active === undefined) return undefined
+  const integration = integrationOf(active.principal)
+  return integration === undefined ? undefined : { name: active.name, origin: formatOriginForDisplay(integration.origin) }
+}
 
 /**
  * What the popover shows for the tunnel of a website or an installed app, which is chosen the same way for both. `via` is the
@@ -73,7 +100,7 @@ export type SiteTunnelKind = 'nym' | 'socks5'
  * open while a tunnel is on for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the
  * choice is fixed.
  */
-/** A profile a website lives in: Nym's, the person's proxy's, or the direct one. */
+/** A profile a website lives in: Nym's, the person's proxy's, the third-party tunnel's, or the direct one. */
 export type SiteTunnelProfile = SiteTunnelKind | 'direct'
 
 export interface SiteTunnel {
@@ -91,6 +118,10 @@ export interface SiteTunnel {
   readonly profile?: SiteTunnelProfile
   /** The tunnel everything without a choice of its own goes through. */
   readonly defaultKind: SiteTunnelKind
+  /** The tunnel integration that is active, which the page lists as a third tunnel; absent while none is (it is not offered then, and not in a private window that does not allow it). */
+  readonly integration?: ThirdPartyTunnelView
+  /** With the site's own pick the third-party tunnel and none active: the tunnel it went through is gone and it goes through a built-in one now. Absent otherwise. */
+  readonly removed?: TunnelRemoved
   /** The person's own proxy: the address saved ('' when none), and what goes through it now (`tabs`: the tabs whose choice is the proxy, a tab with no website yet included), so a change of address can say who it moves. */
   readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly tabs: number, readonly everything: boolean } }
   /** For a tab: the choice it carries; absent for a tab with none, whose websites follow their own entries. */
@@ -120,6 +151,10 @@ export interface BrowserTunnel {
   readonly proxy: SiteTunnel['proxy']
   readonly unreadable: boolean
   readonly tabs: readonly BrowserTunnelTab[]
+  /** The tunnel integration that is active, which the browser can take as a third tunnel; absent while none is. */
+  readonly integration?: ThirdPartyTunnelView
+  /** The browser was set to the tunnel integration and none is active now: what it went through is gone. */
+  readonly removed?: TunnelRemoved
   /** What the shared route of the browser is doing; absent while it is not on a tunnel. */
   readonly route?: SiteRoute
   /** What Nym is doing, while the browser goes through it. */
@@ -140,8 +175,8 @@ export interface SiteInfo {
   readonly route?: SiteRoute
   /** What Nym is doing, when the app's route leaves through it. */
   readonly nym?: NymState
-  /** Which tunnel the person's choice sends traffic through: Nym, or their own SOCKS5 address. Absent while routes are not running. */
-  readonly tunnelKind?: 'nym' | 'socks5'
+  /** Which tunnel the person's choice sends traffic through: Nym, their own SOCKS5 address, or the tunnel integration they made active. Absent while routes are not running. */
+  readonly tunnelKind?: SiteTunnelKind
   /** The whole browser goes through the tunnel unless a site is set to off. Absent while routes are not running. */
   readonly everywhere?: boolean
   /** This is a private window held to a tunnel for its whole life: every switch is on and fixed. Absent otherwise. */
@@ -158,8 +193,8 @@ export interface SiteInfo {
   /**
    * `manifest.consentGranularity`, with the contract's own "omitted means
    * `'all-or-nothing'`" applied here rather than left for a renderer to
-   * remember -- the popup's staged-footer warning ("this app asked for
-   * these together") only makes sense for an all-or-nothing app.
+   * remember -- the popup's staged-footer warning ("this Web3site asked for
+   * these together") only makes sense for an all-or-nothing Web3site.
    */
   readonly consentGranularity: ConsentGranularity
   /**
@@ -172,8 +207,18 @@ export interface SiteInfo {
    * of `buildSiteInfo` here and in tests keeps building the same shape.
    */
   readonly extensionsOnSite: readonly string[]
+  /** The groups of standard codes the site holds (`orivon.use`), one row each; the Uses page switches them. Empty until the controller fills it from the broker. */
+  readonly uses: readonly CodeUseRow[]
+  /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
+  readonly chosen: readonly ExclusiveRow[]
+  /** The integrations the site's manifest declares that the browser does not have yet, which the Uses page offers to add. Absent when there are none. */
+  readonly brings?: readonly BringsRow[]
+  /** How many requests of the document the tab shows the block lists of the Web3 Score providers cancelled; absent when none were. Filled for the tab the popover is about, not by `buildSiteInfo`. */
+  readonly blockedByLists?: number
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
+  /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */
+  readonly notLetInCodes?: readonly string[]
 }
 
 /**
@@ -183,7 +228,7 @@ export interface SiteInfo {
  * ALREADY-HELD capability's `canTurnOn` is always true, matching how a
  * revoke never needs a live manifest either.
  *
- * `level` (ADR-0037), when this origin is displayed at Level 4, strips
+ * `level` (ADR-TBD-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
  * every row's warning through `summaryAtLevel` -- an off row (what turning
  * the switch on would grant) and an on row alike.
  */
@@ -230,11 +275,13 @@ export function buildSiteInfo (
     capabilityRows,
     pickedPathRows,
     consentGranularity: manifest.consentGranularity ?? 'all-or-nothing',
-    extensionsOnSite
+    extensionsOnSite,
+    uses: [],
+    chosen: []
   }
 }
 
 /** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. */
 export function emptySiteInfo (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo {
-  return { origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite }
+  return { origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
 }

@@ -27,6 +27,35 @@ import { isInvokedDirectly } from './cli.mjs'
 
 export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
+const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
+const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
+const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
+
+/** The interfaces of src/contracts/integrations.ts, each with the loader array that must list its keys. */
+const INTEGRATION_INTERFACES = {
+  IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
+  IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
+  AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS' },
+  AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS' },
+  AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS' },
+  AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS' },
+  AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS' },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
+  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
+  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },
+  NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
+  TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS' },
+  NameResolutionIntegration: { arrayName: 'NAME_RESOLUTION_INTEGRATION_KEYS' },
+  DataGatheringIntegration: { arrayName: 'DATA_GATHERING_INTEGRATION_KEYS' },
+  Web3ScoreIntegration: { arrayName: 'WEB3_SCORE_INTEGRATION_KEYS' },
+  ExtensionIntegration: { arrayName: 'EXTENSION_INTEGRATION_KEYS' },
+  LibraryIntegration: { arrayName: 'LIBRARY_INTEGRATION_KEYS' },
+  StandardIntegration: { arrayName: 'STANDARD_INTEGRATION_KEYS' },
+  CatalogueIntegration: { arrayName: 'CATALOGUE_INTEGRATION_KEYS' },
+  DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS' },
+  SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS' },
+  LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' }
+}
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -47,7 +76,7 @@ export const PARITY_MAP = [
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
   { interfaceName: 'IdCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'ID_CAPABILITY_KEYS' },
   { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
-  { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS' },
+  { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS', contractFile: EMBED_CONTRACT_FILE },
   { interfaceName: 'MediaCapability', loaderFile: 'src/loader/manifest/media.ts', arrayName: 'MEDIA_CAPABILITY_KEYS' },
   { interfaceName: 'ClipboardCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CLIPBOARD_CAPABILITY_KEYS' },
   // SecretsCapability declares zero fields today (ADR-0033, "presence alone
@@ -59,7 +88,11 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
-  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE }
+  { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
+  // The integration declarations live in their own file for the same reason.
+  ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName }]) =>
+    ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
+  { interfaceName: 'IntegrationWidget', loaderFile: 'src/loader/manifest/widgets.ts', arrayName: 'WIDGET_KEYS', contractFile: INTEGRATIONS_CONTRACT_FILE }
 ]
 
 /**

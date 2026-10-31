@@ -1,23 +1,108 @@
 import { describe, expect, it } from 'vitest'
+import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../../resolution/load-order.js'
+import type { NameRecord } from '../../../resolution/records.js'
 import { renderErrorPage } from '../error-pages.js'
+import type { SourceOffer } from '../error-pages.js'
+
+const offerOf = (row: string, extra: Partial<SourceOffer> = {}): SourceOffer => ({ row, href: `/.orivon/load-through?source=${row}&token=t&to=%2F`, tunnelled: false, ...extra })
+const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
+const record = (type: NameRecord['type'], pointer: NameRecord['pointer'], key?: string): NameRecord => ({ type, ...(key !== undefined && { key }), pointer, provenance: { via: 'fixture' } })
 
 describe('the error page', () => {
   it('offers the gateways with the link it was given, and says what they would see and that nothing was sent', () => {
-    const { html } = renderErrorPage('unavailable', 'ipfs://abc', 'the node is off', { href: '/.orivon/load-through-gateways?token=t&to=%2F', tunnelled: false })
-    expect(html).toContain('id="load-through-gateways" href="/.orivon/load-through-gateways?token=t&#38;to=%2F"')
-    expect(html).toContain('Load through public gateways')
+    const { html } = renderErrorPage('unavailable', 'ipfs://abc', 'the node is off', offerOf('ipfs-gateways'))
+    expect(html).toContain('id="load-through-gateways" href="/.orivon/load-through?source=ipfs-gateways&#38;token=t&#38;to=%2F"')
+    expect(html).toContain('Load through public gateways once')
     expect(html).toContain("this computer&#39;s address")
     expect(html).toContain('Nothing has been sent to any gateway')
-    expect(html).toContain('Settings under Web3')
+    expect(html).toContain(LOAD_ORDER_PLACE.words)
   })
 
   it('names the tunnel\'s exit instead of this computer for a website in the tunnel', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', { href: '/.orivon/load-through-gateways', tunnelled: true })
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ipfs-gateways', { tunnelled: true }))
     expect(html).toContain("the tunnel&#39;s exit address")
     expect(html).not.toContain("this computer&#39;s address")
   })
 
   it('offers nothing when it was not asked to', () => {
-    expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('Load through public gateways')
+    expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
+  })
+
+  it.each(['ipfs-node', 'swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
+    expect(html).toContain(`id="load-through-${row}"`)
+    expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
+    expect(html).toContain(LOAD_ORDER_PLACE.words)
+    expect(html).toContain(escaped(ROW_WORDS[row].hint))
+    expect(html).not.toContain('any gateway')
+  })
+
+  it('says what the Swarm node would do, and that nothing has been asked of it', () => {
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('swarm-node'))
+    expect(html).toContain('Load from Orivon&#39;s Swarm node once')
+    expect(html).toContain('Nothing has been asked of it yet')
+  })
+
+  it('names the server of an https row, says Orivon cannot check it, and adds the plain-HTTP warning for an http row', () => {
+    const https = renderErrorPage('unavailable', 'x', 'd', offerOf('https', { server: 'bisq.org' })).html
+    expect(https).toContain('Its server, bisq.org, can serve this site instead. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.')
+    expect(https).not.toContain('plain HTTP')
+    const http = renderErrorPage('unavailable', 'x', 'd', offerOf('http', { server: 'bisq.org' })).html
+    expect(http).toContain('over plain HTTP, which anyone on the network can change')
+  })
+
+  it('writes no literal place of its own: the hint is the row words with the table\'s place', () => {
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ipfs-gateways'))
+    expect(html).toContain(escaped(`To load this way every time, ${ROW_WORDS['ipfs-gateways'].hint}.`))
+  })
+})
+
+describe('the holding page', () => {
+  it('says the person is being asked before the site loads from its server, offers Try again, and offers no source', () => {
+    const { status, html } = renderErrorPage('held', 'pick.eth', 'held')
+    expect(status).toBe(503)
+    expect(html).toContain('<title>Orivon is asking before this site loads from its server</title>')
+    expect(html).toContain(escaped("This name's next source is its server, which Orivon cannot check, and the site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also choose another source under Load from in the site panel."))
+    expect(html).toContain('<a class="retry" href="">Try again</a>')
+    expect(html).not.toContain('load-through')
+  })
+})
+
+describe('the not-found page', () => {
+  const link = (url: string): NameRecord => record('link', { kind: 'link', url }, 'url')
+
+  it('shows the website its owner lists as a plain link that sends no referrer', () => {
+    const { html } = renderErrorPage('not-found', 'a.eth', 'd', undefined, [link('https://bisq.network/docs?a=1&b=2')])
+    expect(html).toContain('Its owner lists a website: <a href="https://bisq.network/docs?a=1&#38;b=2" rel="noreferrer">https://bisq.network/docs?a=1&#38;b=2</a>')
+  })
+
+  it('shows only a web link, escaped, and only on this page', () => {
+    expect(renderErrorPage('not-found', 'a.eth', 'd', undefined, [link('javascript:alert(1)')]).html).not.toContain('Its owner lists')
+    expect(renderErrorPage('not-found', 'a.eth', 'd', undefined, [link('https://x.example/"><script>1</script>')]).html).not.toContain('<script>')
+    expect(renderErrorPage('unavailable', 'a.eth', 'd', undefined, [link('https://bisq.network/')]).html).not.toContain('Its owner lists')
+    expect(renderErrorPage('not-found', 'a.eth', 'd').html).not.toContain('Its owner lists')
+  })
+})
+
+describe('the unsupported page', () => {
+  it('names Arweave content and the record it came from', () => {
+    const { html } = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('arw', { kind: 'arweave', id: 'abc' }, 'content.arw')])
+    expect(html).toContain('This name points to Arweave content (content.arw), which this version of Orivon cannot load yet.')
+  })
+
+  it('names the DNSLink value of a DNS name that points to Arweave or a torrent, shortened', () => {
+    const dnslink = (type: NameRecord['type'], target: string): NameRecord => record(type, { kind: 'dnslink', domain: 'docs.example', target }, 'dnslink')
+    const id = `${'AbCdEfGh'.repeat(5)}xyz`
+    const arweave = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('arw', `/arw/${id}`)]).html
+    expect(arweave).toContain('This name points to Arweave content (its DNSLink value /arw/AbCdEfG\u2026hxyz), which this version of Orivon cannot load yet.')
+    expect(arweave).not.toContain(id)
+    const torrent = renderErrorPage('unsupported', 'ipns://docs.example', 'd', undefined, [dnslink('magnet', `/magnet/urn:btih:${'0a'.repeat(20)}`)]).html
+    expect(torrent).toContain('This name points to a torrent (its DNSLink value /magnet/urn:\u20260a0a), which this version of Orivon cannot load yet.')
+  })
+
+  it('names a torrent the same way, and keeps the general words for anything else', () => {
+    const magnet = renderErrorPage('unsupported', 'a.eth', 'd', undefined, [record('magnet', { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 }, 'content.magnet')]).html
+    expect(magnet).toContain('This name points to a torrent (content.magnet), which this version of Orivon cannot load yet.')
+    expect(renderErrorPage('unsupported', 'a.eth', 'd').html).toContain('points to content this version of Orivon cannot load and verify')
   })
 })

@@ -3,6 +3,8 @@
 **What lives here.** The entry points `createBroker` ([`../index.ts`](../index.ts)) returns, one
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
 `web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
+[`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
+`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)).
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
@@ -19,7 +21,7 @@ change here that breaks one fails a test that names it. A new or changed capabil
 
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts),
 [`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts), [`../grants/`](../grants/),
-[`../handles/`](../handles/), [`../policy/`](../policy/) and [`../route/`](../route/): a routed app's
+[`../handles/`](../handles/), [`../policy/`](../policy/), `use.ts` the registry's read view by type, and `topLevel` by value, from [`../../standards/`](../../standards/), and [`../route/`](../route/): a routed app's
 `net` calls (`CreateBrokerOptions.routeFor`) go through its route instead of the injected dial,
 resolve and T20 check.
 
@@ -107,3 +109,20 @@ names two `closed` outcomes: reject `'revoked'`, resolve on an idle close. A tim
 `'timeout'`, the code `evaluate` itself rejects with. Resolving would file the one signal that a
 script needs to be faster under routine recycling. A caller's shorter `timeoutMs` closes the
 context the same way.
+
+### `net-egress.ts` and `egress-callers.ts`: an integration reaches the public internet, and ends with its route
+
+`net.ts`, `net-connect-secure.ts` and `lookup` ask `egress-callers.ts` who the caller is before they look at a grant. A
+site's origin passes through unchanged. An `integration:<origin>#<id>` principal that the host says holds the egress
+grant (`CreateBrokerOptions.integrationEgress.holds`) gets a caller key and a grant id of its own; one that does not is
+`denied`, and a malformed one is `internal`. Everything such a caller does is planned in `net-egress.ts` by
+[`egress-reach.ts`](../policy/egress-reach.ts)'s rule: the system-proxy probe first (T20), then one resolution,
+then a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A
+caller on a route sends names unresolved to the route, so no lookup leaves this machine outside the tunnel.
+
+The grant id carries an epoch (`egress#<n>`) because a revoked grant id is spent for good in the handle table.
+`revokeIntegrations` bumps the epoch and ends the sockets of the principals it matches, so the next connect of the same
+integration is a new grant and an in-flight dial is cancelled; sites are never touched. `src/main/route/route-service.ts`
+calls it when the route of the site that offers an integration moves.
+
+Integrations have no listen and no UDP in this build: both read the shared origin key and answer `internal`.

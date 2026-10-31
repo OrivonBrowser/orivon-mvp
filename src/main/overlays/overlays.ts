@@ -8,10 +8,13 @@ import { screenSharePickerOverlay } from '../display-capture/picker/picker-real.
 import { sharingBarOverlay } from '../display-capture/indicators/sharing-bar.js'
 import { chooserOverlay } from '../auth/chooser-overlay.js'
 import { caretConfirmOverlay } from '../focus/caret-confirm-overlay.js'
+import { confirmCoverOverlay } from '../shell/confirm-sheet/confirm-cover-overlay.js'
+import { confirmSheetOverlay } from '../shell/confirm-sheet/confirm-sheet-overlay.js'
 import { downloadsOverlay, downloadsPeekOverlay } from '../downloads/downloads-overlay.js'
 import { extensionsMenuOverlay } from '../extensions/extensions-menu-overlay.js'
 import { permissionOverlay } from '../extensions/permission-prompt-overlay.js'
 import { findOverlay } from '../find/find-overlay.js'
+import { runnerSheetOverlay } from '../integration-host/runner-sheet.js'
 import { screenshotOverlay, toastOverlay } from '../page-tools/page-overlays.js'
 import { shortcutOverlay } from '../os/shortcut-real.js'
 import { httpsWarningOverlay } from '../privacy/https-warning-overlay.js'
@@ -46,6 +49,8 @@ export const OVERLAYS: readonly OverlayDef[] = [
   certErrorOverlay,
   certificateOverlay,
   chooserOverlay,
+  confirmCoverOverlay,
+  confirmSheetOverlay,
   downloadsOverlay,
   downloadsPeekOverlay,
   extensionsMenuOverlay,
@@ -65,6 +70,7 @@ export const OVERLAYS: readonly OverlayDef[] = [
   questionOverlay,
   questionSheetOverlay,
   restoreOverlay,
+  runnerSheetOverlay,
   sadTabOverlay,
   screenSharePickerOverlay,
   screenshotOverlay,

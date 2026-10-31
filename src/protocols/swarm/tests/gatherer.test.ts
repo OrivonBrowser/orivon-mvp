@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { concat } from 'viem'
 import type { MountedSite } from '../../resolution/providers.js'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { createSwarmGatherer } from '../gatherer.js'
 import type { SwarmGathererOptions } from '../gatherer.js'
@@ -13,7 +13,7 @@ import { A, B, TEST_KEY, TOPIC, bytes, fakeSwarm, text } from './swarm.test-help
 const OWNER = ownerOf(TEST_KEY)
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false } }
+  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 function memoryFeeds (): FeedIndexStore & { saved: Map<string, bigint> } {
@@ -88,8 +88,17 @@ describe('the Swarm gatherer', () => {
     expect(site.gatherer).toBe('swarm')
     expect(site.root).toEqual({ kind: 'swarm', cid: referenceCid(root) })
     expect(site.pointers).toHaveLength(1)
+    expect(site.pointers[0]).not.toHaveProperty('record')
     expect(await read(site, '/style.css')).toBe('body{}')
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
+  })
+
+  it('names the record a pointer came from when it is not the contenthash', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite(SITE, store)
+    const { gatherer } = harness(store)
+    const typed: NameRecord = { ...recordFor(root), type: 'bzz', key: 'content.bzz' }
+    expect((await gatherer.mount('site.eth', [typed])).pointers[0]).toMatchObject({ step: 'contenthash', record: 'bzz' })
   })
 
   describe('which file a path names', () => {
@@ -248,11 +257,11 @@ describe('the Swarm gatherer', () => {
     it('shows a newer update on the next mount, and never an older one after it', async () => {
       const { store, feedRoot, roots } = await feedSite(2)
       const { gatherer, feeds } = harness(store)
-      expect((await gatherer.mount('x', [recordFor(feedRoot)])).root.cid).toBe(referenceCid(roots[1]!))
+      expect(rootId((await gatherer.mount('x', [recordFor(feedRoot)])).root!)).toBe(referenceCid(roots[1]!))
       const root = buildSite({ 'index.html': 'update 2' }, store)
       const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 2, wrapped: legacyUpdate(root) })
       store.set(signed.address, signed.chunk)
-      expect((await gatherer.mount('x', [recordFor(feedRoot)])).root.cid).toBe(referenceCid(root))
+      expect(rootId((await gatherer.mount('x', [recordFor(feedRoot)])).root!)).toBe(referenceCid(root))
       store.delete(signed.address)
       await expect(gatherer.mount('x', [recordFor(feedRoot)])).rejects.toMatchObject({ failure: 'unavailable' })
       expect(feeds.saved.get(`${OWNER}/${TOPIC}`)).toBe(2n)

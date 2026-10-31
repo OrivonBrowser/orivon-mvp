@@ -22,9 +22,20 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 
 ## Design notes
 
-**It only reads.** The node serves what it has found and keeps the blocks it fetched in one SQLite database
-in its data directory. It does not serve other peers, provide content to the network, or pin: it opens
-connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+**It reads, and keeps what a site asks it to keep, in that site's partition, never announced.** The node serves what it has
+found and keeps the blocks it fetched in one SQLite database in its data directory. When a site asks (`IPFS_0_1`
+`add` and `pin`, through the verifier host), it also adds bytes as a UnixFS file and pins a DAG against eviction, in that
+site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
+announced to no one: it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
+
+**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
+at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+(`features`, `add` and `pin`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
+(`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
+flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
+budget and no one site can take it from the rest. The verifier
+host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
+pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
 **The person's choice is an argument.** `web3.ipfsLookupService` decides the routing mode, which main hands
 the kind in the config's `options` (`routingOptions`). `auto` asks two delegated lookup services
@@ -69,7 +80,7 @@ to count, so there is nothing to wait for beyond that.
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
 one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, its cache capped at 256 MB inside the node). Its own bounds on connections: at most 64
+`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise). Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
 are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
@@ -90,5 +101,5 @@ network and kept nowhere. Clearing cached data or all history stops the node, de
 it. What stays shared is the node's short-lived provider and peer caches and its in-flight lookups, across sites,
 for minutes, as a gateway's edge cache is.
 
-**Test seams.** `ORIVON_IPFS_NODE_LIVE=1` runs the real node
+**Test seams.** `ORIVON_IPFS_NODE_LIVE=1` runs the real node, including an add, a pin and a read-back after a restart
 ([`test/web3/e2e-ipfs-node-live.test.ts`](../../../test/web3/e2e-ipfs-node-live.test.ts), never in CI).

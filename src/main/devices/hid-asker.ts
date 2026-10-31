@@ -43,7 +43,7 @@ export function createHidAsker<Tab> (deps: HidAskerDeps<Tab>): HidAsker {
     const result = await deps.question(tab, {
       kind: 'consent',
       message: `Connect ${describeHidDevice(device)} to ${app}?`,
-      detail: `${serial}The app may use USB devices of this kind, but only the ones you allow. You can take this one back in Settings, under Apps.`,
+      detail: `${serial}The site may use USB devices of this kind, but only the ones you allow. You can take this one back in Settings, under Web3sites.`,
       origin,
       buttons: ['Allow', 'Not now'],
       cancelId: NOT_NOW,

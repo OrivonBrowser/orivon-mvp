@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { callsOf, ETH, NET, NODE, rig, SITE } from '../../integration-host/tests/channel-fakes.js'
+import type { Rig } from '../../integration-host/tests/channel-fakes.js'
+import { createIntegrationProvider } from '../integration-provider.js'
+import { createStandardRouter } from '../standard-router.js'
+import type { CodeProvider, ProviderContext, StandardRouter } from '../standard-router.js'
+
+beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }) })
+afterEach(() => { vi.useRealTimers() })
+
+const settle = async (ms = 0): Promise<void> => { await vi.advanceTimersByTimeAsync(ms) }
+const never = new AbortController().signal
+
+interface Setup {
+  readonly router: StandardRouter
+  readonly page: Rig
+  readonly strikes: Array<[string, string]>
+  readonly fallback: { calls: number }
+  partiesSeen: Array<unknown>
+}
+
+/** An integration's provider first in the order, a plain provider after it, and a fake document behind the first. */
+function setup (): Setup {
+  const page = rig()
+  const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
+  const strikes: Array<[string, string]> = []
+  const fallback = { calls: 0 }
+  const partiesSeen: unknown[] = []
+  let router: StandardRouter | undefined
+  const provider = createIntegrationProvider({
+    principal: NODE,
+    name: 'Fixture node',
+    where: 'a hidden page',
+    codes: [NET],
+    channelFor: async () => page.channel,
+    partiesOf: (context: ProviderContext) => { const parties = router?.partiesOf(context); partiesSeen.push(parties); return parties },
+    registry: view,
+    strike: (principal, reason) => { strikes.push([principal, reason]) }
+  })
+  const next: CodeProvider = { id: 'next', name: 'next', where: 'here', codes: [NET], call: async () => { fallback.calls += 1; return 99 } }
+  router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider, next], coreFor: () => [] }, now: () => Date.now() })
+  return { router, page, strikes, fallback, partiesSeen }
+}
+
+const call = (setupped: Setup, fn = 'getBlockHeight', args: unknown[] = []): Promise<unknown> =>
+  setupped.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: NET, fn, args }, never)
+
+async function answerNext (s: Setup, reply: Record<string, unknown>): Promise<void> {
+  await settle()
+  const sent = callsOf(s.page.sent)
+  s.page.channel.receive({ type: 'reply', id: sent.at(-1)?.id, ...reply })
+}
+
+describe('the provider of a page-hosted integration', () => {
+  it('lists the codes its declaration names and answers through the channel', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: true, value: 812 })
+    await expect(asked).resolves.toBe(812)
+    expect(s.fallback.calls).toBe(0)
+  })
+
+  it('hands the channel the context the call serves, found through the router, and the document nothing but depth and deadline', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: true, value: 1 })
+    await asked
+    expect(s.partiesSeen).toEqual([{ caller: SITE }])
+    expect(JSON.stringify(s.page.sent)).not.toContain(SITE)
+  })
+
+  it.each(['invalid', 'limit', 'timeout', 'denied', 'closed', 'notFound'] as const)('reaches the asker as unavailable when the integration reports %s, so the router walks on', async (reported) => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: false, code: reported })
+    await expect(asked).resolves.toBe(99)
+    expect(s.fallback.calls).toBe(1)
+  })
+
+  it('walks on when the host cannot be reached, and when the call has no party the router knows', async () => {
+    const s = setup()
+    s.page.channel.close()
+    await expect(call(s)).resolves.toBe(99)
+    expect(s.fallback.calls).toBe(1)
+  })
+
+  it('strikes an answer that breaks the shape, and walks on', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: true, value: 'not a height' })
+    await expect(asked).resolves.toBe(99)
+    expect(s.strikes).toEqual([[NODE, expect.stringContaining('shape')]])
+  })
+
+  it('collapses an error whatever it carries, so no reason of the integration reaches the router', async () => {
+    const page = rig()
+    const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
+    const seen: unknown[] = []
+    const provider = createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [NET],
+      channelFor: async () => { throw fail('denied', 'secret reason') },
+      partiesOf: () => ({ caller: SITE }), registry: view, strike: () => {}
+    })
+    try {
+      await provider.call(NET, 'getBlockHeight', [], { depth: 1, deadlineAt: Date.now() + 1000, signal: never })
+    } catch (error) {
+      seen.push(error)
+    }
+    expect(seen).toMatchObject([{ code: 'unavailable', message: expect.not.stringContaining('secret') }])
+    expect(page.channel.provided()).toEqual([NET])
+  })
+})
+
+describe('an Ethereum node that is a page', () => {
+  const ethModule = OFFICIAL_MODULES.find((module) => module.code === ETH) as StandardModule
+  const transaction = { to: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee' }
+
+  /** A node first in the order for ETH_NET_0_1, a provider that answers right after it, and a fake document behind the node. */
+  function ethSetup (): Setup {
+    const page = rig({ eth: true, declared: { provides: [ETH], uses: [NET] } })
+    page.channel.receive({ type: 'ready', provides: [ETH] })
+    const view = createStandardRegistry([ethModule]).asView()
+    const strikes: Array<[string, string]> = []
+    const fallback = { calls: 0 }
+    let router: StandardRouter | undefined
+    const provider = createIntegrationProvider({
+      principal: NODE, name: 'Fixture node', where: 'a hidden page', codes: [ETH],
+      channelFor: async () => page.channel,
+      partiesOf: (context: ProviderContext) => router?.partiesOf(context),
+      registry: view,
+      strike: (principal, reason) => { strikes.push([principal, reason]) }
+    })
+    const next: CodeProvider = { id: 'next', name: 'next', where: 'here', codes: [ETH], call: async () => { fallback.calls += 1; return { data: new Uint8Array([1]), revert: null, offchainLookup: null } } }
+    router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider, next], coreFor: () => [] }, now: () => Date.now() })
+    return { router, page, strikes, fallback, partiesSeen: [] }
+  }
+
+  const ask = async (s: Setup): Promise<unknown> =>
+    await s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'call', args: [transaction] }, never)
+
+  it('is walked past when its answer to call sets two of the fields, or none: the asker gets the next provider, and the node is struck', async () => {
+    for (const reply of [
+      { data: new Uint8Array([1]), revert: new Uint8Array([2]), offchainLookup: null },
+      { data: null, revert: null, offchainLookup: null }
+    ]) {
+      const s = ethSetup()
+      const asked = ask(s)
+      await answerNext(s, { ok: true, value: reply })
+      await expect(asked).resolves.toEqual({ data: new Uint8Array([1]), revert: null, offchainLookup: null })
+      expect(s.fallback.calls).toBe(1)
+      expect(s.strikes).toHaveLength(1)
+    }
+  })
+
+  it('answers when exactly one field is set, including an off-chain lookup the browser does not follow', async () => {
+    const s = ethSetup()
+    const asked = ask(s)
+    await answerNext(s, { ok: true, value: { data: null, revert: null, offchainLookup: new Uint8Array([9]) } })
+    await expect(asked).resolves.toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([9]) })
+    expect(s.fallback.calls).toBe(0)
+    expect(s.strikes).toEqual([])
+  })
+
+  it('ends the walk with timeout when a send fails, so no provider after the node is handed the transaction', async () => {
+    const s = ethSetup()
+    const asked = s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'sendRawTransaction', args: [new Uint8Array([2, 1])] }, never)
+    const seen = asked.catch((error: unknown) => error)
+    await answerNext(s, { ok: false, code: 'unavailable' })
+    await expect(seen).resolves.toMatchObject({ code: 'timeout' })
+    expect(s.fallback.calls).toBe(0)
+  })
+})
+
+describe('a code a site defines, with a function that writes', () => {
+  const MINE = 'MYCOIN_0_1@x.eth'
+  const mine = { ...moduleJson(), code: MINE } as StandardModule
+  const providerOver = (error: unknown) => createIntegrationProvider({
+    principal: NODE, name: 'n', where: 'w', codes: [MINE],
+    channelFor: async () => { throw error },
+    partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {}
+  })
+  const context = { depth: 1, deadlineAt: Date.now() + 1000, signal: never }
+
+  it('ends the router walk with timeout when the write fails, so no provider after this one is handed the bytes', async () => {
+    await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context)).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('still reaches the asker as unavailable when a read fails, so the router walks on', async () => {
+    await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
+    for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
+      await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    }
+  })
+})

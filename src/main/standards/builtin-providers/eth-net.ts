@@ -1,0 +1,230 @@
+// ETH_NET_0_1 answered by the light client Orivon ships, through the verifier host's requests to Ethereum: the reads of the
+// module and `sendRawTransaction`, which the host sends once to one execution server. Each function says which JSON-RPC method it
+// asks and how the reply becomes what the module declares.
+
+import { fail } from '../../../broker/errors.js'
+import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import type { CodeProvider } from '../standard-router.js'
+import { failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
+
+export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
+
+type Args = readonly unknown[]
+
+interface EthFunction {
+  readonly request: (args: Args) => { readonly method: string, readonly params: readonly unknown[], readonly ccipRead?: false }
+  readonly answer: (result: unknown) => unknown
+}
+
+const latest = (block: unknown): unknown => block ?? 'latest'
+const asIs = (result: unknown): unknown => text(result)
+const BLOCK_HASH = /^0x[0-9a-f]{64}$/i
+
+const functions: Readonly<Record<string, EthFunction>> = {
+  chainId: { request: () => ({ method: 'eth_chainId', params: [] }), answer: integer },
+  blockNumber: { request: () => ({ method: 'eth_blockNumber', params: [] }), answer: integer },
+  getBalance: { request: ([address, block]) => ({ method: 'eth_getBalance', params: [address, latest(block)] }), answer: asIs },
+  getTransactionCount: { request: ([address, block]) => ({ method: 'eth_getTransactionCount', params: [address, latest(block)] }), answer: integer },
+  getCode: { request: ([address, block]) => ({ method: 'eth_getCode', params: [address, latest(block)] }), answer: bytes },
+  getStorageAt: { request: ([address, slot, block]) => ({ method: 'eth_getStorageAt', params: [address, slot, latest(block)] }), answer: bytes },
+  call: {
+    request: ([transaction, block, options]) => ({
+      method: 'eth_call',
+      params: [transactionParam(transaction), latest(block)],
+      ...((options as { ccipRead?: boolean } | undefined)?.ccipRead === false && { ccipRead: false as const })
+    }),
+    answer: (result) => ({ data: bytes(result), revert: null, offchainLookup: null })
+  },
+  estimateGas: { request: ([transaction, block]) => ({ method: 'eth_estimateGas', params: [transactionParam(transaction), latest(block)] }), answer: integer },
+  gasPrice: { request: () => ({ method: 'eth_gasPrice', params: [] }), answer: asIs },
+  maxPriorityFeePerGas: { request: () => ({ method: 'eth_maxPriorityFeePerGas', params: [] }), answer: asIs },
+  feeHistory: {
+    request: ([count, newest, percentiles]) => ({ method: 'eth_feeHistory', params: [quantity(count as number), newest, ...(percentiles === undefined ? [] : [percentiles])] }),
+    answer: (result) => {
+      const history = record(result)
+      return {
+        oldestBlock: integer(history['oldestBlock']),
+        baseFeePerGas: array(history['baseFeePerGas'], text),
+        gasUsedRatio: array(history['gasUsedRatio'], (ratio) => typeof ratio === 'number' ? ratio : integer(ratio)),
+        reward: orNull(history['reward'], (rows) => array(rows, (row) => array(row, text)))
+      }
+    }
+  },
+  getBlock: {
+    request: ([block]) => typeof block === 'string' && BLOCK_HASH.test(block) ? { method: 'eth_getBlockByHash', params: [block, false] } : { method: 'eth_getBlockByNumber', params: [block, false] },
+    answer: (result) => orNull(result, (found) => {
+      const block = record(found)
+      return {
+        number: integer(block['number']),
+        hash: text(block['hash']),
+        parentHash: text(block['parentHash']),
+        timestamp: integer(block['timestamp']),
+        gasLimit: integer(block['gasLimit']),
+        gasUsed: integer(block['gasUsed']),
+        baseFeePerGas: orNull(block['baseFeePerGas'], text),
+        miner: text(block['miner']),
+        transactions: array(block['transactions'], transactionHash)
+      }
+    })
+  },
+  getTransaction: {
+    request: ([hash]) => ({ method: 'eth_getTransactionByHash', params: [hash] }),
+    answer: (result) => orNull(result, (found) => {
+      const tx = record(found)
+      return {
+        hash: text(tx['hash']),
+        blockHash: orNull(tx['blockHash'], text),
+        blockNumber: orNull(tx['blockNumber'], integer),
+        from: text(tx['from']),
+        to: orNull(tx['to'], text),
+        nonce: integer(tx['nonce']),
+        value: text(tx['value']),
+        gas: integer(tx['gas']),
+        gasPrice: orNull(tx['gasPrice'], text),
+        maxFeePerGas: orNull(tx['maxFeePerGas'], text),
+        maxPriorityFeePerGas: orNull(tx['maxPriorityFeePerGas'], text),
+        input: bytes(tx['input'] ?? '0x'),
+        type: integer(tx['type'] ?? '0x0')
+      }
+    })
+  },
+  getTransactionReceipt: {
+    request: ([hash]) => ({ method: 'eth_getTransactionReceipt', params: [hash] }),
+    answer: (result) => orNull(result, (found) => {
+      const receipt = record(found)
+      return {
+        transactionHash: text(receipt['transactionHash']),
+        blockHash: text(receipt['blockHash']),
+        blockNumber: integer(receipt['blockNumber']),
+        status: orNull(receipt['status'], integer),
+        gasUsed: integer(receipt['gasUsed']),
+        effectiveGasPrice: text(receipt['effectiveGasPrice'] ?? '0x0'),
+        contractAddress: orNull(receipt['contractAddress'], text),
+        logs: array(receipt['logs'], log)
+      }
+    })
+  },
+  getLogs: {
+    request: ([filter]) => ({ method: 'eth_getLogs', params: [Object.fromEntries(Object.entries(record(filter)).filter(([, field]) => field !== undefined))] }),
+    answer: (result) => array(result, log)
+  },
+  sendRawTransaction: { request: ([transaction]) => ({ method: 'eth_sendRawTransaction', params: [hexOf(transaction as Uint8Array)] }), answer: asIs },
+  getProof: {
+    request: ([address, keys, block]) => ({ method: 'eth_getProof', params: [address, keys, latest(block)] }),
+    answer: (result) => {
+      const proof = record(result)
+      return {
+        address: text(proof['address']),
+        balance: text(proof['balance']),
+        nonce: integer(proof['nonce']),
+        codeHash: text(proof['codeHash']),
+        storageHash: text(proof['storageHash']),
+        accountProof: array(proof['accountProof'], bytes),
+        storageProof: array(proof['storageProof'], (entry) => {
+          const slot = record(entry)
+          return { key: text(slot['key']), value: text(slot['value']), proof: array(slot['proof'], bytes) }
+        })
+      }
+    }
+  }
+}
+
+/** What a refusal of the host means to a page. The host names its reason in words, and the two it states by their wording are the ones a page may act on. */
+function refusedAs (fn: string, reason: string): 'invalid' | 'limit' | 'unavailable' {
+  // A light client with no case for the method may be succeeded by a provider that has a node; a log query over a wide range is the page's to narrow.
+  if (fn === 'feeHistory') return reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid'
+  return fn === 'getLogs' && reason.includes(LOG_RANGE_TOO_WIDE) ? 'limit' : 'invalid'
+}
+
+function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
+  // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
+  if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
+  return failedWith(reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable')
+}
+
+/** `call`'s three-way answer: a revert is an answer, and an offchain lookup the node was told not to follow is one too. */
+function callAnswer (reply: EthRpcReply): unknown {
+  if (!reply.ok) {
+    if (reply.failure === 'reverted') return { data: null, revert: bytes(reply.data ?? '0x'), offchainLookup: null }
+    return failedAs('call', reply)
+  }
+  return reply.offchainLookup === undefined ? functions['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
+}
+
+/**
+ * A send's reply. The router tries the next provider when this one is `unavailable`, which for a broadcast would send the
+ * transaction twice, so that code is for a reply that says nothing was sent. A send whose outcome is not known, and a host
+ * that stays silent, are a `timeout`: the page reads the transaction by its hash.
+ */
+async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
+  let reply: EthRpcReply
+  try {
+    reply = await ask()
+  } catch {
+    throw fail('timeout', 'the call took too long')
+  }
+  if (reply.ok) return functions['sendRawTransaction']?.answer(reply.result)
+  if (reply.failure === 'unavailable') return failedWith('unavailable')
+  if (reply.failure === 'refused' || reply.failure === 'rejected') return failedWith('invalid')
+  throw fail('timeout', 'the call took too long')
+}
+
+export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
+  return {
+    id: ETH_NET_PROVIDER_ID,
+    name: "Orivon's Ethereum light client",
+    where: 'this computer',
+    codes: ['ETH_NET_0_1'],
+    async call (_code, fn, args, context) {
+      const read = Object.hasOwn(functions, fn) ? functions[fn] : undefined
+      if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
+      // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
+      const { caller, onBehalfOf, sender } = servedForHost(env, context)
+      const origin = originOf(caller) ?? (onBehalfOf === undefined ? undefined : originOf(onBehalfOf)) ?? caller
+      const { method, params, ccipRead } = read.request(args)
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
+      if (fn === 'sendRawTransaction') return await sent(ask)
+      const reply = await ask()
+      if (fn === 'call') return callAnswer(reply)
+      return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
+    }
+  }
+}
+
+/** What a read of the light client answered, and whether the client checked this very answer. */
+export interface ProvenRead {
+  readonly value: unknown
+  /** `EthAnsweredBy.proven` of the reply: checked against the consensus the light client follows. Not every method can be, and a fixture never is. */
+  readonly proven: boolean
+  readonly block?: number
+}
+
+export interface ProvenReadOptions {
+  /** The internal principal the read is made as. */
+  readonly caller: string
+  /** The party the read serves, when a site caused it: its route is the one used, as the provider picks it. */
+  readonly onBehalfOf?: string
+  readonly signal: AbortSignal
+  readonly deadlineMs: number
+  /** A test network, answered only while the person has test networks on; mainnet when absent. */
+  readonly network?: EthNetwork
+}
+
+/**
+ * A read for an internal caller that keeps what the router's answer drops: whether the light client proved it.
+ * It sends the same request through the same host call as the provider, and is main-only: no module result carries the flag, so
+ * no other provider can claim it. A write is not offered here.
+ */
+export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
+  return async (fn, args, options) => {
+    const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
+    if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
+    const { method, params, ccipRead } = read.request(args)
+    const origin = originOf(options.caller) ?? (options.onBehalfOf === undefined ? undefined : originOf(options.onBehalfOf)) ?? options.caller
+    const reply = await verifier.verifierEthRpc(origin, method, params, options.deadlineMs, ccipRead, options.signal, options.network)
+    const value = fn === 'call' ? callAnswer(reply) : reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
+    return { value, proven: reply.ok && reply.answeredBy.proven, ...(reply.ok && reply.answeredBy.block !== undefined ? { block: reply.answeredBy.block } : {}) }
+  }
+}

@@ -23,14 +23,17 @@
 import type { PatternSet } from '../../broker/policy/update.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Manifest } from '../../contracts/index.js'
-import type { LoadContext, LoadInstalled, LoadResult, LoadUpdateAvailable, Loader } from '../../loader/index.js'
+import type { LoadContext, LoadInstalled, LoadNeedsCapabilityPrompt, LoadNeedsReconsent, LoadNeedsRollbackChoice, LoadResult, LoadUpdateAvailable, Loader } from '../../loader/index.js'
 import { requestInstallConsent } from './install-consent.js'
 import type { InstallConsentPrompt } from './install-consent.js'
 import { grantChangedCapabilities } from './grant-changed-capabilities.js'
+import { heldKinds } from './held-kinds.js'
+import { clearDeclinedCapabilities } from './request-grant.js'
 import type { DialogCaller } from './request-grant.js'
 
 export type ReconsentPrompt = (origin: string, manifest: Manifest, caller?: DialogCaller) => Promise<boolean>
-export type CapabilityPromptPrompt = (origin: string, manifest: Manifest, requestedPatterns: PatternSet, caller?: DialogCaller) => Promise<boolean>
+/** `held` names the kinds of `requestedPatterns` the person already allows in full, for the question to mark. */
+export type CapabilityPromptPrompt = (origin: string, manifest: Manifest, requestedPatterns: PatternSet, caller?: DialogCaller, held?: readonly CapabilityKind[]) => Promise<boolean>
 export type RollbackChoicePrompt = (origin: string, manifest: Manifest, versionFloor: string, caller?: DialogCaller) => Promise<boolean>
 
 export interface UpdateOutcomeDeps {
@@ -75,6 +78,12 @@ async function finishInstall (deps: UpdateOutcomeDeps, result: LoadInstalled, ca
   return result
 }
 
+/** A pending result nobody installs: its fetched bundle's staging area ends here, and the result is returned unchanged. */
+async function discarded<R extends LoadNeedsReconsent | LoadNeedsCapabilityPrompt | LoadNeedsRollbackChoice> (deps: UpdateOutcomeDeps, result: R): Promise<R> {
+  await deps.loader.discardFetched(result.canonicalOrigin, result.entries)
+  return result
+}
+
 /**
  * The one entry point ./app-install.ts calls with whatever `Loader.load()`
  * -- or, on an accepted rollback, `Loader.reconsider()` -- just returned.
@@ -101,7 +110,7 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
       return result
 
     case 'needs-reconsent': {
-      if (deps.reconsentPrompt === undefined) return result
+      if (deps.reconsentPrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
         accepted = caller === undefined
@@ -109,13 +118,13 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
           : await deps.reconsentPrompt(result.canonicalOrigin, result.manifest, caller)
       } catch (error) {
         console.error('[app-install] the reconsent prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
       // The tab that reported this update may be gone or elsewhere by now --
       // treated like a decline (nothing installed), with no record of one:
       // this outcome never writes a decline in the first place.
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       // NO SECOND FETCH: `result.tree`/`result.entries` are exactly the
       // bytes the person was just shown -- see Loader.installFetched's own
       // doc for why re-fetching here would be a correctness defect, not a
@@ -125,41 +134,33 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
     }
 
     case 'needs-capability-prompt': {
-      if (deps.capabilityPrompt === undefined) return result
+      if (deps.capabilityPrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
-        accepted = caller === undefined
-          ? await deps.capabilityPrompt(result.canonicalOrigin, result.manifest, result.requestedPatterns)
-          : await deps.capabilityPrompt(result.canonicalOrigin, result.manifest, result.requestedPatterns, caller)
+        accepted = await deps.capabilityPrompt(result.canonicalOrigin, result.manifest, result.requestedPatterns, caller, await heldKinds(deps.broker, result.canonicalOrigin, result.manifest, result.requestedPatterns))
       } catch (error) {
         console.error('[app-install] the capability prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       const installed = await deps.loader.installFetched(result.canonicalOrigin, result.manifest, result.tree, result.entries, result.declaration, result.content)
       if (installed.outcome !== 'installed') return installed
-      // A172(3): `requestedPatterns` is the manifest's WHOLE current
-      // declared set (patternSetFromCapabilities, src/loader/index.ts) --
-      // the same construction install-consent.ts's own all-or-nothing
-      // accept uses for its `capabilities` -- so this acceptance is the
-      // same kind of "yes to everything declared" as that one, and an
-      // earlier decline for this origin is stale the instant it lands
-      // (that file's header). Cleared BEFORE granting, same reason as
-      // there: grantChangedCapabilities swallows a per-capability failure,
-      // so acting after could leave a capability that failed to grant
-      // still covered by a now-stale decline.
-      await deps.broker.clearDeclinedConsent(installed.canonicalOrigin)
-      // Same idiom update.ts's widensAuthority uses for a PatternSet's own
-      // keys: every key in `requestedPatterns` was set by
-      // patternSetFromCapabilities itself (src/loader/index.ts), so this
-      // cast trusts nothing untrusted.
-      await grantChangedCapabilities(deps.broker, installed.canonicalOrigin, installed.manifest, Object.keys(result.requestedPatterns) as readonly CapabilityKind[])
+      // `requestedPatterns` is the declared set without a kind the person refused and holds nothing of
+      // (src/loader/update-route.ts), so this acceptance covers the kinds the question showed and no other: a refusal
+      // of one of them is stale the instant it lands, and a refusal of any other kind stands. Retired BEFORE
+      // granting, since grantChangedCapabilities swallows a per-capability failure and acting after could leave a
+      // capability that failed to grant still covered by a now-stale decline.
+      // Same idiom update.ts's widensAuthority uses for a PatternSet's own keys: every key in `requestedPatterns` was
+      // set by patternSetFromCapabilities itself (src/loader/index.ts), so this cast trusts nothing untrusted.
+      const asked = Object.keys(result.requestedPatterns) as readonly CapabilityKind[]
+      await clearDeclinedCapabilities(deps.broker, installed.canonicalOrigin, asked)
+      await grantChangedCapabilities(deps.broker, installed.canonicalOrigin, installed.manifest, asked)
       return await finishInstall(deps, installed, caller)
     }
 
     case 'needs-rollback-choice': {
-      if (deps.rollbackChoicePrompt === undefined) return result
+      if (deps.rollbackChoicePrompt === undefined) return await discarded(deps, result)
       let accepted: boolean
       try {
         accepted = caller === undefined
@@ -167,10 +168,10 @@ export async function driveLoadResult (deps: UpdateOutcomeDeps, result: LoadResu
           : await deps.rollbackChoicePrompt(result.canonicalOrigin, result.manifest, result.versionFloor, caller)
       } catch (error) {
         console.error('[app-install] the rollback choice prompt threw; treating this update as declined', result.canonicalOrigin, error)
-        return result
+        return await discarded(deps, result)
       }
-      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return result
-      if (!accepted) return result
+      if (caller !== undefined && !caller.stillOn(result.canonicalOrigin)) return await discarded(deps, result)
+      if (!accepted) return await discarded(deps, result)
       try {
         // A68/d-0017: acknowledges EXACTLY this version, never a per-origin
         // flag -- see GrantLedger.acknowledgeRollback's own doc for why a

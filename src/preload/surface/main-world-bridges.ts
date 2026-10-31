@@ -89,6 +89,12 @@ export interface MainWorldDirectoryBridge {
   close: () => Promise<void>
 }
 
+/** What `use.request` answers for one granted code: its name and the functions of the groups the person granted. Plain data from the main process, checked again by `installOrivon` before it builds a handle from it. */
+export interface MainWorldCodeSpec {
+  readonly code: string
+  readonly functions: readonly string[]
+}
+
 export interface OrivonLimits {
   readonly readWindowBytes: number
   readonly writeWindowBytes: number
@@ -147,7 +153,7 @@ export interface MainWorldServerBridge {
   readonly localPort: number
   readonly onConnection: (cb: (socket: MainWorldSocketBridge) => void) => void
   readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
-  /** One unit of accept demand -- called ONLY from ./main-world-socket.ts's own buildServer `pull()`; see that file's header and open-questions.md A185. */
+  /** One unit of accept demand -- called ONLY from ./main-world-streams.ts's own buildServer `pull()`; see that file's header and open-questions.md A185. */
   readonly reportAccepted: () => void
   readonly closed: Promise<void>
   readonly close: () => Promise<void>
@@ -243,10 +249,14 @@ export interface MainWorldBridge {
   webSetEmbedScript: (source: string) => Promise<void>
   /** `onAbandon` registers the page's cancel for the pending call (ADR-0071): the page's `AbortSignal` itself cannot cross this bridge. */
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
-  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-socket.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
+  /** net.connectSecure's own closure -- resolves to netConnect's bridge shape plus `tls`; `./main-world-streams.ts`'s own `buildSocket` is shared by both (Rule 3). The options pass through untouched: the broker validates them. */
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  /** `orivon.use`: the answer of `use.request`, one entry per code asked. `installOrivon` builds the handles; nothing in the answer is trusted until it has checked the names. */
+  useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
+  /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */
+  useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 }

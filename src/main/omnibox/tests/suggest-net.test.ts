@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 
 const { netFetch } = vi.hoisted(() => ({ netFetch: vi.fn(async () => new Response('net')) }))
+const { lookup } = vi.hoisted(() => ({ lookup: vi.fn(async () => ['93.184.216.34']) }))
 vi.mock('electron', () => ({ net: { fetch: netFetch } }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: lookup }))
 
-const { suggestFetchFor } = await import('../suggest-net.js')
+const { mayReachSuggestAddress, suggestFetchFor } = await import('../suggest-net.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')
 
 const URL_ASKED = 'https://suggest.example/complete?q=a'
@@ -17,9 +19,12 @@ function routes (everywhere: boolean, withProfile = true): void {
 }
 afterEach(() => { setOwnRequests(undefined); vi.clearAllMocks() })
 
+/** The request the suggestions use. */
+const asked = (): Parameters<ReturnType<typeof suggestFetchFor>>[1] => ({ credentials: 'omit', redirect: 'error', referrer: '', signal: new AbortController().signal, headers: {} })
+
 /** Asks as the omnibox does, with the request the suggestions use, and reads what came back. */
 async function ask (choice: TabTunnelChoice | undefined): Promise<string> {
-  const response = await suggestFetchFor(choice)(URL_ASKED, { credentials: 'omit', redirect: 'error', referrer: '', signal: new AbortController().signal, headers: {} })
+  const response = await suggestFetchFor(choice)(URL_ASKED, asked())
   return await new Response(response.body).text()
 }
 
@@ -49,5 +54,46 @@ describe('how the address bar asks for suggestions', () => {
     routes(false, false)
     await expect(ask('nym')).rejects.toThrow(/tunnel/)
     expect(netFetch).not.toHaveBeenCalled()
+  })
+
+  it('only to an address that is public, for a tab with a tunnel choice as for any other', async () => {
+    routes(false)
+    for (const choice of [undefined, 'direct', 'nym', 'socks5'] as const) {
+      for (const address of ['https://192.168.1.1/complete?q=a', 'https://127.0.0.1:8443/complete?q=a', 'https://localhost/complete?q=a']) {
+        await expect(suggestFetchFor(choice)(address, asked())).rejects.toThrow(/not public/)
+      }
+    }
+    expect(netFetch).not.toHaveBeenCalled()
+    expect(profileFetch).not.toHaveBeenCalled()
+  })
+
+  it('looks a name up here to judge it, except where a tunnel resolves it at its far end', async () => {
+    routes(false)
+    lookup.mockResolvedValueOnce(['10.0.0.8'])
+    await expect(suggestFetchFor(undefined)(URL_ASKED, asked())).rejects.toThrow(/not public/)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    lookup.mockClear()
+    expect(await ask('nym')).toBe('profile nym')
+    expect(lookup).not.toHaveBeenCalled()
+  })
+})
+
+const resolveTo = (...addresses: string[]) => async (): Promise<string[]> => addresses
+
+describe('the addresses the main process may send typed text to', () => {
+  it('are the ones Orivon ships, without a lookup', async () => {
+    const never = async (): Promise<string[]> => { throw new Error('no lookup') }
+    expect(await mayReachSuggestAddress('https://duckduckgo.com/ac/?q=x&type=list', never, false, null)).toBe(true)
+  })
+
+  it('include a site\'s public address and refuse one that is on this computer or its network', async () => {
+    expect(await mayReachSuggestAddress('https://search.example/s?q=x', resolveTo('93.184.216.34'), false, null)).toBe(true)
+    expect(await mayReachSuggestAddress('https://search.example/s?q=x', resolveTo('192.168.1.1'), false, null)).toBe(false)
+    expect(await mayReachSuggestAddress('https://192.168.1.1/s?q=x', resolveTo('93.184.216.34'), false, null)).toBe(false)
+    expect(await mayReachSuggestAddress('https://localhost:8443/?q=x', resolveTo('93.184.216.34'), false, null)).toBe(false)
+  })
+
+  it('include the test build\'s own seam', async () => {
+    expect(await mayReachSuggestAddress('http://127.0.0.1:9/s?q=x', resolveTo(), false, 'http://127.0.0.1:9/s?q=%s')).toBe(true)
   })
 })

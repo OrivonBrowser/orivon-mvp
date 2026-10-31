@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { requestPartition, withPartition, withRoute } from '../partition.js'
+import { originOf, requestPartition, withHeader, withLoadChoice, withNavigation, withPartition, withRoute } from '../partition.js'
 
 describe('requestPartition', () => {
   it('gives a top-level navigation the partition of the page it opens', () => {
@@ -38,5 +38,61 @@ describe('withRoute', () => {
 
   it('strips the mark from every other request, so a page cannot name a route for itself', () => {
     expect(withRoute({ Accept: '*/*', 'x-orivon-route': 'nym' }, 'x-orivon-route', undefined)).toEqual({ Accept: '*/*' })
+  })
+})
+
+describe('withHeader', () => {
+  it('sets the header, in the lower case the verifier reads, whatever case the page used', () => {
+    expect(withHeader({ 'X-Orivon-Load-From': 'http', accept: '*/*' }, 'x-orivon-load-from', 'ipfs-node')).toEqual({ accept: '*/*', 'x-orivon-load-from': 'ipfs-node' })
+  })
+
+  it('removes the header when there is no value', () => {
+    expect(withHeader({ 'X-ORIVON-LOAD-FROM': 'http', accept: '*/*' }, 'x-orivon-load-from', undefined)).toEqual({ accept: '*/*' })
+  })
+})
+
+describe('withLoadChoice', () => {
+  it("stamps the person's choice for the site, replacing whatever the page sent", () => {
+    const forged = { Accept: '*/*', 'X-Orivon-Load-From': 'http', 'x-orivon-cross-check': '0' }
+    expect(withLoadChoice(forged, { from: 'swarm-node', crossCheck: true })).toEqual({ Accept: '*/*', 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
+  })
+
+  it('strips both headers from a request of a site with no choice, so a page cannot choose for itself', () => {
+    const forged = { Accept: '*/*', 'X-Orivon-Load-From': 'http', 'X-Orivon-Cross-Check': '1' }
+    expect(withLoadChoice(forged, { crossCheck: false })).toEqual({ Accept: '*/*' })
+  })
+
+  it('stamps the cross-check alone when only that was chosen', () => {
+    expect(withLoadChoice({}, { crossCheck: true })).toEqual({ 'x-orivon-cross-check': '1' })
+  })
+
+  it('stamps the hold from the store, and strips one a page set when the store has none', () => {
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdUnchecked: ['http'] })).toEqual({ Accept: '*/*', 'x-orivon-hold-unchecked': 'http' })
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Hold-Unchecked': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({ 'x-orivon-hold-unchecked': 'http' }, { from: 'https', crossCheck: true, holdUnchecked: ['https', 'http'] })).toEqual({ 'x-orivon-load-from': 'https', 'x-orivon-cross-check': '1', 'x-orivon-hold-unchecked': 'https,http' })
+  })
+})
+
+describe('withLoadChoice, for a site that keeps data', () => {
+  it('stamps the mark, and strips one a page set when the store has none', () => {
+    expect(withLoadChoice({ Accept: '*/*' }, { crossCheck: false, holdsSiteData: true })).toEqual({ Accept: '*/*', 'x-orivon-site-data': '1' })
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Site-Data': '1' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({}, { crossCheck: false, holdUnchecked: ['http'], holdsSiteData: true })).toEqual({ 'x-orivon-hold-unchecked': 'http', 'x-orivon-site-data': '1' })
+  })
+})
+
+describe('originOf', () => {
+  it('is the origin of the URL a request is for, or undefined for one that has none', () => {
+    expect(originOf('https://framed.eth/a/b?c=1')).toBe('https://framed.eth')
+    expect(originOf('not a url')).toBeUndefined()
+    expect(originOf('data:text/html,x')).toBeUndefined()
+  })
+})
+
+describe('withNavigation', () => {
+  it('reads the mark as a page load only when it carries the shell\'s secret, and strips any other value', () => {
+    expect(withNavigation({ Accept: '*/*', 'x-orivon-navigation': 'run-secret' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*', 'x-orivon-navigation': '1' })
+    expect(withNavigation({ Accept: '*/*', 'X-Orivon-Navigation': '1' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
+    expect(withNavigation({ Accept: '*/*' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
   })
 })

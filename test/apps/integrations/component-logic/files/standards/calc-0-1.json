@@ -1,0 +1,104 @@
+{
+  "format": "orivon-standard/1",
+  "code": "CALC_0_1@component-logic.eth",
+  "kind": "crypto",
+  "title": "Calculator",
+  "waitWords": "Working it out",
+  "description": "Arithmetic on integers, text and bytes, done on this computer and sent nowhere.",
+  "groups": {
+    "compute": {
+      "words": "Work out sums and texts on this computer",
+      "risk": 1,
+      "section": "read",
+      "learns": "the numbers, text and bytes you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "add": {
+      "group": "compute",
+      "args": [
+        { "name": "left", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } },
+        { "name": "right", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } }
+      ],
+      "result": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "multiply": {
+      "group": "compute",
+      "args": [
+        { "name": "left", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } },
+        { "name": "right", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } }
+      ],
+      "result": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "divide": {
+      "group": "compute",
+      "args": [
+        { "name": "dividend", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } },
+        { "name": "divisor", "type": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } }
+      ],
+      "result": { "kind": "number" },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "sum": {
+      "group": "compute",
+      "args": [
+        { "name": "values", "type": { "kind": "array", "maxItems": 1000, "items": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 } } }
+      ],
+      "result": { "kind": "integer", "min": -9007199254740991, "max": 9007199254740991 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "describe": {
+      "group": "compute",
+      "args": [
+        { "name": "text", "type": { "kind": "string", "maxLength": 1000 } }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": { "kind": "string", "maxLength": 1000 },
+          "length": { "kind": "integer", "min": 0, "max": 1000 }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "reverse": {
+      "group": "compute",
+      "args": [
+        { "name": "data", "type": { "kind": "bytes", "maxBytes": 4096 } }
+      ],
+      "result": { "kind": "bytes", "maxBytes": 4096 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "relay": {
+      "group": "compute",
+      "args": [
+        { "name": "target", "type": { "kind": "string", "maxLength": 128 } },
+        { "name": "member", "type": { "kind": "string", "maxLength": 64 } },
+        { "name": "text", "type": { "kind": "string", "maxLength": 256 } }
+      ],
+      "result": { "kind": "string", "maxLength": 256 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "spin": {
+      "group": "compute",
+      "args": [],
+      "result": { "kind": "boolean" },
+      "deadlineMs": 1500,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "add and multiply answer the integer result and fail limit when it does not fit; divide fails invalid for a zero divisor; sum adds the integers of an array; describe answers the text and its length in characters; reverse answers the bytes backwards; relay asks another code for the member named and answers its text; spin never answers.",
+    "vectors": []
+  }
+}

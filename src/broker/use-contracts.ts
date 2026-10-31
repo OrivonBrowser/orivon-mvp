@@ -1,0 +1,190 @@
+// The shapes `orivon.use` is built from, shared by the broker (which decides what a page may call), the
+// transport (which carries a page's request and call) and main (which asks the person and routes a call).
+// Nothing here performs I/O.
+
+import type { CallContext } from '../standards/call-context.js'
+import type { Section } from '../standards/floors.js'
+import type { CodeGrant, GivenUnder } from './grants/code-grant-storage.js'
+import type { Principal } from './policy/principal.js'
+
+export type { StandardRegistryView } from '../standards/registry.js'
+
+/** One group of one code as the person is asked about it. */
+export interface PlanGroup {
+  readonly id: string
+  /** The plain-words line the prompt shows. */
+  readonly words: string
+  /** The module's risk raised to its section's floor. */
+  readonly risk: number
+  readonly section: Section
+  readonly alreadyGranted: boolean
+  /** The person switched this group off in a question this visit, so it is not asked again until the visit ends. Absent when not. */
+  readonly declined?: boolean
+}
+
+export interface PlanCode {
+  /** The code as the page asked for it. */
+  readonly code: string
+  /**
+   * True when a module defines the code and has a group a page may use. An unknown code, a browser-only
+   * code and a code none of whose groups survive the page's narrowing are all `false` with no groups, so
+   * the prompt for them is the same generic row.
+   */
+  readonly known: boolean
+  readonly groups: readonly PlanGroup[]
+  /** The person answered Not now, for this code or for the visit, and the site's last document has not closed since. */
+  readonly declined: boolean
+}
+
+/** What to ask the person for one `orivon.use` call. Built without consulting any provider. */
+export interface CodeGrantPlan {
+  readonly origin: string
+  /** One entry per distinct code, in the order first asked. */
+  readonly codes: readonly PlanCode[]
+  /** True when some code that was not declined has nothing granted yet, so the person must be asked. */
+  readonly unasked: boolean
+}
+
+export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
+
+/** What the person answered: how long, and which groups of which asked code they left on. */
+export interface CodeGrantAnswer {
+  readonly decision: CodeGrantDecision
+  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+  /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
+  readonly givenUnder?: GivenUnder
+}
+
+/**
+ * The page that asked, as the transport builds it from the sending WebContents and never from a payload: what main needs to
+ * draw the question in that page's tab and to know the page is still there. The same fields as the caller of
+ * `app.requestGrant`, declared here because that one lives in a file that imports this one.
+ */
+export interface CodeGrantCaller {
+  /** The window holding the asking tab now, or undefined when it cannot be resolved. */
+  readonly window: () => unknown
+  /** True while the tab's top frame is still on `origin` and the tab has not been closed. */
+  readonly stillOn: (origin: string) => boolean
+  /** An opaque identity for the tab, compared only by `===`. */
+  readonly id?: unknown
+  /** The asking tab's `WebContents`, opaque here: the question is drawn in its panel. */
+  readonly contents?: () => unknown
+}
+
+/**
+ * Main's prompt. Resolves the answer; rejects when the person never answers. `caller` is the page that asked: the question is
+ * drawn in its tab, and the dispatcher records an answer only if `caller.stillOn(origin)` holds when it arrives. For a page nobody sees (an app's forked child) the asker draws the question in the site's own tab and ends it with that tab's page (`src/main/consent/hidden-page-caller.ts`); the dispatcher's check then covers only the hidden page. `abandoned`
+ * aborts at the request's own budget, and the asker must settle then, because the frame's question place is held until it does;
+ * it settles when the page leaves too, as that page no longer wants an answer. When a queued question's turn comes, re-run
+ * `broker.use.plan` and show nothing when it is no longer `unasked` (an Allow or a Not now answered it meanwhile); the
+ * dispatcher then answers each code from what is granted.
+ */
+export type CodeGrantAsker = (origin: string, plan: CodeGrantPlan, caller: CodeGrantCaller, abandoned: AbortSignal) => Promise<CodeGrantAnswer>
+
+/** Where grants came from, recorded with each row. */
+export interface GrantContext {
+  readonly askedAtInstall?: boolean
+  readonly givenUnder?: GivenUnder
+  /** The answer is the person's to an `orivon.use` question: a group it offered that the answer leaves off is declined for the visit. */
+  readonly declineLeftOff?: boolean
+}
+
+/** One call to a code's function, with everything the browser (never the page) decided about it. */
+export interface UseCall extends CallContext {
+  readonly code: string
+  readonly fn: string
+  readonly args: readonly unknown[]
+}
+
+/** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
+export interface UseRouter {
+  hasProvider (code: string, caller: Principal): boolean
+  call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
+}
+
+/** What `use.request` and `use.call` need from main: its standards service, of which the transport reads only the router a page reaches. */
+export interface UseCtx {
+  readonly askCodeGrant?: CodeGrantAsker | undefined
+  readonly standards?: { readonly useRouter: UseRouter } | undefined
+}
+
+/** What the transport builds a page's handle from: the code and the names of the functions its granted groups hold. */
+export interface CodeHandleSpec {
+  readonly code: string
+  readonly functions: readonly string[]
+}
+
+/** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */
+export interface UseAuthorization {
+  readonly caller: Principal
+  readonly code: string
+  readonly fn: string
+  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`. */
+  readonly deadlineAt: number
+  /** False once the group was revoked, so a result that arrives late can still be refused. */
+  stillGranted (): boolean
+  /** Aborts when the group stops being granted (a revoke, the end of an Only this time row, forgetting the site), so work already started is withdrawn rather than finished for a site that no longer holds the grant. */
+  readonly signal: AbortSignal
+  release (): void
+}
+
+export interface BrokerUseMethods {
+  plan (origin: string, codes: readonly string[], groups?: readonly string[]): CodeGrantPlan
+  /** Records the answer for the groups that were in `plan` and are still groups a page may use. Not now ends all asking for the visit. */
+  grant (origin: string, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
+  /**
+   * `grant` for the principal of an integration (`integration:<origin>#<id>`), which `grant` refuses because it takes a site.
+   * Main's alone, for the answer the person gave at install; throws `internal` for any other principal. No transport calls it.
+   */
+  grantPrincipal (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
+  /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
+  forgetPrincipal (principal: Principal): void
+  /**
+   * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
+   * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.
+   */
+  endIntegrationVisit (principal: Principal): void
+  /**
+   * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
+   * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
+   * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
+   * refused one or could not list the stored ones, and a second call finishes the rest.
+   */
+  forgetCodeEverywhere (code: string): void
+  /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
+  holders (code: string): readonly string[]
+  /** One group, or every group of the code when `group` is absent; whether anything was removed. */
+  revoke (origin: string, code: string, group?: string): boolean
+  granted (origin: string): readonly CodeGrant[]
+  /**
+   * Whether the site holds any code grant now, this-time or remembered. Synchronous and free of side effects, for the check made on
+   * every document the site loads: it keeps no state for a site that holds nothing, and finds a grant stored on disk at the first load.
+   */
+  hasGrantsSync (origin: string): boolean
+  declineFor (origin: string, code: string): void
+  /**
+   * The handle to build for a code, or null when no group of it is granted or nothing provides it. `provided`
+   * is the router's answer, passed in so the broker never holds a router. `groups` narrows to what the page asked.
+   */
+  handleFor (origin: string, code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
+  /**
+   * `handleFor` for the principal of an integration (`integration:<origin>#<id>`), which `handleFor` refuses because it takes a site.
+   * Main's alone, for the host channel; throws `internal` for any other principal. No transport calls it.
+   */
+  handleForPrincipal (principal: Principal, code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
+  /**
+   * Lets a call through or throws: `denied` when its group is not granted, for any reason, `unavailable` when
+   * the browser holds no standards, `invalid` when the arguments break the declared shape, `limit` at
+   * `USE_LIMITS.inFlightPerCode` calls in flight on that code for that caller.
+   */
+  authorize (origin: string, code: string, fn: string, args: readonly unknown[]): UseAuthorization
+  /**
+   * `authorize` for the principal of an integration, with the same refusals. Main's alone, for the host channel; throws `internal`
+   * for any other principal. A call that serves a request holds its in-flight slot per (principal, `chainRoot`, code), so one
+   * site's flood through an integration cannot take the slots another site's calls through it need; `chainRoot` is whom the chain
+   * serves, and absent for a call on the integration's own behalf. No transport calls it.
+   */
+  authorizePrincipal (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
+  /** Whether a result has the shape the module declared. */
+  checkResult (code: string, fn: string, value: unknown): boolean
+}

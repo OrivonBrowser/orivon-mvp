@@ -4,15 +4,15 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
+import type { BrokerUseMethods } from './use-contracts.js'
+import type { GrantsChangeScope } from './grants/grant-events.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
 import type { PortRange } from './policy/bind.js'
-import type { Resolver } from './policy/connect.js'
-import type { RouteBrokerOptions } from './route/provider.js'
-import type { BrokerFs, BrokerFsMethods, PickPath } from './fs-contracts.js'
-import type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
+import type { BrokerFsMethods } from './fs-contracts.js'
+import type { BrokerWebMethods } from './web-context-contracts.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
-import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
+import type { BrokerSecretsMethods } from './secrets-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
 import type {
@@ -37,6 +37,7 @@ import type {
 export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, OpenedFile, PickPath, PickPathResult, RawFileStat } from './fs-contracts.js'
 export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 export type { BrokerEmbedMethods } from './embed-contracts.js'
+export type { CreateBrokerOptions } from './broker-options.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
 
@@ -177,39 +178,6 @@ export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: 
  * implementation that cannot tell answers true (./transport/proxy-probe.ts).
  */
 export type ProxyProbe = (url: string) => Promise<boolean>
-
-export interface CreateBrokerOptions extends RouteBrokerOptions {
-  readonly dial: Dial
-  readonly dialSecure: DialSecure
-  readonly bind: Bind
-  readonly listen: Listen
-  readonly resolve: Resolver
-  readonly proxyConfigured: ProxyProbe
-  /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
-  readonly ownLoopbackPort?: (port: number) => boolean
-  /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
-  /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
-  readonly now: () => number
-  readonly fs: BrokerFs
-  readonly keychain: Keychain
-  /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
-  readonly pickPath: PickPath
-  /**
-   * Where `GrantLedger`'s version floor survives a restart (A57,
-   * `docs/open-questions.md`). Optional so every existing caller of this
-   * function -- every test in this codebase constructs `createBroker`
-   * with no persistence in mind -- keeps working unchanged: omitting it is
-   * exactly today's in-memory-only behaviour, not a degraded mode.
-   */
-  readonly ledgerStorage?: LedgerStorage
-  readonly webContextHost?: WebContextHost
-  /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
-  readonly additionalProtectedRoots?: () => readonly string[]
-  readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
-  /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
-  readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
-}
 
 /**
  * The broker's own surface, distinct from `Orivon` (src/contracts/
@@ -366,6 +334,8 @@ export interface Broker {
   readonly secrets: BrokerSecretsMethods
   /** ADR-0058, `orivon.trust`'s broker half: only the grant check. The lookup runs in `src/main/`, which the broker never imports. */
   readonly trust: { requireScoreGrant(origin: string): void }
+  /** `orivon.use`: the plan, the grants and the call checks of standard codes (./use-contracts.ts). */
+  readonly use: BrokerUseMethods
   /**
    * Registers -- or replaces -- an origin's manifest. Called once per app
    * session, before any capability call for that origin. Existing grants are
@@ -428,8 +398,8 @@ export interface Broker {
   declinedCapabilitiesFor(origin: string): Promise<readonly CapabilityKind[] | undefined>
   /**
    * Remembers that `origin`'s install-consent dialog was just declined for
-   * exactly `capabilities` -- `requestInstallConsent`'s own decline branch
-   * is the only caller. Never rejects on a failed persist: this value can
+   * exactly `capabilities`. The writers are the install question's decline
+   * branch, the site-info switches and a pressed Deny on `app.requestGrant`. Never rejects on a failed persist: this value can
    * never become or imply a grant, so the worst a lost write costs is one
    * avoidable re-prompt next restart, never a security regression.
    */
@@ -488,13 +458,41 @@ export interface Broker {
    * Fires after `grant`/`revoke`/`revokePersisted`/`revokeUserSelectedPath`
    * change what `origin` holds -- the one place a live view of grants (the
    * Settings Apps list) listens, rather than each caller of those four
-   * pushing its own event. Returns the unsubscribe.
+   * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
+   * that holds the grant or offers the integration that does. Returns the unsubscribe.
    */
-  onGrantsChanged(listener: (origin: string) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.
-   * Idempotent; an origin with no handles is the common case.
+   * Idempotent; an origin with no handles is the common case. It touches no
+   * grant: a route change of an app calls it too, and the page stays open.
    */
   dropOrigin(origin: string): Promise<void>
+  /**
+   * Ends every socket and call in flight of the integrations that `match` accepts (all that ever connected when omitted),
+   * `revoked`, and files their next connect under a new grant. For a change under a live socket: the route of the site that
+   * offers the integration or of the whole browser moved, or the integration was removed or lost its network grant.
+   * Resolves once they are told, as `revoke` does.
+   */
+  revokeIntegrations(match?: (principal: string) => boolean): Promise<void>
+  /**
+   * The origin's last document closed: what its site was given for this visit only (a code grant answered
+   * Only this time, a Not now) ends. A remembered grant stays, and so does everything of an integration the
+   * site offers.
+   */
+  endVisit(origin: string): Promise<void>
+  /**
+   * Takes away every standard-code grant the site itself holds, remembered ones and the stored file included,
+   * and never an integration's. Rejects `internal`, with nothing forgotten, when the stored file cannot be
+   * removed. `forgetOrigin` does this as part of taking an app away; call it alone for an origin that is not
+   * an app, such as a local file.
+   */
+  forgetCodeGrants(origin: string): Promise<void>
+  /**
+   * Takes away the standard-code grants of every site, remembered ones and the stored files included, and never an
+   * integration's: Clear browsing data's site settings call this. Every site is tried; rejects `internal` after the last
+   * when a stored file could not be removed, and the sites whose file was refused keep their grants.
+   */
+  forgetAllSiteCodeGrants(): Promise<void>
 }

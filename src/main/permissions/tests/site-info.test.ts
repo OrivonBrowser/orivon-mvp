@@ -31,7 +31,7 @@ describe('buildSiteInfo -- capability rows', () => {
     const info = buildSiteInfo(APP, manifest, [], [], true)
 
     expect(info.capabilityRows).toEqual([
-      { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }
+      { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this site on this device', patterns: [] }
     ])
   })
 

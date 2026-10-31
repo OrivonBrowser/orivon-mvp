@@ -44,7 +44,7 @@ import type { CreateBrokerOptions } from '../broker-contracts.js'
  * private-session directory, not only the current userData").
  *
  * `deps.fs.dataRoot()` covers THIS session's own data root; real wiring
- * (`../transport/ipc.ts`) supplies the default profile's own directory
+ * (`../transport/ipc-subsystem.ts`) supplies the default profile's own directory
  * through `deps.additionalProtectedRoots` and the private-session naming
  * rule through `deps.privateSessionGuard`. `homedir()` and the fixed system
  * list are plain `node:os`/`node:path` facts, not Electron, so this

@@ -18,7 +18,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- A native wallet is on the way.
+- Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), and the person chooses the providers in `orivon://integrations`. Next are wallets and payments built on the same codes. A native wallet is on the way.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
@@ -36,8 +36,8 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - Windows and macOS code signing with bought certificates.
 - Web3 search.
 - Proxy chains: one tunnel behind another. One tunnel for an installed app, for any website and for the whole browser is built, Nym or your own SOCKS5 address.
-- Arweave, and content-addressed stores other than IPFS and Swarm.
-- DDOC anchored in DNS.
+- Loading from Arweave, torrents and other content-addressed stores than IPFS and Swarm. A name already carries an Arweave or magnet record, and Orivon skips it until a source can load it.
+- DDOC anchored in DNS. A `DDOC=` record on a domain is read as the domain's anchor, and an `ipns://` page is not yet checked against it.
 - A reading list, address autofill, and a device chooser for WebUSB.
 - Identity export and backup.
 - Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md))

@@ -7,7 +7,11 @@ thread, sharing `runtime-fork.ts`'s `setupChildProcess` for the Node process a c
 page-side server and Worker-side client that carry the Worker's `orivon.*` calls to the page
 (`orivon-server.ts`, `orivon-client.ts`), the shared-memory channel for its synchronous calls
 (`sync-channel.ts`), `node-port.ts` (a web `MessagePort` in Node's shape: `worker_threads`'
-`parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker.
+`parentPort`, `MessageChannel` and `MessagePort`), and `launch.ts`, which starts a Worker. A logic component has its own pair: `integration-component.ts`
+runs inside the Worker (its dependencies are `integration-component-runtime.ts`, and its files
+`integration-opfs.ts`, over the origin's private file system; `integration-libraries.ts` links the libraries its glue imports), `integration-component-host.ts`
+runs in the host document that owns the Worker (and `integration-component-net.ts` answers its sockets, which `socket-binding.ts` asks for), `integration-component-protocol.ts` is what they say
+to each other, and `integration-value.ts` turns the component's node tables into values and back.
 [`../child-process/`](../child-process/) is the one user today: `child.ts`'s `ChildProcess` and
 `spawn.ts`'s launch routing back `fork` and `thread.ts`'s `Worker` alike. A Worker reaches exactly
 what its page could, since it is the app's own code
@@ -108,6 +112,20 @@ takes an optional `runSpawnSync` to answer it, given only where a Worker's `oriv
 ([`../child-process/`](../child-process/)'s `spawn.ts`'s `launch()`) -- the grandchild it starts
 runs on THIS thread, asynchronously, same as any other child; only the Worker that asked blocks.
 
+**`orivon.use` is a call at the top of a Worker's `orivon`, and its handles cross as code handles.**
+`orivon-client.ts`'s `TOP_LEVEL_CALLABLE` names the members of `orivon` that are functions themselves, not
+namespaces of calls; `use` is the only one today, and the Worker's synchronous twin has none. The page's
+`orivon.use` answers handles that are frozen, have no prototype and hold only `code` and functions
+([`../../preload/surface/`](../../preload/surface/)), which structured clone cannot copy, so the server
+(`orivon-server.ts`'s `isCodeHandle`) describes one as a `HandleDescriptor` with `code: true`, its function names and its
+`code` as data, and the client freezes the list it answers and rebuilds each handle frozen, with no prototype, `code` and one function per name, each calling the
+page by the descriptor's number. A code handle has no `close` and no `closed`: it holds nothing open, so it never keeps
+a forked child alive and nothing closes it before the port is disposed (`dispose()` skips it even when one of its functions
+is called `close`). A handle's functions only ask the page for that code's function, so the server gives one number to every
+handle with the same code and function names, and a Worker that asks again and again adds nothing to its table. A
+synchronous reply refuses a code handle by name (`not-applicable`), as it refuses a stream. A Worker that serves its own
+`orivon` to a child relays the call and the handle up the same way.
+
 **A Worker that starts a child serves its own `orivon` to it, and the call travels up to the page.**
 `serveOrivon` finds a method only among an object's own properties, so a name inherited from
 `Object.prototype` is never callable; the Worker's `orivon` is a Proxy, so `orivon-client.ts` gives
@@ -168,3 +186,39 @@ dispatches `'close'` to a listener added either way, but under plain Node -- whi
 file's own unit tests (`tests/host.test.ts`) run a `MessagePort` pair under -- only
 `addEventListener` ever fires it; `.onclose = ...` is silently never called. `addEventListener`
 is what both agree on, so that is the only form used here.
+
+**The Worker of a component holds one instance, and one call is in flight in it.** A call that
+suspends in `uses.call` (or a poll) leaves linear memory and the compiler's shadow-stack pointer
+where it stopped; a second entry would run on top of that and corrupt it or trap. So the host
+document queues calls (`integration-component-host.ts`) and posts the next only when the last has
+answered, and the Worker answers `limit` to a second one that arrives anyway, which only a host that
+is not this one could send. A call that passes its deadline cannot be asked to stop, because a loop
+in WebAssembly never yields: the document terminates the Worker, rejects that call `timeout`, and
+starts a fresh Worker for the next. A queued call whose deadline passes is dropped without being
+sent. A stopped Worker costs a restart: its instance, memory and anything it held but did not write
+to its files are gone, and the first call after it pays the start again.
+
+**The background instance is a second Worker, not a second call.** A component that exports
+`background.run` is started there once the person's Background execution switch is on. It shares
+the files of the host's session and nothing else: it serves no call, and the calls it makes
+through `uses` are made on the integration's own behalf, never for a call another instance serves.
+
+**A component's sockets are requests to the host document, and the document decides.** `socket-binding.ts` is `orivon.net` for
+`wasi:sockets` inside the Worker, and each call becomes a `component-net` message that `integration-component-net.ts` answers in
+the host document over the browser's sockets for the integration. The Worker is given a binding only when it was started
+`egress`, a flag the document sets from what the browser says at that start (`integration-component-host.ts`'s `egress`), so a
+Worker started after a take-back is socketless and its glue naming sockets is refused. A Worker for a run before any grant exists
+(an install testing a network node) is started `offline` instead: its glue may name sockets so the component can be started and
+tried, and the document, holding no network for it, answers every request `denied`. A read is one request for at most 64 KiB
+and a write one request of at most 64 KiB: bytes travel as messages between the Worker and its document, never on the host's
+channel of calls, and the document tells the browser a byte was consumed only when a read hands it over, so the broker's credit
+window still bounds what is buffered. The Worker is untrusted, so the document checks every request, names a socket by a number
+of its own, and caps a session at `MAX_SOCKETS`. A listener and a datagram socket are refused at every scope, because a refused
+network bind is retried on loopback (`../bind-scope.ts`) and a binding that served the retry would leave a port any local process
+can reach. A revoked grant is read as `WasiTerminated`, and the Worker reports itself failed so the document stops it and closes
+its sockets.
+
+**A component's answer is untrusted until its table is checked whole.** `integration-value.ts`
+checks the table rule (every node but the root listed exactly once, by a container at a lower
+index) before expanding any node, so a cycle, a shared node or a table past `MAX_NODES` is refused
+`invalid` and never walked.

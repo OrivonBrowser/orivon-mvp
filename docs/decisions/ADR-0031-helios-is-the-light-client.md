@@ -1,6 +1,6 @@
 # ADR-0031: Helios is the light client, admitted as a WebAssembly dependency
 
-- **Status:** accepted; [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them
+- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-pages-read-ethereum-through-the-verifier.md): the light client also answers the reads a page asks for. Amended by [`ADR-TBD`](ADR-TBD-a-signed-transaction-is-broadcast-once.md): a signed transaction is sent to one execution RPC, once. [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for a light client proving `.eth` names and starting at launch
@@ -12,7 +12,7 @@
 compiled to WebAssembly and shipped inside an npm package. It is admitted on these conditions, all
 of which the verifier host enforces:
 
-- **Pinned exactly** (`0.11.1`, no range), and its npm provenance attestation checked on every bump
+- **Pinned exactly** (`0.12.0`, no range), and its npm provenance attestation checked on every bump
   with `npm audit signatures`.
 - **Runs only in the verifier host**, a utility process, never in the main process or a renderer.
 - **Reaches the network only through an allowlist**: before it loads, the host's global `fetch`
@@ -68,7 +68,7 @@ shell restarts the host with backoff.
 - **Only one keyless HTTPS beacon API passed** (`ethereum-beacon-api.publicnode.com`), so the light
   client has a single point of failure on the consensus side (`open-questions.md` A253). The
   execution side fails over across three RPCs, per request.
-- **Every bump is a review**: the four wrappers above rest on strings and behaviours of `0.11.1`,
+- **Every bump is a review**: the four wrappers above rest on strings and behaviours of `0.12.0`,
   and `src/protocols/verifier-host/light-client/tests/live-ens.test.ts` (opt-in, live) is the check that they still hold.
 
 ## Reversibility

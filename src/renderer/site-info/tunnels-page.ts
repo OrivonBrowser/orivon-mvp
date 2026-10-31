@@ -1,10 +1,10 @@
 import type { ProxyAddressResult, TunnelResult } from '../../main/ipc/site-info-ipc.js'
-import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { resultOf } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { renderTunnelsPage } from './tunnel-view.js'
 import { ADDRESS_NOT_SAVED, ADDRESS_PROBLEM, tunnelListModel } from './tunnels-model.js'
-import { BROWSER_LABEL, browserListModel, firstPanelLabel, initialPanel } from './browser-wide-model.js'
+import { asksBeforeBrowser, BROWSER_LABEL, browserListModel, firstPanelLabel, initialPanel } from './browser-wide-model.js'
 import type { Panel } from './browser-wide-model.js'
 
 // The tunnels page of the popup as it behaves: the two panels (this tab, site or app, and the whole browser), the switches, the
@@ -19,7 +19,7 @@ export interface TunnelsBridge {
   readonly setBrowserTunnel: (kind: SiteTunnelKind | null) => Promise<TunnelResult | null>
   readonly setNodesTunnel: (on: boolean) => Promise<TunnelResult | null>
   readonly setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
-  readonly testTunnel: (kind: SiteTunnelKind) => Promise<unknown>
+  readonly testTunnel: (kind: BuiltInTunnelKind) => Promise<unknown>
   readonly openTunnelSettings: (everywhere: boolean) => Promise<void>
 }
 
@@ -29,6 +29,8 @@ export interface TunnelsPageDeps {
   readonly setInfo: (info: SiteInfo) => void
   /** Draws the page again from what it now holds. */
   readonly redraw: () => void
+  /** The way back to the page that led here, when one did. */
+  readonly back?: () => (() => void) | undefined
 }
 
 export interface TunnelsPage {
@@ -47,7 +49,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
   let failed = false
   let alwaysFailed = false
   let editor: Editor | null = null
-  let test: { kind: SiteTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
+  let test: { kind: BuiltInTunnelKind, busy: boolean, result: ProxyTestResult | null } | null = null
   /** Where the keyboard goes after the next drawing. */
   let focus: string | null = null
 
@@ -92,13 +94,13 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
     return browserShown() ? info.browserTunnel?.proxy : info.tunnel?.proxy
   }
 
-  /** A Browser-wide switch was moved to `choice`: a tunnel turned on, or changed, asks first while a tab keeps its own, turning it off asks nothing. */
+  /** A Browser-wide switch was moved to `choice`: a tunnel turned on, or changed, asks first while a tab keeps its own and whenever it is the installed one, turning it off asks nothing. */
   function chooseBrowser (choice: SiteTunnelKind | null): void {
     const browser = deps.getInfo()?.browserTunnel
     if (browser === undefined) return
     // Moving the switches back to where they were while the question is open leaves everything as it was.
     if (choice === browser.via) { asking = null; deps.redraw(); return }
-    if (choice !== null && browser.tabs.length > 0) { asking = choice; deps.redraw(); return }
+    if (asksBeforeBrowser(browser, choice)) { asking = choice; deps.redraw(); return }
     void setBrowser(choice)
   }
 
@@ -152,7 +154,7 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
     void saveAddress(text)
   }
 
-  async function runTest (kind: SiteTunnelKind): Promise<void> {
+  async function runTest (kind: BuiltInTunnelKind): Promise<void> {
     test = { kind, busy: true, result: null }
     deps.redraw()
     const reply = await deps.bridge.testTunnel(kind)
@@ -185,8 +187,10 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
       const noticeWhenDrawn = notice
       const pending = browser ? asking ?? undefined : notice === null ? undefined : notice.choice
       const model = (browser ? browserListModel : tunnelListModel)(info, { pending, editor, test })
+      const onBack = deps.back?.()
       const view = { notice: browser ? null : notice?.profile ?? null, pending, failed, alwaysFailed, panel: shown, panels: names }
       renderTunnelsPage(container, info, model, view, {
+        ...(onBack === undefined ? {} : { onBack }),
         onToggle: (kind, next) => {
           failed = false
           alwaysFailed = false

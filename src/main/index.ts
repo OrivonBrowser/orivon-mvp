@@ -1,13 +1,17 @@
+import { provideHistoryToHostSeam } from './dev/dev-integration-install.js'
 import { join } from 'node:path'
 import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
+import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
+import { createShellSoftening } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
 import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
+import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './ipc/newtab-ipc.js'
 import { applyThemeSetting } from './settings/settings-appliers.js'
@@ -20,7 +24,7 @@ import { internalSession } from './pages/internal-session.js'
 import { installHistory } from './history/install-history.js'
 import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
-import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreVerdictFor, publishShowNotice, publishWebsiteScore, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
+import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
@@ -43,14 +47,29 @@ import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
-import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
+import { codeFactsOf } from './consent/code-grant-facts.js'
+import { heldCodeGrants } from './verifier/held-code-grants.js'
+import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
+import { dialogCallerFor } from './install/dialog-caller.js'
+import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
+import { installStandards } from './standards/install-standards.js'
+import { installPasswordsCode } from './passwords/install-passwords-code.js'
+import { installWalletCodes } from './wallet/install-wallet-codes.js'
+import { shellPlaces } from './wallet/shell-places.js'
+import { walletServices } from './wallet/wallet-subsystem.js'
+import { startBuiltins } from './networks/builtins-runner.js'
+import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { migrateLoadOrder } from './integrations/migrate-load-order.js'
+import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { netFetchJson } from './browsing/score-provider-client.js'
+import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { isOriginPinnedSync } from '../loader/electron/serve.js'
+import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
 import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
@@ -179,8 +198,10 @@ export function boot (runtime: Runtime): void {
 
   void app.whenReady().then(async () => {
     // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
-    if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
+    if (runtime.extensionsFrom !== undefined) {
+      await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
+    }
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx)
     report(afterReadyFailures)
 
@@ -211,19 +232,36 @@ export function boot (runtime: Runtime): void {
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
     // The same lateness: the app-update offers look at open tabs and ask the chosen Web3 Score provider.
-    publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
+    publishOpenTabs(ctx, {
+      on: (origin) => shell.windows.liveTabsOn(origin),
+      origins: () => shell.windows.liveTabOrigins(),
+      open: (url, from) => { openBeside(shell.windows, url, from) }
+    })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
-    // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058).
-    publishWebsiteScore(ctx, createPageScoreLookup({
-      providerAddress: () => shell.settings.get('web3.scoreProvider'),
+    // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
+    publishScoreSofteningFor(ctx, createShellSoftening({ siteTrustFor: (origin) => shell.windows.liveTabsOn(origin).length === 0 ? undefined : shell.windows.focused()?.siteTrustFor?.(origin), enabled: () => shell.settings.get('consent.softenForLevel4') }))
+    // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
+    const websiteScore = createPageScoreLookup({
+      sources: shell.scoreSources.list,
+      mixOn: () => shell.settings.get('web3.scoreMix'),
       isDevEthName,
       fetchJson: netFetchJson,
       routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
-    }).websiteScore)
+    })
+    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
+    // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
+    installPasswordsCode(ctx, shell.passwords)
+    // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
+    const wallet = walletServices()
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
+    // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
+    ctx.integrations?.onChange(ethereumNodesChanged)
+    ctx.integrationHealth?.onChange(ethereumNodesChanged)
+    ctx.integrations?.onChange(nameResolversChanged)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell)
+    installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -241,6 +279,17 @@ export function boot (runtime: Runtime): void {
     applyThemeSetting(shell.settings, nativeTheme)
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
+    // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
+    if (ctx.integrations !== undefined) {
+      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
+      migrateLoadOrder({ service: ctx.integrations, settings: shell.settings })
+    }
+    // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
+    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // The extensions installed before this start have their rows in the registry from here.
+    restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
+    ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
     const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
     const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
@@ -250,17 +299,35 @@ export function boot (runtime: Runtime): void {
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
       servedFromCache: isOriginPinnedSync,
-      ipfsSource: () => shell.settings.get('web3.ipfsSource') === 'gateways' ? 'gateways' : 'node',
+      siteKeepsData,
+      loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
+      endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
+      installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
-      ethServers: () => ethServers()
+      ethServers: () => ethServers(),
+      ethTestnets: () => shell.settings.get('developer.ethTestnets')
     })
+    // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
+    if (ctx.broker !== undefined) {
+      const standards = ctx.standards
+      const factsOf = standards === undefined ? undefined : codeFactsOf(standards)
+      configureUncheckedSource({
+        broker: ctx.broker,
+        tabsOn: (origin) => shell.windows.liveTabsOn(origin),
+        callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
+        // The code grants a site holds at a broad risk are asked about again beside its capabilities.
+        ...(standards === undefined ? {} : { heldKinds: [heldCodeGrants({ use: ctx.broker.use, view: standards.view, iconOf: (code) => factsOf?.(code)?.icon ?? 'code-network' })] })
+      })
+    }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
+    if (ctx.integrations !== undefined) watchLoadOrder(ctx.integrations, loadOrderChanged)
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsSource') ipfsSettingsChanged('source')
-      else if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.lightClient') lightClientSettingChanged()
+      if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
+      else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.swarmNode') swarmSettingChanged()
@@ -280,10 +347,11 @@ export function boot (runtime: Runtime): void {
     installShellStyle(app, shell.settings, { shellSession: session.fromPartition(SHELL_PARTITION), internalSession, dashboardUrl: resolveDashboardUrl() })
     installSpellcheck(app, shell.windows, shell.settings)
     installHistory(app, shell.windows, shell.internalPages, shell.history)
+    provideHistoryToHostSeam(shell.history)
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground)
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, () => ctx.dashboard, () => ctx.newTabWidgets)
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()

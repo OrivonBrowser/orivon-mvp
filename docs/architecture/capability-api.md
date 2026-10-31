@@ -153,7 +153,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "media": { "camera": true, "microphone": true },  // ADR-0032; omit a flag to not ask for it
     "clipboard": { "read": true },                    // ADR-0032
     "secrets": {},                                    // ADR-0033; presence alone is the ask
-    "trust": { "score": true },                       // ADR-0058; what the person's Web3 Score provider says
+    "trust": { "score": true },                       // ADR-0058; what the Web3 Score providers the person has on say
                                                        // about other sites
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
@@ -171,7 +171,11 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                             // since an isolated page loses window.opener from its
                                             // popups and sends no credentials with cross-origin loads
   "domain": "app.orivonstack.eth",         // the one ENS name or DNS host the app calls home; see below
-  "support": { "issues": "https://example.com/app/issues" }  // where a person reports a problem; see below
+  "support": { "issues": "https://example.com/app/issues" },  // where a person reports a problem; see below
+  "integrations": [{ "type": "dashboard", "id": "home", "name": "Home", "entry": "home.html" }],  // pieces the site
+                                           // carries for the browser to use; see below. Absent in older Orivon: ignored
+  "standards": ["BTC_NET_0_1"],            // standard codes the site expects to ask for with orivon.use (16 at most)
+  "widgets": [{ "id": "price", "name": "Price", "entry": "price.html" }]  // views a dashboard may place (8 at most)
 }
 ```
 
@@ -186,7 +190,7 @@ but not its filesystem access) may break it is **the app's own declaration to ma
 to be decided, all off, and the buttons Grant all and Close. Close keeps the rows switched on, so the app may hold part
 of what it declared whichever value it has, and finds out what it actually got from `orivon.app.grants()`. The value
 decides one line: an **`'all-or-nothing'`** app, which says its code cannot cope with a missing capability, has the
-panel add "This app asked for these together; turning one off may break it." while a switch is off, and the key popup
+panel add "This Web3site asked for these together; turning one off may break it." while a switch is off, and the key popup
 says the same when a switch there is turned off; a **`'per-capability'`** app, which says it can, has no such line.
 
 **The app declares this, not Orivon**, for a concrete reason, not a preference: only the app's
@@ -222,12 +226,30 @@ two labels or more, 253 characters at most, with no scheme, port, path, user, tr
 address, never `localhost` and never under `.orivon`. A malformed value rejects the manifest;
 absence is allowed. It is **self-asserted**, like `name`.
 
-What it does: the manifest is a leaf of the content address, so a Web3 Score provider's judgement
-of a CID covers the `domain` the manifest inside it names, and Orivon counts a judged level only
-at the host that name gives (ADR-0056). The same files under another name, or a manifest with no
-`domain`, show as unverified and still run; a name that moves to such content cannot be switched
-to without the person's Trust & Force confirmation. Ports set it to the name they are published
-under.
+What it does: it says where the app lives, and the update work reads it (ADR-0056). It does not
+bind a Web3 Score where the provider has said which names it judged: an evaluation that lists
+`names` counts at those names and at the content's own address, whatever the manifest names
+(`web3-score-provider.md`, [`ADR-TBD`](../decisions/ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md)).
+For an evaluation that lists no names (provisional): the manifest is a leaf of the content address, so the judgement covers the `domain`
+the manifest inside it names, and the same files under another name, or a manifest with no
+`domain`, show as unverified and still run. A name that moves to content unverified this way
+cannot be switched to without the person's Trust & Force confirmation. Ports set it to the name
+they are published under.
+
+### `integrations`, `standards` and `widgets`: what a site carries for the browser
+
+`Manifest.integrations` lists the integrations a Web3site ships, `Manifest.standards` the standard codes
+it expects to ask for, and `Manifest.widgets` the views it offers a dashboard. All three are optional, and
+declaring any of them grants nothing and installs nothing: a person installs an integration from the site,
+and every code is still asked for when `orivon.use` runs. The first-visit panel shows the codes in `standards`
+beside the capability rows, a row (off to start with) for each group of each code this browser describes, drawn as
+the question `orivon.use` asks is drawn. Grant all grants every row, and Close the rows switched on; a group allowed
+there is remembered, as the same answer to `orivon.use` would be. A group left off is not refused: the site's own
+`orivon.use` asks for it, as it would without the declaration. A code this browser does not describe has no row, and
+a panel holds at most 30 rows, capabilities first, so a row that does not fit is asked at `orivon.use` too. An older Orivon ignores the fields; one that
+does not know an integration's `type` skips that entry. The types, their members and their bounds are
+written in [`integrations.md`](integrations.md) and declared in `src/contracts/integrations.ts`. A code in
+`standards`, in an integration's `uses` or `codes` is a well-formed standard code (section `orivon.use`).
 
 ### `support`: where a problem is reported
 
@@ -239,9 +261,12 @@ manifest with a reason naming `support.issues`; absence is allowed, and a key of
 
 ### `version`: semver, ordering, and what an unparseable one costs
 
-`Manifest.version` is a **semver core plus optional prerelease**, build metadata stripped and
-ignored (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
-other). Two versions compare by release components in order (missing trailing components are
+`Manifest.version` is a **semver core plus optional prerelease**, build metadata ignored by the
+ordering (per semver, `1.2.3+a` and `1.2.3+b` are the same version and neither is a rollback of the
+other). A build part must still be dot-separated `[0-9A-Za-z-]` identifiers, as semver writes it:
+`1.2.3+build.7` and `1.2.3-rc.1+sha.abc-1` parse, while `1.2.3+`, `1.2.3+a..b`, `1.2.3+a b` and a
+second `+` do not, so the build part cannot carry free text onto a page that prints the version.
+Two versions compare by release components in order (missing trailing components are
 zero, so `1.2` and `1.2.0` are equal), then by prerelease per semver section 11.3-11.4 (a prerelease
 sorts below its release; numeric identifiers sort below alphanumeric ones).
 
@@ -299,6 +324,13 @@ orivon.app.requestGrant(cap)         // => Promise<boolean>  (may prompt the use
 orivon.app.onOpenUrl(fn)             // => () => void  (a link the person sent to this app; manifest `protocols`)
 orivon.app.requestSchemeHandler(s)   // => Promise<boolean>  (asks to be the default for a scheme; needs a click)
 orivon.app.isSchemeHandler(s)        // => Promise<boolean>
+orivon.site.*                        // => the same object as orivon.app
+
+// --- standard codes: what the browser provides, without naming who provides it ---
+orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
+                                      //   order asked; one prompt for every code in the call
+orivon.pay({ amount, accepts, reference?, deadline? }) // => Promise<PaymentHandle>  (needs a click; the
+                                      //   person picks the route in the browser's sheet; handle.done => receipt)
 
 // --- net ---
 orivon.net.connect({ host, port, signal? }) // => Promise<TcpSocket>
@@ -328,15 +360,16 @@ orivon.id.sign({ curve, payload })   // => Promise<Uint8Array>
 // --- identity: named identities (cross-origin BY CONSENT) ---
 orivon.id.requestIdentity({ kind })  // => Promise<IdentityHandle | null> — connect prompt
 // IdentityHandle.publicKey() : the SAME identity on every site the user connects it to
-// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the broker serialises and
-//   screens `kind`. Kinds 1/6/7 sign silently; 0, 3, 5, 22242 and any delegation PROMPT.
+// IdentityHandle.signEvent(obj): STRUCTURED, never raw bytes — the Account serialises it, computes
+//   the id and signs. EVERY signature asks the person, kinds 1/6/7 included; the kind only sets
+//   how loud the question is (0, 3, 5, 10002, 22242 and any delegation are the loudest).
 
 // --- secrets: one origin-bound, keyring-backed secret (ADR-0033) ---
 orivon.secrets.available()           // => Promise<boolean>  false if ungranted, or the seed is session-only
 orivon.secrets.encrypt(plaintext)    // => Promise<Uint8Array>  bytes in, bytes out, no encoding option
 orivon.secrets.decrypt(ciphertext)   // => Promise<Uint8Array>  'invalid' for bytes this origin's key did not produce
 
-// --- trust: what the person's Web3 Score provider says about other sites (ADR-0058) ---
+// --- trust: what the Web3 Score providers the person has on say about other sites (ADR-0058) ---
 orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
                                       //   the provider's judged Website level for the content `address`
                                       //   names; needs the `trust.score` grant
@@ -370,14 +403,18 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > with at most 20 notices a second, and the rest are dropped. A page shown from a local pattern
 > is closed when the app's last listener on its port closes.
 
-> **`trust.score` (ADR-0058) lets an app ask the person's Web3 Score provider about other
+> **`trust.score` (ADR-0058) lets an app ask the Web3 Score providers the person has on about other
 > sites.** It is granted like any other capability, on visit, under the app's
 > `consentGranularity`, and the call checks what was granted, not what the manifest declares;
 > ungranted, `websiteScore` rejects `denied`. `address` is what a page would open: an
-> `ipfs://<cid>` address, `https://<name>.eth`, or a bare `<name>.eth`, each with an optional
-> path. The answer is the provider's own judged level for that content, `1` to `4`, with the
-> provider's name; the page applies the shield's display rule itself, and nothing here changes
-> what Orivon shows or what a capability warning says. `level` is `null` when the person has
+> `ipfs://<cid>` or `bzz://<reference>` address, `https://<name>.eth`, or a bare `<name>.eth`, each
+> with an optional path. The answer is the provider's own judged level for that content, `1` to `4`,
+> with the provider's name; the page applies the shield's display rule itself, and nothing here
+> changes what Orivon shows or what a capability warning says, except that a judged level 3 or 4 is
+> answered only where the shield would count it: at a name the evaluation lists or at the content's
+> own `ipfs://` or `bzz://` address, and, for an evaluation that lists no names (provisional), at the
+> host the content's manifest names or anywhere for content with no manifest; otherwise `null`
+> (`web3-score-provider.md`). `level` is `null` when the person has
 > chosen no provider (nothing is fetched then, and `provider` is `null` too), when the provider
 > holds no evaluation of that content or does not answer, and for an address that does not name
 > content. A lookup that fails resolves `null`, never an error: a provider that did not answer
@@ -427,6 +464,194 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > Decrypt (`nip04`/`nip44`), if offered at all, is a **separate grant** from signing.
 > Derive a distinct secret per `(label, curve)` with length-prefixed HKDF: one scalar reused
 > across two schemes voids the security argument for both.
+
+### `orivon.site` and `orivon.app`
+
+What Orivon runs is called a Web3site, so `orivon.site` names the object `orivon.app` is. In a page
+`orivon.site === orivon.app`; either name may be used and neither is deprecated. Renaming `app` would
+break every site written so far, and keeping only `app` would leave the word the product uses out of
+reach of the code. Inside a Worker identity does not hold: every read of `orivon.site` or `orivon.app` is a fresh
+forwarding proxy, and both reach the same page-side object.
+
+### `orivon.use`
+
+A site does not talk to an integration. It asks for a **standard code** and gets a handle whose functions
+the browser answers from whichever integration the person chose. The code names one standard at one
+version; the site never learns which integration answers.
+
+```ts
+const [btc, net] = await orivon.use(['BTC_0_1', 'BTC_NET_0_1'])  // one prompt for both codes
+if (net) {
+  const utxos = await net.getUTXOs(script)
+}
+```
+
+**The code.** `NAME_MAJOR_MINOR`, then an optional `_PROFILE`, then an optional `@definer`:
+`BTC_0_1`, `BTC_NET_0_1_READONLY`, `TRADE_0_1@bisq.eth`.
+
+- NAME is upper case letters, digits and underscores, starting with a letter and ending before the first
+  all-digit segment. MAJOR and MINOR are whole numbers from 0 to 999. PROFILE is upper case letters and
+  digits.
+- A new MINOR only adds functions, so a provider of `BTC_0_3` serves a site that asked for `BTC_0_1`. A new
+  MAJOR may break. MAJOR 0 is provisional: any change may break, so a provider serves a MAJOR 0 code only at
+  exactly the MINOR asked.
+- A profile is a code with fewer functions. A provider of the full code serves a site that asked for one of
+  its profiles.
+- A bare code (no `@definer`) is defined only by Orivon's own registry. A code with a definer is defined only
+  by an integration whose own address is that definer, so `TRADE_0_1@bisq.eth` comes only from `bisq.eth`.
+- A code is at most 96 characters.
+
+**The call.**
+
+- `orivon.use(code)` resolves one handle, `orivon.use([a, b])` a frozen array in the order asked. At most 8
+  codes in one call.
+- `UseOptions.groups` narrows the request to named groups of a code's functions (for example only the read
+  group). Omitted, the call asks for every group the code defines. The list applies to every code in the
+  call; a name a code does not define is ignored for that code.
+- The browser asks the person once for every code in the call, then resolves every entry. An entry is `null`
+  when the person granted no group of that code, or when nothing provides it. **The page learns that only
+  after the answer**: the question is drawn for every well-formed code the site has not been answered about,
+  whether or not anything provides it, and the call settles on the person's answer alone, so neither the
+  question's appearance nor the time to the answer says which codes a browser supports. What a row tells the
+  person (who would answer it, or that nothing does yet) is drawn in the browser's panel and never reaches the
+  page. A well-formed code no module defines is answered like one nobody provides: a generic row, then `null`.
+- A handle is frozen, has no prototype and carries `code` plus one function per name in the groups the
+  person granted, and nothing else. A function of a group the person did not grant is absent, not refused.
+- Rejects `'denied'` when the person answers Not now, and when the caller is an extension's script (a frame
+  of another origin has no `orivon`; a script the page itself loads acts as the page, whatever its origin).
+  Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). Rejects
+  `'invalid'` for a malformed code or more than 8 codes.
+- From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running. Workers keep running, a `blob:` or `data:` one too.
+- A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
+  every code not already granted, whatever its spelling, with no question. A group the question offered and
+  the person switched off is declined the same way, for that group alone, until the page's last document closes:
+  asking for it again resolves without it, `null` when nothing else of the code is granted, and draws no question. One frame has one question open at
+  a time, so an `orivon.use` that would ask while the frame's earlier question is unanswered rejects `'limit'`.
+- A call on a handle rejects `'invalid'` when its arguments or the integration's result break the shape the
+  standard defines, `'denied'` after the person revoked the grant (the handle stays, its functions fail),
+  `'unavailable'` when the integration that answered has gone or cannot answer now, and `'timeout'` when the
+  deadline the browser set for that function passed. A page cannot lengthen a deadline.
+- `orivon.use` works in a Worker exactly as in the page.
+
+**Limits** (`USE_LIMITS`, `./standards.js`):
+
+| | |
+|---|---|
+| Codes in one `use` call | 8 |
+| Arguments of one call | 1 MiB |
+| Result of one call | 4 MiB |
+| Time one call may take | 60 s |
+| Calls in flight per code | 16 |
+
+More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
+`'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
+`'limit'`. A call still in flight when its group stops being granted (the person switched it off, an Only this
+time grant ended with the visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call
+rejects `'denied'`, as every later call of that group does.
+
+**Scores.** `orivon.trust.websiteScore` keeps working as it is. The browser routes it as the Web3 Score code
+`WEB3_SCORE_0_1`, so the providers the person has on in Integrations answer, mixed, whichever name the page uses.
+
+### `orivon.pay`
+
+A site that wants money does not name a wallet, a facilitator or a route. It says how much and in which ways it
+can be paid, and the browser shows the person the routes that would pay it. The person picks one and the browser
+does the rest.
+
+```ts
+const payment = await orivon.pay({
+  amount: { value: '25.00', unit: 'USD' },
+  accepts: [
+    { code: 'ETH_0_1', asset: 'USDC', to: '0x12..ab' },
+    { code: 'BTC_0_1', to: 'bc1q..', lightning: 'lnbc..' }
+  ],
+  reference: 'order-1042',
+  deadline: '2026-10-18T20:00Z'
+})
+const receipt = await payment.done     // { accepted: 0, txid: '0x..' }
+```
+
+**The request** (`PaymentRequest`, `./pay.js`).
+
+- `amount` is a `value` (a plain decimal string, never a number) and a `unit` the browser lists. A fiat unit is a
+  price, not something received: what the site receives is always one of `accepts`.
+- `accepts` lists at least one and at most 8 (`PAY_LIMITS.accepts`) ways to be paid. Each names the `code` of the
+  receiving chain and the address `to` in that chain's own form, and may name an `asset` (absent: the chain's own
+  coin), a `chain` (absent: its main network) and, for a Bitcoin code, a `lightning` BOLT11 invoice (`lnbc..`) that is the same
+  payment by another way. When the invoice carries its own amount, `amount` still names the price and the route is
+  offered only if they agree. *Provisional*: `to` is required even with `lightning`, so a Lightning-only payee
+  cannot be expressed yet. There is no card entry: every entry names a code, and a card is not one.
+- `reference` is the site's own label, shown to the person and read by nothing else. `deadline` is an ISO 8601 UTC
+  time after which the site no longer accepts the payment: the browser offers no route it expects to finish after it
+  and pays nothing once it has passed.
+
+**The handle** (`PaymentHandle`) is returned as soon as the request is accepted for asking, before the person has
+answered, so a page that is slow, timed out or closed cannot ask a second time unaware that the first sheet is still
+on screen. `id` names the payment; it is unguessable and means something to the asking origin only. `status()` reads
+where the payment is, `done` settles with the receipt, and `close()` releases the page's view and nothing else: it
+does not withdraw a sheet that is open or stop a payment the person confirmed. After it, `done` still settles as it
+would have. `closed` resolves when `close()` is called or the payment reaches `'paid'`, `'denied'` or `'failed'`, and
+never rejects.
+
+| Status | Means |
+|---|---|
+| `'asking'` | The sheet is open, whatever it shows: routes to pick, a notice that nothing can pay this, a private window's notice, or the signing steps of a route just confirmed |
+| `'paying'` | The sheet is closed on a route the person confirmed and the payment has not completed. It can outlast the page |
+| `'paid'` | Complete. `done` resolved with a `PaymentReceipt` |
+| `'denied'` | The sheet closed and nothing was sent |
+| `'failed'` | The person confirmed a route and the payment did not complete. Funds may have moved; the person's wallet shows where |
+
+A `PaymentReceipt` names the entry that was paid (`accepted`, its index in `accepts`) and carries exactly one of
+`txid`, the transaction that paid the site on that entry's chain, and `preimage`, the proof a Lightning payment
+makes (64 lowercase hex characters).
+
+**What a page learns, and what it does not.** Every payment that ends unpaid after its sheet was shown ends the same
+way, and only when the person closes the sheet: `done` rejects `'denied'` with one message and no other field, and
+`status()` reads `'asking'` until then and `'denied'` after. A Cancel, an Escape, a sheet that said nothing could
+pay this and a private window all look alike. Neither the code nor the state tells the page whether the person could
+pay from any asset or is in a private window; the sheet alone tells the person why. A page that could tell would
+have a question worth one click each time (can this person pay 20? 21?), and would read the person's balances by
+bisecting the amount.
+
+**The call.**
+
+- Needs a transient user activation, as `fs.userSelected` does, and the person's permission for the site to ask for
+  payments, the first call from a site with no answer on record asks the person, in the panel, for the `request` group of
+  `PAY_0_1` before the sheet opens. A call without a transient activation, or from a site whose permission was
+  refused, rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever the person
+  granted: payments are asked through `orivon.pay` alone.
+- Rejects `'invalid'` for a request that breaks the shape above, a unit the browser does not list, a code it has no
+  address form for, or an address that is not in its chain's form; `'limit'` while the same tab's earlier payment still has its sheet open;
+  `'unavailable'` for a caller that cannot be shown a sheet at all, decided before anything about the person is
+  read.
+- A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'` with one
+  message and no `platformCode` or other field, so no engine detail names the route the person paid from.
+
+**Where it can be called from** (*provisional*: the first ported app whose payment logic must run in a child
+process settles it). `orivon.pay` works from a page and from a Worker the page itself started, a dedicated one or a
+`worker_threads` thread, as `orivon.use` does. A call from an app's child process (the child host of `ADR-0046`:
+fork, spawn, exec) or from a thread such a child started rejects `'unavailable'` at once, with no sheet, and borrows
+no page's click. Widening this is additive.
+
+In this build the contract is declared and a page has no `orivon.pay` yet.
+
+### `window.orivonIntegration`: the other side of `orivon.use`
+
+A page-hosted integration is the one that answers a code. It runs in a hidden page at its own origin,
+and that page, and no other document, has `window.orivonIntegration` (`OrivonIntegrationHost`,
+`./integration-host.js`). An ordinary tab, a Web3site's page and a dashboard have no such global, and
+`orivon.use` never reaches the integration by name.
+
+- `provide(code, implementation)` answers a code the integration declared, once. The functions are
+  checked against the standard's module: one the module does not define, one it defines and the
+  implementation lacks, or a group the core answers itself throws `'invalid'`.
+- `use` is `orivon.use` on the integration's own grants (the codes in its declaration's `uses`).
+- `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
+- `provideTunnel(open)` exists only on a `tunnel` integration.
+
+A function the integration provides is handed a context with the depth of the chain, its deadline, a
+signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves. The
+section "The page-hosted API" of [`integration-hosting.md`](integration-hosting.md) has the rules.
 
 ### `connectSecure`'s TLS options
 
@@ -544,14 +769,15 @@ spellings of one of them are two different identities, permanently.
   Otherwise renaming an identity, or merely changing its case, destroys the npub with nothing to
   restore from.
 
-The connect rule for named identities, wallet accounts included, once they are built (they are
-not: A111): they connect automatically only on a site at Web3 Score Level 4 (trustless); on any
-other site a one-click or broker grant is asked first; a value-bearing action (a signature that
-moves money, a send) always prompts, on every site.
+The connect rule for named identities, wallet accounts included: they connect automatically only on a site at Web3
+Score Level 4 (trustless); on any other site a one-click or broker grant is asked first; a value-bearing action (a
+signature that moves money, a send) always prompts, on every site.
 
-`window.nostr` semantics, once named identities are built: injected in ordinary tabs; first
-`getPublicKey()` per site connects under the rule above; after connecting, signing is silent for that site (per-event prompts would
-make Nostr unusable). Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
+`window.nostr` semantics: injected in ordinary tabs; first `getPublicKey()` per site connects under the rule above and
+answers the site's own Nostr key (`NOSTR_0_1`, the NIP-06 list of the Account). After connecting, every `signEvent` and
+every NIP-44 encryption or decryption still asks the person, kinds 1, 6 and 7 included, because the `account` section
+confirms each call whatever the module says; the kind sets only the tone of the question. A client that signs many
+events therefore shows many questions. Presence of `window.nostr` is fingerprintable, as it is of every NIP-07
 extension; the *data* is what sits behind consent (`security-model.md` T16).
 
 ### Deliberately **not** built

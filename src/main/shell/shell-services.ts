@@ -8,8 +8,9 @@ import { BookmarkStore } from '../browsing/bookmarks.js'
 import { defaultBookmarks } from '../default-profile/default-profile.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { HidApprovals } from '../devices/hid-approvals.js'
-import { SchemeChoices } from '../scheme-routing/scheme-choices.js'
+import { HidApprovals, integrationHidApprovals } from '../devices/hid-approvals.js'
+import { openSchemeChoices } from '../scheme-routing/migrate-scheme-choices.js'
+import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import { SearchEngineStore } from '../browsing/search-engine-store.js'
 import { InternalPageRegistry } from '../pages/internal-registry.js'
 import { NYM_HELD_SETTINGS } from '../settings/settings-file.js'
@@ -18,8 +19,14 @@ import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
 import { createBrowserUpdate } from '../self-update/update-check-runner.js'
 import type { UpdateNotice } from '../self-update/update-notice.js'
-import { createScoreProviderClient, netFetchJson } from '../browsing/score-provider-client.js'
-import type { ScoreProviderClient } from '../browsing/score-provider-client.js'
+import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
+import { createScoreFilterLists } from '../browsing/score-filter-lists.js'
+import type { ScoreFilterLists } from '../browsing/score-filter-lists.js'
+import { FILTER_OFF_SETTING, filterOffIds } from '../browsing/score-filter-switch.js'
+import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
+import { netFetchJson } from '../browsing/score-provider-client.js'
+import { createScoreSources } from '../integrations/builtins/scores.js'
+import type { ScoreSources } from '../integrations/builtins/scores.js'
 import { SHELL_PARTITION } from './shell-session.js'
 import { isShellUiPage } from './shell-ui-page.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
@@ -31,6 +38,8 @@ import { openHistory } from '../history/open-history.js'
 import { ProfilesService } from '../launch/profiles-service.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { openVault } from '../passwords/open-vault.js'
+import { createPasswordCode } from '../passwords/password-code.js'
+import type { PasswordCode } from '../passwords/password-code.js'
 import type { PasswordVault } from '../passwords/vault.js'
 import { SiteSettingsStore } from '../site-settings/site-settings-store.js'
 import type { Runtime } from '../launch/start-launch.js'
@@ -64,6 +73,7 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SubsystemContext } from '../registry.js'
+import type { CallTracker } from '../standards/call-tracker.js'
 import { scoreAnswerKeptMs } from '../verifier/test-seam.js'
 import { TabLifecycle } from './tab-lifecycle.js'
 import { createNetworks } from '../networks/networks-runner.js'
@@ -90,6 +100,8 @@ export interface ShellServices {
   readonly history: HistoryService
   /** The USB HID devices the person approved, per app and per site (ADR-0068). */
   readonly hidDevices: HidApprovals
+  /** The USB HID devices the person approved for each installed Account, by its principal; in memory in a private session, so they end with it. */
+  readonly hidIntegrationDevices: HidApprovals
   /** The app each kind of link opens in, when the person chose one (d-0596). */
   readonly schemeChoices: SchemeChoices
   readonly internalPages: InternalPageRegistry
@@ -99,14 +111,19 @@ export interface ShellServices {
   readonly kiosk: boolean
   /** The saved logins; this process's own memory until an encrypted store replaces it. */
   readonly passwords: PasswordVault
+  /** The browser's door to `PASSWORD_0_1`: the logins every vault Account holds for a page, and a password read to fill one. */
+  readonly passwordCode: PasswordCode
   readonly profiles: ProfilesService
   /** The open windows, kept in `session.json`; a private session writes nothing. */
   /** The engines a keyword searches: the built-in ones and the person's own; a private session reads the list and never changes it. */
   readonly searchEngines: SearchEngineStore
   readonly session: SessionLog
   readonly settings: SettingsStore
-  /** The Web3 Score provider the person chose, with one cache for every window. */
-  readonly scoreProvider: ScoreProviderClient
+  /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
+  readonly scoreProvider: MixedScoreClient
+  readonly scoreSources: ScoreSources
+  /** The block lists of the Web3 Score providers that are on, kept for every window and every session. */
+  readonly scoreFilters: ScoreFilterLists
   /** The updates offered to installed apps at a name, for the key icon; empty until the app-update subsystem has published. */
   readonly updateOffers: {
     readonly pending: (origin: string) => UpdateOffer | undefined
@@ -122,6 +139,8 @@ export interface ShellServices {
     readonly isApp: (origin: string) => boolean
     readonly onChange: (listener: () => void) => () => void
   }
+  /** The calls to a standard code that are waiting now, and when that changes; empty until the standards exist. */
+  readonly callWaits: Pick<CallTracker, 'list' | 'onChange'>
   /** The nodes Orivon runs on this computer, for the Available networks popup and the dot on its button. */
   readonly networks: NetworksSource
   /** What the person told each site it may do; a private session keeps it in memory. */
@@ -168,6 +187,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   try {
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
+  const scoreSources = createScoreSources(() => ctx.integrations)
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
@@ -195,16 +215,20 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     newTabBackground: new BackgroundStore(join(userDataPath, NEW_TAB_BACKGROUND_FILE), settings),
     history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to) }),
     hidDevices: new HidApprovals(runtime.isPrivate ? null : join(userDataPath, 'hid-devices.json')),
-    schemeChoices: new SchemeChoices(runtime.isPrivate ? null : join(userDataPath, 'scheme-handlers.json')),
+    hidIntegrationDevices: integrationHidApprovals(userDataPath, runtime.isPrivate),
+    schemeChoices: openSchemeChoices(userDataPath, runtime.isPrivate, ctx.integrations),
     internalPages,
     isPrivate: runtime.isPrivate,
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
+    passwordCode: createPasswordCode(() => ctx.standards?.router),
     profiles: new ProfilesService(runtime, undefined, kiosk),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
-    scoreProvider: createScoreProviderClient({ providerAddress: () => settings.get('web3.scoreProvider'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
+    scoreSources,
+    scoreFilters: createScoreFilterLists({ sources: scoreSources.list, off: () => filterOffIds(settings.get(FILTER_OFF_SETTING)), isDevEthName, fetchJson: async (url) => await netFetchJson(url) }),
+    scoreProvider: createMixedScoreClient({ sources: scoreSources.list, mixOn: () => settings.get('web3.scoreMix'), isDevEthName, fetchJson: netFetchJson, answerKeptMs: scoreAnswerKeptMs() }),
     updateOffers: {
       pending: (origin) => ctx.appUpdates?.pending(origin),
       onChange: (listener) => ctx.appUpdates?.onChange(listener) ?? (() => {})
@@ -221,6 +245,10 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
       newTabLookOf: (choice) => ctx.routes === undefined ? { mark: null, via: null } : newTabTunnelLook(ctx.routes, choice),
       isApp: isOriginServedFromCacheSync,
       onChange: (listener) => ctx.routes?.hub.onChange(() => { listener() }) ?? (() => {})
+    },
+    callWaits: {
+      list: () => ctx.standards?.tracker.list() ?? [],
+      onChange: (listener) => ctx.standards?.tracker.onChange(listener) ?? (() => {})
     },
     networks: createNetworks(settings, ctx),
     siteSettings: new SiteSettingsStore(runtime.isPrivate ? null : join(userDataPath, 'site-settings.json')),

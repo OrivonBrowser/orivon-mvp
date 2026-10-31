@@ -21,6 +21,8 @@
   --wdanger: #dc2626;
   --wwarn: #f97316;
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
+  --wok: #15803d;
+  --wlink: var(--waccent);
   --wlevel1: #b91c1c;
   --wlevel2: #ea580c;
   --wlevel3: #ca8a04;
@@ -34,6 +36,32 @@
 .web3-shield[data-level='3'] { color: var(--wlevel3); }
 .web3-shield[data-level='4'] { color: var(--wlevel4); }
 
+/* The four risk levels a consent row is drawn at: Low grey, Medium amber, High red, Severe black on red with a stop icon.
+   There is no green: a prompt never says a grant is safe. These are not the Web3 Score's colours (--wlevel1..4), which
+   run from red to green and say how far to trust a site, not how much a grant reaches. */
+:root {
+  --wrisk-low-bg: #e5e7eb;
+  --wrisk-low-fg: #374151;
+  --wrisk-medium-bg: #fde68a;
+  --wrisk-medium-fg: #78350f;
+  --wrisk-high-bg: #fecaca;
+  --wrisk-high-fg: #991b1b;
+  --wrisk-severe-bg: #ef4444;
+  --wrisk-severe-fg: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wrisk-low-bg: #3b3c42;
+    --wrisk-low-fg: #d1d5db;
+    --wrisk-medium-bg: #5b4510;
+    --wrisk-medium-fg: #fcd34d;
+    --wrisk-high-bg: #5c1f1f;
+    --wrisk-high-fg: #fca5a5;
+    --wrisk-severe-bg: #f87171;
+    --wrisk-severe-fg: #000000;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .add-permission .icon-chevron, .switch, .switch-thumb { transition: none; }
 }
@@ -45,6 +73,8 @@
     --wborder: #3b3c42;
     --wink: #e6e7e8;
     --wink-dim: #a4a5af;
+    --wok: #4ade80;
+    --wlink: #a5b4fc;
   }
 }
 
@@ -123,8 +153,9 @@ hr {
 .tunnel-section { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .tunnel-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--wsurface); border: 1px solid var(--wborder); }
 .tunnel-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.tunnel-label { font-weight: 600; }
-.tunnel-state { color: var(--wink-dim); font-size: 12px; line-height: 1.4; }
+.tunnel-label { font-weight: 600; overflow-wrap: anywhere; }
+.tunnel-from { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.tunnel-state { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .tunnel-state-down { color: var(--wwarn); }
 .tunnel-logo { flex: none; width: 20px; height: 20px; border-radius: 50%; }
 .tunnel-logo-generic { display: inline-flex; align-items: center; justify-content: center; color: var(--wink-dim); }
@@ -142,7 +173,7 @@ hr {
 .tunnel-kept-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tunnel-kept-via { flex: none; color: var(--wink-dim); }
 .tunnel-hint { display: flex; flex-direction: column; gap: 4px; }
-.tunnel-section .route-line { margin: 0; }
+.tunnel-section .route-line { margin: 0; overflow-wrap: anywhere; }
 .tunnel-notice { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--waccent) 12%, transparent); font-size: 12px; line-height: 1.5; }
 .tunnel-notice-text { margin: 0; }
 .tunnel-address { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
@@ -167,6 +198,10 @@ hr {
 .connection-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .connection-label { font-weight: 500; }
 .connection-glance { color: var(--wink-dim); font-size: 11px; }
+/* The amber words that say providers judged different levels: the Medium risk colours, which hold their contrast in both schemes. */
+.mix-differs { padding: 0 5px; border-radius: 4px; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); font-weight: 600; white-space: nowrap; }
+/* A provider warns about the page: the High risk colours, which hold their contrast in both schemes. Never dimmed like the glance above it. */
+.connection-warning { align-self: flex-start; margin-top: 2px; padding: 0 5px; border-radius: 4px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
 .icon-chevron { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 
 /* --- Rows: capability switches, picked paths ----------------------- */
@@ -333,6 +368,7 @@ button.rung-help {
 }
 button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 8%, transparent); }
 .level-because { margin: 0; font-size: 12px; }
+.level-capped { margin: 0; font-size: 12px; font-weight: 600; }
 .dev-note {
   margin: 0;
   padding: 7px 10px;
@@ -345,6 +381,25 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .dev-note strong { font-weight: 600; }
 .assessable { margin: 0; font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
 .name-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
+.blocked-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
+
+/* The Web3 Score page's list of every provider: the name, a small "first" on the first, and at the right end the shield the
+   provider's level paints (the same --wlevel colours) or why it says none. */
+.provider-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.provider-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--wsurface); }
+.provider-name { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.provider-first { flex: none; padding: 0 6px; border-radius: 9px; background: var(--wborder); color: var(--wink-dim); font-size: 11px; }
+.provider-says { flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.provider-says.silent { color: var(--wink-dim); }
+.provider-says .web3-shield { width: 16px; height: 16px; }
+
+/* The Web3 Score page's warnings, one row each in the High risk colours, and the Security line under the level. */
+.warning-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.warning-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+.warning-text { font-weight: 600; overflow-wrap: anywhere; }
+.warning-note { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.security-line { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.security-note { margin: 0; color: var(--wink-dim); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .evidence-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
 .evidence-list dt { color: var(--wink-dim); }
@@ -454,3 +509,70 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .local-file-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
 .local-file-note .connection-glance { color: var(--wink-dim); font-size: 12px; }
 #turn-off-local-file { align-self: flex-start; margin: 6px 12px; }
+
+/* --- Loaded from: which source loaded the page, and the Load from page ----- */
+
+.loaded-from { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--wsurface); border: 1px solid var(--wborder); }
+.loaded-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.loaded-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.loaded-label { color: var(--wink-dim); }
+.loaded-source { font-weight: 500; }
+.loaded-from.ok .loaded-source { color: var(--wok); }
+.loaded-from.warn .loaded-source { color: var(--wwarn); }
+.loaded-from.danger .loaded-source { color: var(--wdanger); }
+.loaded-from .link-button, #loading-page .link-button { color: var(--wlink); }
+.load-from-open { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; text-decoration: none; }
+.icon-chevron-down { width: 14px; height: 14px; flex: none; }
+.loaded-record { margin: 0; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+.loaded-failed { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.loaded-failed .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.loaded-failed.warn { color: var(--wwarn); }
+.loaded-failed.danger { color: var(--wdanger); }
+.loaded-cross { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.loaded-cross .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.loaded-cross.ok { color: var(--wok); }
+.loaded-cross.muted { color: var(--wink-dim); }
+.loaded-cross.danger { color: var(--wdanger); }
+.loaded-choice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: 12px; }
+
+.loading-intro, .uses-intro { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.radio-group { display: flex; flex-direction: column; gap: 4px; }
+.radio-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; text-align: left; }
+.radio-row:hover { background: color-mix(in srgb, var(--wink) 6%, transparent); }
+.radio-row[aria-checked='true'] { background: var(--wsurface); border-color: var(--wborder); }
+.radio-dot { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 2px solid var(--wink-dim); border-radius: 50%; }
+.radio-row[aria-checked='true'] .radio-dot { border-color: var(--waccent); background: radial-gradient(circle, var(--waccent) 38%, transparent 42%); }
+.radio-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.radio-label { overflow-wrap: anywhere; }
+.radio-detail { color: var(--wink-dim); font-size: 11px; }
+.radio-checks.ok { color: var(--wok); }
+.radio-checks.warn { color: var(--wwarn); }
+.radio-checks.danger { color: var(--wdanger); }
+.cross-check-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cross-check-label { margin: 0; font-weight: 500; }
+.cross-check-help, .cross-check-note { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.45; }
+.cross-check-note { color: var(--wwarn); }
+
+/* --- Uses from your browser: a switch for each standard code group the site holds -------- */
+
+.use-row { align-items: flex-start; }
+.use-row .grant-icon { margin-top: 2px; }
+.use-row .switch { margin-top: 1px; }
+.use-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.use-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.use-words { font-weight: 500; }
+.use-once { padding: 0 6px; border-radius: 4px; font-size: 10px; line-height: 16px; white-space: nowrap; color: var(--wlink); background: color-mix(in srgb, var(--waccent) 14%, transparent); }
+.use-meta { color: var(--wink-dim); font-size: 11px; }
+.use-row.off .use-words, .use-row.off .grant-icon { color: var(--wink-dim); }
+.use-row.off .use-words { font-weight: 400; }
+.chosen-row { align-items: baseline; }
+.chosen-label { color: var(--wink-dim); }
+.chosen-value { font-weight: 500; }
+.chosen-row .link-button { color: var(--wlink); flex: none; }
+.brings-row { flex-wrap: nowrap; }
+.brings-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.brings-name { font-weight: 500; }
+.brings-type, .brings-scope { color: var(--wink-dim); }
+.brings-add { flex: none; cursor: pointer; }
+.brings-private { flex: none; max-width: 45%; text-align: right; color: var(--wink-dim); font-size: 11px; }
+.brings-notice { margin: 6px 0 0; color: var(--wdanger); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }

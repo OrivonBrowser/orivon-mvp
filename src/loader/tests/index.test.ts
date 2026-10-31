@@ -90,6 +90,23 @@ describe('createLoader: fresh install (TOFU, ADR-0005)', () => {
     expect(loggedText).toContain(hostPath)
   })
 
+  it('a bundle that could not be installed leaves nothing staged behind', async () => {
+    const base = memoryStorage()
+    const storage = { ...base, commitStaged: vi.fn(async (): Promise<void> => { throw new Error('EACCES') }) }
+    const routes: Record<string, RouteSpec> = {
+      [MANIFEST_URL]: { body: utf8(manifestJson()) },
+      [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+    }
+    const loader = createLoader({ fetch: stubFetch(routes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const result = await loader.load(ORIGIN, NO_GRANTS)
+    logged.mockRestore()
+
+    expect(result.outcome).toBe('rejected')
+    expect(base.staged.size).toBe(0)
+  })
+
   it('a rejected fetch (malformed manifest, oversized asset, missing entry, ...) surfaces as outcome "rejected" and writes nothing', async () => {
     const storage = memoryStorage()
     const routes: Record<string, RouteSpec> = { [MANIFEST_URL]: { body: utf8('{not json') } }
@@ -286,6 +303,65 @@ describe('createLoader: refetch against an existing pin', () => {
       const result = await wideLoader.load(ORIGIN, context)
 
       expect(result.outcome).toBe('needs-capability-prompt')
+    })
+
+    it('a widening that also declares a refused kind asks about what the person holds and leaves the refused kind out of the question', async () => {
+      const storage = memoryStorage()
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { net: { tcp: { connect: ['api.example.com:443'] } }, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+
+      // The person holds tcp.connect and switched fs off; the new version widens tcp.connect and still declares fs.
+      const wideRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { net: { tcp: { connect: ['*:*'] } }, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: { 'tcp.connect': ['api.example.com:443'] }, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'] }
+
+      const result = await createLoader({ fetch: stubFetch(wideRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-capability-prompt')
+      if (result.outcome !== 'needs-capability-prompt') return
+      expect(Object.keys(result.requestedPatterns)).toEqual(['tcp.connect'])
+    })
+
+    it('a limit that grew on a kind nothing holds and the person refused is no question about authority: the changed code is asked about, not an empty list', async () => {
+      const storage = memoryStorage()
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+      const biggerRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { fs: { quotaBytes: 4096 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'], hasPersistedGrants: true }
+
+      const result = await createLoader({ fetch: stubFetch(biggerRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-reconsent')
+    })
+
+    it('a limit that grew on a refused kind is no question beside a held one: the held rows are not asked about again', async () => {
+      const storage = memoryStorage()
+      const tcp = { net: { tcp: { connect: ['api.example.com:443'] } } }
+      const narrowRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ capabilities: { ...tcp, fs: { quotaBytes: 1024 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      await createLoader({ fetch: stubFetch(narrowRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, NO_GRANTS)
+      const biggerRoutes: Record<string, RouteSpec> = {
+        [MANIFEST_URL]: { body: utf8(manifestJson({ version: '1.0.1', capabilities: { ...tcp, fs: { quotaBytes: 4096 } } })) },
+        [`${ORIGIN}/index.html`]: { body: utf8('<!doctype html>') }
+      }
+      const context: LoadContext = { grantedPatterns: { 'tcp.connect': ['api.example.com:443'] }, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined, declinedCapabilities: ['fs'] }
+
+      const result = await createLoader({ fetch: stubFetch(biggerRoutes), storage, now: fixedNow(), resolve: PUBLIC_RESOLVER }).load(ORIGIN, context)
+
+      expect(result.outcome).toBe('needs-reconsent')
     })
 
     it('a bundle change is still caught even when its only widening is a switched-off kind -- never installs new code unprompted', async () => {

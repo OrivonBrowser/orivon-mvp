@@ -64,6 +64,21 @@ describe('the tunnel switches of a tab', () => {
   })
 })
 
+describe('a tab and the tunnel integration', () => {
+  const RELAY = { name: 'Relay', origin: 'relay.example' }
+
+  it('lists the active tunnel integration as a third tunnel and keeps a tab\'s choice of it', () => {
+    expect(tabTunnel(facts({ choice: 'integration', integration: RELAY }))).toMatchObject({ via: 'integration', following: false, tabChoice: 'integration', integration: RELAY })
+    expect(tabTunnel(facts()).integration).toBeUndefined()
+  })
+
+  it('names a tunnel the way the controller says, so a tab that chose an integration no longer active reads as the built-in tunnel that carries it', () => {
+    const asBuiltIn = (kind: string): 'nym' | 'socks5' | 'integration' => kind === 'integration' ? 'socks5' : kind as 'nym'
+    expect(tabTunnel(facts({ choice: 'integration', defaultKind: 'integration' }), asBuiltIn)).toMatchObject({ via: 'socks5', defaultKind: 'socks5', tabChoice: 'integration' })
+    expect(tabTunnel(facts({ choice: 'nym' }), asBuiltIn)).toMatchObject({ via: 'nym' })
+  })
+})
+
 describe('the tunnel switches of a tab showing a website', () => {
   const ORIGIN = 'https://news.example'
   const site = (over: Partial<SiteTunnel> = {}): SiteTunnel => ({ via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: PROXY, ...over })
@@ -97,6 +112,16 @@ describe('the tunnel switches of a tab showing a website', () => {
     const proxy = { address: '127.0.0.1:9050', users: { sites: 1, apps: 0, tabs: 0, everything: false } }
     const own = site({ blocked: { socks5: 'no-proxy', nym: 'not-kept' }, notices: { nym: 'nym', off: 'direct' }, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
     expect(tabSite({ site: own })).toMatchObject({ blocked: own.blocked, notices: own.notices, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
+  })
+
+  it('list the tunnel integration as a third tunnel, light it for a page that goes through it, and name the built-in tunnel that carries it once it is gone', () => {
+    const relay = { name: 'Relay', origin: 'relay.example' }
+    expect(tabSite({ choice: 'integration', ownProfile: 'nym', integration: relay })).toMatchObject({ via: 'integration', profile: 'integration', tabChoice: 'integration', integration: relay })
+    expect(tabSite({ entry: 'integration', ownProfile: 'integration', integration: relay })).toMatchObject({ via: 'integration', following: false, always: { on: true, entry: 'integration' }, integration: relay })
+    expect(tabSite({ site: site() }).integration).toBeUndefined()
+    const asBuiltIn = (kind: string): 'nym' | 'socks5' | 'integration' => kind === 'integration' ? 'socks5' : kind as 'nym'
+    const removed = { name: 'Relay', builtIn: 'socks5' as const }
+    expect(tabSiteTunnel({ origin: ORIGIN, choice: 'integration', entry: undefined, ownProfile: undefined, everywhere: false, site: site({ defaultKind: 'integration' }), removed }, asBuiltIn)).toMatchObject({ via: 'socks5', defaultKind: 'socks5', tabChoice: 'integration', removed })
   })
 
   it('light the tunnel every website takes while the settings cannot be read', () => {

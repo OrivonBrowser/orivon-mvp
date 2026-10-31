@@ -1,0 +1,68 @@
+// What the browser's own providers share: whom the router says a call serves, the time a call has left, the host's
+// requests they ask of, and how a refusal of the host reads to a page.
+
+import { fail } from '../../../broker/errors.js'
+import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
+import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
+import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { VerifierRequests } from '../../verifier/verifier-requests.js'
+import type { ProviderContext, ServedParties } from '../standard-router.js'
+
+/** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, the content a record names, and the keeping of files. */
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet' | 'verifierRecordFetch'>
+
+/** What the modules say a read of IPFS or Swarm may return. */
+export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
+
+export interface BuiltinEnvironment {
+  readonly now: () => number
+  /** The router's answer for a context it handed out, `StandardRouter.partiesOf`. */
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
+  readonly routedApp: (origin: string) => boolean
+  /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
+  readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
+}
+
+/** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */
+export function servedBy (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
+  const parties = env.partiesOf(context)
+  if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
+  return parties
+}
+
+/**
+ * Whom the call serves, for a provider that asks the verifier host: a routed app's call is `unavailable`, since the host would
+ * answer it on the direct route, and an offchain lookup or a peer it reaches would see the address the tunnel hides.
+ */
+export function servedForHost (env: BuiltinEnvironment, context: ProviderContext): ServedParties {
+  const parties = servedBy(env, context)
+  const origin = originOf(parties.caller)
+  if (origin !== undefined && env.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
+  return parties
+}
+
+/** Milliseconds the call has left, at least 1: the host is given the context's own deadline, never a longer one. */
+export function msLeft (env: BuiltinEnvironment, context: ProviderContext): number {
+  return Math.max(1, context.deadlineAt - env.now())
+}
+
+/** The origin whose tunnel a read follows: that of a site, or of the site an integration came from; the browser's own caller has none. */
+export function originOf (caller: Principal): string | undefined {
+  const parsed = parsePrincipal(caller)
+  return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
+}
+
+/** A refusal is the request's fault (`invalid`), a source that could not serve or lied is `unavailable` so the next provider may answer, and a size limit stays one. */
+export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
+  switch (failure) {
+    case 'refused': return 'invalid'
+    case 'limit': return 'limit'
+    default: return 'unavailable'
+  }
+}
+
+/** Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. */
+export function failedWith (code: OrivonErrorCode): never {
+  throw fail(code, code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now')
+}

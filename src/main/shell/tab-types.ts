@@ -82,7 +82,7 @@ export interface TabState {
   shared?: boolean
   /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */
   blankPage?: boolean
-  /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`), or `direct`. Absent when it has none. */
+  /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`, the installed tunnel), or `direct`. Absent when it has none. */
   tunnelChoice?: TabTunnelChoice
 }
 
@@ -142,6 +142,8 @@ export interface ShellState extends TabsSnapshot {
   downloads: DownloadsButtonState
   /** Whether the toolbar shows the Home button (`toolbar.home`). */
   homeButton: boolean
+  /** What the active page has waited on for half a second or more, for the address bar's status chip (`state/integration-wait.ts`). Absent or null when it waits on nothing. */
+  integrationWait?: { readonly text: string } | null
   /** Whether the address bar shows the literal address when it is not being edited (`addressBar.showFullUrl`). */
   showFullUrl: boolean
   /** Which list an address-bar search goes to (`search.mode`), and the name of each list's engine, so the control can say what a switch does; the Web2 name is empty for an address of the person's own that is none of the engines. */
@@ -329,6 +331,8 @@ export interface TabRecord {
    * mode, which a page could otherwise steer an unrelated tab's
    * `wc.getURL()` to match). */
   isDashboardTab: boolean
+  /** The address of the integration dashboard this tab was opened as; absent for Orivon's own new tab (`TabViewHost.dashboardUrl`). Read with `dashboardUrlOf`, so a tab showing either is told apart from one that navigated away the same way. */
+  dashboardUrl?: string
   /** The shell's own page this tab was opened as, or null. Set only by
    * `TabManager.openInternal`; cleared when the tab navigates to a website. */
   internalPage: InternalPageId | null

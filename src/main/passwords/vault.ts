@@ -11,7 +11,7 @@ export interface Login {
   readonly origin: string
   readonly username: string
   readonly created: number
-  /** When it was last filled, 0 if never. */
+  /** When it was last read to fill a page, 0 if never. */
   readonly used: number
 }
 
@@ -45,7 +45,7 @@ export interface PasswordVault {
   save: (entry: LoginInput) => Promise<Login | null>
   /** False when there was no such login, or when it could not be taken out of the store. */
   remove: (id: string) => Promise<boolean>
-  /** Records that the login was just filled into a page, so the chooser lists the one used last first. */
+  /** Records that the login was just read to fill a page, so the chooser lists the one used last first. */
   touch?: (id: string) => void
   readonly never: NeverSaved
   onChange: (listener: () => void) => () => void

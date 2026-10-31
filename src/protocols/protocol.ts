@@ -2,6 +2,9 @@
 // route and show, and the providers the verifier host runs for them.
 // Rationale, and how to add one: README.md.
 
+import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { BUILTIN_ROW_IDS, isRowId } from './resolution/load-order.js'
+import type { InstalledRow } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
 
 /**
@@ -30,10 +33,22 @@ export interface ProtocolDescriptor {
   readonly loadingScreen?: LoadingScreen
 }
 
+/**
+ * A gatherer offered as one row of the person's load order (`resolution/load-order.ts`): the row's id, and the gatherer that loads the records of the row's type.
+ * `installed` is present for the row an installed integration brought, whose id is the registry's (`<origin>#<declarationId>`) and whose type and name
+ * are its own; a built-in row has both in `load-order.ts`.
+ */
+export interface LoadSource {
+  readonly row: string
+  readonly gatherer: DataGatherer
+  readonly installed?: InstalledRow
+}
+
 export interface Protocol {
   readonly descriptor: ProtocolDescriptor
   readonly resolvers: readonly NameResolver[]
-  readonly gatherers: readonly DataGatherer[]
+  /** The rows of the person's load order this protocol can load, each with the gatherer that loads them. */
+  readonly sources: readonly LoadSource[]
 }
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/
@@ -49,8 +64,6 @@ const RESERVED_SCHEMES: ReadonlySet<string> = new Set([
   'about', 'blob', 'chrome', 'data', 'devtools', 'file', 'filesystem', 'ftp', 'http', 'https',
   'javascript', 'mailto', 'view-source', 'ws', 'wss'
 ])
-/** Special-use names Chromium or the network already route elsewhere, and the address suffix itself. */
-const RESERVED_TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set(['internal', 'invalid', 'local', 'localhost', 'onion', 'test', ADDRESS_SUFFIX])
 
 export function namespacesOf (descriptor: ProtocolDescriptor): Namespace[] {
   return [
@@ -101,7 +114,7 @@ export function describeProtocol (descriptor: ProtocolDescriptor): ProtocolDescr
  * that serve it. Throws when a resolver answers a namespace the descriptor
  * does not declare, because the shell routes and shows by the descriptor alone.
  */
-export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly gatherers?: readonly DataGatherer[] }): Protocol {
+export function defineProtocol (descriptor: ProtocolDescriptor, providers: { readonly resolvers?: readonly NameResolver[], readonly sources?: readonly LoadSource[] }): Protocol {
   const checked = describeProtocol(descriptor)
   const declared = new Set(namespacesOf(checked))
   const resolvers = providers.resolvers ?? []
@@ -109,5 +122,19 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
     const stray = resolver.namespaces.find((namespace) => !declared.has(namespace))
     if (stray !== undefined) throw new Error(`protocol ${checked.id}: resolver ${resolver.id} answers ${stray}, which the protocol does not declare`)
   }
-  return Object.freeze({ descriptor: checked, resolvers: [...resolvers], gatherers: [...providers.gatherers ?? []] })
+  const sources = providers.sources ?? []
+  for (const [index, source] of sources.entries()) {
+    if (source.installed === undefined) {
+      if (!ID.test(source.row)) throw new Error(`protocol ${checked.id}: source row ${JSON.stringify(source.row)} is not lowercase letters, digits and hyphens`)
+      if (!(BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) throw new Error(`protocol ${checked.id}: ${source.row} is not a row of the load order`)
+    } else if (!isRowId(source.row) || (BUILTIN_ROW_IDS as readonly string[]).includes(source.row)) {
+      throw new Error(`protocol ${checked.id}: ${JSON.stringify(source.row)} is not the id of a row an installed integration brought`)
+    }
+    if (sources.findIndex((other) => other.row === source.row) !== index) throw new Error(`protocol ${checked.id} declares the row ${source.row} twice`)
+  }
+  return Object.freeze({
+    descriptor: checked,
+    resolvers: [...resolvers],
+    sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer, ...(source.installed !== undefined && { installed: Object.freeze({ ...source.installed }) }) })))
+  })
 }

@@ -24,3 +24,16 @@ describe('FloorFile writes', () => {
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ a: '1', b: '2' })
   })
 })
+
+describe('FloorFile delete', () => {
+  it('removes one key and reports whether it was there, and the file loses it at the next write', async () => {
+    const { file, path } = floorFile()
+    file.save('a', '1')
+    file.save('b', '2')
+    expect(file.delete('a')).toBe(true)
+    expect(file.delete('a')).toBe(false)
+    expect(file.get('a')).toBeUndefined()
+    await file.flush()
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ b: '2' })
+  })
+})

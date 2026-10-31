@@ -8,12 +8,12 @@ export type OverlayPlacement =
   | { kind: 'anchor', width: number, align: 'left' | 'right' | 'center' }
   /** Under the rectangle, as wide as it is (the address bar). */
   | { kind: 'anchor-width' }
-  /** Inside the tab area (a find bar, tab search, a sheet). */
-  | { kind: 'area', at: 'top-right' | 'top-center' | 'center', width: number }
+  /** Inside the tab area (a find bar, tab search, a sheet). `margin` keeps the sheet that far inside the area on each side, so its width is the smaller of `width` and the area's less twice the margin. */
+  | { kind: 'area', at: 'top-right' | 'top-center' | 'center', width: number, margin?: number }
   /** Beside the page, taking the strip of the window the page area leaves free (see `dockBounds`): full height, and the content never decides its size. */
   | { kind: 'dock' }
-  /** Over the whole page area (the pane of the tab in front, in a split window), whatever the content's height. */
-  | { kind: 'pane' }
+  /** Over the whole page area (the pane of the tab in front, in a split window), whatever the content's height. `scope: 'tab-area'` takes the whole tab area instead, both panes of a split window. */
+  | { kind: 'pane', scope?: 'tab-area' }
   /** Exactly the rectangle `show` or `reanchor` was given, in window pixels, with corners `radius` px round: a feature that places the view itself, at a size its content decides. The page's height reports are ignored. */
   | { kind: 'exact', radius: number }
 
@@ -32,19 +32,24 @@ export interface OverlayDef {
   /** Also the renderer page key and `?overlay=<name>`. */
   readonly name: string
   readonly placement: OverlayPlacement
-  /** Which pre-paint background the view gets: the panel and menu colours of a popover, or `page`, the colour of an Orivon page. */
-  readonly surface: 'panel' | 'menu' | 'page'
+  /** Which pre-paint background the view gets: the panel and menu colours of a popover, `page`, the colour of an Orivon page, or `clear`, none at all (a view whose page paints a translucent wash over what lies under it). */
+  readonly surface: 'panel' | 'menu' | 'page' | 'clear'
   readonly focus: 'take' | 'never'
   /** A popup closes the other popups; bars coexist below them; a cover lies under every bar, adopted panel and popup, and is not a popup. */
   readonly layer: 'cover' | 'popup' | 'bar'
+  /** A cover that dims the page and holds the person's input away from it: the host stacks it above every other cover, so a cover of another tab lying beside it never draws over it. */
+  readonly blocksInput?: true
   readonly closeOn: OverlayCloseOn
   /** What happens to the view when the overlay closes. `fresh` destroys it at once. `warm` keeps it for the next show and
    * destroys it once it has stayed closed for a minute (a view prewarmed and never shown goes the same way); a show or a
    * prewarm before then keeps it. `resident` keeps it for the life of the window: for an overlay the person types into
    * the moment it opens, which must never wait for a renderer to start. */
   readonly keep: 'fresh' | 'warm' | 'resident'
-  /** Content height in px, clamped to the room left: initial 180, min 120, max 460 by default. */
-  readonly height?: { initial?: number, min?: number, max?: number }
+  /**
+   * Content height in px, clamped to the room left: initial 180, min 120, max 460 by default. `fillView` is for a page whose own height
+   * follows the view's: a window resize asks for `max` again, so the view takes whatever room there is.
+   */
+  readonly height?: { initial?: number, min?: number, max?: number, fillView?: boolean }
   /** Runs once per window, on first use. */
   readonly attach: (win: OverlayWindow) => OverlayHandler
 }
@@ -56,6 +61,10 @@ export interface OverlayWindow extends WindowContext {
   close: () => void
   /** Makes a `never` overlay hold the keyboard from now until it closes, for one that shows a text box the person clicks into. Does nothing for one already taking focus. The host always supplies it; a test's fake window may leave it out. */
   takeFocus?: () => void
+  /** Gives the keyboard to this overlay's own page, whatever view holds it now: for a handler that placed a view of its own over it. Does nothing once it is closed. The host always supplies it; a test's fake window may leave it out. */
+  focusView?: () => void
+  /** Where this overlay's own view sits in the window, and its page's zoom factor; null when it has no view. For a handler that places a view of its own over it. The host always supplies it; a test's fake window may leave it out. */
+  viewBounds?: () => { readonly bounds: { readonly x: number, readonly y: number, readonly width: number, readonly height: number }, readonly zoom: number } | null
 }
 
 /** A key press seen by an overlay's own page before the page does. */
@@ -73,6 +82,8 @@ export interface OverlayHandler {
   focused?: () => void
   /** Runs after the host has repositioned this open overlay: a window resize, a chrome height change or HTML fullscreen that did not close it. */
   moved?: () => void
+  /** Runs each time the host has put this open overlay's view back on top of its layer, which it does whenever any overlay of the window is shown or joins: the place to lift a view of its own that must stay over the overlay (a panel an integration draws in a sheet's body). */
+  restacked?: () => void
   /** True while what is open must not be closed by a toggle (an unanswered question a button shares a name with): the toggle then does nothing. */
   holdsOnToggle?: () => boolean
   /** Runs once when the window is gone, whether or not the overlay was open: the place to drop a subscription to anything that outlives the window. */

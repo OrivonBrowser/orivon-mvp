@@ -7,16 +7,20 @@
 
 import { isArray, isFiniteNumber, isString, ownProperty } from '../../broker/policy/own-property.js'
 import type { StrippedRecord } from '../../broker/policy/extension-manifest.js'
+import { isPublisher } from '../../integrations/publisher.js'
+import type { Publisher } from '../../integrations/publisher.js'
 
 export type ExtensionSource =
   | { readonly kind: 'unpacked', readonly from: string }
   | { readonly kind: 'file', readonly fileName: string }
   | { readonly kind: 'store', readonly storeId: string }
+  /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
+  | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
  * install and an `unpacked` one are both `{ kind: 'none' }`, for different
- * reasons `reason` names) -- `orivon://extensions` always shows who updates
+ * reasons `reason` names) -- the Extensions view of `orivon://integrations` always shows who updates
  * each extension, so this can never be left implicit in `source`.
  */
 export type ExtensionUpdater =
@@ -33,6 +37,18 @@ export type ExtensionUpdater =
      * this field; a later check that finds no update does not clear it on
      * its own (install-store-runner.ts's own doc on `updateFromStore`). */
     readonly pendingUpdate?: { readonly url: string, readonly version: string }
+  }
+  /** The site that carries it updates it: a new file arrives when the site declares one with a new hash. */
+  | {
+    readonly kind: 'site'
+    readonly lastCheckedAt?: number
+    readonly lastResult?: string
+    /** The hash of a version the person declined, which is not asked about again; a different hash is. */
+    readonly declinedHash?: string
+    /** The hash of a file that was refused (wrong bytes, an older version, another extension), which is not fetched again; a different hash is. */
+    readonly refusedHash?: string
+    /** Who published the site when the extension was added: new versions are taken only while the site has the same publisher. */
+    readonly publisher?: Publisher
   }
 
 export interface InstalledExtension {
@@ -72,6 +88,20 @@ export function describeUpdater (entry: InstalledExtension): string {
     }
     return parts.join(' ')
   }
+  if (entry.updater.kind === 'site') {
+    const parts = [
+      `Updated with ${entry.source.kind === 'site' ? entry.source.origin : 'the site that carries it'}. ` +
+      'A new version is taken only when the site declares its file with a new hash, and is checked against that hash and the developer\'s signature; ' +
+      'one that asks for more access asks again.'
+    ]
+    if (entry.updater.lastCheckedAt !== undefined) {
+      parts.push(`Last checked ${new Date(entry.updater.lastCheckedAt).toISOString()}.`)
+    }
+    if (entry.updater.lastResult !== undefined) {
+      parts.push(entry.updater.lastResult.endsWith('.') ? entry.updater.lastResult : `${entry.updater.lastResult}.`)
+    }
+    return parts.join(' ')
+  }
   if (entry.source.kind === 'unpacked') {
     return `No automatic updates. Reload it from ${entry.source.from} to pick up changes.`
   }
@@ -99,6 +129,13 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
     const storeId = ownProperty(raw, 'storeId', isString)
     return storeId === undefined ? undefined : { kind, storeId }
   }
+  if (kind === 'site') {
+    const origin = ownProperty(raw, 'origin', isString)
+    const declarationId = ownProperty(raw, 'declarationId', isString)
+    const crxPath = ownProperty(raw, 'crxPath', isString)
+    const hash = ownProperty(raw, 'hash', isString)
+    return origin === undefined || declarationId === undefined || crxPath === undefined || hash === undefined ? undefined : { kind, origin, declarationId, crxPath, hash }
+  }
   return undefined
 }
 
@@ -118,6 +155,21 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
       ...(pendingUpdate === undefined ? {} : { pendingUpdate })
+    }
+  }
+  if (kind === 'site') {
+    const lastCheckedAt = ownProperty(raw, 'lastCheckedAt', isFiniteNumber)
+    const lastResult = ownProperty(raw, 'lastResult', isString)
+    const declinedHash = ownProperty(raw, 'declinedHash', isString)
+    const refusedHash = ownProperty(raw, 'refusedHash', isString)
+    const publisher = ownProperty(raw, 'publisher', isPublisher)
+    return {
+      kind,
+      ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
+      ...(lastResult === undefined ? {} : { lastResult }),
+      ...(declinedHash === undefined ? {} : { declinedHash }),
+      ...(refusedHash === undefined ? {} : { refusedHash }),
+      ...(publisher === undefined ? {} : { publisher })
     }
   }
   return undefined

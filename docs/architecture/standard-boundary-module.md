@@ -1,0 +1,477 @@
+# The Standard boundary module
+
+A **Standard boundary module** says what one standard code means: which functions it has, in which
+groups the person grants them, how risky each group is, how a payload is explained in plain words, and
+what a correct implementation returns. The core reads it and enforces it; an integration implements the
+standard it describes and never gets to redefine it.
+
+A module is one JSON document of the format `orivon-standard/1`. Orivon's own modules ship in the
+browser and a third party's comes inside its integration; both go through the same validator
+(`src/standards/validate-module.ts`) and the same rules below.
+
+## Standard codes
+
+A code names one standard at one version: `NAME_MAJOR_MINOR`, then an optional `_PROFILE`, then an
+optional `@definer`.
+
+| Part | Rule |
+|---|---|
+| NAME | Segments of upper case letters and digits joined by `_`, each starting with a letter, ending before the first all-digit segment. `BTC`, `BTC_NET`, `DATA_GATHERING` |
+| MAJOR, MINOR | Whole numbers 0 to 999 with no leading zero |
+| PROFILE | Upper case letters and digits, starting with a letter. A profile is a code with fewer functions: `BTC_NET_0_1_READONLY` |
+| definer | A lower case `.eth` name or DNS host of at least two labels: `TRADE_0_1@bisq.eth` |
+| Length | At most 96 characters |
+
+`BTC_0_1` and `BTC_NET_0_1_READONLY` parse; `ETH_01`, `Monero_V1` and `XMR_5_2a` do not.
+
+**Which code serves which.** A provided code serves a requested one when name, definer and MAJOR are
+the same and: at MAJOR 0 the MINOR is equal (MAJOR 0 is provisional, any change may break), above it the
+provided MINOR is at least the requested one. A code with no profile serves the codes that name one of
+its profiles; a profile serves only itself.
+
+**Who may define a code.** A bare code only from Orivon's own registry. `CODE@definer` only from an
+installer whose https origin is the definer: `TRADE_0_1@bisq.eth` from `https://bisq.eth`, never from
+`https://evil.eth`, a subdomain, another port, `http://` or an `ipfs://` address. A code reaches MAJOR 1
+only when a second, independent integration implements it.
+
+## The module
+
+```jsonc
+{
+  "format": "orivon-standard/1",
+  "code": "BTC_NET_0_1",            // no profile
+  "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | core
+  "title": "Bitcoin network",
+  "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
+  "description": "...",
+  "browserOnly": true,              // optional flag
+  "coreAnswered": true,             // optional flag
+  "keyedBy": { "arg": "namespace", "kind": "namespace" },   // optional
+  "profiles": { "READONLY": ["read"] },                      // optional: profile -> groups it keeps
+  "groups": { "read": { "words": "...", "risk": 2, "section": "read", "learns": "...", "privacy": "..." } },
+  "functions": { "getBlockHeight": { "group": "read", "args": [], "result": { "kind": "integer", "min": 0, "max": 100000000 }, "deadlineMs": 10000, "effect": "network" } },
+  "decoder": { "kind": "builtin", "id": "bitcoin-send" },   // optional
+  "behaviour": { "text": "...", "vectors": [ { "fn": "getBlockHeight", "args": [], "expect": { "kind": "shape" }, "live": true } ] }
+}
+```
+
+**Groups.** A group is what the person grants together, with a plain-words line (`words`), a risk from
+0 to 10, a `section` (the kind of grant it is), what the integration answering learns (`learns`) and
+what the site learns about the person (`privacy`). Every group has at least one function and every
+function belongs to a group. A group id is lower case letters, digits and hyphens (at most 32
+characters) and is never one of the reserved names below, because pages name groups in
+`UseOptions.groups`. A module has at most 16 groups and 16 profiles; a profile name is upper case
+letters and digits, at most 32 characters.
+
+**Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`
+and `privacy`, a decoder fact) is refused when it holds a control character, a format character (the
+bidi overrides and isolates, the zero-width characters, the byte order mark) or a line or paragraph
+separator, so a module cannot reorder or hide words of a consent prompt.
+
+**Functions.** Each has its group, named positional arguments (at most 8; trailing ones may carry
+`"optional": true`, and a required argument never follows an optional one; a `keyedBy` argument is
+required), a result, a deadline in
+milliseconds and an effect: `none`, `local`, `network` or `account`. The deadline is the browser's and
+never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`).
+
+**Names.** A function, argument or object field name starts with a lower case letter, holds letters and
+digits only and is at most 64 characters. These are refused whatever their shape, because a handle or
+a copied object would treat them as more than data: `then`, `catch`, `finally`, `constructor`,
+`prototype`, `toString`, `valueOf`, `toJSON`, `code`, `hasOwnProperty`, `isPrototypeOf`,
+`propertyIsEnumerable`, `toLocaleString`, `__proto__`.
+
+**Types.** Arguments and results use a bounded language: `boolean`, `number`, `integer` (with `min` and
+`max`), `string` (`maxLength`), `bytes` (`maxBytes`), `enum` (up to 64 distinct strings), `nullable`,
+`array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A string, byte string or
+array with no bound, or a bound above what one result may carry, is refused, as is nesting deeper than
+6 containers.
+
+**Behaviour.** Prose plus vectors: a function, its arguments, and what it must give (`equals` a value,
+match the result `shape`, or fail with a named `error`). A vector marked `live` needs the real network
+and runs only when a conformance run asks for live vectors.
+
+## Flags
+
+| Flag | Meaning |
+|---|---|
+| `browserOnly` | Only internal principals (the wallet, the passwords store, payments) use it. A site's ask for it is treated exactly like an unknown code. At group level, the group is browser-only and the rest is not |
+| `coreAnswered` | The core answers it; no integration may provide it. At group level, the core answers that group and an integration providing the code implements only its other groups (for example the page-visible fetch group of `DATA_GATHERING_0_1`) |
+
+A module that is routed by an argument says so with `keyedBy` (`arg`, and a `kind` of `namespace` or
+`record-type`): the router picks providers by that argument. Every function a page can call carries
+it, as a string or enum argument. Functions of browser-only groups need not, because internal callers
+name their provider.
+
+## Floors the module cannot lower
+
+The core enforces, whatever a module says:
+
+| Section | Risk floor | Every call confirmed |
+|---|---|---|
+| `read` | 2 | no |
+| `write` | 3 | no |
+| `addresses` | 3 | no |
+| `account` | 8 | yes |
+| `crypto-access` | 1 | no |
+| `payments` | 1 | yes |
+| `name-resolution` | 2 | no |
+| `data-gathering` | 2 | no |
+| `score` | 2 | no |
+| `integration-list` | 10 | no |
+| `resource-sharing` | 4 | no |
+
+The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
+function with effect `account` is confirmed on every call, in any section.
+
+## Sharing resources
+
+A network code may define one group, `share`, for seeding, relaying, or providing storage or bandwidth to the
+network. The module is refused unless the group follows the convention: its id is `share`, it is the only group of
+the `resource-sharing` section (risk floor 4), it is browser-only (the module's flag, or the group's) because a site
+never asks for it, and the module's kind is `network-node`.
+
+An integration that answers such a code shows it at install, as a line of its own beside the grant of its type:
+"Shares your bandwidth and storage with the network". The line is fixed, not a switch, because nothing in the browser
+can tell a node to stop sharing: the node seeds over its own network whatever the answer, so offering a switch would
+promise what nothing keeps. It is at the risk of the group raised to the floor of its section (the highest among the
+node's codes when it answers several), and it is kept in the grant record under the id `share`. A node whose profile
+leaves the group out is not shown it. The functions of the group are for the browser to call on the node, and only
+while that grant is on; nothing in this build calls one yet. The line becomes a switch when a caller exists that
+tells the node the answer.
+
+## Decoders
+
+A decoder turns a payload into the plain facts the confirmation shows ("25 USDC to 0x12..ab, fee 0.40").
+It is either:
+
+- **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
+- **wasm**: `{ "kind": "wasm", "file", "sha256", "export", "vectors" }`, a WebAssembly file in the
+  module's bundle, pinned by SHA-256, with at least one vector (`payload` as hexadecimal, and the
+  `facts` it must produce: 1 to 8 lines joined by a line feed, each trimmed and of 1 to 200 characters).
+
+A decoder has no network, no storage and a time limit, and a third party's never runs in the main
+process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility
+process of its own, in a worker thread per decode; `decodeFacts` in
+`src/main/standards/builtin-decoders.ts` answers `unavailable` for one, and `createDecoderRunner`
+(`src/main/standards/decoder-runner.ts`) is what runs it. The WebAssembly ABI:
+
+- it imports nothing, and has no table whose maximum is missing or above 10,000 elements;
+- it exports `memory`, declared with a maximum of at most 256 pages, `alloc(length)` returning a
+  pointer, and the function named by `export`: `decode(pointer, length)`, returning a pointer to a
+  32-bit little-endian length followed by that many bytes of UTF-8 facts.
+
+The file is at most 1 MiB. `checkWasmLimits` (`src/standards/wasm-limits.ts`) reads the sections and refuses
+a file that breaks the ABI's limits before anything is compiled. A decode that runs longer than 250 ms is
+terminated and refused. The facts are cut to 8 lines of 200 characters, with control, format and
+bidirectional characters removed; the runner joins the lines with a line feed.
+
+A `coreAnswered` module, or a module with a `coreAnswered` group, cannot carry a wasm decoder: the core
+answers it, so nothing third-party may explain it.
+
+## What validation refuses
+
+A different format; a code that does not parse or names a profile; an unknown field anywhere; a reserved
+or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
+0 to 10; a deadline above the longest a call may take; a string, byte string or array with no bound;
+nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
+SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
+vector naming a function the module does not have or a number of arguments outside what the function
+takes; a required argument after an optional one; a group id that is a reserved name.
+
+Validation does not decide who may define the code (above) or whether an integration implements it
+correctly; installation checks the first and conformance the second.
+
+A function that only passes data through, as a mixer or a proxy would, cannot be told from a useful one
+by looking at a module. Review, the conformance run and the Web3 Score judge it; Orivon's own modules
+define none.
+
+## Principals
+
+Every call and every grant names who is acting, as one string:
+
+| Principal | Form | Who it is |
+|---|---|---|
+| A site | its origin, `https://bisq.eth`, or the key of a local file | a page the person opened |
+| An integration | `integration:<origin>#<declarationId>` | one integration an origin offers, acting on its own |
+| The browser | `internal:<name>` | a part of the browser itself: the wallet, the passwords store, payments |
+
+An integration never acts as its offering site: a grant given to the site does not reach it, and the other
+way round. Only the main process builds a principal other than a site's, from what it has verified, and
+every parser refuses what merely looks like one: an origin containing `#`, or a string starting
+`integration:` or `internal:`, is never read as a site's origin; a declaration id is a lower case
+identifier of at most 64 characters; an internal name is a lower case word of at most 32. The principal of
+an extension (`chrome-extension://<id>`) is reserved and parses as nothing until extensions hold grants.
+
+## Checking a call
+
+Before a call reaches an integration, its arguments are checked against the function's declared types, and
+before an answer reaches the page, so is the result. A value passes only if it is plain data the type
+language describes: no field the type does not name (hidden or not), no accessor, no symbol key, no prototype other than
+`Object.prototype` or none for an object and `Array.prototype` for a list, no property on a list but its
+items, no hole in a list, a string within its length, bytes within their size. A call may leave out
+trailing arguments the function marks `optional`; an `undefined` there counts as left out. Bytes are
+counted as they are read, including what carries no content (a string costs its bytes plus one, a field
+its name, a list item one): all the arguments of a call together may not pass `USE_LIMITS.callPayloadBytes`,
+a result `USE_LIMITS.resultBytes`. A call that fails the check is refused `'invalid'` and goes nowhere.
+
+## Calls inside calls
+
+An integration that needs another's work calls it through the browser, and the call carries a context:
+who is calling, whom the whole chain serves (kept for the status line), how deep it is and when it must be
+over. A page's call is depth 1 and its deadline is the function's `deadlineMs`. A nested call is one level
+deeper, serves the same party, and gets what is left of its caller's deadline less 250 milliseconds for the
+answer to come back. A chain deeper than 4 is refused `'limit'`, and a call with no time left `'timeout'`;
+the install-time check that refuses a cycle in what integrations declare is separate, and this limit stops
+whatever it missed.
+
+## The router
+
+`src/main/standards/standard-router.ts` sends one call of a code to the provider that answers it. A provider
+lists the module codes it answers (never a profile) and, for a keyed module, the keys it serves; it carries no
+connection level, because how well connected an answer is comes from the connection levels the browser holds
+about the provider (rated by Orivon for what it ships, by the Web3 Score provider for a third party's, and "not
+rated" otherwise).
+
+- **Order and fallback.** The router asks the providers of the code in the person's order and goes to the next
+  only when one answers `'unavailable'` (a provider that throws anything else counts as unavailable). Any other
+  refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
+  provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
+  chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
+- **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
+  label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
+  no declared keys serves every key.
+- **Core-answered.** A code or group the module marks `coreAnswered` is asked of the providers the browser
+  registered as its own, and of no one else, however the person ordered the others.
+- **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
+  `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
+  code calls through a separate door, `callInternal`, which takes a principal on the internal list, the
+  function's own deadline (or what is left of a parent call's, if that is less), no grant, and optionally the one provider to ask,
+  with no fallback. The router handed to the broker has no such door.
+- **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
+  A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
+  either way the provider's signal fires. A call that stops being waited for does not always stop the provider's
+  work, so the router counts each provider call until the work ends: a page's by principal and code, and the
+  browser's own by internal principal and code, each at `USE_LIMITS.inFlightPerCode` and refused `'limit'` beyond it.
+  A provider that never ends is let go one longest call after the call's deadline. The built-in providers pass the
+  signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
+- **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
+  sixty sites at a time) that refills at 8 a second, and a call with the
+  bucket empty is refused `'limit'`. The browser's own internal calls that serve a request (`load of
+  bisq.eth`, or `fetch for app.example` for a page's fetch of a record) have a bucket of the same size for each principal, request and code; one that serves none is not
+  metered.
+- **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
+  without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  `offchainLookup`, which the type language cannot say.
+- **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
+  serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
+  from outside and dropped on its own after the longest call a page may make.
+
+## Routing keys
+
+A keyed module (`keyedBy`) lets a call be answered by different providers depending on one argument of it:
+the namespace of a name (`.eth`, `.sol`: the last label of the name, lower case, with a dot; one trailing dot of
+a fully qualified name is ignored, and a name with no label is refused `'invalid'`), or a record type. The
+registry reads that argument from the call, and the router picks among the providers that serve it. A function
+that carries no key is routed by the order alone, or to the one provider `callInternal` names.
+
+## The registry
+
+The standard registry holds the validated modules and answers: which module serves a requested code
+(a profile of a code is served only when the module defines that profile), which groups and functions the
+code covers, the effective risk of a group, whether a call needs a confirmation each time, whether a call and
+its result have the declared shape, whether a code or one of its groups is browser-only or core-answered,
+and the routing key of a call. Most of the browser holds only the read side. Installing a module validates it
+again and replaces any module of the same code; a module that fails leaves the registry as it was.
+
+## Conformance
+
+A conformance run takes a module and a way to call an implementation, and runs the module's behaviour
+vectors against it. Bytes in a vector are written as hexadecimal; the implementation is handed bytes, and its
+byte answers are compared as hexadecimal. A vector passes when the answer matches its expectation (an
+exact value, the declared shape, or the named error) and the answer also has the declared shape. Vectors
+marked `live` are skipped unless the run asks for them, and so are the vectors of a core-answered module or
+group, which an integration does not implement. The report says how many vectors ran, how many passed and
+which failed with why.
+
+A vector's arguments are checked against the declared shape first, exactly as the core checks a page's
+call, and a vector that breaks it never reaches the implementation: it passes if it expects `invalid`
+and fails otherwise. So an integration does not have to re-check what the core refuses. Each call is
+held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
+`timeout`.
+
+## Official modules
+
+Orivon's own modules are JSON files in `src/standards/official/`, one per code, named after it
+(`eth-net-0-1.json` defines `ETH_NET_0_1`). That directory is the only home of an official module: a
+change edits the file and a new module is a new file, never a definition in TypeScript. Each file is pinned
+in `official/index.ts` by the SHA-256 of its canonical JSON (keys in UTF-16 code-unit order, no whitespace,
+`canonicalJson`), so reformatting a file keeps its hash and an edit does not. A test recomputes the hashes
+and fails with the new ones; `createLiveRegistry` throws on a module that differs from its pin.
+
+| Code | Kind | Groups | Notes |
+|---|---|---|---|
+| `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
+| `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
+| `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
+| `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
+| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
+| `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
+| `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |
+| `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
+| `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
+| `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
+| `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
+| `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
+| `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
+
+**Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
+your Ethereum node...".
+
+**Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
+name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
+result holds the owner's default record (null when there is none), up to 16 other records of type
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `https`, `http` or `ddoc`, and the provenance: who answered,
+whether the answer was proven and, when it was, at which block. The `ddoc` type carries the `content.ddoc`
+key of an ENS name and the `DDOC=` TXT value of a DNS name.
+
+## Built-in providers
+
+The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
+IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
+providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
+adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through
+that tunnel.
+
+- **`WEB3_SCORE_0_1.websiteScore`** is the same lookup `orivon.trust.websiteScore` runs. The grant of
+  `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
+  answer however it is asked.
+- **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
+  amounts as hexadecimal strings and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
+  signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
+  same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
+  never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
+  not to. `feeHistory` is `unavailable` because the light client has no case for it.
+- **`NAMES_0_1`** serves the `.eth` namespace while the ENS row of the person's registry is on: `resolve` asks the verifier host for the name's records, read as a load of
+  the name reads them, so they come through the person's Ethereum nodes with the same CCIP-Read fence, and it answers
+  records only: no Ethereum call a page chooses passes through it. The contenthash is `ownerDefault`, with the protocol it
+  names (`ipfs`, `ipns`, `bzz` or `arw`); `records` holds the text records that name content (`ipfs`, `bzz`, `arw`,
+  `magnet`, `https`, `http`, `ddoc`), each value written as an address (`ipfs://<cid>`, `bzz://<reference>`,
+  `ar://<id>`, `magnet:?xt=urn:btih:<hash>`, the URL, `sha256:<hash>`). A record this build cannot read, and the `url` link a
+  name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
+  any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
+  `invalid`. A test build's fixture names say `fixture` and are never proven.
+- **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
+  and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
+  never asked, whatever order the person chose.
+- **`DATA_GATHERING_0_1.fetch`** reads one file of the content a record names. The page gives the record's type (`ipfs`,
+  `bzz`, `arw` or `magnet`: the module's enum, so `https`, `http` and `ddoc` are `invalid` before anything is asked), its value
+  and optionally a path and a limit of at most 4 MiB. The verifier host parses the value into a pointer that fixes its content
+  (a content id, a 64-character Swarm reference or Swarm content id, a 43-character Arweave transaction id, an info-hash bare or in a
+  magnet link, of which only the hash is kept) and refuses a mutable address (an IPNS name, a DNSLink domain, a Swarm feed) before any
+  row is asked, so a page cannot make the browser look up a name it chose. It then walks the person's rows for the type as a load of a
+  name does, in a profile space of the page's own and never in the space of a site that loaded the same record, with these differences: only a row whose content the
+  core could check against the record answers; a row set to Ask is not offered, since a page cannot raise a load question; and
+  a yes the person gave a site's own load is not used up. The calls the walk makes to a source that runs as a page are on behalf of
+  `fetch for <host>`, the page's site, so they are metered for that page alone, and the host reads at most two files at once for a page's space, so a page
+  that holds many slow reads leaves room for a load of a site through the same source. Main refuses a call on that party to a source the person set to Ask,
+  whatever the host says. The answer is the bytes, a content type when the
+  source typed a path with no extension, and the identity the page supplied; it names no source, because a page that could tell
+  a built-in source from an installed one would learn which sources the person installed. The name of the source that answered goes to the site's
+  Uses page alone, which the person reads. A failed check, a source that said it loaded
+  other content and a row that could not be reached are all `unavailable`.
+- **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
+  reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
+  `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
+
+The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
+for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the
+Swarm node 3. The core provider of `CRYPTO_ACCESS_0_1` connects to nothing and is not rated. The Web3 Score provider has no built-in rating.
+
+## CCIP-Read in `ETH_NET_0_1.call`
+
+`call(transaction, block?, options?)` is CCIP-Read-aware (EIP-3668), so the gateway fetch happens in the
+integration whose job is the network and a resolver never holds a gateway client. When the call reverts with
+`OffchainLookup`, the node itself follows it and answers the final result in `data`, within these limits:
+https only, a public unicast address, port 443, no credentials, at most 1 MiB and 10 seconds per gateway, at
+most 4 lookups in one call, and only when the sender the revert names is the contract that was called.
+
+`options` is `{ ccipRead? }`, and `ccipRead` is `true` unless the caller says `false`. With `false` the node
+follows nothing. The error codes are fixed, so what a call does not return as data comes back as a variant of
+its result, never as a new error code: `call` answers an object with `data`, `revert` and `offchainLookup`,
+each bytes or null, exactly one set. `revert` holds the data of an ordinary revert, `offchainLookup` the
+revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
+shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
+One live vector follows a real offchain lookup.
+
+## Record types
+
+A record type says which identifiers a source of that record type may report for the content it loaded. It is
+one JSON file of the format `orivon-record-type/1` in `src/standards/record-types/`:
+
+```jsonc
+{
+  "format": "orivon-record-type/1",
+  "recordType": "magnet",
+  "identifierForms": [
+    { "prefix": "btmh", "pattern": "^1220[0-9a-f]{64}$", "fixedByRecord": true },
+    { "prefix": "btih", "pattern": "^[0-9a-f]{40}$", "fixedByRecord": true, "label": "older hash" }
+  ]
+}
+```
+
+An identifier is `<prefix>:<value>`; `pattern` describes the value. A pattern is anchored and made of
+characters and character classes with counted repeats only (no group, alternation or open-ended repeat), so
+the validator allows at most one ranged repeat (`{58,200}`), no count above 256, and an identifier of more than
+512 characters matches nothing, so no pattern takes long to match. `fixedByRecord` says the record's own value
+is this identity, so the core refuses a report naming anything else. It applies only where the record's value
+names content by hash (a CID, a transaction id, an infohash); under a pointer record (an IPNS key, a DNSLink, a
+Swarm feed, an ArNS name) the source chooses the identity, which the form's pattern checks and the name binds.
+It is false where another record anchors the identity. A `label` is the few words shown beside an identity that proves less.
+
+The core judges a source's report in one place, `checkReport` (`src/standards/record-identity.ts`): the report must have a
+form its record type lists, and where a form is `fixedByRecord` and the record names the content by hash, it must be that
+identity. The registry applies it as soon as a source has mounted, so a refused report ends the load as a fault of the source
+and the walk moves on, and the shell applies it again to the provenance the host returns. A DDOC bundle is accepted only from
+a web server row, whose files the name's DDOC record checks.
+
+| Record type | Identifier forms |
+|---|---|
+| `ipfs` | `cid:` a base32 CIDv1 of an IPFS codec (a Swarm CID is refused) |
+| `bzz` | `cid:` the CIDv1 of a Swarm manifest |
+| `arw` | `arw:` 43 base64url characters |
+| `magnet` | `btmh:` a SHA-256 multihash in hexadecimal; `btih:` 40 hexadecimal characters, labelled "older hash" |
+| `https`, `http` | `sha256:` the root of a DDOC tree, only when a DDOC record anchors the site; otherwise no identity |
+
+The ENS text key a record is read from is not repeated in these files: it is one constant beside the
+resolver (`RECORD_KEYS` in `src/protocols/ens/record-keys.ts`); a test pins that every record type has a key there, and runs once that file exists.
+
+## Decoder ids
+
+A builtin decoder is a function registered under its id in `src/main/standards/builtin-decoders.ts`, which
+imports the pure decoder file of each coin in `src/wallet/`; `src/standards` never imports either, and a test
+checks that every builtin id an official module names is registered. A decoder takes the
+payload bytes and answers the facts as one line of at most 500 characters with no control or format
+character, or null for a payload it does not understand, which is shown as unreadable. A WebAssembly decoder
+answers up to 8 lines of at most 200 characters, which the host cleans and the facts join with a line feed.
+
+`ipfs-store` reads the payload of the store group: one byte for the action (1 add, 2 pin, 3 unpin), then for
+an add the number of bytes kept as four bytes big-endian followed by the optional file name as UTF-8, and for a
+pin or an unpin the content id as ASCII. It says "Keep 1.2 MB on this computer (IPFS)", and for a pin "Keep the
+files of bafybeig...5fbzdi on this computer (IPFS)".
+
+`nostr-0-1` reads two payloads. A signing payload is the unsigned event as JSON, `created_at`, `kind`, `tags` and
+`content` in that order with no whitespace, and nothing else is read: a payload that is not exactly what the wallet
+writes for the event it holds is unreadable. It says "Sign a note (kind 1). Text: "hello". Tags: e x1, p x2.", adds what
+a profile, follow list, deletion, relay list or relay login does, and warns of a delegation tag. A private-message call
+is read from the byte 1 (encrypt) or 2 (decrypt), the other party's 32-byte key, then the text or the payload: "Encrypt a
+private message to npub1... Text: "see you at 6"." and "Read a private message from npub1...".
+
+## The live registry
+
+`src/main/standards/live-registry.ts` holds the one registry of the process. It starts with the official
+modules, checked against their pins, and offers the read side for the broker to be given. The main process creates it at start-up in `standardsSubsystem`, which is critical, so a pin that does not match stops the launch. An installer adds the module an
+integration brings through `install(module, installer)`, which checks that the installer may define the code
+(above) before the registry validates the module, and removes it with `uninstall(code, installer)`, under the same rule. An official code is
+never replaced or removed while the browser runs.

@@ -37,10 +37,11 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
 import type { Attempt } from './routed-network-entry.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const ORIGIN = 'https://routed-network-e2e.orivon.test'
 const SETTINGS_URL_PREFIX = 'orivon://settings'
-const ROUTE_CHOICE = '.app-card:has-text("routed-network-e2e") .app-route select'
+const ROUTE_CHOICE = 'li.w3s-site:has-text("routed-network-e2e") .app-route select'
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 /** A TCP server that counts what reaches it and remembers when each connection ended. */
@@ -283,8 +284,9 @@ it('[app:routed-app-sends-nothing-direct] an installed app switched on in Settin
   expect(held.ok, JSON.stringify(held)).toBe(true)
   expect(await waitFor(() => holdDecoy.connections() === 1)).toBe(true)
 
-  // The choice of tunnel on the app's card in Settings, as a person makes it.
+  // The choice of tunnel on the site's row in Settings, Web3sites, as a person makes it.
   const settings = await openSettings('apps')
+  await openWeb3site(settings, 'routed-network-e2e')
   await settings.waitForSelector(ROUTE_CHOICE)
   await settings.locator(ROUTE_CHOICE).selectOption('socks5')
   // The app's tab is reloaded when the switch flips, and what it held open is closed.

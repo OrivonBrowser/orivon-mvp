@@ -21,3 +21,42 @@ export function holdCaller (caller: DialogCaller | undefined): () => void {
   if (caller?.unheld === true) return () => {}
   return holdNavigation(contentsOf(caller))
 }
+
+/** Aborts `signal` when the calling tab's page is replaced or the tab goes; `dispose` stops listening. */
+export interface CallerWatch {
+  readonly signal: AbortSignal
+  dispose (): void
+}
+
+type EndEvent = 'did-navigate' | 'destroyed'
+type Watchable = {
+  once: (event: EndEvent, listener: () => void) => unknown
+  on: (event: EndEvent, listener: () => void) => unknown
+  removeListener: (event: EndEvent, listener: () => void) => unknown
+  isDestroyed?: () => boolean
+}
+
+/**
+ * Watches the calling tab for the end of the page that asked, as `askQuestion` does for a question it shows: a new page in the
+ * tab, or the tab's contents going away. A caller with no tab known, or with contents that cannot be watched, never ends.
+ * Given the `origin` the question is about, a new page ends it only when the tab is no longer on that origin: the page of a
+ * load just started commits under it, and that commit is not the person leaving.
+ */
+export function watchCaller (caller: DialogCaller | undefined, origin?: string): CallerWatch {
+  const controller = new AbortController()
+  const contents = contentsOf(caller) as Watchable | undefined
+  if (contents === undefined || typeof contents.once !== 'function') return { signal: controller.signal, dispose: () => {} }
+  const end = (): void => { controller.abort() }
+  const moved = (): void => { if (caller?.stillOn(origin ?? '') === false) end() }
+  const onNewPage = origin === undefined ? end : moved
+  if (typeof contents.isDestroyed === 'function' && contents.isDestroyed()) end()
+  contents.on('did-navigate', onNewPage)
+  contents.once('destroyed', end)
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      contents.removeListener('did-navigate', onNewPage)
+      contents.removeListener('destroyed', end)
+    }
+  }
+}

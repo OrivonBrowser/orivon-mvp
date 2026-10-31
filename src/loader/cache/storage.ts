@@ -39,11 +39,17 @@ export interface OpenedAsset {
   close(): Promise<void>
 }
 
-/** One file being written into an origin's staging area; `id` names it to `readStaged`/`commitStaged`. */
+/** One file being written into a fetch's staging area; `id` (`<area>/<file>`) names it to `readStaged`/`commitStaged`. */
 export interface StagingWriter {
   readonly id: string
   write(chunk: Uint8Array): Promise<void>
   close(): Promise<void>
+}
+
+/** A staged file made from an existing file: `linked` is whether it is a hard link to it (one file on disk) or a copy of its bytes. */
+export interface StagedCopy {
+  readonly id: string
+  readonly linked: boolean
 }
 
 export interface LoaderStorage {
@@ -113,12 +119,17 @@ export interface LoaderStorage {
   /**
    * STAGING: where a bundle's bytes wait between being fetched and being
    * installed, so no asset is ever held whole in memory and nothing
-   * `readAsset` serves changes before `commitStaged`. One staging area per
-   * origin; `clearStaging` empties it (a no-op when there is none).
+   * `readAsset` serves changes before `commitStaged`. Every fetch of an
+   * origin stages into an area of its own, so two fetches of one origin at
+   * once never see, replace or delete each other's files; an area lasts
+   * until its owner ends it with `clearStaging`.
+   *
+   * Opens a new, empty staging area for one fetch of `origin` and returns its
+   * name, after removing the areas an earlier run left behind (`sweepStaging`).
    */
-  clearStaging(origin: string): Promise<void>
-  /** Opens a new, empty staged file for `origin`. */
-  openStaged(origin: string): Promise<StagingWriter>
+  beginStaging(origin: string): Promise<string>
+  /** Opens a new, empty staged file in `area`; throws for an area `beginStaging` did not issue or `clearStaging` has ended. */
+  openStaged(origin: string, area: string): Promise<StagingWriter>
   /** A closed staged file's bytes, or undefined if `id` names none. Never throws. */
   readStaged(origin: string, id: string): Promise<AssetStream | undefined>
   /**
@@ -127,6 +138,26 @@ export interface LoaderStorage {
    * partial file, and a crash leaves one or the other.
    */
   commitStaged(origin: string, id: string, path: string): Promise<void>
+  /**
+   * Stages a file with the bytes of the regular file at `from`, in `area`: a hard link where the filesystem allows
+   * one and a copy where it does not. Nothing is ever written through the link; a staged file is only renamed into
+   * place or deleted. Absent in a storage that cannot, and the caller then fetches the file instead.
+   */
+  stageCopy?(origin: string, area: string, from: string): Promise<StagedCopy>
+  /**
+   * Replaces the pinned file at `path` with a hard link to the file at `from`, atomically, when the pinned file is
+   * still the one `identity` names (an install that replaced it meanwhile is left alone). False when the link could
+   * not be made or the file changed: the pinned file is then as it was. Absent in a storage that cannot link.
+   */
+  linkAsset?(origin: string, path: string, from: string, identity: string): Promise<boolean>
+  /** Ends `area` and deletes every file left in it (a no-op when there is none). Other areas of `origin` are untouched. */
+  clearStaging(origin: string, area: string): Promise<void>
+  /**
+   * Deletes the staging areas of `origin` that no fetch in this process holds:
+   * what a crash left behind. Safe at any time, since an area `beginStaging`
+   * issued and `clearStaging` has not ended is never touched.
+   */
+  sweepStaging(origin: string): Promise<void>
   /** `readAsset`'s streaming form, same never-throws, undefined-on-anything contract. */
   readAssetStream(origin: string, path: string): Promise<AssetStream | undefined>
   /** Opens an asset for serving a byte range of it; same never-throws, undefined-on-anything contract. */
@@ -174,3 +205,14 @@ export interface LoaderStorage {
  * not merely assumed correct because the import compiles.
  */
 export { originHash as appRootDirectoryName } from '../../broker/grants/origin-hash.js'
+
+/** The staging area a staged file lives in: its id is `<area>/<file>`. */
+function stagingAreaOf (id: string): string {
+  return id.split('/')[0] ?? ''
+}
+
+/** Ends the staging area one fetch's staged files sit in -- after they are committed or when they are discarded. */
+export async function clearStagingOf (storage: LoaderStorage, origin: string, entries: readonly { readonly staged: string }[]): Promise<void> {
+  const first = entries[0]
+  if (first !== undefined) await storage.clearStaging(origin, stagingAreaOf(first.staged))
+}

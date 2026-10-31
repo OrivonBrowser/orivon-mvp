@@ -29,6 +29,7 @@ runs a real upstream app.
 | `ported-apps/` | Real upstream apps running unchanged (the ones that need a ports checkout skip without it) |
 | `web3/` | `.eth` names, IPFS, Website level and Web3 Score |
 | `extensions/` | Chrome extensions: loading, permissions, popups, the store, `webRequest`, uninstall |
+| `integrations/` | `orivon.use` from a real page and from its Workers: the question a site's first ask draws, what each answer records, the sheet that offers an Explore search for a code nothing provides, what a site holding only a code grant is served, where the question of an app's forked child is drawn (the app's own tab, never the site in front), what a Worker an extension starts there is handed, what Clear browsing data takes from a site that was let use a standard, what the handles of the official codes (IPFS, Swarm, Ethereum, Web3 Score) answer a page, with the shape check every call passes first, the seal of an integration's host (every way a page can try to leave, measured against a loopback probe), a site's Delete and Export while an integration of it runs in the background, and a logic component installed from a site and run in its host's Worker (one call at a time, a call that will not yield stopped, a glue that names a socket refused), and a website that picked an installed tunnel integration (it and a `.eth` name arrive through the tunnel's own sockets and nowhere else, and go through the built-in tunnel when the integration is removed) |
 | `tabs/` | The tab strip, groups, moves and drags, sleeping, crashes, split view, opening links |
 | `toolbar/` | The address bar, its dropdown, search engines and toolbar popups |
 | `library/` | Bookmarks, history, downloads, import and the side panel |
@@ -38,7 +39,7 @@ runs a real upstream app.
 | `telemetry/` | What usage statistics send and when: a real send of both reports to a loopback ingest, and nothing sent without consent or after it is withdrawn |
 | `window/` | Launch and start-up, profiles, windows, menus, overlays, shortcuts and theme |
 | `qa/` | The QA machinery proving itself: the layout audit, visual states, the failure-evidence bundle, journeys |
-| [`support/`](support/) | The shared harness: `launch-electron.mjs` (with `profile-seeds.mjs`, what it writes into a fresh profile, and `launch-env.mjs`, what a launch may do to the machine), `smoke-helpers.mjs`, `e2e-helpers.ts`, the `qa-*` files, `question-support.ts`, and the unit tests of the teardown and the chrome-ready waits; [`virtual-hid/`](support/virtual-hid/README.md), a virtual USB HID device made through Docker and `/dev/uhid` |
+| [`support/`](support/) | The shared harness: `launch-electron.mjs` (with `profile-seeds.mjs`, what it writes into a fresh profile, and `launch-env.mjs`, what a launch may do to the machine), `smoke-helpers.mjs`, `e2e-helpers.ts`, the `qa-*` files, `question-support.ts`, `web3sites-support.ts` (open a site's row in Settings, Web3sites), `pickable-dir.ts` (the scratch folder for a file a spec picks or drops, never `os.tmpdir()`, which a run may place under a system folder the picker refuses), and the unit tests of the teardown, the chrome-ready waits and `evaluateInShowing`; [`virtual-hid/`](support/virtual-hid/README.md), a virtual USB HID device made through Docker and `/dev/uhid`; [`devnets/`](support/devnets/README.md), a local Ethereum node (anvil) made through Docker |
 | [`apps/`](apps/), `fixtures/` | The apps and static pages the specs serve |
 
 `impact-map.json` says which of these areas a changed file reaches, and `spec-weights.json` how long each spec
@@ -101,7 +102,7 @@ prove.
 | `support/qa-setup.ts`, `support/qa-global-setup.ts` | Vitest setup: decide per test whether to write or drop the held bundles, and clear `qa-artifacts/latest/` once per run |
 | `support/qa-layout-audit.mjs` | The in-page layout audit. Plain JavaScript and self-contained: Playwright serialises the function, so it may close over nothing |
 | `support/qa-visual.ts` | The audit wrapper, the machine-local pixel baseline, `captureState` and `checkState` |
-| `support/qa-helpers.ts` | A port-0 fixture server, a launched shell, and navigation that waits on what it asserts |
+| `support/qa-helpers.ts` | A port-0 fixture server, a launched shell, navigation that waits on what it asserts, and a temp folder whose path does not depend on `TMPDIR` |
 | `qa/` | The specs (`e2e-qa-*`, `qa-visual`, `qa-evidence`); `docs/development/testing.md` section Visual QA and failure evidence lists what each proves |
 
 `launchElectron({ reuseProfile })` relaunches on a profile that `closeElectron(app, { keepProfile: true })`

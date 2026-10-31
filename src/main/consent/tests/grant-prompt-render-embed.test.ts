@@ -58,10 +58,10 @@ describe('describeCapabilityGrant -- web.embed with a local pattern (ADR-0047)',
     expect(row.warning).toBe(true)
   })
 
-  it('names the port of the named form too, and says the pages come from a server the app itself runs', () => {
+  it('names the port of the named form too, and says the pages come from a server the site itself runs', () => {
     const row = describeCapabilityGrant('web.embed', ['http://*.gateway.localhost:8124'])
     expect(row.message).toContain('(port 8124)')
-    expect(row.explanation).toContain('server the app itself runs on this computer')
+    expect(row.explanation).toContain('server the site itself runs on this computer')
   })
 
   it('lists every distinct port once, in order', () => {

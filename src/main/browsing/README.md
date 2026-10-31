@@ -6,11 +6,11 @@ operation), `bookmark-file.ts` (reading and writing the file, pure),
 `bookmarks-domain.ts` (what the Bookmarks page may ask, each field checked), `bookmarks-undo.ts` (what a delete in it can take back),
 `bookmarks-html-export.ts` (the Netscape bookmark file, pure) and `bookmarks-export-runner.ts` (the save dialog and the write),
 `favicon.ts` (which icon a tab shows, and the capture), `favicon-fetch.ts` (the fetch and its T12 gate), its pure byte-sniffing half `favicon-format.ts` (a tab's icon as a `data:` URL) and `favicon-timeout.ts` (how long a fetch may take),
-`search-engines.ts` (the built-in Web2 engines, their keywords and suggestion addresses, the Web3 engines, and the template rule), `search-resolve.ts` and
-`search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines a person keeps in
+`search-engines.ts` (the built-in Web2 engines, their keywords and suggestion addresses, the Web3 engines, the template rule, and the accessors that read the engines open in the registry once it hands them in with `useEngineSource`: the Web2 and Web3 lists, the check of a chosen engine, an engine's suggestion address), `search-resolve.ts` and
+`search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines open in the registry, then the ones a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
 `favicon-cache.ts` (the icons already fetched), `bookmark-types.ts` (the node, bar item and import shapes, types only), `site-trust.ts` (the Web3 Score page and the
-toolbar shield's data), `site-home.ts` (where the content shown says it lives, which decides whether a judged level counts, `ADR-0056`), `score-provider-client.ts` (asks the chosen Web3 Score provider, `ADR-0054`), `page-score-lookup.ts` (what
+toolbar shield's data), `site-loading.ts` (what the site-info popover offers about where a site loads from: the person's choice for it and the rows that could load it; pure), `shown-name.ts` (the name a page is shown at, in the form a provider lists names in), `site-home.ts` (what decides whether a judged level counts at a page: where it is shown for an evaluation that lists names, and for one that lists none where the content's manifest says it lives, `ADR-0056`), `score-provider-client.ts` (asks one Web3 Score provider, `ADR-0054`, for a website's bucket or for the `connection` bucket of an installed integration's pinned content), `score-filter-lists.ts` (fetches the `filters.json` of each provider that is on and whose block list is on, keeps it in memory, asks again once a day and joins the lists into the one matcher the gate cancels by), `score-filter-enforcer.ts` (which page requests a list may cancel, and the count of what it cancelled for each tab), `score-filter-switch.ts` (the setting that holds the ids of the providers whose block list is off), `mixed-score-client.ts` (asks each provider that is on through a client of its own and mixes the answers, `ADR-TBD-several-web3-score-providers-are-mixed`), `operation-score.ts` (the lowest score the providers give the contract an operation calls, for its confirmation), `page-score-lookup.ts` (what
 `orivon.trust.websiteScore` answers, `ADR-0058`), and `eth-gateway.ts` (which web addresses are an ENS gateway's copy of a `.eth` name, `eth.limo` and `eth.link`, and the `.eth` address each stands for (`ethGatewayTarget`, `isEthGatewayAddress`), in a tab's own address and in what a page loads; pure, with no `electron`; [`../shell/eth-gateway-redirect.ts`](../shell/eth-gateway-redirect.ts) acts on it). `site-trust.ts` is pure: its caller,
 [`../permissions/site-info-controller.ts`](../permissions/site-info-controller.ts), hands it the
 pin, pin coverage, a `.eth` name's evidence and the developer overrides, so it never reaches for
@@ -21,7 +21,7 @@ dynamically and only for `net.fetch`: outside a real Electron process the packag
 a path string.
 
 **What it depends on.** [`../../broker/policy/`](../../broker/policy/) (`address.ts`,
-`origin.ts`; `pin.ts`, `connect.ts` types), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
+`origin.ts`; `pin.ts`, `connect.ts` types; `principal.ts`, to tell the id of a site's search engine), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
 (`writeFileAtomicAsync`, `bookmarks.ts`'s own write), [`../../trust/`](../../trust/),
 [`../../loader/electron/resolve.ts`](../../loader/electron/resolve.ts),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts),
@@ -65,19 +65,47 @@ fetched from main, which would otherwise use the default session. For an app the
 requests only; a hostname is then not resolved here (`isSafeFaviconUrl`'s `routed`), and when the route cannot be had the
 lookup is not made.
 
+**Every provider that is on has a cache of its own.** `mixed-score-client.ts` keeps one `createScoreProviderClient` per provider
+(keyed by the registry row and its address), so what one provider answered is never served for another, and a provider that is
+turned off or removed loses what it kept: it is asked afresh when it returns. With `web3.scoreMix` off only the first provider
+is asked at all, so a second one learns nothing about the pages looked up.
+
+**A connection level is read from what the providers settled, not asked for again.** `connectionFor` asks the providers about an
+installed integration's pinned content as `verdictFor` asks about a page, sharing each client's fetch cache but not its settled
+verdicts: the page and the integration made from the same content have one identifier, and the subject keeps their answers apart.
+`connectionKnown` then reads, without a request, the first provider in the order whose last settled verdict rated it, so a prompt
+that draws at once shows a level an earlier ask found, and a provider turned off or forgotten takes its rating with it.
+
+**No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
+calls into its CAIP-10 account (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
+every provider that is on and takes the lowest level (`../../trust/operation-mix.ts`). It waits 1500 ms: a provider that has not
+answered is passed over, and "not rated" is shown, so a slow provider never holds a signature. Unlike a page's or a connection's
+verdict, an operation's is not carried over a failed ask, because a confirmation must not read a level the provider has since lowered.
+The files fetched are kept 10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be asked leaves "not rated", never the level it gave earlier. The lookup carries on, so the next ask for the same contract is answered from the file it fetched.
+
 **A page's score lookups share nothing with the shell's, or with another page's.** `page-score-lookup.ts` keeps one
-`createScoreProviderClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:
+`createMixedScoreClient` per calling origin (the sixteen most recent) and never uses `services.scoreProvider`:
 one cache for everyone would let a page time an answer to learn which sites the person had opened. A `.eth` name is
 resolved in the caller's own verifier partition for the same reason (A256). Each origin also has a token bucket
 (128 lookups, refilling 2 a second): Explore asks about some sixty sites on one load, a page that loops is refused
 `limit`. Every other failure, a provider that is down, a name that does not resolve, an address that names no
 content, answers `level: null`, because none of them is the page's fault.
 
-**A page's score answers the question the shield answers, through the same code.** A judged Level 3 or 4 describes a
-CID, and any name can point at that CID, so `page-score-lookup.ts` reads the manifest at the resolved root with
-`site-home.ts`'s `readHomeAtRoot` and `domain-binding.ts`'s rules (`ADR-0056`) before it answers a level: a name the
-manifest does not name, a manifest with no home or one that cannot be read, and an app's `ipfs://` address all answer
-`level: null`, and a verified absence of a manifest (a website) keeps the level. Only the manifest read is not the
+**An integration asks for scores as the site it came from.** `builtin-providers/web3-score.ts` passes the calling origin, and for
+an integration's principal that is the origin that offered it, so a site and every integration it offered share one token
+bucket and one client. The origin is the key because the route and the tunnel are the origin's, and because a site that
+could install integrations to get a bucket for each would multiply its share of the lookups and the clients kept for it (sixteen).
+A site and the integrations it offers are one publisher, so nothing is learned across a boundary by sharing.
+
+**A page's score answers the question the shield answers, through the same rules.** A judged Level 3 or 4 describes
+a CID, and any name can point at that CID, so a level counts only where `name-binding.ts` allows it (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): at a
+name the evaluation lists and at the content's own address, `ipfs://` or `bzz://`, which `page-score-lookup.ts` answers
+for the address asked about and `shown-name.ts` works out for a tab's origin. Any other name that points at the files
+answers `level: null` and shows the observed level. An evaluation that lists no names keeps the content's manifest:
+`page-score-lookup.ts` reads it with `site-home.ts`'s `readHomeAtRoot` and applies `domain-binding.ts`, so a name the
+manifest does not name, a manifest with no home or one that cannot be read, and an app's `ipfs://` address answer
+`level: null`, and a verified absence of a manifest (a website) keeps the level. The listed-names rule reads no manifest,
+so it needs no gateway read and a routed app's lookup answers an `ipfs://` address too. The manifest read is not the
 caller's own: it goes through `Loader.manifestAt` in the name's own partition, and only for a name the provider judged
 3 or 4 (A395).
 

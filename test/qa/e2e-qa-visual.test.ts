@@ -10,8 +10,7 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -22,8 +21,8 @@ import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { captureState, checkState, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, systemTempFolder, visit, type FixtureServer } from '../support/qa-helpers.js'
+import { captureState, checkState, linkBubbleShown, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { fuseFilePath, readFileProtocolFuse } from '../../src/main/local-files/file-fuse.js'
 
@@ -130,7 +129,7 @@ for (const scheme of SCHEMES) {
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -205,10 +204,11 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        await openInternal(app, chrome, 'extensions')
+        const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
+        await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'orivon://extensions is open, titled, with an empty-state message because no extension is installed.',
-          action: 'Opened orivon://extensions on a fresh profile.'
+          expected: 'The Extensions type of orivon://integrations is open: the sidebar of types with Extensions marked, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          action: 'Opened the Extensions type of orivon://integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)
@@ -315,7 +315,7 @@ for (const scheme of SCHEMES) {
         await scrollToTunnelRow(settings)
         check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when an app that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
+          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
           action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to the tunnel rows.'
         })
         await settings.locator('#row-route-kind select').selectOption('socks5')
@@ -339,13 +339,16 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => app.windows().some((w) => w.url().includes('/intro/index.html')))).toBe(true)
         const intro = app.windows().find((w) => w.url().includes('/intro/index.html')) as Page
         await intro.waitForLoadState('load')
+        // Settled before Enter, so the capture runs on an idle page. The capture still has its own time budget, and a picture it drops is reported by the check below, not by the pixel diff.
+        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 }, 30_000)).toBe(true)
         await intro.click('#enter')
         await intro.waitForSelector('#consent:not([hidden])')
         // The card rises in, the welcome scene softens out of focus and the browser's picture fades in over it: wait until all three have finished.
         expect(await waitFor(async () => Number(await intro.locator('.consent-card').evaluate((el) => getComputedStyle(el).opacity)) === 1 && await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).filter) === 'blur(18px)' && Number(await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).opacity)) === 0.4)).toBe(true)
         expect(await waitFor(async () => Number(await intro.locator('#behind').evaluate((el) => getComputedStyle(el).opacity)) === 1, 10_000)).toBe(true)
-        // What shows blurred behind is the new tab. The popup's picture of it is taken once the page says every row is drawn (`data-settled`), so wait for that and for the rows it names.
-        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 })).toBe(true)
+        // What shows blurred behind is the browser as two pictures, its toolbar and the new tab: a state with one of them missing is a different page, so it is named here and not left to the pixels.
+        const pictures = await intro.locator('#behind img').count()
+        check('the toolbar and the new tab are both pictured behind the popup', pictures >= 2, `${String(pictures)} pictures`)
         check('neither of the two buttons has the focus', await intro.evaluate(() => document.activeElement?.tagName) === 'BODY')
         await state(check, app, `welcome-telemetry-popup-${scheme}`, {
           expected: 'Behind, the browser (its toolbar and the new-tab page) blurred past reading and dimmed, filling the whole window. In the middle, a rounded dark-indigo card: the round Orivon logo with a soft glow, the title "Support us for free through telemetry", a short paragraph that starts "Orivon is free, has no ads, and keeps your history on your computer", a panel of four short promises in two columns each with a small green check, a "See exactly what is sent" link with a chevron, and two pill buttons of the same size and look side by side, "Accept" and "Deny", neither filled more than the other. All text is readable and the card stays inside the window.',
@@ -473,7 +476,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the consent card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `question-consent-${scheme}`, {
-          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, a message about what the app wants, a switch row for each permission the app asks for, all off, the claimed name of the app and, because this is the first question of the profile, the line "This is a desktop app. It needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
+          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, the message "This Web3site wants to:", a switch row for each permission the Web3site asks for, all off, with a small grey Low chip left of its switch, the claimed name of the Web3site and, because this is the first question of the profile, the line "This Web3site needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Typed the address of a loopback app that advertises a manifest and waited for its grant question to arm.',
           ignore: [FIXTURE_ADDRESS, CONSENT_ORIGIN_LINE]
         })
@@ -525,7 +528,7 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS)
 
   it.skipIf(!localFilesServed)(`a local file's question and its mark look right (${scheme})`, async () => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'orivon-visual-local-')))
+    const folder = systemTempFolder('orivon-visual-local-')
     writeFileSync(join(folder, 'orivon.json'), MANIFEST)
     writeFileSync(join(folder, 'app.html'), '<!doctype html><meta charset="utf-8"><title>Local fixture</title><link rel="orivon-manifest" href="orivon.json"><body style="font:16px sans-serif;margin:32px"><h1>Local fixture</h1><p>A file on this computer.</p>')
     const { app, chrome } = await launchShell({ scheme })
@@ -543,7 +546,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `local-file-question-${scheme}`, {
-          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
+          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer, that the file cannot be kept offline, and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
           action: 'Typed the path of an HTML file that links a manifest and waited for its question to arm.',
           ignore: [{ x: 240, y: 44, width: 400, height: 24 }, { x: 188, y: 78, width: 320, height: 20 }]
         })
@@ -687,7 +690,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         check('Settings > Web3: the light-client switch is off and disabled while this run forces it off, and its state line is a sentence', await toggle.isDisabled() && !(await toggle.isChecked()) && /^[A-Z]/.test(stateLine) && !/^[a-z]+: /.test(stateLine), stateLine)
         check('the key, the tunnel button and the Web2 pill stay away from a Settings page', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#tunnel-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()))
         await state(check, app, `settings-web3-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
+          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field.',
           action: 'Opened orivon://settings/web3 in a run that forces the light client off.',
           ignore: [CHECKPOINT_AGE]
         })
@@ -704,7 +707,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         const links = await visit(app, chrome, `${server.origin}/links`)
         await prepareWindow(app)
         await links.hover('#next')
-        expect(await waitFor(async () => await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]?.contentView.children ?? []).some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().includes('overlay=link-status') === true && child.getVisible() && child.getBounds().width > 0)))).toBe(true)
+        expect(await waitFor(async () => await linkBubbleShown(app))).toBe(true)
         expect(await popupSized(app, 'overlay=link-status')).toBe(true)
         await state(check, app, `link-bubble-${scheme}`, {
           expected: 'A page headed "Links page" with one link under it fills the page area. In its bottom-left corner, flush against the window\'s left and bottom edges, is a one-line bubble in the panel colour with a thin border along its top and right edges, a rounded top-right corner and square other corners, which reads the link\'s address (http://127.0.0.1:<port>/next-page) in secondary-colour text, whole and unclipped. The bubble is no wider than its text and covers no control.',

@@ -189,6 +189,36 @@ export function peekManifest (archive: Buffer): Record<string, unknown> {
   return readManifestObject(parsed, 'archive')
 }
 
+/** A manifest value that is a reference into the extension's own message catalogue (`__MSG_extName__`), which only its pages resolve. */
+export const isMessageReference = (value: string): boolean => /^__MSG_[A-Za-z0-9_@]+__$/.test(value)
+
+/**
+ * The words a message reference stands for, read from `_locales/<default_locale>/messages.json` of `archive` under the caps
+ * `peekManifest` applies; the reference itself when the catalogue cannot give them. Nothing else of the archive is read.
+ */
+export function peekMessage (archive: Buffer, rawManifest: Record<string, unknown>, reference: string): string {
+  if (!isMessageReference(reference)) return reference
+  const locale = rawManifest['default_locale']
+  if (typeof locale !== 'string' || !/^[A-Za-z0-9_-]+$/.test(locale)) return reference
+  try {
+    const entry = new AdmZip(archive).getEntry(`_locales/${locale}/messages.json`)
+    if (entry === null) return reference
+    const { size, compressedSize } = entry.header
+    if (size > MAX_MANIFEST_BYTES || (size > 0 && (compressedSize <= 0 || size / compressedSize > MAX_ENTRY_RATIO))) return reference
+    const catalogue: unknown = JSON.parse(entry.getData().toString('utf8'))
+    if (typeof catalogue !== 'object' || catalogue === null) return reference
+    const wanted = reference.slice('__MSG_'.length, -2).toLowerCase()
+    for (const [key, value] of Object.entries(catalogue)) {
+      if (key.toLowerCase() !== wanted || typeof value !== 'object' || value === null) continue
+      const message: unknown = (value as Record<string, unknown>)['message']
+      if (typeof message === 'string' && message.trim() !== '') return message
+    }
+  } catch {
+    return reference
+  }
+  return reference
+}
+
 export function writeManifestOver (dir: string, manifestJson: string): void {
   writeFileSync(join(dir, 'manifest.json'), manifestJson)
 }

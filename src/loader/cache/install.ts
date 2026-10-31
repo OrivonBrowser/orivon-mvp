@@ -12,6 +12,8 @@ import type { StagedAsset } from '../fetch/asset.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadInstalled, LoadRejected } from '../index.js'
 import { leafOf } from '../leaf-hash.js'
+import { clearStagingOf } from './storage.js'
+import { linkPinnedModules } from './library-link.js'
 import type { LoaderStorage } from './storage.js'
 import { warnUndeclaredReferences } from '../fetch/undeclared-assets.js'
 
@@ -70,7 +72,7 @@ async function install (
     const moved = fromBundleTree(canonicalOrigin, existingPin.bundleHash, existingPin.assets, existingPin.version, existingPin.pinnedAt, content)
     await storage.writePin(canonicalOrigin, moved)
     await storeDdoc(storage, canonicalOrigin, declaration)
-    await storage.clearStaging(canonicalOrigin)
+    await clearStagingOf(storage, canonicalOrigin, entries)
     return { pin: moved, changed }
   }
   const pin = unchanged ? existingPin : fromBundleTree(canonicalOrigin, tree.root, tree.assets, manifest.version, now, content)
@@ -83,12 +85,13 @@ async function install (
     await warnUndeclaredReferences(storage, canonicalOrigin, manifest, tree)
   }
   await storeDdoc(storage, canonicalOrigin, declaration)
-  await storage.clearStaging(canonicalOrigin)
+  await clearStagingOf(storage, canonicalOrigin, entries)
   return { pin, changed }
 }
 
 function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean {
-  return a !== undefined && a.cid === b.cid && a.via === b.via && a.block === b.block && a.pointersVerified === b.pointersVerified
+  return a !== undefined && a.cid === b.cid && a.via === b.via && a.record === b.record && a.block === b.block && a.pointersVerified === b.pointersVerified &&
+    a.answeredBy?.id === b.answeredBy?.id && a.answeredBy?.provider === b.answeredBy?.provider && a.answeredBy?.proven === b.answeredBy?.proven
 }
 
 /**
@@ -97,6 +100,9 @@ function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean
  * `options.onInstalled` -- exactly once per real install, never on a path
  * that only returns a prompt outcome; a failure there is logged, not
  * thrown (see `CreateLoaderOptions.onInstalled`).
+ *
+ * Once the pin is written, each library module the manifest declares is linked to the shared copy when one is held
+ * (`library-link.ts`), so the module is on disk once; a link that cannot be made costs disk and never the install.
  *
  * `existingPin`: the parsed pin this install replaces, `null` for one that
  * exists but did not parse, `undefined` when nothing was ever pinned (TOFU).
@@ -123,8 +129,12 @@ export async function installAndNotify (
     // own, so what is RETURNED names the origin and the stage and nothing
     // about this machine.
     console.error('[loader] install failed', canonicalOrigin, error)
+    await clearStagingOf(options.storage, canonicalOrigin, entries).catch((clearError: unknown) => {
+      console.error('[loader] could not clear a failed install\'s staging area', canonicalOrigin, clearError)
+    })
     return { outcome: 'rejected', reason: `the bundle for ${canonicalOrigin} could not be written to local storage` }
   }
+  if (options.libraries !== undefined) await linkPinnedModules(options.storage, options.libraries, canonicalOrigin, manifest)
   let servingFailed = false
   if (options.onInstalled !== undefined) {
     try {

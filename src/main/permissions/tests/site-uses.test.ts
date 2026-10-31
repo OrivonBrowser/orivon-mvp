@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
+import { createStandardsService } from '../../standards/standards-service.js'
+import type { CodeProvider } from '../../standards/standard-router.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
+import type { CodeUseRow } from '../site-uses.js'
+
+const SITE = 'https://bisq.eth'
+const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
+const grant = (code: string, group: string, duration: CodeGrant['duration'] = 'remembered', grantedAt = 1): CodeGrant => ({ principal: SITE, code, group, grantedAt, duration, askedAtInstall: false })
+
+function services () {
+  const service = createStandardsService()
+  service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+  service.providers.add(provider('ipfs', ['IPFS_0_1'], "Orivon's IPFS node"))
+  return service
+}
+
+describe('codeUseRows', () => {
+  it('has a row for each group a site holds: the module and group in words, the code, who answers it and how long it lasts', () => {
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store', 'this-time')], useFactsOf(services()))
+    expect(rows).toEqual([
+      { code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', detail: 'Read the Ethereum blockchain: balances, transactions and contract data', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true },
+      { code: 'IPFS_0_1', group: 'store', icon: 'code-storage', words: 'IPFS (store)', detail: 'Keep files on this computer through IPFS', tag: 'IPFS_0_1', provider: "Orivon's IPFS node (this computer)", duration: 'this-time', on: true }
+    ])
+  })
+
+  it('adds the source that served the site\'s last call to the provider, when one was noted', () => {
+    const service = services()
+    service.served.note(SITE, 'ETH_NET_0_1', 'read', 'Arweave example')
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(service), (code, group) => service.served.of(SITE, code, group))
+    expect(rows.map((row) => row.provider)).toEqual(['Helios (this computer), last answered by Arweave example', "Orivon's IPFS node (this computer)"])
+    expect(service.served.of('https://other.example', 'ETH_NET_0_1', 'read')).toBeUndefined()
+  })
+
+  it('says so when nothing answers a group yet, and names the provider the person ordered first', () => {
+    const service = services()
+    service.providers.add(provider('mine', ['ETH_NET_0_1'], 'My node', 'a hosted service'))
+    service.providers.order('ETH_NET_0_1', ['mine'])
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('BTC_NET_0_1', 'read')], useFactsOf(service))
+    expect(rows.map((row) => row.provider)).toEqual(['No provider yet', 'My node (a hosted service)'])
+  })
+
+  it('lists a code or group this browser no longer describes, so it can still be switched off', () => {
+    const rows = codeUseRows([grant('XMR_0_1', 'send'), grant('ETH_NET_0_1', 'gone')], useFactsOf(services()))
+    expect(rows).toEqual([
+      { code: 'ETH_NET_0_1', group: 'gone', icon: 'code-network', words: 'A standard this browser does not describe', tag: 'ETH_NET_0_1', provider: 'No provider yet', duration: 'remembered', on: true },
+      { code: 'XMR_0_1', group: 'send', icon: 'code-network', words: 'A standard this browser does not describe', tag: 'XMR_0_1', provider: 'No provider yet', duration: 'remembered', on: true }
+    ])
+  })
+
+  it('names a profile by the module that defines it, and sorts by code and then group whatever order they were granted in', () => {
+    const rows = codeUseRows([grant('IPFS_0_1', 'store'), grant('ETH_NET_0_1_READONLY', 'read'), grant('IPFS_0_1', 'read'), grant('ETH_NET_0_1', 'broadcast')], useFactsOf(services()))
+    expect(rows.map((row) => `${row.code} ${row.group}`)).toEqual(['ETH_NET_0_1 broadcast', 'ETH_NET_0_1_READONLY read', 'IPFS_0_1 read', 'IPFS_0_1 store'])
+    expect(rows[1]?.words).toBe('Ethereum network (read)')
+  })
+
+  it('is empty for a site that holds nothing', () => {
+    expect(codeUseRows([], useFactsOf(services()))).toEqual([])
+  })
+})
+
+describe('switchedOffUses', () => {
+  const row = (code: string, group: string): CodeUseRow => codeUseRows([grant(code, group)], useFactsOf(services()))[0] as CodeUseRow
+
+  it('keeps a row the person switched off in the list, off, until it is on again', () => {
+    const off = switchedOffUses()
+    const eth = row('ETH_NET_0_1', 'read')
+    const ipfs = row('IPFS_0_1', 'read')
+    off.off(eth)
+    expect(off.has('ETH_NET_0_1', 'read')).toBe(true)
+    expect(off.merge([ipfs])).toEqual([{ ...eth, on: false }, ipfs])
+    off.on('ETH_NET_0_1', 'read')
+    expect(off.merge([ipfs])).toEqual([ipfs])
+  })
+
+  it('forgets a row the site was granted again meanwhile, and draws it on from the grant', () => {
+    const off = switchedOffUses()
+    const eth = row('ETH_NET_0_1', 'read')
+    off.off(eth)
+    const granted = { ...eth, duration: 'this-time' as const }
+    expect(off.merge([granted])).toEqual([granted])
+    expect(off.has('ETH_NET_0_1', 'read')).toBe(false)
+  })
+
+  it('sorts the rows it holds among the granted ones', () => {
+    const off = switchedOffUses()
+    off.off(row('IPFS_0_1', 'read'))
+    expect(off.merge([row('ETH_NET_0_1', 'read'), row('IPFS_0_1', 'store')]).map((entry) => `${entry.code} ${entry.group} ${String(entry.on)}`)).toEqual(['ETH_NET_0_1 read true', 'IPFS_0_1 read false', 'IPFS_0_1 store true'])
+  })
+})
+
+describe('chosenRowsFor', () => {
+  it('names the tunnel a site goes through, and that it is the browser default when the site has no choice of its own', () => {
+    expect(chosenRowsFor({ via: 'nym', following: true }, false)).toEqual([{ id: 'tunnel', label: 'Tunnel', value: 'Nym (browser default)', page: 'tunnels' }])
+    expect(chosenRowsFor({ via: 'nym', following: false }, false)[0]?.value).toBe('Nym')
+    expect(chosenRowsFor({ via: 'socks5', following: false }, false)[0]?.value).toBe('Your proxy')
+    expect(chosenRowsFor({ via: null, following: true }, false)[0]?.value).toBe('None (browser default)')
+    expect(chosenRowsFor({ via: null, following: false }, false)[0]?.value).toBe('None')
+  })
+
+  it('says a page opened through an app\'s tunnel, or a private window held to Nym, does not choose', () => {
+    expect(chosenRowsFor({ via: 'nym', following: false, fixed: 'temporary' }, false)[0]?.value).toBe('Nym (set by the app that opened it)')
+    expect(chosenRowsFor({ via: 'socks5', following: false, fixed: 'opened' }, false)[0]?.value).toBe('Your proxy (set by the app that opened it)')
+    expect(chosenRowsFor({ via: 'nym', following: true }, true)[0]?.value).toBe('Nym (this private window)')
+  })
+
+  it('has no row for a page that has no tunnel to choose', () => {
+    expect(chosenRowsFor(undefined, false)).toEqual([])
+  })
+})
+
+describe('bringsRows', () => {
+  const ORIGIN = 'https://bisq.eth'
+  const score = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' } as const
+  const search = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' } as const
+
+  it('lists each declaration the browser does not have, with its type in words, in the manifest\'s order', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set(), true)).toEqual([
+      { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true },
+      { id: 'search', name: 'Site search', typeWords: 'search', addable: true }
+    ])
+  })
+
+  it('names the first code of a declaration the site lets run for itself, and only of such a declaration', () => {
+    const price = { type: 'network-node', id: 'price', name: 'Price feed', codes: ['BTC_PRICE_0_1', 'BTC_NET_0_1'], entry: 'node.html', onTheFly: true } as const
+    const plain = { ...price, id: 'plain', name: 'Plain node', onTheFly: false } as const
+    expect(bringsRows(ORIGIN, [price, plain], new Set(), false)).toEqual([
+      { id: 'price', name: 'Price feed', typeWords: 'network node', addable: false, onTheFly: { code: 'BTC_PRICE_0_1' } },
+      { id: 'plain', name: 'Plain node', typeWords: 'network node', addable: false }
+    ])
+  })
+
+  it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
+    expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
+  })
+
+  it('offers an extension, with its type in words, until an installed extension came from the declaration', () => {
+    const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: 'a'.repeat(64) } as const
+    expect(bringsRows(ORIGIN, [blocker], new Set(), true)).toEqual([{ id: 'blocker', name: 'Blocker', typeWords: 'extension', addable: true }])
+    const sources = [{ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, { kind: 'site', origin: 'https://other.example', declarationId: 'blocker', crxPath: 'b.crx', hash: 'b'.repeat(64) }, { kind: 'store', storeId: 'x' }] as const
+    expect(carriedIds(ORIGIN, sources)).toEqual([`${ORIGIN}#blocker`])
+    expect(bringsRows(ORIGIN, [blocker], new Set(carriedIds(ORIGIN, sources)), true)).toEqual([])
+  })
+
+  it('lists a declaration once, and nothing for a manifest that declares none', () => {
+    expect(bringsRows(ORIGIN, [score, score], new Set(), true)).toHaveLength(1)
+    expect(bringsRows(ORIGIN, undefined, new Set(), true)).toEqual([])
+    expect(bringsRows(ORIGIN, [], new Set(), true)).toEqual([])
+  })
+
+  it('lists the rows of a private window, and marks them not addable', () => {
+    expect(bringsRows(ORIGIN, [score], new Set(), false)).toEqual([{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false }])
+  })
+
+  describe('widgets', () => {
+    const weather = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    const clock = { id: 'clock', name: 'Clock', entry: 'clock.html' }
+
+    it('follow the integrations, each as a Widget row under the id widget:<id>', () => {
+      expect(bringsRows(ORIGIN, [score], new Set(), true, [weather, clock])).toEqual([
+        { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true },
+        { id: 'widget:weather', name: 'Weather', typeWords: 'Widget', addable: true, widget: true },
+        { id: 'widget:clock', name: 'Clock', typeWords: 'Widget', addable: true, widget: true }
+      ])
+      expect(bringsRows(ORIGIN, undefined, new Set(), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
+    })
+
+    it('leave out the one that is added from this site, and not the one another site added', () => {
+      expect(bringsRows(ORIGIN, undefined, new Set([`${ORIGIN}#widget:weather`]), true, [weather, clock]).map((row) => row.id)).toEqual(['widget:clock'])
+      expect(bringsRows(ORIGIN, undefined, new Set(['https://other.example#widget:weather']), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
+    })
+
+    it('are listed once, and not addable in a private window', () => {
+      expect(bringsRows(ORIGIN, undefined, new Set(), false, [weather, weather])).toEqual([{ id: 'widget:weather', name: 'Weather', typeWords: 'Widget', addable: false, widget: true }])
+    })
+  })
+})

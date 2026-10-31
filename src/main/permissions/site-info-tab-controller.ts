@@ -4,25 +4,18 @@
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-render.js'
-import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
-import { profileOrigin, SHARED_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
+import { profileOrigin, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, unreadableTunnel } from '../route/route-hub.js'
 import { planAlwaysOff, planAlwaysOn, planMove, tabKeepsSession } from '../route/site-always.js'
 import type { AlwaysFacts, RoutePlan } from '../route/site-always.js'
 import { canTunnel } from '../route/site-partition.js'
 import { tunnelOfPage } from '../route/tab-tunnel.js'
 import type { SubsystemContext } from '../registry.js'
-import { emptySiteInfo } from './site-info.js'
-import type { SiteInfo, SiteTunnel, SiteTunnelKind } from './site-info.js'
+import { emptySiteInfo, thirdPartyTunnelView } from './site-info.js'
+import type { SiteInfo, SiteTunnel, SiteTunnelKind, TunnelRemoved } from './site-info.js'
 import { tabSiteTunnel, tabTunnel, tabVia, THIS_TAB } from './site-info-tab.js'
 import type { TabTunnels } from './site-info-tab.js'
-
-type Routes = NonNullable<SubsystemContext['routes']>
-
-/** The person switched Nym off in Settings, so nothing can be sent through it until it is switched on again. */
-export function nymSwitchedOff (routes: Routes): boolean {
-  const nym = routes.nym.state()
-  return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
-}
+import { builtInBlocked, builtInCarrier, nymSwitchedOff } from './site-info-tunnel.js'
+import type { Routes } from './site-info-tunnel.js'
 
 /** What the tab popup's controller reads of the rest of the site-info controller, injected so neither imports the other. */
 export interface TabControllerParts {
@@ -32,7 +25,7 @@ export interface TabControllerParts {
   readonly isApp: (origin: string) => boolean
   /** The website's own panel for `origin` with the tunnel `lit` lit: why a tunnel cannot be chosen, the storage notices, Swarm. */
   readonly websiteTunnel: (origin: string, lit: SiteTunnelKind | null) => SiteTunnel | undefined
-  readonly blocked: (routes: Routes) => SiteTunnel['blocked']
+  /** The person's proxy as the popup shows it: its address and who goes through it. */
   readonly proxy: (routes: Routes) => SiteTunnel['proxy']
   readonly extensionsFor: (origin: string) => Promise<readonly string[]>
   /** Sends a website through the tunnel `kind` (null: none) as its own panel's switch does: false when it could not be done. */
@@ -56,6 +49,22 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
     return origin !== null && canTunnel(origin) && !parts.isApp(origin) ? origin : undefined
   }
 
+  /** `kind` as the person is told of it: the tunnel integration reads as the built-in tunnel that carries it while none is active; the hub reads that one live. */
+  function shown (routes: Routes, kind: SiteTunnelKind): SiteTunnelKind {
+    return kind === 'integration' ? routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) ?? 'nym' : kind
+  }
+
+  /**
+   * The note that what the page chose went away, with no tunnel integration active: the tab's own choice of it, else the website's
+   * own pick of it, which the website's panel (`site`) already carries.
+   */
+  function removedOf (routes: Routes, choice: string | undefined, none: boolean, site: SiteTunnel | undefined): TunnelRemoved | undefined {
+    if (!none) return undefined
+    if (choice !== 'integration') return choice === undefined || choice === 'direct' ? site?.removed : undefined
+    const fellBack = routes.routeSwitch.fallback()
+    return fellBack === undefined ? undefined : { ...fellBack, builtIn: builtInCarrier(routes) }
+  }
+
   async function tabInfoFor (tabId: string): Promise<SiteInfo | undefined> {
     const routes = ctx.routes
     const tab = tabTunnels.choiceOf(tabId)
@@ -70,9 +79,13 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
     const ownProfile = origin === undefined ? undefined : routes.hub.profileFor(origin)
     const via = origin === undefined ? tabVia(tab.choice, everywhere, defaultKind, unreadableKind) : tunnelOfPage(tab.choice, origin, ownProfile, browser) ?? null
     const site = origin === undefined ? undefined : parts.websiteTunnel(origin, via)
+    const integration = thirdPartyTunnelView(routes.activeTunnel())
+    const removed = removedOf(routes, tab.choice, integration === undefined, site)
+    const shownVia = via === null ? null : shown(routes, via)
+    const named = (kind: SiteTunnelKind): SiteTunnelKind => shown(routes, kind)
     const tunnel = origin === undefined || site === undefined
-      ? tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: parts.blocked(routes), proxy: parts.proxy(routes) })
-      : tabSiteTunnel({ origin, choice: tab.choice, entry, ownProfile, everywhere, ...(unreadableKind === undefined ? {} : { unreadableKind }), site })
+      ? tabTunnel({ choice: tab.choice, everywhere, defaultKind, unreadable: routes.hub.unreadable(), ...(unreadableKind === undefined ? {} : { unreadableKind }), blocked: builtInBlocked(routes), proxy: parts.proxy(routes), ...(integration === undefined ? {} : { integration }), ...(removed === undefined ? {} : { removed }) }, named)
+      : tabSiteTunnel({ origin, choice: tab.choice, entry, ownProfile, everywhere, ...(unreadableKind === undefined ? {} : { unreadableKind }), site, ...(integration === undefined ? {} : { integration }), ...(removed === undefined ? {} : { removed }) }, named)
     // The route the page shares: its tunnel's profile when the tab chose one or the settings cannot be read, the website's own or the shared one while it follows.
     const followsOwn = tab.choice === undefined && unreadableKind === undefined
     const route = via === null ? 'off' : routes.hub.state(followsOwn ? origin ?? SHARED_ORIGIN : profileOrigin(via))
@@ -81,12 +94,12 @@ export function createTabTunnelController (parts: TabControllerParts): TabTunnel
       ...emptySiteInfo(site === undefined || origin === undefined ? '' : origin, extensions),
       // A tab on a website names it under the title, as the website's own panel did; the tab alone has no name to give.
       displayOrigin: site === undefined || origin === undefined ? THIS_TAB : formatOriginForDisplay(origin),
-      tunnelKind: via ?? defaultKind,
+      tunnelKind: shownVia ?? named(defaultKind),
       everywhere,
       tunnel,
       ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}),
       ...(route === 'off' ? {} : { route }),
-      ...(via === 'nym' ? { nym: routes.nym.state() } : {})
+      ...(shownVia === 'nym' ? { nym: routes.nym.state() } : {})
     }
   }
 

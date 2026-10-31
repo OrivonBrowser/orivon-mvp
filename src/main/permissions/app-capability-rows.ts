@@ -11,7 +11,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import type { SiteCapabilityRow } from './site-info.js'
 
 /** Why a switch that is off cannot be turned on, for an app Orivon has not opened since it started. */
-export const OPEN_APP_FIRST = 'Open the app once to turn this on again.'
+export const OPEN_APP_FIRST = 'Open the site once to turn this on again.'
 
 /** What each kind is called when only its name is known (a refusal remembered for an app that is not open). */
 const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
@@ -22,8 +22,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',
   'https.connect': 'Connect to sites',
-  fs: 'Store files in a private folder for this app on this device',
-  id: 'Create a digital identity for you to use with this app',
+  fs: 'Store files in a private folder for this site on this device',
+  id: 'Create a digital identity for you to use with this site',
   'web.context': 'Run code as other sites',
   'web.embed': 'Show other sites inside its page',
   'media.camera': 'Use your camera',

@@ -42,6 +42,9 @@ import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
 import { createRedirectChains, MAX_REACH_REDIRECTS, redirectTarget } from '../reach/redirects.js'
 import type { RedirectChains } from '../reach/redirects.js'
 import { verifyPinnedTree } from './verify.js'
+import { linkPinnedModules } from '../cache/library-link.js'
+import { createLibraryRoutes } from './library-route.js'
+import type { LibrarySource } from './library-route.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
 import type { LoaderStorage } from '../cache/storage.js'
 
@@ -299,7 +302,7 @@ export async function resolveVerifiedBundle (storage: LoaderStorage, origin: str
   const manifestBytes = await storage.readAsset(origin, MANIFEST_PATH)
   const manifestResult = manifestBytes === undefined
     ? null
-    : parseManifest(new TextDecoder().decode(manifestBytes))
+    : parseManifest(new TextDecoder().decode(manifestBytes), { pinned: true })
   if (manifestResult === null || !manifestResult.ok) {
     return { ok: false, reason: 'the cached manifest could not be read back' }
   }
@@ -355,7 +358,9 @@ export async function createAppRequestHandler (
    * function had resolved it directly.
    */
   preResolved?: VerifiedBundleResult,
-  grantedMediaSources?: GrantedMediaSources
+  grantedMediaSources?: GrantedMediaSources,
+  /** The shared copies of libraries this app's declared modules are served from when held; absent in a private session, so every module is the app's own. */
+  libraries?: LibrarySource
 ): Promise<AppRequestHandler> {
   const resolved = preResolved ?? await resolveVerifiedBundle(storage, origin)
   if (!resolved.ok) {
@@ -366,6 +371,9 @@ export async function createAppRequestHandler (
   const entryPath = entryCanonicalPath(origin, manifest.entry)
   const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
   const retainedVerdicts: RetainedVerdicts = new Map()
+  // A copy already held is linked before any response exists, so no open response has its file replaced under it.
+  if (libraries !== undefined) await linkPinnedModules(storage, libraries, origin, manifest)
+  const libraryRoutes = libraries === undefined ? undefined : createLibraryRoutes(storage, origin, manifest, libraries)
 
   return async (request: Request): Promise<Response> => {
     // Every https/http request inside this app's OWN partition passes
@@ -393,7 +401,9 @@ export async function createAppRequestHandler (
     const mediaSources = grantedMediaSources === undefined ? {} : await grantedMediaSources()
     if ('redirectTo' in resolved) return redirectResponse(resolved.redirectTo, connectPatterns, securePatterns, manifest.crossOriginIsolated === true, mediaSources)
 
-    const servable = await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts)
+    const shared = resolved.retainedLeaf === undefined ? await libraryRoutes?.servable(resolved.canonicalPath) : undefined
+    const opened = shared === undefined ? await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts) : { ok: true as const, file: shared }
+    const servable = opened.ok && shared === undefined && libraryRoutes !== undefined && resolved.retainedLeaf === undefined ? { ok: true as const, file: libraryRoutes.ownFile(opened.file) } : opened
     if (!servable.ok) {
       recordCoverage?.('denied')
       return denyResponse(servable.reason)

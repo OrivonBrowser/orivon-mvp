@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES } from '../canonical-path.js'
-import { fromBundleTree, isPinnedPath, parsePinRecord, type PinRecord } from '../pin.js'
+import { fromBundleTree, isPinnedPath, parsePinRecord, recordOfPin, type PinRecord } from '../pin.js'
 
 const VALID_HASH = 'sha256:2ff5baaa794301118be4270755686fd1438501332ab3b1a199af90815ca4c4fd'
 const OTHER_HASH = 'sha256:d7cc8d092809e3f091d7f11a7dcccfceba519540a5f5730f80068b371b358e25'
@@ -359,10 +359,53 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content: { cid: CID, via: 'ipns-key', pointersVerified: true } })?.content).toEqual({ cid: CID, via: 'ipns-key', pointersVerified: true })
   })
 
+  it('reads a pin that records no node as it always did, and keeps the node a pin records', () => {
+    const unproven = { ...content, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }
+    expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('answeredBy')
+    expect(parsePinRecord({ ...validRaw(), content: unproven })?.content).toEqual(unproven)
+  })
+
+  it('makes the whole record unreadable when a node that cannot prove its answers sits under a verified name', () => {
+    expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } })).toBeNull()
+  })
+
+  it('makes the whole record unreadable when a node other than the light client is recorded as having proved its answer', () => {
+    expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy: { id: 'drpc', provider: 'dRPC', proven: true } } })).toBeNull()
+    expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })?.content).toEqual({ ...content, answeredBy: { id: 'helios', provider: 'Helios', proven: true } })
+  })
+
+  it('makes the whole record unreadable when a recorded node is malformed', () => {
+    for (const answeredBy of [null, 'dRPC', {}, { provider: 'dRPC', proven: true }, { id: '', provider: 'dRPC', proven: true }, { id: 'drpc', provider: 'dRPC' }, { id: 'drpc', provider: '', proven: true }, { id: 'drpc', provider: 'n'.repeat(65), proven: true }, { id: 'drpc', provider: 'dRPC', proven: 'no' }, { id: 'drpc', provider: 'a\u0000b', proven: true }, { id: 'drpc', provider: 'a\u202eb', proven: true }, { id: 'dr\u200bpc', provider: 'dRPC', proven: true }]) {
+      expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy } })).toBeNull()
+    }
+  })
+
   it('makes the whole record unreadable when malformed, never silently dropped', () => {
     for (const bad of [null, 'x', { ...content, cid: 'QmNotBase32' }, { ...content, via: 'arweave' }, { ...content, block: -1 }, { ...content, block: 1.5 }, { cid: CID, via: 'ipfs' }]) {
       expect(parsePinRecord({ ...validRaw(), content: bad })).toBeNull()
     }
+  })
+
+  it('keeps the text record a name was installed from, and reads an older pin as the owner\'s contenthash', () => {
+    const fromRecord = { ...content, record: 'ipfs' }
+    expect(parsePinRecord({ ...validRaw(), content: fromRecord })?.content).toEqual(fromRecord)
+    expect(parsePinRecord({ ...validRaw(), content: { cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' } })?.content).toEqual({ cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' })
+    expect(parsePinRecord({ ...validRaw(), content })?.content).not.toHaveProperty('record')
+  })
+
+  it('makes the whole record unreadable for a record that is not a text record a bundle comes from', () => {
+    for (const record of ['contenthash', 'https', 'arw', 'IPFS', '', 5, null, {}, ['ipfs']]) {
+      expect(parsePinRecord({ ...validRaw(), content: { ...content, record } }), String(record)).toBeNull()
+    }
+  })
+
+  it('names the record an update check reads again: the text record, the owner\'s contenthash for a pin with none, nothing for a pin with no name', () => {
+    const pinned = (content?: object): NonNullable<ReturnType<typeof parsePinRecord>> => parsePinRecord({ ...validRaw(), ...(content === undefined ? {} : { content }) })!
+    expect(recordOfPin(pinned({ ...content, record: 'ipfs' }))).toBe('ipfs')
+    expect(recordOfPin(pinned({ cid: CID, via: 'swarm', pointersVerified: true, record: 'bzz' }))).toBe('bzz')
+    expect(recordOfPin(pinned(content))).toBe('contenthash')
+    expect(recordOfPin(pinned())).toBeUndefined()
+    expect(recordOfPin(null)).toBeUndefined()
   })
 
   it('is carried by fromBundleTree, checked the same way', () => {
@@ -370,5 +413,7 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'dnslink', pointersVerified: false }).content)
       .toEqual({ cid: CID, via: 'dnslink', pointersVerified: false })
     expect(() => fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: 'nope', via: 'ipfs', pointersVerified: true })).toThrow()
+    expect(fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'ipfs', pointersVerified: true, record: 'ipfs' }).content).toHaveProperty('record', 'ipfs')
+    expect(() => fromBundleTree('https://site.eth', VALID_HASH, assets, '1.0.0', 1, { cid: CID, via: 'ipfs', pointersVerified: true, record: 'https' as 'ipfs' })).toThrow()
   })
 })

@@ -20,4 +20,25 @@ describe('the order subsystems start in', () => {
   it('keeps the route above the broker, which reads what it publishes', () => {
     expect(at('routeSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
   })
+
+  it('has the standards ahead of the broker, which reads what they publish', () => {
+    expect(at('standardsSubsystem')).toBeGreaterThan(-1)
+    expect(at('standardsSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
+  })
+
+  it('has the code-grant question below the broker and the standards it reads', () => {
+    expect(at('codeGrantSubsystem')).toBeGreaterThan(-1)
+    expect(at('codeGrantSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
+    expect(at('codeGrantSubsystem')).toBeGreaterThan(at('standardsSubsystem'))
+  })
+
+  it('has the registry of integrations below the loader, which the packages that install through both read', () => {
+    expect(at('integrationsSubsystem')).toBeGreaterThan(-1)
+    expect(at('integrationsSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
+  })
+
+  it('has the wallet below the broker, which the packages that sign through it read', () => {
+    expect(at('walletSubsystem')).toBeGreaterThan(-1)
+    expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
+  })
 })

@@ -1,0 +1,333 @@
+// What the page of one integration is sent: who it is, what it provides and whether its tests passed at install, how it is
+// doing, what it was granted, what it uses from the browser and who answers each of those for it, the sites that use it, its
+// update and its answer to 'Allow in private windows'. Pure over the registry's rows and the record of its grants; the
+// browser's facts (code titles, connection levels, score, sites' code grants, health) are handed in.
+import type { Principal } from '../../broker/policy/principal.js'
+import { satisfiesCode } from '../../broker/policy/standard-code.js'
+import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { connectionLine } from '../standards/connection-levels.js'
+import type { ConnectionRating } from '../standards/connection-levels.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
+import { VAULT_ENTRY_ID } from './builtins/passwords.js'
+import { typeWords } from './install-refusals.js'
+import { siteOf } from './page-rows.js'
+
+/** A code grant a site holds, as the browser's ledger lists it. */
+export interface SiteCodeGrant {
+  readonly origin: string
+  readonly code: string
+  readonly grantedAt: number
+}
+
+export interface LevelFact {
+  readonly level: number
+  readonly by: string
+}
+
+/** What the browser knows that the registry's rows do not say. */
+export interface DetailFacts {
+  /** The module title of a code ("Ethereum network"), or undefined for one nothing here describes. */
+  readonly titleOf: (code: string) => string | undefined
+  readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
+  /** Orivon's level for what it ships, else what the score providers settled for the pinned content. */
+  readonly connectionOf: (entry: IntegrationEntry) => Promise<ConnectionRating | 'not rated'>
+  /** The Web3 Score of the site that offered the integration, if the providers answer in time. */
+  readonly scoreOf?: (origin: string) => Promise<LevelFact | undefined>
+  /** Every code grant held by a site now. */
+  readonly siteGrants: () => readonly SiteCodeGrant[]
+  /** Why Orivon turned the row off, if it did. */
+  readonly revocationOf?: (entry: IntegrationEntry) => string | undefined
+  /** What restarts a built-in node, by the id of its row. */
+  readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** The names of the USB devices the person approved for an installed Account. */
+  readonly approvedDevices?: (principal: Principal) => readonly string[]
+}
+
+export interface DetailProvides {
+  readonly label: string
+  readonly values: readonly string[]
+}
+
+export interface DetailGrant {
+  readonly id: string
+  readonly words: string
+  /** What the grant has been used for so far, when that is worth a line: the USB devices the person approved. */
+  readonly detail?: string
+  readonly risk: number
+  readonly optional: boolean
+  readonly on: boolean
+}
+
+export interface DetailOption {
+  readonly id: string
+  readonly name: string
+}
+
+export interface DetailUse {
+  readonly code: string
+  /** "Ethereum network (read)": the module's title and the groups the person granted. */
+  readonly words: string
+  readonly optional: boolean
+  readonly why?: string
+  /** Who answers it for this integration now, or undefined when nobody does. */
+  readonly answeredBy?: string
+  /** The row chosen for this integration alone, when one is. */
+  readonly chosen?: string
+  /** Who answers it for everyone else: the first of `options`. */
+  readonly browserDefault?: string
+  /** The rows that provide the code and are on, in the person's order, this integration's own left out. */
+  readonly options: readonly DetailOption[]
+  /** Whether the page offers [Change]. */
+  readonly changeable: boolean
+}
+
+export interface DetailSite {
+  readonly site: string
+  readonly grantedAt: number
+}
+
+export interface DetailVerification {
+  readonly verified: boolean
+  readonly words: string
+}
+
+export interface DetailHealth {
+  readonly status: IntegrationHealth['status']
+  readonly reason?: string
+  readonly since?: number
+}
+
+export interface EntryDetail {
+  readonly id: string
+  readonly name: string
+  readonly type: IntegrationType
+  readonly builtIn: boolean
+  readonly origin?: string
+  readonly site?: string
+  /** The type, then the codes it provides. */
+  readonly chips: readonly string[]
+  readonly score?: LevelFact
+  readonly about: string
+  readonly provides: readonly DetailProvides[]
+  readonly verification?: DetailVerification
+  readonly connection?: string
+  readonly health: DetailHealth
+  readonly canRestart: boolean
+  readonly grants: readonly DetailGrant[]
+  readonly uses: readonly DetailUse[]
+  readonly usedBy: readonly DetailSite[]
+  readonly update: { readonly hash?: string, readonly installedAt: number }
+  readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
+  /** Why Orivon turned this integration off; set, the page shows no switch. */
+  readonly turnedOffByOrivon?: string
+  readonly removable: boolean
+}
+
+const ABOUT: Readonly<Record<IntegrationType, string>> = {
+  account: 'Keeps keys and signs for the sites you let use it.',
+  crypto: 'Knows how a cryptocurrency works, for every site that asks.',
+  'address-list': 'Supplies the addresses your sites see for a cryptocurrency, and holds no keys.',
+  payment: 'Carries out a payment from one currency to another.',
+  'network-node': 'Reaches a network for your sites.',
+  tunnel: 'Carries the traffic of your browser.',
+  'name-resolution': 'Turns names into the records that say where a site is.',
+  'data-gathering': 'Gathers the records that sites and the browser ask for.',
+  'web3-score': 'Judges sites. Its verdicts are the shields you see beside an address.',
+  extension: 'Adds features to the pages you visit.',
+  library: 'Code that sites share, with no data and no permissions of its own.',
+  standard: 'Defines codes that sites use to ask for things.',
+  catalogue: 'Suggests sites and apps to open.',
+  dashboard: 'The page a new tab opens.',
+  search: 'Answers what you type in the address bar.',
+  'link-scheme': 'Opens the links of the schemes it lists.'
+}
+
+const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
+const WIDGET_PRIVATE = 'A dashboard in a private window can show it there. It runs as its site and keeps what that site holds in that window, and it is forgotten when the window closes.'
+const COPY_WORDS = 'It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window.'
+const LATER = 'A private window that is already open is not changed.'
+const ACCOUNT_COPY = 'It starts there with a copy of its own storage, so the same keys sign there. The copy is deleted when the private window ends, and a key created there is lost with it.'
+const BUILT_IN_WORDS = 'Orivon runs it there too. What changes there is forgotten when the window closes.'
+const BUILT_IN_ACCOUNT = 'It signs there from the same keys. Creating or importing an account stays unavailable in a private window.'
+const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
+const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
+const PAYMENT_WORDS = 'Payments are not available in a private window.'
+
+/** What the switch 'Allow in private windows' says it does for this integration. */
+export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
+  if (entry.type === 'payment') return PAYMENT_WORDS
+  if (entry.type === 'extension') return EXTENSION_WORDS
+  if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
+  if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
+  return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
+}
+
+const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
+
+/** The line about the tests that ran at install: 'Verified implementation' only when the record earns it (`isVerifiedImplementation`). */
+export function verificationOf (grant: IntegrationGrant | undefined): DetailVerification {
+  const run = grant?.conformance
+  if (run === undefined || run.ran === 0) return { verified: false, words: 'Not checked' }
+  if (isVerifiedImplementation(run)) return { verified: true, words: `Verified implementation · ${plural(run.passed, 'test')} passed at install` }
+  if (run.failed.length > 0 || run.passed < run.ran) return { verified: false, words: `${String(run.passed)} of ${plural(run.ran, 'test')} passed at install` }
+  return { verified: false, words: `${plural(run.passed, 'test')} passed at install` }
+}
+
+const unique = <T>(values: readonly T[]): T[] => [...new Set(values)]
+
+function providesOf (rows: readonly IntegrationEntry[]): DetailProvides[] {
+  const first = rows[0]
+  if (first === undefined) return []
+  const keys = (kind: string): string[] => KEY_KIND_BY_TYPE[first.type] === kind ? unique(rows.map((row) => row.key)) : []
+  const lines: DetailProvides[] = [
+    { label: 'Codes', values: unique([...rows.flatMap(entryProvides), ...keys('code')]) },
+    { label: 'Record types', values: keys('record-type') },
+    { label: 'Names ending', values: keys('namespace') },
+    { label: 'Link schemes', values: keys('scheme') }
+  ]
+  return lines.filter((line) => line.values.length > 0)
+}
+
+/** The rows that answer `code` and are on, in the person's order, one for each integration, `except` left out. */
+export function optionsFor (all: readonly IntegrationEntry[], code: string, except: string): DetailOption[] {
+  const rows = all.filter((row) => row.state === 'on' && row.id !== except && entryProvides(row).some((provided) => satisfiesCode(provided, code)))
+  const ordered = rows.map((row, at) => ({ row, at })).sort((a, b) => a.row.order - b.row.order || a.at - b.at)
+  const seen = new Set<string>()
+  const options: DetailOption[] = []
+  for (const { row } of ordered) {
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    options.push({ id: row.id, name: row.name })
+  }
+  return options
+}
+
+/** The row chosen for `code` for this integration alone, if it still is one of `options`. */
+export function chosenFor (grant: IntegrationGrant | undefined, code: string, options: readonly DetailOption[]): DetailOption | undefined {
+  const id = grant?.providerOverrides[code]
+  return id === undefined ? undefined : options.find((option) => option.id === id)
+}
+
+function useWords (title: string | undefined, code: string, groups: readonly string[]): string {
+  if (title === undefined) return code
+  return groups.length === 0 ? title : `${title} (${groups.join(', ')})`
+}
+
+function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, titleOf: DetailFacts['titleOf']): DetailUse[] {
+  const declared = first.declaration?.uses ?? []
+  return entryUses(first).map((use): DetailUse => {
+    const options = optionsFor(all, use.code, first.id)
+    const chosen = chosenFor(grant, use.code, options)
+    const answering = chosen ?? options[0]
+    const groups = grant?.uses.find((granted) => granted.code === use.code)?.groups ?? []
+    const why = declared.find((each) => each.code === use.code)?.why
+    return {
+      code: use.code,
+      words: useWords(titleOf(use.code), use.code, groups),
+      optional: use.optional === true,
+      ...(why === undefined ? {} : { why }),
+      ...(answering === undefined ? {} : { answeredBy: answering.name }),
+      ...(chosen === undefined ? {} : { chosen: chosen.id }),
+      ...(options[0] === undefined ? {} : { browserDefault: options[0].name }),
+      options,
+      changeable: grant !== undefined && (options.length > 1 || chosen !== undefined)
+    }
+  })
+}
+
+function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
+  return (grant?.grants ?? []).map((item) => {
+    const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
+    const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
+    return {
+      id: item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? integrationGrantRow(first.type).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
+      risk: item.risk,
+      optional: item.optional,
+      on: item.on
+    }
+  })
+}
+
+/** The sites holding a code grant that something this integration provides answers, one line for each site. */
+function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCodeGrant[]): DetailSite[] {
+  const earliest = new Map<string, number>()
+  for (const held of grants) {
+    if (!provided.some((code) => satisfiesCode(code, held.code))) continue
+    earliest.set(held.origin, Math.min(earliest.get(held.origin) ?? held.grantedAt, held.grantedAt))
+  }
+  return [...earliest].map(([origin, grantedAt]) => ({ site: siteOf(origin), grantedAt })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
+}
+
+const capitalised = (text: string): string => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`
+
+function healthOf (rows: readonly IntegrationEntry[], facts: DetailFacts): DetailHealth {
+  const row = rows.find((each) => each.state !== 'off') ?? rows[0]
+  if (row === undefined) return { status: 'off' }
+  const health = facts.healthOf(row)
+  return {
+    status: health.status,
+    ...('reason' in health && health.reason !== undefined ? { reason: health.reason } : {}),
+    ...(health.status === 'failing' ? { since: health.since } : {})
+  }
+}
+
+export interface ResolvedFacts {
+  readonly connection: ConnectionRating | 'not rated'
+  readonly score: LevelFact | undefined
+}
+
+export interface DetailRequest {
+  /** Every row of the registry. */
+  readonly all: readonly IntegrationEntry[]
+  readonly id: string
+  readonly grant: IntegrationGrant | undefined
+  readonly facts: DetailFacts
+  readonly resolved: ResolvedFacts
+}
+
+/** The detail of the integration `id`, or undefined when the registry holds no row of it. */
+export function entryDetail (request: DetailRequest): EntryDetail | undefined {
+  const { all, id, grant, facts, resolved } = request
+  const rows = all.filter((row) => row.id === id)
+  const first = rows[0]
+  if (first === undefined) return undefined
+  const provided = unique(rows.flatMap(entryProvides))
+  const provides = providesOf(rows)
+  const codes = provides.find((line) => line.label === 'Codes')?.values ?? []
+  const revoked = facts.revocationOf?.(first)
+  return {
+    id,
+    name: first.name,
+    type: first.type,
+    builtIn: first.builtIn,
+    ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),
+    chips: first.widget === undefined ? [capitalised(typeWords(first.type)), ...codes.slice(0, 3)] : ['Widget'],
+    ...(resolved.score === undefined ? {} : { score: resolved.score }),
+    about: first.widget === undefined ? ABOUT[first.type] : WIDGET_ABOUT,
+    provides,
+    ...(first.builtIn || codes.length === 0 ? {} : { verification: verificationOf(grant) }),
+    ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
+    health: healthOf(rows, facts),
+    canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
+    grants: grantsOf(first, grant, facts),
+    uses: usesOf(first, all, grant, facts.titleOf),
+    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
+    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
+    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
+    ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
+    removable: !first.builtIn
+  }
+}
+
+/** The principal whose record holds this integration's grants, or undefined for a built-in. */
+export function principalOf (all: readonly IntegrationEntry[], id: string): Principal | undefined {
+  return all.find((row) => row.id === id)?.principal
+}

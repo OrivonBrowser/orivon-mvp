@@ -1,97 +1,96 @@
-// The app the person chose to open each kind of link in, kept across restarts (d-0596): "always open magnet links in
-// this app". Read once into memory; a question asked of the person each time is not stored here. Disposable: plain
-// JSON under userData, tied to nothing but Node.
-import { readFileSync } from 'node:fs'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
+// The app the person chose to open each kind of link in (d-0596): "always open magnet links in this app". The registry of
+// integrations keeps the choice, as the active row of the scheme's 'link-scheme' key (`../integrations/link-scheme-rows.ts`);
+// this class is the small surface the rest of the shell reads it through. A private session has no registry to write to,
+// so it holds its choices in memory. Disposable: no state of its own beyond that map.
+import { originFromUrl } from '../../broker/policy/origin.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
 import { isHandableScheme } from '../sessions/external-links.js'
 
-const FILE_VERSION = 1
+/** The part of the registry the choices go through. */
+export type SchemeRegistry = Pick<IntegrationsService, 'entries' | 'change' | 'onChange'>
 
-/** The file is user-writable, so every entry is untrusted: kept only for a scheme a link may go to an app for, under the exact origin the broker would derive. */
-export function parseSchemeChoices (raw: string): Map<string, string> {
-  const choices = new Map<string, string>()
-  let data: unknown
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    return choices
-  }
-  if (typeof data !== 'object' || data === null) return choices
-  const { version, schemes } = data as { version?: unknown, schemes?: unknown }
-  if (version !== FILE_VERSION || typeof schemes !== 'object' || schemes === null || Array.isArray(schemes)) return choices
-  for (const [scheme, origin] of Object.entries(schemes)) {
-    if (isHandableScheme(scheme) && typeof origin === 'string' && originFromUrl(origin) === origin) choices.set(scheme, origin)
-  }
-  return choices
+/** What a choice reads as in the registry until the app's own words are known: its address, without the scheme. */
+export const handlerName = (origin: string): string => new URL(origin).host
+
+/** Makes the app at `origin` the one `scheme`'s links go to. False when the scheme or the origin is not one a link may be routed by, or the registry refused. */
+export function rememberHandler (registry: SchemeRegistry, scheme: string, origin: string, now: () => number = Date.now): boolean {
+  if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin) return false
+  const result = registry.change((entries) => chooseHandler(entries, { scheme, origin, name: handlerName(origin), now: now() }))
+  if (!result.ok) console.error(`[scheme-routing] could not keep ${origin} as the app for ${scheme} links: ${result.reason}`)
+  return result.ok
 }
 
 export class SchemeChoices {
-  readonly #path: string | null
-  #choices: Map<string, string> | undefined
+  readonly #registry: SchemeRegistry | null
+  readonly #now: () => number
+  /** The choices of a private session, which has no registry to keep them in. */
+  readonly #memory = new Map<string, string>()
   readonly #listeners = new Set<() => void>()
+  #stopListening: (() => void) | undefined
+  #heard = ''
 
-  /** A null path keeps the choices in memory only, for a private session. */
-  constructor (path: string | null) {
-    this.#path = path
+  /** A null registry keeps the choices in memory only, for a private session. */
+  constructor (registry: SchemeRegistry | null, now: () => number = Date.now) {
+    this.#registry = registry
+    this.#now = now
   }
 
   /** The origin of the app chosen for `scheme`, or undefined when the person is asked each time. */
   get (scheme: string): string | undefined {
-    return this.#loaded().get(scheme)
+    return this.#registry === null ? this.#memory.get(scheme) : chosenOrigin(this.#registry.entries(), scheme)
   }
 
   set (scheme: string, origin: string): void {
-    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#loaded().get(scheme) === origin) return
-    this.#loaded().set(scheme, origin)
-    this.#changed()
+    if (this.#registry !== null) {
+      if (this.get(scheme) !== origin) rememberHandler(this.#registry, scheme, origin, this.#now)
+      return
+    }
+    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#memory.get(scheme) === origin) return
+    this.#memory.set(scheme, origin)
+    for (const listener of [...this.#listeners]) listener()
   }
 
   /** Back to asking each time. False when nothing was chosen. */
   forget (scheme: string): boolean {
-    if (!this.#loaded().delete(scheme)) return false
-    this.#changed()
-    return true
+    if (this.get(scheme) === undefined) return false
+    if (this.#registry === null) {
+      this.#memory.delete(scheme)
+      for (const listener of [...this.#listeners]) listener()
+      return true
+    }
+    const result = this.#registry.change((entries) => forgetHandler(entries, scheme))
+    if (!result.ok) console.error(`[scheme-routing] could not take ${scheme} links back to asking each time: ${result.reason}`)
+    return result.ok
   }
 
   /** Every scheme `origin` was chosen for. */
   schemesOf (origin: string): string[] {
-    return [...this.#loaded()].filter(([, chosen]) => chosen === origin).map(([scheme]) => scheme)
+    if (this.#registry !== null) return schemesChosenFor(this.#registry.entries(), origin)
+    return [...this.#memory].filter(([, chosen]) => chosen === origin).map(([scheme]) => scheme)
   }
 
-  /** Returns the removal. */
+  /** Called when a choice changes, not when the registry changes for another reason. Returns the removal. */
   onChange (listener: () => void): () => void {
     this.#listeners.add(listener)
-    return () => { this.#listeners.delete(listener) }
-  }
-
-  #changed (): void {
-    this.#save()
-    for (const listener of [...this.#listeners]) listener()
-  }
-
-  #loaded (): Map<string, string> {
-    if (this.#choices === undefined) {
-      let raw = ''
-      try {
-        if (this.#path !== null) raw = readFileSync(this.#path, 'utf8')
-      } catch {
-        // No file yet: nothing was chosen.
-      }
-      this.#choices = parseSchemeChoices(raw)
+    if (this.#registry !== null && this.#stopListening === undefined) {
+      this.#heard = this.#signature()
+      this.#stopListening = this.#registry.onChange(() => {
+        const now = this.#signature()
+        if (now === this.#heard) return
+        this.#heard = now
+        for (const each of [...this.#listeners]) each()
+      })
     }
-    return this.#choices
+    return () => {
+      this.#listeners.delete(listener)
+      if (this.#listeners.size > 0) return
+      this.#stopListening?.()
+      this.#stopListening = undefined
+    }
   }
 
-  /** Never throws: the choice already holds in memory for this session. A loopback or plain-http origin is not written (T13c). */
-  #save (): void {
-    if (this.#path === null) return
-    const schemes: Record<string, string> = {}
-    for (const [scheme, origin] of this.#loaded()) if (isPersistableOrigin(origin)) schemes[scheme] = origin
-    try {
-      writeFileAtomic(this.#path, JSON.stringify({ version: FILE_VERSION, schemes }, null, 2))
-    } catch (error) {
-      console.error('[scheme-routing] could not save the chosen apps:', error)
-    }
+  #signature (): string {
+    return this.#registry === null ? '' : choicesSignature(this.#registry.entries())
   }
 }

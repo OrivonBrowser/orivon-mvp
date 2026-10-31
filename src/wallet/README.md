@@ -1,0 +1,70 @@
+# `src/wallet/`: the three layers over the integration registry, and the triage
+
+**What lives here.** The interfaces of the three wallet layers and the view that joins them to the registry. The
+**Account** holds keys and signs (`account.ts`: `AccountProvider`, `AccountSummary`, `SignRequest`, `CipherRequest`).
+A **Crypto** implements one crypto code and holds no key (`crypto.ts`: `CryptoProvider`, `CryptoRequires`). An
+**Address list** turns an Account and a Crypto into addresses by index and holds no key (`address-list.ts`). What an
+Account can do is the contract's `AccountDescriptor` (`descriptor.ts` adds the checks its shape does not carry),
+written in the one path grammar of `key-list.ts`, which every reader of a derivation path uses. `compatibility.ts`
+says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
+derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
+`compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
+`sign-payloads/index.ts` is the one list of payload types an Account signs, and `sign-payloads/handlers.ts` is the map from each type to the handler the signer process signs through (`digest.ts` signs 32 bytes nobody decoded, and refuses every path a built-in list serves). [`nostr/`](nostr/README.md) is the Nostr coin: the
+Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
+Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
+the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and the PSBT and BIP-322 handler it signs through
+(`sign-payloads/btc.ts`). [`policy/`](policy/) holds `sign-screening.ts`: how loudly a signature is asked for, rated from the payload's own bytes and the asking origin, with the contract and the address that gains power over the person's assets that a sheet rates by. The design is in
+[`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
+
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
+rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
+except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md), [`eth/`](eth/README.md) and [`btc/`](btc/README.md), which also depend on the pinned noble and
+scure packages (`btc/` on `@scure/btc-signer`, `eth/` on `viem`), `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` and `eth/` on the
+types of [`src/standards/`](../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`).
+
+**What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
+`src/broker/` but the code grammar named above. A principal is checked by a function main passes in
+(`ParseOptions.acceptPrincipal`), because a principal is authority and only main builds one. A coin library (`viem`)
+is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer; a coin's signing library (`@scure/btc-signer`) likewise stays inside its folder and `sign-payloads/`.
+
+**Tied to Electron?** No: pure data and decisions. Every type that crosses a channel is plain data.
+
+**Owner stream.** `broker`, as for [`src/standards/`](../standards/).
+
+## Design notes
+
+**Keys never cross.** An Account takes a request and gives back a public key, a signature or a cipher result. No type
+here has a field that holds a private key, a seed or a phrase, and the signing log holds no payload and no text.
+
+**The registry owns what is active.** Which Crypto answers a code, which list is a code's default and what is idle or off
+are rows of the registry (`src/integrations/`). The triage reads them each time and keeps no copy; the file it writes
+holds groups, per-site choices and counters, and nothing else (`parseTriageState` refuses a file with another key).
+
+**A choice is keyed on the calling Principal.** A site's origin, or `integration:<origin>#<id>` for an integration, and
+never the site an integration was called on behalf of. Otherwise an integration called inside `bank.eth` would be handed
+`bank.eth`'s separate address and link the two.
+
+**One counter per code.** `TriageState.next` is shared by every account and every list, so an index belongs to one group
+only. A site that changes list or account keeps its group's index, and an index handed out is never handed out again,
+not after a site is forgotten, a list is removed and installed again, or an account is removed and imported again.
+Counters are never lowered, and `parseTriageState` raises one that is not above every index a group holds. The main
+group takes a code's first index before any other group does. The cost is that with several accounts or lists in use
+one account's used indexes have gaps, so another wallet restoring the phrase may need a gap limit above 20.
+
+**Only derivation lists reach a site.** A fixed list names addresses the person holds no key for. It is shown, never
+made a default for a site and never offered; a fixed default is skipped for the first derivation list. A derivation
+list is accepted only when its template, with `{i}` read as `{0-*}`, sits inside the active Crypto's `requires.keyList`
+(and inside the Account's key list for that Account), so a list built for another coin's keys is refused with a reason
+instead of giving a site an address from the wrong key.
+
+**The grammar.** `{*}` as the last segment of a pattern spans one or more segments of either kind; `{a-b}` and `{a-*}`
+are one segment; a trailing `'` after the closing brace makes the range hardened. An unhardened index of 2^31 or more is
+refused, never read as the hardened index it aliases, and leading zeros, signs, `h` and whitespace are refused, so one
+key has one spelling. A template must sit inside one pattern: a union that happens to cover it does not.
+
+**An Account has two operations that use a secret.** `accountOperate` signs a payload the Account hashes itself;
+`accountCipher` computes a conversation key inside the Account and returns only the text. An Account answers
+`accountCipher` only when a descriptor lists `nip44-v2`.
+
+**No facts from the Crypto.** `prepare` returns `{ request, carry }` and nothing else. The facts a person confirms are
+decoded from `request.payload` by the code's decoder, never taken from the Crypto.

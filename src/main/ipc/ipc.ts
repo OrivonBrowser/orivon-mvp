@@ -70,6 +70,8 @@ export type ShellCommand =
    * position -- treated as a hint and clamped to the window in
    * panelBounds(), never trusted as a bounds to set directly. */
   | { type: 'openNetworks'; anchor: PanelAnchor }
+  /** Opens, or closes, the wallet popover under the toolbar's wallet button -- see ../wallet/wallet-popover.ts. Same `anchor` contract as `openNetworks`. */
+  | { type: 'openWallet'; anchor: PanelAnchor }
   /** Opens, or closes, the site-info popup under the address pill's shield
    * or key -- see ./site-info-panel.ts. Same `anchor`/`url` shape as
    * `openNetworks`; `page` is which icon was clicked (the shield opens
@@ -145,6 +147,7 @@ function isNonce (value: unknown): value is string {
 /** What the chrome's commands do that is the window's own business rather than the tab collection's. */
 export interface ShellActions {
   openNetworks: (anchor: PanelAnchor) => void
+  openWallet: (anchor: PanelAnchor) => void
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => void
   runCommand: (id: CommandId) => void
   openMenu: (anchor: PanelAnchor) => void
@@ -238,6 +241,9 @@ export function registerShellIpc (
         return siteInfo.siteTrustFor(command.url).then(web3Score)
       case 'openNetworks':
         actions.openNetworks(command.anchor)
+        return
+      case 'openWallet':
+        actions.openWallet(command.anchor)
         return
       case 'openSiteInfo':
         actions.openSiteInfo(command.anchor, command.page, command.url)

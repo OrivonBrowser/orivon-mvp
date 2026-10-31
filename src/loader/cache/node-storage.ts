@@ -6,10 +6,9 @@
 // `code/`, never inside it -- ADR-0009's own consequence: the pin record
 // must not itself become a hashed leaf.
 
-import { randomUUID } from 'node:crypto'
 import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { decodePercentEscapes, foldForIdentity } from '../../broker/policy/canonical-path.js'
@@ -17,33 +16,34 @@ import { confinePath } from '../../broker/policy/paths.js'
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { ddocToJson } from '../ddoc-declaration.js'
-import type { AssetStream, LoaderStorage, OpenedAsset, StagingWriter } from './storage.js'
+import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
+import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
 import { listOriginsWithRecord } from './list-records.js'
 import { parsePending } from '../pending-consent.js'
 
-function appRoot (userDataPath: string, origin: string): string {
-  return join(userDataPath, 'apps', appRootDirectoryName(origin))
+function appRoot (appsDir: string, origin: string): string {
+  return join(appsDir, appRootDirectoryName(origin))
 }
 
-function pinPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'pin.json')
+function pinPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'pin.json')
 }
 
-function updateCheckPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'update-check.json')
+function updateCheckPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'update-check.json')
 }
 
-function updateOfferPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'update-offer.json')
+function updateOfferPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'update-offer.json')
 }
 
-function pendingPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'pending.json')
+function pendingPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'pending.json')
 }
 
-function ddocPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'ddoc.json')
+function ddocPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'ddoc.json')
 }
 
 /**
@@ -75,8 +75,8 @@ function requireRealDirectory (path: string): void {
  * Every writeAsset and every pruneAssets call comes through here, so the
  * check re-runs on each rather than being done once at startup.
  */
-function codeRoot (userDataPath: string, origin: string): string {
-  const appDirectory = appRoot(userDataPath, origin)
+function codeRoot (appsDir: string, origin: string): string {
+  const appDirectory = appRoot(appsDir, origin)
   const root = join(appDirectory, 'code')
   requireRealDirectory(appDirectory)
   requireRealDirectory(root)
@@ -85,38 +85,21 @@ function codeRoot (userDataPath: string, origin: string): string {
 }
 
 /**
- * The origin's staging area, a sibling of `code/` -- never inside it, so a
+ * The origin's staging folder, a sibling of `code/` -- never inside it, so a
  * staged or temporary file can never be mistaken for, or collide with, a
- * pinned asset. Same real-directory checks as `codeRoot`, same reason.
+ * pinned asset. Same real-directory checks as `codeRoot`, same reason; it is
+ * named, not created: node-staging.ts creates what it writes into.
  */
-function stagingRoot (userDataPath: string, origin: string): string {
-  const appDirectory = appRoot(userDataPath, origin)
-  const root = join(appDirectory, 'staging')
+function stagingFolder (appsDir: string, origin: string): string {
+  const appDirectory = appRoot(appsDir, origin)
+  const folder = join(appDirectory, 'staging')
   requireRealDirectory(appDirectory)
-  requireRealDirectory(root)
-  mkdirSync(root, { recursive: true })
-  return root
+  requireRealDirectory(folder)
+  return folder
 }
 
-/** Staged file names are ours alone (`randomUUID`); anything else is refused rather than joined into a path. */
-const STAGED_ID = /^[0-9a-f-]{36}$/
-
-function stagedPath (userDataPath: string, origin: string, id: string): string {
-  if (!STAGED_ID.test(id)) throw new Error('not a staged file id this storage issued')
-  return join(stagingRoot(userDataPath, origin), id)
-}
-
-/**
- * Writes `content` to `target` as one atomic step: into a fresh staged file,
- * then renamed over `target`. A crash leaves the old file or the new one,
- * never a truncated mix -- the half of open-questions.md A62 that
- * serialising loads (src/main/install/origin-queue.ts) could not close.
- */
-async function writeAtomically (userDataPath: string, origin: string, target: string, content: Uint8Array): Promise<void> {
-  const temporary = join(stagingRoot(userDataPath, origin), randomUUID())
-  await writeFile(temporary, content)
-  await mkdir(dirname(target), { recursive: true })
-  await rename(temporary, target)
+async function writeAtomically (appsDir: string, origin: string, target: string, content: Uint8Array): Promise<void> {
+  await writeThroughStaging(stagingFolder(appsDir, origin), target, content)
 }
 
 /** A regular file's size and a chunked read of it, or undefined for anything else. */
@@ -148,7 +131,7 @@ async function * readRange (handle: FileHandle, start: number, end: number): Asy
  * if an install renames a new one over it; `identity` comes from that same
  * handle, so it always describes the bytes read.
  */
-async function openFile (path: string): Promise<OpenedAsset | undefined> {
+export async function openFile (path: string): Promise<OpenedAsset | undefined> {
   let handle: FileHandle
   try {
     handle = await open(path, 'r')
@@ -176,16 +159,6 @@ async function openFile (path: string): Promise<OpenedAsset | undefined> {
       closed = true
       await handle.close().catch(() => {})
     }
-  }
-}
-
-async function openStagedWriter (userDataPath: string, origin: string): Promise<StagingWriter> {
-  const id = randomUUID()
-  const handle = await open(stagedPath(userDataPath, origin, id), 'wx')
-  return {
-    id,
-    write: async (chunk) => { await handle.write(chunk) },
-    close: async () => { await handle.close() }
   }
 }
 
@@ -278,21 +251,21 @@ async function removeEmptyAncestors (root: string, from: string): Promise<void> 
 }
 
 /** A small JSON record beside `pin.json`: written atomically, or deleted when `value` is undefined. */
-async function writeOrRemove (userDataPath: string, origin: string, path: string, value: object | undefined): Promise<void> {
+async function writeOrRemove (appsDir: string, origin: string, path: string, value: object | undefined): Promise<void> {
   if (value !== undefined) {
-    await writeAtomically(userDataPath, origin, path, new TextEncoder().encode(JSON.stringify(value)))
+    await writeAtomically(appsDir, origin, path, new TextEncoder().encode(JSON.stringify(value)))
     return
   }
-  requireRealDirectory(appRoot(userDataPath, origin))
+  requireRealDirectory(appRoot(appsDir, origin))
   await rm(path, { force: true })
 }
 
-export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
+export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
   return {
     readPin: async (origin) => {
       let text: string
       try {
-        text = await readFile(pinPath(userDataPath, origin), 'utf8')
+        text = await readFile(pinPath(appsDir, origin), 'utf8')
       } catch (error) {
         // ENOENT alone means "never pinned" -- LoaderStorage.readPin's own
         // doc contract, and the only case index.ts's load() may treat as
@@ -317,77 +290,83 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
       }
     },
     writePin: async (origin: string, record: PinRecord) => {
-      await writeAtomically(userDataPath, origin, pinPath(userDataPath, origin), new TextEncoder().encode(JSON.stringify(record)))
+      await writeAtomically(appsDir, origin, pinPath(appsDir, origin), new TextEncoder().encode(JSON.stringify(record)))
     },
     readUpdateCheck: async (origin) => {
       try {
-        return JSON.parse(await readFile(updateCheckPath(userDataPath, origin), 'utf8')) as unknown
+        return JSON.parse(await readFile(updateCheckPath(appsDir, origin), 'utf8')) as unknown
       } catch {
         return undefined
       }
     },
     writeUpdateCheck: async (origin, record) => {
-      await writeOrRemove(userDataPath, origin, updateCheckPath(userDataPath, origin), record)
+      await writeOrRemove(appsDir, origin, updateCheckPath(appsDir, origin), record)
     },
     readUpdateOffer: async (origin) => {
       try {
-        return JSON.parse(await readFile(updateOfferPath(userDataPath, origin), 'utf8')) as unknown
+        return JSON.parse(await readFile(updateOfferPath(appsDir, origin), 'utf8')) as unknown
       } catch {
         return undefined
       }
     },
     writeUpdateOffer: async (origin, record) => {
-      await writeOrRemove(userDataPath, origin, updateOfferPath(userDataPath, origin), record)
+      await writeOrRemove(appsDir, origin, updateOfferPath(appsDir, origin), record)
     },
     readDdoc: async (origin) => {
       try {
-        return JSON.parse(await readFile(ddocPath(userDataPath, origin), 'utf8')) as unknown
+        return JSON.parse(await readFile(ddocPath(appsDir, origin), 'utf8')) as unknown
       } catch {
         return undefined
       }
     },
     writeDdoc: async (origin, declaration) => {
-      await writeOrRemove(userDataPath, origin, ddocPath(userDataPath, origin), declaration === undefined ? undefined : ddocToJson(declaration))
+      await writeOrRemove(appsDir, origin, ddocPath(appsDir, origin), declaration === undefined ? undefined : ddocToJson(declaration))
     },
     writeAsset: async (origin, path, content) => {
-      const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
-      await writeAtomically(userDataPath, origin, resolved, content)
+      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
+      await writeAtomically(appsDir, origin, resolved, content)
     },
-    clearStaging: async (origin) => {
-      const appDirectory = appRoot(userDataPath, origin)
-      requireRealDirectory(appDirectory)
-      requireRealDirectory(join(appDirectory, 'staging'))
-      await rm(join(appDirectory, 'staging'), { recursive: true, force: true })
-    },
-    openStaged: async (origin) => await openStagedWriter(userDataPath, origin),
+    beginStaging: async (origin) => await beginArea(stagingFolder(appsDir, origin)),
+    openStaged: async (origin, area) => await openStagedFile(stagingFolder(appsDir, origin), area),
     readStaged: async (origin, id) => {
       try {
-        return await fileStream(stagedPath(userDataPath, origin, id))
+        return await fileStream(stagedFilePath(stagingFolder(appsDir, origin), id))
       } catch {
         return undefined
       }
     },
     commitStaged: async (origin, id, path) => {
-      const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
+      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       await mkdir(dirname(resolved), { recursive: true })
-      await rename(stagedPath(userDataPath, origin, id), resolved)
+      await rename(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
     },
+    stageCopy: async (origin, area, from) => await stageCopyOf(stagingFolder(appsDir, origin), area, from),
+    linkAsset: async (origin, path, from, identity) => {
+      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
+      return await replaceByLink(stagingFolder(appsDir, origin), resolved, from, async () => {
+        const current = await openFile(resolved)
+        await current?.close()
+        return current?.identity === identity
+      })
+    },
+    clearStaging: async (origin, area) => { await clearArea(stagingFolder(appsDir, origin), area) },
+    sweepStaging: async (origin) => { await sweepAreas(stagingFolder(appsDir, origin)) },
     readAssetStream: async (origin, path) => {
       try {
-        return await fileStream(resolveAssetPath(codeRoot(userDataPath, origin), path))
+        return await fileStream(resolveAssetPath(codeRoot(appsDir, origin), path))
       } catch {
         return undefined
       }
     },
     openAsset: async (origin, path) => {
       try {
-        return await openFile(resolveAssetPath(codeRoot(userDataPath, origin), path))
+        return await openFile(resolveAssetPath(codeRoot(appsDir, origin), path))
       } catch {
         return undefined
       }
     },
     pruneAssets: async (origin, keep) => {
-      const root = codeRoot(userDataPath, origin)
+      const root = codeRoot(appsDir, origin)
       // foldForIdentity on BOTH sides, so a spelling difference the
       // filesystem does not distinguish cannot read as "delete this". Its
       // case fold is deliberately more permissive than a case-sensitive
@@ -422,7 +401,7 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
     readAsset: async (origin, path) => {
       let resolved: string
       try {
-        resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
+        resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       } catch {
         // A path confinement/decode failure here means `path` cannot be a
         // real file under this origin's code root at all -- not "missing",
@@ -439,17 +418,22 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
         return undefined
       }
     },
-    listPinnedOrigins: async () => await listOriginsWithRecord(userDataPath, 'pin.json', (parsed) => parsePinRecord(parsed)?.origin),
+    listPinnedOrigins: async () => await listOriginsWithRecord(appsDir, 'pin.json', (parsed) => parsePinRecord(parsed)?.origin),
     readPending: async (origin) => {
       try {
-        return JSON.parse(await readFile(pendingPath(userDataPath, origin), 'utf8')) as unknown
+        return JSON.parse(await readFile(pendingPath(appsDir, origin), 'utf8')) as unknown
       } catch {
         return undefined
       }
     },
     writePending: async (origin, record) => {
-      await writeOrRemove(userDataPath, origin, pendingPath(userDataPath, origin), record)
+      await writeOrRemove(appsDir, origin, pendingPath(appsDir, origin), record)
     },
-    listPendingOrigins: async () => await listOriginsWithRecord(userDataPath, 'pending.json', (parsed) => parsePending(parsed)?.read.canonicalOrigin)
+    listPendingOrigins: async () => await listOriginsWithRecord(appsDir, 'pending.json', (parsed) => parsePending(parsed)?.read.canonicalOrigin)
   }
+}
+
+/** The storage of the apps a profile pins: one folder for each, below the profile's `apps/`. */
+export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
+  return nodeLoaderStorageIn(join(userDataPath, 'apps'))
 }

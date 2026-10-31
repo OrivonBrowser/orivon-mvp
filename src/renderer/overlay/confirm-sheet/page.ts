@@ -1,0 +1,275 @@
+// The sheet a signature is confirmed in: who asks and what the score of the operation is (the shell's frame), what the
+// code's decoder read from the payload (the shell's facts strip), the body, and the only two buttons that answer.
+// Main sends every word and enforces every guard, counting from this page's report that the sheet is drawn; the page
+// names a button. Whatever came out of the payload is set as text and drawn in a style the shell's own rows never wear.
+import { h, replaceChildren } from '../../pages/shared/dom.js'
+import { stopIcon } from '../../pages/shared/icons.js'
+import { paintShield, web3Shield } from '../../web3-shield.js'
+import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { Overlay, OverlayPage } from '../kit.js'
+import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine } from './view.js'
+import type { StripView } from './view.js'
+import './confirm-sheet.css'
+
+const NOTE = 'Only Reject and Confirm here answer'
+
+/** The words under the asker: what is being asked, in the shell's voice. */
+const asksLine = (view: ConfirmView): string => `asks you to ${view.verb}`
+
+function asker (view: ConfirmView): HTMLElement {
+  if (view.asker.kind === 'internal') {
+    return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-origin cs-internal' }, view.asker.label))
+  }
+  const { origin, scoreLevel, provider } = view.asker
+  const shield = web3Shield()
+  paintShield(shield, scoreLevel)
+  const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, askerScoreText(scoreLevel, provider)))
+  badge.setAttribute('aria-label', scoreLevel === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(scoreLevel)}${provider === undefined ? '' : `, judged by ${provider}`}`)
+  const initial = origin.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').charAt(0).toUpperCase()
+  return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin), badge)
+}
+
+function factsStrip (view: ConfirmView): HTMLElement {
+  const shellRows = view.facts.rows.filter((row) => row.payload !== true)
+  const payloadRows = view.facts.rows.filter((row) => row.payload === true)
+  const risk = h('span', { className: 'cs-risk', title: view.riskWord }, view.risk === 'severe' ? stopIcon() : null, view.riskWord)
+  const rowList = (rows: readonly ConfirmRow[], className: string): HTMLElement => h('dl', { className }, ...rows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]))
+  const strip = h('section', { className: 'cs-facts' },
+    h('div', { className: 'cs-stripe', ariaHidden: 'true' }),
+    h('div', { className: 'cs-facts-main' },
+      h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
+      view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
+      shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
+      payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows'))))
+  strip.dataset['risk'] = view.risk
+  return strip
+}
+
+const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
+
+/**
+ * The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place,
+ * narrowed to the room between the fixed bands. `strips` is where a question about a USB device goes, above the box, which shrinks while it is there.
+ */
+function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): HTMLElement {
+  slot.dataset['origin'] = view.body.kind === 'integration' ? view.body.origin : ''
+  return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, strips, slot)
+}
+
+function body (view: ConfirmView): HTMLElement {
+  const detail = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
+  const who = view.asker.kind === 'site' ? view.asker.origin : view.asker.label
+  return h('section', { className: 'cs-body', ariaLabel: 'Details' },
+    h('h2', { className: 'cs-body-title' }, 'Details'),
+    h('dl', { className: 'cs-details' }, ...detail('Asked by', who), ...(view.onBehalfOf === undefined ? [] : detail('For', view.onBehalfOf)), ...detail('Through', view.code)))
+}
+
+export const confirmSheetPage: OverlayPage = {
+  mount (content, overlay: Overlay) {
+    const root = h('div', { className: 'cs', tabIndex: -1 })
+    root.setAttribute('role', 'alertdialog')
+    root.setAttribute('aria-modal', 'true')
+    content.append(root)
+    // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
+    root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
+    // With a panel in the body the next view after this one is the panel, which Chromium would hand a Tab at the last button: Tab wraps among
+    // the sheet's own buttons instead, and the panel is reached by a click.
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || showing?.panel === undefined) return
+      event.preventDefault()
+      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')]
+      if (controls.length === 0) return
+      const at = controls.indexOf(document.activeElement as HTMLElement)
+      const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at < 0 || at === controls.length - 1 ? 0 : at + 1)
+      controls[next]?.focus()
+    })
+    let armTimer: ReturnType<typeof setTimeout> | undefined
+    let againTimer: ReturnType<typeof setTimeout> | undefined
+    let drawing = 0
+    let showing: ConfirmView | undefined
+    let slot: HTMLElement | undefined
+    let stripHost: HTMLElement | undefined
+    let stripEl: HTMLElement | undefined
+    let stripTimer: ReturnType<typeof setTimeout> | undefined
+    let slotObserver: ResizeObserver | undefined
+
+    /** The buttons look not ready for the guard's length from now; main holds the real guard and counts from its own clock. */
+    function arm (): void {
+      clearTimeout(armTimer)
+      root.classList.add('arming')
+      armTimer = setTimeout(() => { root.classList.remove('arming') }, showing?.guardMs ?? 0)
+      armStrip()
+    }
+
+    /** The strip's buttons look not ready for the same length of time; main holds the real guard. */
+    function armStrip (): void {
+      clearTimeout(stripTimer)
+      if (stripEl === undefined) return
+      const armed = stripEl
+      armed.classList.add('arming')
+      stripTimer = setTimeout(() => { armed.classList.remove('arming') }, showing?.guardMs ?? 0)
+    }
+
+    function clearStrip (): void {
+      clearTimeout(stripTimer)
+      stripEl = undefined
+      if (stripHost !== undefined) replaceChildren(stripHost)
+    }
+
+    /** The question main sends when the panel's integration asks to connect to a USB device: the devices, and Connect and Cancel. */
+    function drawStrip (strip: StripView): void {
+      if (stripHost === undefined || showing === undefined || strip.id !== showing.id) return
+      let picked = strip.items.length === 1 ? strip.items[0]?.id : undefined
+      const connect = h('button', { type: 'button', className: 'btn primary cs-strip-connect', disabled: picked === undefined, onclick: () => { answerStrip('connect') } }, 'Connect')
+      const cancel = h('button', { type: 'button', className: 'btn cs-strip-cancel', onclick: () => { answerStrip('cancel') } }, 'Cancel')
+      const rows = strip.items.length === 1
+        ? null
+        : h('ul', { className: 'cs-strip-rows' }, ...strip.items.map((item) => h('li', null, h('label', { className: 'cs-strip-row' },
+            h('input', { type: 'radio', name: 'cs-strip', value: item.id, onchange: () => { picked = item.id; connect.disabled = false } }),
+            h('span', { className: 'cs-strip-title' }, item.title), h('span', { className: 'cs-strip-sub' }, item.sub)))))
+      function answerStrip (button: 'connect' | 'cancel'): void {
+        if (stripEl?.classList.contains('arming') === true || showing === undefined) return
+        if (button === 'connect' && picked === undefined) return
+        void overlay.request(button === 'connect' ? { type: 'strip-pick', id: showing.id, button, choice: picked } : { type: 'strip-pick', id: showing.id, button })
+      }
+      const element = h('div', { className: 'cs-strip arming', role: 'group' },
+        h('p', { className: 'cs-strip-line' }, stripLine(strip)),
+        rows,
+        h('div', { className: 'btn-row' }, cancel, connect))
+      element.setAttribute('aria-label', 'Connect a USB device')
+      stripEl = element
+      replaceChildren(stripHost, element)
+      const mine = showing.id
+      const drawn = (): void => { if (showing?.id === mine && stripEl === element) armStrip() }
+      void overlay.request({ type: 'strip-drawn', id: mine }).then(drawn, drawn)
+    }
+
+    /** Every draw reports, so main knows the sheet is on screen; its guard counts from taking this report. */
+    function reportDrawn (id: string): void {
+      clearTimeout(armTimer)
+      root.classList.add('arming')
+      const mine = ++drawing
+      void overlay.request({ type: 'drawn', id }).then(() => { if (mine === drawing) arm() }, () => { if (mine === drawing) arm() })
+    }
+
+    const confirmButton = (): HTMLElement | null => root.querySelector<HTMLElement>('.cs-confirm')
+
+    function restoreConfirm (): void {
+      clearTimeout(againTimer)
+      const button = confirmButton()
+      if (button === null || showing === undefined) return
+      button.classList.remove('pressed')
+      button.textContent = confirmButtonText(showing)
+    }
+
+    function press (id: string, button: 'confirm' | 'reject'): void {
+      if (root.classList.contains('arming')) return
+      void overlay.request({ type: 'press', id, button })
+    }
+
+    function footer (view: ConfirmView, phase: ConfirmPhase, failure: string | undefined): HTMLElement {
+      if (phase === 'waiting') {
+        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, 'Waiting for your account...'))
+      }
+      if (phase === 'failed') {
+        const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
+        return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
+      }
+      const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, 'Reject')
+      const confirm = h('button', { type: 'button', className: `btn primary cs-confirm${view.risk === 'severe' || view.risk === 'high' ? ' risky' : ''}`, onclick: () => { press(view.id, 'confirm') } }, confirmButtonText(view))
+      return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
+    }
+
+    /** Tells main where the box for the Account's panel is, in this page's pixels; main narrows it to the room between the bands it computed. */
+    function reportFrame (): void {
+      if (showing === undefined || slot === undefined) return
+      const box = slot.getBoundingClientRect()
+      void overlay.request({ type: 'frame', id: showing.id, rect: { x: box.left, y: box.top, width: box.width, height: box.height } })
+    }
+    window.addEventListener('resize', reportFrame)
+
+    function draw (view: ConfirmView): void {
+      showing = view
+      clearTimeout(againTimer)
+      slotObserver?.disconnect()
+      slotObserver = undefined
+      slot = undefined
+      stripHost = undefined
+      clearStrip()
+      root.className = 'cs'
+      root.dataset['phase'] = view.phase
+      delete root.dataset['panel']
+      root.removeAttribute('style')
+      root.setAttribute('aria-labelledby', 'cs-headline')
+      const head = h('header', { className: 'cs-head' },
+        h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
+        h('p', { className: 'cs-op' }, operationScoreText(view.operationScore)))
+      const panel = view.body.kind === 'integration' ? view.panel : undefined
+      if (panel === undefined || view.body.kind !== 'integration') {
+        replaceChildren(root, head, factsStrip(view), body(view), footer(view, view.phase, view.failure))
+      } else {
+        // The rows are main's numbers, so the box the panel is laid over sits where main will place it, whatever the facts say.
+        root.dataset['panel'] = ''
+        root.style.setProperty('--cs-top', `${String(panel.top)}px`)
+        root.style.setProperty('--cs-label', `${String(panel.label)}px`)
+        root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
+        root.style.setProperty('--cs-height', `${String(panel.height)}px`)
+        const label = shownByText(panel.name, view.body.origin)
+        const parts = shownByParts(panel.name, view.body.origin)
+        slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
+        stripHost = h('div', { className: 'cs-strip-host' })
+        replaceChildren(root,
+          h('div', { className: 'cs-top' }, head, factsStrip(view)),
+          h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
+          panelBody(view, slot, stripHost),
+          footer(view, view.phase, view.failure))
+        slotObserver = new ResizeObserver(reportFrame)
+        slotObserver.observe(slot)
+      }
+      reportDrawn(view.id)
+      root.focus()
+    }
+
+    overlay.onEvent((event) => {
+      if (typeof event !== 'object' || event === null || showing === undefined) return
+      const { type } = event as { type?: unknown }
+      if (type === 'arm') {
+        arm()
+        restoreConfirm()
+      }
+      if (type === 'again') {
+        const { ms } = event as { ms?: unknown }
+        const button = confirmButton()
+        if (button === null || typeof ms !== 'number') return
+        button.classList.add('pressed')
+        button.textContent = againButtonText(showing)
+        clearTimeout(againTimer)
+        againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'no-panel') {
+        const { id } = event as { id?: unknown }
+        if (id === showing.id && showing.panel !== undefined) {
+          const { panel: _gone, ...rest } = showing
+          draw({ ...rest, body: { kind: 'shell' } })
+        }
+      }
+      const strip = asStrip(event)
+      if (strip !== undefined) drawStrip(strip)
+      if (type === 'strip-end') {
+        const { id } = event as { id?: unknown }
+        if (id === showing.id) clearStrip()
+      }
+      if (type === 'phase') {
+        const { phase, failure } = event as { phase?: unknown, failure?: unknown }
+        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string')) draw({ ...showing, phase, failure })
+      }
+    })
+
+    return {
+      shown (payload) {
+        if (!isConfirmView(payload)) { overlay.close(); return }
+        draw(payload)
+      }
+    }
+  }
+}

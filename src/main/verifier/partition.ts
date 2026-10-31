@@ -3,7 +3,9 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
-import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../loader/fetch/content-root.js'
+import { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** A request as the shell sees it: its URL, its kind, and the URL of the top-level page it came from, if any. */
 export interface PageRequest {
@@ -12,7 +14,8 @@ export interface PageRequest {
   readonly topUrl: string | undefined
 }
 
-function originOf (url: string): string | undefined {
+/** The origin of `url`, or undefined for a URL that has none. */
+export function originOf (url: string): string | undefined {
   try {
     const origin = new URL(url).origin
     return origin === 'null' ? undefined : origin
@@ -32,21 +35,41 @@ export function requestPartition (request: PageRequest): string | undefined {
 }
 
 /**
- * `headers` with the partition header set to `partition`, or removed when
- * there is none: whatever a page put there itself never reaches the verifier.
+ * `headers` with `header` set to `value`, or removed when there is none: whatever a page put there itself never reaches the
+ * verifier.
  */
-export function withPartition (headers: Readonly<Record<string, string>>, header: string, partition: string | undefined): Record<string, string> {
+export function withHeader (headers: Readonly<Record<string, string>>, header: string, value: string | undefined): Record<string, string> {
   const out = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== header))
-  if (partition !== undefined) out[header] = partition
+  if (value !== undefined) out[header] = value
   return out
 }
 
 /**
- * `headers` with the route header set to the tunnel when the request is a website's in that tunnel's profile, and removed
- * otherwise: whatever a page put there itself never reaches the verifier.
+ * `headers` with `header` set to `1` when it carries `secret` (only the shell's own loader knows it) and removed otherwise,
+ * so a page or worker cannot claim its request is a page load.
  */
+export function withNavigation (headers: Readonly<Record<string, string>>, header: string, secret: string): Record<string, string> {
+  const named = Object.entries(headers).find(([name]) => name.toLowerCase() === header)?.[1]
+  return withHeader(headers, header, named === secret ? '1' : undefined)
+}
+
+/** `headers` with the partition header set to `partition`, or removed when there is none. */
+export function withPartition (headers: Readonly<Record<string, string>>, header: string, partition: string | undefined): Record<string, string> {
+  return withHeader(headers, header, partition)
+}
+
+/** `headers` with the route header set to the tunnel when the request is a website's in that tunnel's profile, and removed otherwise. */
 export function withRoute (headers: Readonly<Record<string, string>>, header: string, tunnel: TunnelRoute | undefined): Record<string, string> {
-  const out = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== header))
-  if (tunnel !== undefined) out[header] = tunnel
-  return out
+  return withHeader(headers, header, tunnel)
+}
+
+/**
+ * `headers` with the person's choice for the site the request names: the row it loads from, whether two sources are
+ * compared, whether the site is held back from a source nothing can check, and whether it keeps data a plain http server's
+ * files would read. A site with no choice has none of the headers, whatever the page put there.
+ */
+export function withLoadChoice (headers: Readonly<Record<string, string>>, choice: LoadChoice): Record<string, string> {
+  const choiceHeaders = withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
+  const held = withHeader(choiceHeaders, HOLD_UNCHECKED_HEADER, choice.holdUnchecked === undefined || choice.holdUnchecked.length === 0 ? undefined : choice.holdUnchecked.join(','))
+  return withHeader(held, SITE_DATA_HEADER, choice.holdsSiteData === true ? '1' : undefined)
 }

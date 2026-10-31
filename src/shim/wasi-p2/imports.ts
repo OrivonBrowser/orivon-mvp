@@ -6,12 +6,17 @@ import type { WasiFs } from '../wasi/context.js'
 import type { SocketNet } from './addresses.js'
 import { type CliOptions, cliInterfaces, insecure, insecureSeed, monotonicClock, random, wallClock } from './basics.js'
 import { filesystemInterfaces } from './filesystem.js'
+import { LIBRARY_WASI_PACKAGES } from './glue-check.js'
 import { InputStream, IoError, OutputStream, Pollable, poll } from './io.js'
 import { socketInterfaces } from './sockets.js'
 
+/** What a component's `wasi:sockets` runs over: the broker's sockets, under the grants of whoever runs the component. */
+export type SocketBinding = SocketNet
+
 export interface ComponentHostOptions extends CliOptions {
   readonly fs: WasiFs
-  readonly net: SocketNet
+  /** `false` serves no `wasi:sockets` interface at all, so glue that reads one finds nothing; a logic component's host passes it. */
+  readonly sockets: false | SocketBinding
   /** Guest directory name to a path under the virtual root. */
   readonly preopens: Readonly<Record<string, string>>
 }
@@ -28,29 +33,22 @@ export function componentImports (options: ComponentHostOptions): Record<string,
     'wasi:io/poll': { Pollable, poll },
     'wasi:io/streams': { InputStream, OutputStream },
     ...filesystemInterfaces(options.fs, options.preopens),
-    ...socketInterfaces(options.net)
+    ...(options.sockets === false ? {} : socketInterfaces(options.sockets))
   }
 }
 
 /**
- * Every import this host answers with a promise, in jco's selector form. A
- * port transpiles with exactly these as `--async-imports`; one left out would
- * receive a promise where it expects a value. A function with no result,
- * such as wasi:cli/exit's, must stay synchronous: jco's glue treats a throw
- * from an asynchronous one as a trap it never reports.
+ * What a library linked into a component is given of its caller's imports: the interfaces `LIBRARY_WASI_PACKAGES` names, the very
+ * objects the caller holds, and nothing else. A library has no grants of its own, so the caller's files, command line and sockets
+ * are not passed on, whatever the caller was given.
  */
-export const ASYNC_IMPORTS: readonly string[] = [
-  'wasi:io/poll#poll',
-  'wasi:io/poll#[method]pollable.block',
-  ...['blocking-read', 'blocking-skip'].map((name) => `wasi:io/streams#[method]input-stream.${name}`),
-  ...['blocking-write-and-flush', 'blocking-flush', 'blocking-write-zeroes-and-flush', 'blocking-splice'].map((name) => `wasi:io/streams#[method]output-stream.${name}`),
-  'wasi:sockets/tcp#[method]tcp-socket.finish-listen',
-  'wasi:sockets/udp#[method]udp-socket.finish-bind',
-  ...[
-    'sync-data', 'sync', 'set-size', 'read', 'write', 'read-directory', 'create-directory-at', 'stat', 'stat-at',
-    'readlink-at', 'open-at', 'remove-directory-at', 'rename-at', 'unlink-file-at', 'metadata-hash', 'metadata-hash-at'
-  ].map((name) => `wasi:filesystem/types#[method]descriptor.${name}`)
-]
+export function libraryImports (caller: Readonly<Record<string, Record<string, unknown>>>): Record<string, Record<string, unknown>> {
+  const given: Record<string, Record<string, unknown>> = {}
+  for (const [name, members] of Object.entries(caller)) {
+    const wasiPackage = /^wasi:([a-z][a-z0-9-]*)\//.exec(name)?.[1]
+    if (wasiPackage !== undefined && LIBRARY_WASI_PACKAGES.has(wasiPackage)) given[name] = members
+  }
+  return given
+}
 
-/** The one export a command component is entered through; it must be asynchronous so the imports above can suspend. */
-export const ASYNC_EXPORTS: readonly string[] = ['wasi:cli/run#run']
+export { ASYNC_EXPORTS, ASYNC_IMPORTS } from './jco-output.js'

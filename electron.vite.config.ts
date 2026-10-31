@@ -102,10 +102,10 @@ const PAGE_BUFFER_SOURCE = normalizePath(resolve(root, 'src/preload/page-buffer.
  * more layer of function scope around the whole chunk defuses this for any such name, not just
  * `Buffer`.
  */
-export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host'])): Plugin {
+export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host'])): Plugin {
   return {
     name: 'orivon:wrap-sandboxed-preload-body',
-    // Only the preloads that bundle shim code (today the child host's) need it; every other
+    // Only the preloads that bundle shim code or run in a hidden host need it; every other
     // preload's output stays exactly what it was.
     renderChunk (code, chunk) {
       if (!entries.has(chunk.name)) return null
@@ -250,10 +250,11 @@ export default defineConfig({
       __ORIVON_RELEASE_NOTES__: JSON.stringify(bundledReleaseNotes())
     },
     build: {
-      // Five entries: the process start (small, so a second start of an open profile exits early),
+      // Seven entries: the process start (small, so a second start of an open profile exits early),
       // the browser it loads once it is the process that stays (index), and the verifier host, the
-      // local node host (any kind of node) and the Nym tunnel host it forks as utility processes
-      // (src/protocols/verifier-host/, src/protocols/local-node/, src/protocols/nym-tunnel/).
+      // local node host (any kind of node), the Nym tunnel host, the decoder host and the account signer it
+      // forks as utility processes (src/protocols/verifier-host/, src/protocols/local-node/,
+      // src/protocols/nym-tunnel/, src/main/standards/decoder-host/, src/protocols/account-signer/).
       // Keys are the output names in out/main/, which src/main/verifier/ forks by name.
       rollupOptions: {
         input: {
@@ -261,7 +262,9 @@ export default defineConfig({
           index: resolve(root, 'src/main/index.ts'),
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
           'local-node-host': resolve(root, 'src/protocols/local-node/entry.ts'),
-          'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts')
+          'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts'),
+          'decoder-host': resolve(root, 'src/main/standards/decoder-host/entry.ts'),
+          'account-signer-host': resolve(root, 'src/protocols/account-signer/entry.ts')
         }
       },
       // Dependencies stay external, loaded from node_modules at run time,
@@ -312,6 +315,7 @@ export default defineConfig({
           shell: resolve(root, 'src/preload/shell.ts'),
           newtab: resolve(root, 'src/preload/newtab.ts'),
           networks: resolve(root, 'src/preload/networks.ts'),
+          'wallet-popover': resolve(root, 'src/preload/wallet-popover.ts'),
           internal: resolve(root, 'src/preload/internal.ts'),
           'site-info': resolve(root, 'src/preload/site-info.ts'),
           overlay: resolve(root, 'src/preload/overlay.ts'),
@@ -319,6 +323,8 @@ export default defineConfig({
           'drop-catcher': resolve(root, 'src/preload/drop-catcher.ts'),
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
+          'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
@@ -359,18 +365,20 @@ export default defineConfig({
           newtab: resolve(root, 'src/renderer/newtab/index.html'),
           intro: resolve(root, 'src/renderer/intro/index.html'),
           networks: resolve(root, 'src/renderer/networks/index.html'),
+          'wallet-popover': resolve(root, 'src/renderer/wallet-popover/index.html'),
           'page-about': resolve(root, 'src/renderer/pages/about/index.html'),
           'page-settings': resolve(root, 'src/renderer/pages/settings/index.html'),
           'page-bookmarks': resolve(root, 'src/renderer/pages/bookmarks/index.html'),
           'page-downloads': resolve(root, 'src/renderer/pages/downloads/index.html'),
           'page-history': resolve(root, 'src/renderer/pages/history/index.html'),
           'page-import': resolve(root, 'src/renderer/pages/import/index.html'),
+          'page-integrations': resolve(root, 'src/renderer/pages/integrations/index.html'),
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),
-          'page-extensions': resolve(root, 'src/renderer/pages/extensions/index.html'),
           'page-tasks': resolve(root, 'src/renderer/pages/tasks/index.html'),
           'page-report': resolve(root, 'src/renderer/pages/report/index.html'),
+          'page-wallet': resolve(root, 'src/renderer/pages/wallet/index.html'),
           'site-info': resolve(root, 'src/renderer/site-info/index.html'),
           overlay: resolve(root, 'src/renderer/overlay/index.html'),
           'split-frame': resolve(root, 'src/renderer/split-frame/index.html'),

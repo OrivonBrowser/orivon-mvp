@@ -13,6 +13,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
+import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
@@ -77,6 +78,8 @@ export class VerifierStore {
   private readonly sequences: FloorFile
   private readonly feeds: FloorFile
   private readonly nameSchemes: FloorFile
+  /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
+  readonly codePartitions: CodePartitions
 
   /** The directory in the profile everything this keeps, and the verifier host's Swarm chunk files, are in. */
   get directory (): string {
@@ -90,6 +93,7 @@ export class VerifierStore {
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
+    this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
   }
 
   checkpoint (): StoredCheckpoint | undefined {
@@ -151,6 +155,16 @@ export class VerifierStore {
     return this.nameSchemes.save(name, scheme)
   }
 
+  /** Records what a host reported for a name: an empty scheme forgets it, any other keeps it; whether the kept scheme changed. */
+  recordNameScheme (name: string, scheme: string): boolean {
+    return scheme === '' ? this.forgetNameScheme(name) : this.saveNameScheme(name, scheme)
+  }
+
+  /** Forgets the scheme kept for one name, so it shows as its plain origin; whether one was kept. The write to disk is debounced. */
+  forgetNameScheme (name: string): boolean {
+    return this.nameSchemes.delete(name)
+  }
+
   /**
    * The random bytes, in hex, that the IPFS node's store keys are made with (`verifier-host/partition-key.ts`): made
    * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`.
@@ -158,7 +172,7 @@ export class VerifierStore {
   partitionSalt (): string {
     const kept = readJson(this.saltPath)
     if (typeof kept === 'object' && kept !== null && typeof (kept as { salt?: unknown }).salt === 'string' && /^[0-9a-f]{64}$/.test((kept as { salt: string }).salt)) return (kept as { salt: string }).salt
-    return this.rotatePartitionSalt()
+    return this.writeNewSalt()
   }
 
   /**
@@ -173,8 +187,15 @@ export class VerifierStore {
     }
   }
 
-  /** A new salt, so what the node kept under the old one can no longer be asked for: used when browsing data is cleared. */
+  /** A new salt, so what the node kept under the old one can no longer be asked for: used when browsing data is cleared. It empties `codePartitions` too. */
   rotatePartitionSalt (): string {
+    const salt = this.writeNewSalt()
+    // The generations are keyed with the old salt, and the record names files that lived in the node's database, which clearing cached data deletes.
+    this.codePartitions.clear()
+    return salt
+  }
+
+  private writeNewSalt (): string {
     const salt = randomBytes(32).toString('hex')
     mkdirSync(this.dir, { recursive: true })
     writeFileAtomic(this.saltPath, JSON.stringify({ salt }))

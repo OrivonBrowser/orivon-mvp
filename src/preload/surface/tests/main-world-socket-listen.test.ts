@@ -11,8 +11,7 @@
 // destroyed by a page-side wrapper.
 
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick, installWithStreams } from './main-world-socket.test-helpers.js'
 
 describe('installOrivon -- net.listen backpressure (highWaterMark: 0, end to end)', () => {
   function listenTarget (server = fakeServerBridgeResult()): {
@@ -20,7 +19,7 @@ describe('installOrivon -- net.listen backpressure (highWaterMark: 0, end to end
     server: ReturnType<typeof fakeServerBridgeResult>
   } {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), LIMITS, target)
     return { orivon: asPage(target.orivon) as never, server }
   }
 
@@ -78,7 +77,7 @@ describe('installOrivon -- net.listen wiring', () => {
     server: ReturnType<typeof fakeServerBridgeResult>
   } {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), LIMITS, target)
     return { orivon: asPage(target.orivon) as never, server }
   }
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { ROW_WORDS } from '../../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import type { RecordType, SourceFailure } from '../../../protocols/resolution/records.js'
+import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -11,7 +14,7 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
     host: 'site.eth',
     resolver: 'ens',
     root: { kind: 'ipfs', cid: CID },
-    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false } }],
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }],
     ddoc: { status: 'met', refusals: [] },
     mountedAt: NOW - 3 * 60_000,
     ...overrides
@@ -21,13 +24,33 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
 describe('liveNameEvidence, where the bytes came from', () => {
   const loadedFrom = (overrides: Partial<SiteProvenance>): string | undefined => liveNameEvidence(provenance(overrides), NOW).rows.find((row) => row.term === 'Loaded from')?.value
 
-  it('names the node when the node served the content', () => {
-    expect(loadedFrom({ servedFrom: { kind: 'node' } })).toBe("Orivon's IPFS node, on this computer")
+  it('gives no content evidence and no Content row for a source that vouches for no root', () => {
+    const { root: _root, ...rootless } = provenance({})
+    const evidence = liveNameEvidence(rootless, NOW)
+    expect(evidence.content).toBeUndefined()
+    expect(evidence.rows.map((row) => row.term)).not.toContain('Content')
   })
 
-  it('names the gateways, and why the node was not used when it was chosen', () => {
-    expect(loadedFrom({ servedFrom: { kind: 'gateways' } })).toBe('Public IPFS gateways')
-    expect(loadedFrom({ servedFrom: { kind: 'gateways', reason: 'a proxy is configured' } })).toBe('Public IPFS gateways, because a proxy is configured')
+  it('gives a hash tree as the content for a DDOC bundle root, and shows its hash', () => {
+    const evidence = liveNameEvidence(provenance({ root: { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` }, pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'url', scheme: 'https', url: 'https://site.example/' }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }, record: 'https' }] }), NOW)
+    expect(evidence.content).toEqual({ source: 'live', tree: `sha256:${'ab'.repeat(32)}`, pointersVerified: true })
+    const hash = `sha256:${'ab'.repeat(32)}`
+    expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${hash.slice(0, 12)}…${hash.slice(-8)}`)
+  })
+
+  it('shows a reported identity as the Content row but gives it no content evidence', () => {
+    const identity = `btih:${'0a'.repeat(20)}`
+    const evidence = liveNameEvidence(provenance({ root: { identity } }), NOW)
+    expect(evidence.content).toBeUndefined()
+    expect(evidence.rows.find((row) => row.term === 'Content')?.value).toBe(`${identity.slice(0, 12)}…${identity.slice(-8)}`)
+  })
+
+  it('words the Loaded from row for a served-from that names a source and what stands behind it', () => {
+    expect(loadedFrom({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked' } })).toBe(`${ROW_WORDS.https.name} · not checked`)
+  })
+
+  it('hides the Loaded from row for a served-from that names a source and nothing about its checks', () => {
+    expect(loadedFrom({ servedFrom: { source: 'https', record: 'https' } })).toBeUndefined()
   })
 
   it('says nothing for a protocol that has one kind of source', () => {
@@ -58,9 +81,9 @@ describe('liveNameEvidence', () => {
     const evidence = liveNameEvidence(provenance({}), NOW)
     expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
     expect(evidence.nameProven).toBe(true)
-    expect(evidence.line).toBe('Name verified by the light client at block 26,047,527, 3 minutes ago')
+    expect(evidence.line).toBe('Name verified by Helios at block 26,047,527, 3 minutes ago')
     expect(evidence.rows).toEqual([
-      { term: 'Name', value: 'Proven by the light client at block 26,047,527' },
+      { term: 'Name', value: 'Proven by Helios at block 26,047,527' },
       { term: 'Content', value: 'bafybeiczdb3…olejbcgi' },
       { term: 'Checked', value: '3 minutes ago' }
     ])
@@ -69,13 +92,13 @@ describe('liveNameEvidence', () => {
   it('names an offchain resolver, a signed IPNS record, and refused responses', () => {
     const evidence = liveNameEvidence(provenance({
       pointers: [
-        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true } },
+        { step: 'contenthash', name: 'app.ens.eth', pointer: { kind: 'ipns-key', key: KEY }, provenance: { via: 'chain', block: 1, offchain: true, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
         { step: 'ipns-record', key: KEY, sequence: 100_001n, target: `/ipfs/${CID}` }
       ],
       ddoc: { status: 'met', refusals: [{ source: 'https://a.gateway', resource: CID }, { source: 'https://a.gateway', resource: KEY }] }
     }), NOW)
     expect(evidence.rows.map((r) => r.value)).toEqual(expect.arrayContaining([
-      'Proven by the light client at block 1, through an offchain resolver the contract checked',
+      'Proven by Helios at block 1, through an offchain resolver the contract checked',
       'Signed by its key k51qzi5uqu5d…bjipy834, sequence 100001',
       '2 response(s) from https://a.gateway failed their check and were not used'
     ]))
@@ -85,7 +108,7 @@ describe('liveNameEvidence', () => {
     const feed = liveNameEvidence(provenance({
       root: { kind: 'swarm', cid: CID },
       pointers: [
-        { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 5, offchain: false } },
+        { step: 'contenthash', name: 'swarm.eth', pointer: { kind: 'swarm', cid: CID }, provenance: { via: 'chain', block: 5, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } },
         { step: 'swarm-feed', owner: 'f77a13dc2f786b4523f5e0bf6db6757f4cf60ebb', topic: 'ab'.repeat(32), index: 91n, target: CID }
       ]
     }), NOW)
@@ -126,6 +149,21 @@ describe('liveNameEvidence', () => {
     expect(liveNameEvidence(provenance({ ddoc: { status: 'failed', resource: '/app.js', refusals: [] } }), NOW).content).toMatchObject({ failedResource: '/app.js' })
   })
 
+  it('words a hop an installed source says it followed as that source\'s word, and never as verified', () => {
+    const named = { step: 'contenthash' as const, name: 'site.eth', pointer: { kind: 'ipns-key' as const, key: KEY }, provenance: { via: 'chain' as const, block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
+    const viaKey = liveNameEvidence(provenance({
+      pointers: [named, { step: 'ipns-record', key: KEY, sequence: 7n, target: `/ipfs/${CID}`, viaSource: 'Example source' }]
+    }), NOW)
+    expect(viaKey.nameProven).toBe(false)
+    expect(viaKey.line).toBe('Name not verified: Example source says where it leads, and Orivon did not check')
+    expect(viaKey.rows.map((r) => r.value)).toContain(`Example source says it followed the key ${KEY.slice(0, 12)}\u2026${KEY.slice(-8)}, which Orivon did not check`)
+    const viaDns = liveNameEvidence(provenance({
+      pointers: [{ ...named, pointer: { kind: 'dnslink', domain: 'app.example' } }, { step: 'dnslink', domain: 'app.example', target: `/ipfs/${CID}`, viaSource: 'Example source' }]
+    }), NOW)
+    expect(viaDns.line).toBe('Name not verified: Example source says where it leads, and Orivon did not check')
+    expect(viaDns.rows.map((r) => r.value)).toContain('Example source says it followed the DNS name app.example, which Orivon did not check')
+  })
+
   it('calls an ipfs:// or ipns:// address verified by what it names, with no light client involved', () => {
     const byCid = liveNameEvidence(provenance({
       host: `${CID}.ipfs.orivon`,
@@ -155,13 +193,60 @@ describe('liveNameEvidence', () => {
   })
 })
 
+describe('the node that answered', () => {
+  const answered = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance({
+    pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 26_047_527, offchain: false, answeredBy } }]
+  })
+
+  it('says a node that proves its answers proved the name', () => {
+    const evidence = liveNameEvidence(answered({ id: 'helios', provider: 'Helios', proven: true }), NOW)
+    expect(evidence.rows[0]).toEqual({ term: 'Name', value: 'Proven by Helios at block 26,047,527' })
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: true })
+  })
+
+  it('says a node that cannot prove its answers only said so, and the name is not proven', () => {
+    const evidence = liveNameEvidence(answered({ id: 'drpc', provider: 'dRPC', proven: false }), NOW)
+    expect(evidence.nameProven).toBe(false)
+    expect(evidence.rows[0]).toEqual({ term: 'Name', value: 'As dRPC said at block 26,047,527, not proven' })
+    expect(evidence.line).toBe('Name not verified: dRPC said so at block 26,047,527, and cannot prove its answers, 3 minutes ago')
+    expect(evidence.content).toEqual({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'dRPC' })
+  })
+
+  it('says an offchain resolver was checked only when the node that answered proves its answers', () => {
+    const offchain = (answeredBy: { id: string, provider: string, proven: boolean }): SiteProvenance => provenance({
+      pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: 7, offchain: true, answeredBy } }]
+    })
+    expect(liveNameEvidence(offchain({ id: 'helios', provider: 'Helios', proven: true }), NOW).rows[0]?.value).toBe('Proven by Helios at block 7, through an offchain resolver the contract checked')
+    expect(liveNameEvidence(offchain({ id: 'drpc', provider: 'dRPC', proven: false }), NOW).rows[0]?.value).toBe('As dRPC said at block 7, not proven, through an offchain resolver')
+  })
+
+  it('lowers the Delivery level, and leaves the Website level, when the node cannot prove its answers', () => {
+    const trust = (provenance: SiteProvenance) => buildSiteTrust('https://site.eth', null, false, undefined, undefined, NOW, liveNameEvidence(provenance, NOW))
+    const helios = trust(answered({ id: 'helios', provider: 'Helios', proven: true }))
+    const drpc = trust(answered({ id: 'drpc', provider: 'dRPC', proven: false }))
+    expect(helios.delivery.level).toBe(2)
+    expect(drpc.delivery.level).toBe(1)
+    expect(drpc.level.level).toBe(helios.level.level)
+  })
+
+  it('words a pin that records its node, and reads a pin that records none as proven by Helios', () => {
+    const unproven = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }, false)
+    expect(unproven.rows[1]).toEqual({ term: 'Name', value: 'As dRPC said at block 7, not proven when it was kept offline' })
+    expect(unproven.nameProven).toBe(false)
+    expect(unproven.content).toMatchObject({ source: 'pinned', unprovenBy: 'dRPC' })
+    const old = pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)
+    expect(old.rows[1]?.value).toBe('Proven by Helios at block 7 when it was kept offline')
+    expect(old.content).toEqual({ source: 'pinned', cid: CID, pointersVerified: true })
+  })
+})
+
 describe('pinnedNameEvidence', () => {
   it('says what an installed app came from and how its name was proven', () => {
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', block: 7, pointersVerified: true }, false)).toEqual({
       content: { source: 'pinned', cid: CID, pointersVerified: true },
       nameProven: true,
-      line: 'Installed from the content its name pointed to. Proven at block 7 when installed',
-      rows: [{ term: 'Installed from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven at block 7 when installed' }]
+      line: 'Kept offline from the content its name pointed to. Proven by Helios at block 7 when it was kept offline',
+      rows: [{ term: 'Kept offline from', value: 'bafybeiczdb3…olejbcgi' }, { term: 'Name', value: 'Proven by Helios at block 7 when it was kept offline' }]
     })
     expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, false).rows[1]?.value).toMatch(/DNSLink/)
     expect(pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, false).rows[1]?.value).toMatch(/test fixture/)
@@ -169,9 +254,9 @@ describe('pinnedNameEvidence', () => {
 
   it('says an app installed from an address needed no proof of a name, and is no test fixture', () => {
     const evidence = pinnedNameEvidence({ cid: CID, via: 'ipfs', pointersVerified: true }, true)
-    expect(evidence.line).toBe("Installed from the content its address pointed to. The address is the content's own hash")
+    expect(evidence.line).toBe("Kept offline from the content its address pointed to. The address is the content's own hash")
     expect(evidence.rows[1]).toEqual({ term: 'Address', value: "The address is the content's own hash" })
-    expect(pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when installed')
+    expect(pinnedNameEvidence({ cid: CID, via: 'ipns-key', pointersVerified: true }, true).rows[1]?.value).toBe('A key whose signed record named the content when it was kept offline')
     expect(pinnedNameEvidence({ cid: CID, via: 'dnslink', pointersVerified: false }, true).rows[1]?.value).toMatch(/DNSLink/)
   })
 })
@@ -204,5 +289,242 @@ describe('chooseNameEvidence', () => {
   it('still reports a file that failed its check, kept or not', () => {
     const tampered = provenance({ ddoc: { status: 'failed', resource: '/app.js', refusals: [] } })
     expect(chooseNameEvidence(undefined, false, tampered, 'x', NOW, false, {}, true).content).toMatchObject({ failedResource: '/app.js' })
+  })
+})
+
+describe('liveNameEvidence, which source loaded the page and what that proves', () => {
+  const SERVER = 'https://bisq.org/'
+  const TREE = `sha256:${'ab'.repeat(32)}`
+  const onChain = { via: 'chain', block: 26_047_527, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } as const
+  const fail = (source: string, overrides: Partial<SourceFailure> = {}): SourceFailure =>
+    ({ source, record: 'ipfs', failure: 'unavailable', sourceFault: false, message: 'did not answer', ...overrides })
+  const ipfs = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({ ...overrides })
+  const web = (scheme: 'https' | 'http', overrides: Partial<SiteProvenance> = {}): SiteProvenance => {
+    const { root: _root, ...rootless } = provenance({})
+    return {
+      ...rootless,
+      pointers: [{ step: 'contenthash', name: 'site.eth', record: scheme, pointer: { kind: 'url', scheme, url: SERVER.replace('https', scheme) }, provenance: onChain }],
+      ...overrides
+    }
+  }
+
+  it("names Orivon's IPFS node and what it proves", () => {
+    const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', builtIn: true, name: ROW_WORDS['ipfs-node'].name, text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
+  })
+
+  it('says the person chose the gateways, why, and what failed first', () => {
+    const { loadedFrom, rows } = liveNameEvidence(ipfs({
+      servedFrom: { reason: ROW_WORDS['ipfs-gateways'].yes, source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
+    }), NOW)
+    expect(loadedFrom).toMatchObject({
+      text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
+      tone: 'ok',
+      choice: 'chosen',
+      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`],
+      faulty: []
+    })
+    expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
+    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
+  })
+
+  it('names a source an installed integration brought by the name its declaration gave, in the page it loaded and in the sources tried first', () => {
+    const MIRROR = 'https://source.example#mirror'
+    const installed = { [MIRROR]: { type: 'ipfs' as const, name: 'Example mirror' } }
+    const { loadedFrom, rows } = liveNameEvidence(ipfs({
+      servedFrom: { source: MIRROR, record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { message: 'no gateway had it' })] },
+      crossCheck: { with: 'ipfs-gateways', compared: 0, differed: [] }
+    }), NOW, {}, false, installed)
+    expect(loadedFrom).toMatchObject({ row: MIRROR, text: 'IPFS Example mirror · verified', tone: 'ok' })
+    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-gateways'].name} could not load it: no gateway had it`)
+    const failed = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail(MIRROR, { failure: 'unverifiable', sourceFault: true, message: 'sent a block that failed its hash' })] }, crossCheck: { with: MIRROR, compared: 3, differed: [] } }), NOW, {}, false, installed)
+    expect(failed.loadedFrom?.failed).toEqual(['IPFS Example mirror sent data that failed its check'])
+    expect(failed.loadedFrom?.crossCheck?.text).toBe('Checked against IPFS Example mirror: 3 files the same')
+  })
+
+  it('falls back to the row id for an installed row it was not told of', () => {
+    const MIRROR = 'https://source.example#mirror'
+    expect(liveNameEvidence(ipfs({ servedFrom: { source: MIRROR, record: 'ipfs', checks: 'verified', failed: [] } }), NOW).loadedFrom?.text).toBe(`${MIRROR} · verified`)
+  })
+
+  it('names a source that sent data failing its check, never as one that merely could not answer', () => {
+    const { loadedFrom } = liveNameEvidence(ipfs({
+      servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
+    }), NOW)
+    expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
+    expect(loadedFrom?.faulty).toEqual(loadedFrom?.failed)
+  })
+
+  it('lists later failures as further rows, after the first', () => {
+    const { rows } = liveNameEvidence(ipfs({
+      servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [fail('ipfs-node'), fail('ipfs-gateways'), fail('swarm-node', { record: 'bzz' })] }
+    }), NOW)
+    expect(rows.filter((row) => row.term === 'Then tried')).toHaveLength(2)
+  })
+
+  it('checks a server\'s files against its DDOC tree when the name anchors one, and gives the tree as content', () => {
+    const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW)
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.https.name} (bisq.org) · checked against its DDOC tree`, tone: 'ok', record: 'its content.https record' })
+    expect(evidence.content).toEqual({ source: 'live', tree: TREE, pointersVerified: true })
+  })
+
+  it('says a server nothing checks is not checked, and is warned about', () => {
+    const evidence = liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW)
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.https.name} (bisq.org) · not checked`, tone: 'warn' })
+    expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: true })
+  })
+
+  it('says plain HTTP is unprotected, in the danger tone, and marks the content unprotected', () => {
+    const evidence = liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW)
+    expect(evidence.loadedFrom).toMatchObject({ text: `${ROW_WORDS.http.name} (bisq.org) · unprotected`, tone: 'danger', record: 'its content.http record' })
+    expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: false })
+  })
+
+  it('marks a page that came over plain HTTP, whether or not its files were checked afterwards, and no other', () => {
+    expect(liveNameEvidence(web('http', { servedFrom: { source: 'http', record: 'http', checks: 'unprotected', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('http', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'http', record: 'http', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(true)
+    expect(liveNameEvidence(web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW).plainHttp).toBe(false)
+    expect(liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW).plainHttp).toBe(false)
+  })
+
+  it('names the owner\'s own record for a contenthash that points at a server', () => {
+    const owned = web('https', { servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } })
+    const [step] = owned.pointers
+    const { record: _record, ...plain } = step as Extract<typeof step, { step: 'contenthash' }>
+    expect(liveNameEvidence({ ...owned, pointers: [plain] }, NOW).loadedFrom?.record).toBe('Site Owner Default record')
+  })
+
+  it('has no loadedFrom, and no Loaded from row, without a source and checks', () => {
+    const evidence = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node' } }), NOW)
+    expect(evidence.loadedFrom).toBeUndefined()
+    expect(evidence.rows.map((row) => row.term)).not.toContain('Loaded from')
+  })
+
+  it('shows one Loaded from row when a mount names its source', () => {
+    const { rows } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
+    expect(rows.filter((row) => row.term === 'Loaded from')).toEqual([{ term: 'Loaded from', value: "Orivon's IPFS node · verified" }])
+  })
+
+  it('gives no tree evidence for a DDOC root whose files nothing checked, only the server', () => {
+    const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'unchecked', refusals: [] }, servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [] } }), NOW)
+    expect(evidence.content).toEqual({ source: 'live', server: 'bisq.org', protected: true })
+    expect(liveNameEvidence(ipfs({ root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'unchecked', refusals: [] } }), NOW).content).toBeUndefined()
+  })
+
+  it('warns in the danger tone when a file of a DDOC-checked server failed its check', () => {
+    const evidence = liveNameEvidence(web('https', { root: { kind: 'ddoc', bundleHash: TREE }, ddoc: { status: 'failed', resource: '/app.js', refusals: [] }, servedFrom: { source: 'https', record: 'https', checks: 'ddoc', failed: [] } }), NOW)
+    expect(evidence.loadedFrom?.tone).toBe('danger')
+    expect(evidence.content).toMatchObject({ tree: TREE, failedResource: '/app.js' })
+  })
+
+  it('shows the first failure as Tried first and at most three more as Then tried, keeping all in failed', () => {
+    const failures = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => fail(id))
+    const { loadedFrom, rows } = liveNameEvidence(ipfs({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: failures } }), NOW)
+    expect(rows.filter((row) => row.term === 'Tried first')).toHaveLength(1)
+    expect(rows.filter((row) => row.term === 'Then tried')).toHaveLength(3)
+    expect(loadedFrom?.failed).toHaveLength(6)
+  })
+
+  it('names the address itself as the record for a step read from the address', () => {
+    const viaAddress = provenance({
+      pointers: [{ step: 'contenthash', name: `ipfs://${CID}`, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }],
+      servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] }
+    })
+    expect(liveNameEvidence(viaAddress, NOW).loadedFrom?.record).toBe('the address itself')
+  })
+
+  describe('for a DNS name read from an ipns:// address', () => {
+    const value = `/ipfs/${CID}`
+    const viaDnslink = (record: RecordType | undefined): SiteProvenance => provenance({
+      pointers: [
+        { step: 'contenthash', name: 'docs.example', pointer: { kind: 'dnslink', domain: 'docs.example', target: value }, provenance: { via: 'address' }, ...(record !== undefined && { record }) },
+        { step: 'dnslink', domain: 'docs.example', target: value }
+      ],
+      servedFrom: { source: 'ipfs-node', record: record ?? 'ipfs', checks: 'verified', failed: [] }
+    })
+
+    it('words the first DNSLink value as the Site Owner Default record', () => {
+      expect(liveNameEvidence(viaDnslink(undefined), NOW).loadedFrom?.record).toBe('Site Owner Default record (the first DNSLink value)')
+    })
+
+    it('words any other DNSLink value by its shortened text', () => {
+      const shown = liveNameEvidence(viaDnslink('ipfs'), NOW)
+      expect(shown.loadedFrom?.record).toBe('its DNSLink value /ipfs/bafybe\u2026bcgi')
+      expect(shown.rows.find((row) => row.term === 'Record')?.value).toBe('its DNSLink value /ipfs/bafybe\u2026bcgi')
+    })
+
+    it('still judges the chain as before: the address is proven, the DNSLink hop is not', () => {
+      const evidence = liveNameEvidence(viaDnslink('ipfs'), NOW)
+      expect(evidence.nameProven).toBe(false)
+      expect(evidence.line).toBe('Address not verified: it points through DNS (docs.example)')
+    })
+  })
+
+  it('is not content evidence for a mount with no root and no server', () => {
+    const { root: _root, ...rootless } = provenance({})
+    expect(liveNameEvidence(rootless, NOW).content).toBeUndefined()
+  })
+})
+
+describe('liveNameEvidence, what comparing the site with a second source found', () => {
+  const served = { source: 'ipfs-node', record: 'ipfs' as const, checks: 'verified' as const }
+  const withReport = (crossCheck: SiteProvenance['crossCheck']): ReturnType<typeof liveNameEvidence> => liveNameEvidence(provenance({ servedFrom: served, ...(crossCheck !== undefined && { crossCheck }) }), NOW)
+  const SWARM = ROW_WORDS['swarm-node'].name
+
+  it('says nothing while the cross-check is off', () => {
+    const evidence = withReport(undefined)
+    expect(evidence.loadedFrom?.crossCheck).toBeUndefined()
+    expect(evidence.rows.some((row) => row.term === 'Cross-check')).toBe(false)
+  })
+
+  it('says how many files were the same, and a single one in the singular', () => {
+    expect(withReport({ with: 'swarm-node', compared: 12, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Checked against ${SWARM}: 12 files the same`, tone: 'ok' })
+    expect(withReport({ with: 'swarm-node', compared: 1, differed: [] }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 1 file the same`)
+  })
+
+  it('names the second source and the path when the bytes differ, and counts the other paths', () => {
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }] }).loadedFrom?.crossCheck).toEqual({ text: `${SWARM} sent different bytes for /app.js`, tone: 'danger' })
+    expect(withReport({ with: 'swarm-node', compared: 3, differed: [{ path: '/app.js' }, { path: '/b.js' }, { path: '/c.js' }] }).loadedFrom?.crossCheck?.text).toBe(`${SWARM} sent different bytes for /app.js and 2 more`)
+  })
+
+  it('cuts a long path', () => {
+    const shown = withReport({ with: 'swarm-node', compared: 1, differed: [{ path: `/${'a'.repeat(200)}` }] }).loadedFrom?.crossCheck?.text ?? ''
+    expect(shown.length).toBeLessThan(SWARM.length + 100)
+    expect(shown).toContain('…')
+  })
+
+  it('says there is no second source, quietly', () => {
+    expect(withReport({ compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: 'No second source to compare with', tone: 'muted' })
+  })
+
+  it('says why nothing could be compared, or that nothing has been yet, quietly', () => {
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [], failed: 'it did not load in time' }).loadedFrom?.crossCheck).toEqual({ text: `Could not check against ${SWARM}: it did not load in time`, tone: 'muted' })
+    expect(withReport({ with: 'swarm-node', compared: 0, differed: [] }).loadedFrom?.crossCheck).toEqual({ text: `Not checked against ${SWARM} yet`, tone: 'muted' })
+  })
+
+  it('adds what could not be compared to the files that were', () => {
+    expect(withReport({ with: 'swarm-node', compared: 4, differed: [], failed: 'it has no /x.js' }).loadedFrom?.crossCheck?.text).toBe(`Checked against ${SWARM}: 4 files the same (it has no /x.js)`)
+  })
+
+  it('has a row of its own among the evidence, after where the page loaded from', () => {
+    const rows = withReport({ with: 'swarm-node', compared: 12, differed: [] }).rows.map((row) => row.term)
+    expect(rows.indexOf('Cross-check')).toBeGreaterThan(rows.indexOf('Loaded from'))
+    expect(rows.indexOf('Cross-check')).toBeLessThan(rows.indexOf('Checked'))
+  })
+})
+
+describe('liveNameEvidence, for a name an installed resolver said', () => {
+  const said = provenance({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+
+  it('words the name row as the resolver said it, not proven, and the line says the name is not verified', () => {
+    const evidence = liveNameEvidence(said, NOW)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Fixture names said, not proven')
+    expect(evidence.line).toMatch(/^Name not verified: Fixture names said so, and cannot prove its answers/)
+    expect(evidence.nameProven).toBe(false)
+  })
+
+  it('names the resolver as the party that did not prove the name, so the level falls as it does for a node', () => {
+    expect(liveNameEvidence(said, NOW).content).toEqual({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'Fixture names' })
   })
 })

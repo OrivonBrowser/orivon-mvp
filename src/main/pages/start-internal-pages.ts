@@ -7,24 +7,40 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
+import { devTurnedOffOf } from '../dev/dev-integrations.js'
+import { detailDeps } from '../integrations/detail-deps.js'
+import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
+import { dialogCallerFor } from '../install/dialog-caller.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { dashboardCommands } from '../dashboard/dashboard-commands.js'
+import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { librariesFacts } from '../libraries/library-rows.js'
+import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
+import { listNote } from '../../trust/filter-words.js'
+import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
+import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
+import { thirdPartyTunnelView } from '../permissions/site-info.js'
+import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
+import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
 import { routeDomain } from '../route/route-domain.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
@@ -54,6 +70,7 @@ import { tasksDomain } from '../info/tasks-domain.js'
 import { endProcess, focusTab, listTasks } from '../info/tasks-runner.js'
 import type { TasksEnv } from '../info/tasks-runner.js'
 import { passwordsDomainFor } from '../passwords/passwords-runner.js'
+import { walletDomainFor, watchWallet } from '../wallet/wallet-domain-runner.js'
 import { privacyDomain } from '../privacy/privacy-domain.js'
 import { readerDomain } from '../reader/reader-domain.js'
 import { readerArticles } from '../reader/reader-store.js'
@@ -75,9 +92,14 @@ import { isWebOrigin } from '../site-settings/site-settings-controller.js'
 import { resetAllSiteSettings, sitesDomain } from '../site-settings/sites-domain.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { knownIcon } from '../history/favicon-host.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
-import { createPermissionsController } from '../permissions/permissions.js'
+import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
+import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
+import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
+import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
@@ -102,9 +124,11 @@ function aboutDomain (): InternalDomain {
 
 /** Once per process. */
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {
-  const permissions = createPermissionsController(ctx)
+  const softeningFor = softeningFromContext(ctx, scoreLevelOverrideFor)
+  const permissions = createPermissionsController(ctx, softeningFor)
   const siteSettings = siteSettingsControllerFor(services, ctx)
-  // An app's devices are listed on its Apps card, a website's under Sites; the origin decides which (ADR-0068).
+  const appSwitches = createAppSwitches(ctx, softeningFor, announceEntryChange)
+  // An app's devices are listed under Settings, Web3sites; a website's are under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>
     isWebOrigin(origin) && !isRegisteredAppOrigin(ctx, origin) && ctx.broker?.app.persistedAppsSync().some((app) => app.origin === origin) !== true)
@@ -112,13 +136,29 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
   const extensions = ctx.extensions
+  if (ctx.integrations === undefined) {
+    throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
+  }
+  const integrations = ctx.integrations
+  const health = ctx.integrationHealth
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
+  // The host is published after the pages start, so it is read when a runner is asked about or opened.
+  const runnerDeps = (): RunnerSheetDeps | undefined => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }
+  // The sheet that confirms a signature draws the signing Account's panel through this; it asks the registry each time, and the host is published after the pages start.
+  setConfirmPanelSource(createConfirmPanelSource(() => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }))
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
     kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
+    integration: () => thirdPartyTunnelView(routes.activeTunnel()),
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
@@ -175,8 +215,57 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         return found === null || record === undefined ? undefined : { key: record, tabs: found.window.tabs, tabId: found.tabId, print: () => { services.commands.run('page.print', found.window) } }
       }
     }),
+    integrations: integrationsDomain({
+      service: integrations,
+      modules: OFFICIAL_MODULES,
+      runner: {
+        has: (id) => { const deps = runnerDeps(); return deps !== undefined && hasRunner(deps, id) },
+        open: async (id, caller) => {
+          const deps = runnerDeps()
+          const found = services.windows.findTab(caller.contents)
+          if (deps === undefined || found === null) return { ok: false, reason: 'unavailable' }
+          const opened = await openRunnerSheet(deps, found, id)
+          return opened.ok ? { ok: true } : { ok: false, reason: opened.reason, ...(opened.detail === undefined ? {} : { detail: opened.detail }) }
+        }
+      },
+      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      scoreFilters: {
+        isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
+        set: (id, on) => {
+          const next = withFilterSwitch(services.settings.get(FILTER_OFF_SETTING), id, on)
+          return next !== undefined && services.settings.set(FILTER_OFF_SETTING, next).ok
+        },
+        noteOf: (id) => listNote(services.scoreFilters.status(id))
+      },
+      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id), turnOnBundled: (id) => turnOnBundledExtension(extensions, id) },
+      // Read at call time: the install and the catalogue are published in afterReady, after this runs.
+      remove: async (id) => {
+        const install = ctx.integrationInstall
+        return install === undefined ? { ok: false, reason: 'unavailable' } : await install.remove(id)
+      },
+      installFrom: async (address, caller) => {
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      useDashboard: dashboardCommands({
+        service: integrations,
+        dashboard: () => ctx.dashboard,
+        broker: () => ctx.broker,
+        ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
+        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+      }).use,
+      findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
+      // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
+      findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
+      ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      ...librariesFacts(ctx),
+      ...detailDeps(ctx)
+    }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
+    wallet: walletDomainFor(ctx),
     extensions: extensionsDomain({
       extensions,
       prefs: extensions.prefs,
@@ -187,7 +276,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
       pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
-      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) }
+      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
       history: services.history,
@@ -207,6 +296,14 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .filter((app) => isOriginServedFromCacheSync(app.origin))
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
+      forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
+      forgetCodeGrants: async () => {
+        if (ctx.broker === undefined) throw new Error('the broker is not published')
+        await ctx.broker.forgetAllSiteCodeGrants()
+      },
+      forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
+      endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
@@ -218,9 +315,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: appsDomain({ permissions, switches: createAppSwitches(ctx, scoreLevelOverrideFor, announceEntryChange), devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, changed: announceEntryChange }),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
+    apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
+    web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
+    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' }),
     web3: web3Domain({
+      loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
@@ -244,14 +343,25 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['extensions']) })
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  integrations.onChange(integrationsChanged)
+  integrations.grants.onChange(integrationsChanged)
+  services.hidIntegrationDevices.onChange(integrationsChanged)
+  health?.onChange(integrationsChanged)
+  watchWallet(services, ctx)
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
-  // Reaches 'extensions' too: it reads and writes 'extensions.developerMode' through this same domain. And 'import',
+  watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
+  // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
   // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import']) })
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
+  routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })
   routes.nym.onChange(() => {
     services.internalPages.publish('nym.changed', { nym: routes.nym.state() }, ['settings'])

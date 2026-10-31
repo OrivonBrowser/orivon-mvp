@@ -6,6 +6,7 @@ import { bytesToHex, concat } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildFeedManifest, buildFile, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { GatewayPool } from '../../gateways/gateways.js'
+import { rootId } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { ChunkSource } from '../../swarm/chunk-fetch.js'
 import type { SubtreeLeaf } from '../../swarm/chunk-fetch.js'
@@ -20,6 +21,7 @@ import { A, TEST_KEY, TOPIC, fakeSwarm, text } from '../../swarm/tests/swarm.tes
 import { SwarmChunkDatabase } from '../swarm-chunk-database.js'
 import { swarmChunkFile } from '../swarm-chunk-files.js'
 import { KeptChunkMemory } from '../swarm-chunk-memory.js'
+import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 
 const SALT = 'ab'.repeat(32)
 const SITE = 'https://one.example'
@@ -277,7 +279,7 @@ describe('the memory in front of the chunk database, with a checker of its own',
 })
 
 function recordFor (reference: string): NameRecord {
-  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false } }
+  return { type: 'contenthash', pointer: { kind: 'swarm', cid: referenceCid(reference) }, provenance: { via: 'chain', block: 100, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }
 }
 
 const feeds: FeedIndexStore = { highest: () => undefined, record: () => {} }
@@ -432,7 +434,7 @@ describe('a Swarm feed site over the chunk database', () => {
     const second = over(chunks, database(), '', never)
     const site = await second.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
     expect(text(await read(site, '/'))).toBe('update 2')
-    expect(site.root.cid).toBe(referenceCid(roots[2]!))
+    expect(rootId(site.root!)).toBe(referenceCid(roots[2]!))
     expect(second.swarm.requests).toEqual([])
     expect(site.ddoc()).toEqual({ status: 'met', refusals: [] })
   })
@@ -452,13 +454,13 @@ describe('a Swarm feed site over the chunk database', () => {
 
     const second = over(chunks, database())
     const site = await second.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(site.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(site.root!)).toBe(referenceCid(roots[1]!))
     expect(second.swarm.requests.some((url) => url.includes('/chunks/'))).toBe(true)
     databases[1]!.close()
 
     const third = over(chunks, database(), '', never)
     const again = await third.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(again.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(again.root!)).toBe(referenceCid(roots[1]!))
     expect(third.swarm.requests).toEqual([])
   })
 
@@ -492,8 +494,25 @@ describe('a Swarm feed site over the chunk database', () => {
 
     const third = over(chunks, database(), '', never)
     const next = await third.gatherer.mount('feed.eth', [recordFor(feedRoot)], undefined, SITE)
-    expect(next.root.cid).toBe(referenceCid(roots[1]!))
+    expect(rootId(next.root!)).toBe(referenceCid(roots[1]!))
     expect(text(await read(next, '/'))).toBe('update 1')
     expect(third.swarm.requests).toEqual([])
+  })
+})
+
+describe('forgetting a partition\'s chunks', () => {
+  it('reaches what the direct route and each tunnel kept for it, and no other partition\'s', () => {
+    const store = new Map<string, Uint8Array>()
+    const refs = Array.from({ length: 5 }, (_, i) => buildFile(new Uint8Array(4096).fill(i + 1), store).ref)
+    const disk = database()
+    const routes = ['', 'nym', 'socks5', 'integration'] as const
+    routes.forEach((route, at) => { new KeptChunkMemory(disk, route).remember(SITE, refs[at]!, store.get(refs[at]!)!) })
+    new KeptChunkMemory(disk).remember('https://two.example', refs[4]!, store.get(refs[4]!)!)
+    disk.flush()
+
+    expect(disk.forget(chunkStoreKeys(SALT, SITE))).toBe(4)
+
+    routes.forEach((route, at) => { expect(disk.get(route === '' ? SITE : `${route}\n${SITE}`, refs[at]!), route).toBeUndefined() })
+    expect(disk.get('https://two.example', refs[4]!)).toEqual(store.get(refs[4]!))
   })
 })

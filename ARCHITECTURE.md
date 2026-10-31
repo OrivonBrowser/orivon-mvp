@@ -67,7 +67,24 @@ have to be rewritten? It is a measure of where care is worth spending.
 | [`src/contracts/`](src/contracts/) | The `orivon.*` interface, types only | **No. This is the asset.** It imports nothing, by enforced rule |
 | [`src/broker/policy/`](src/broker/policy/) | Pure decision functions: capability matching, path confinement, origin derivation | **No.** No Electron, no I/O, portable anywhere |
 | [`src/broker/`](src/broker/) | Grants, prompts, session partitions, handle tables | Partly: the decisions are portable, the OS plumbing relies on Electron |
+| [`src/standards/`](src/standards/) | The format of a Standard boundary module and the checks a module must pass: the bounded type language, the risk floors, validation | **No.** Pure data and decisions, imports only `src/contracts/` and `src/broker/policy/` |
+| [`src/integrations/`](src/integrations/) | The registry of a profile's integrations (entries, group kinds, defaults, private-window switch), the record of what a person accepted for each, health, and the check that no integration needs one that needs it | **No.** Pure data and decisions, imports only `src/contracts/`, `src/broker/policy/` and `src/standards/` |
+| [`src/wallet/`](src/wallet/) | The three wallet layers over the integration registry (Account, Crypto, Address list), the path grammar they share, and the triage that picks an account, a list and an address for each calling site | **No.** Pure data and decisions, imports only `src/contracts/`, `src/integrations/` and the code grammar of `src/broker/policy/` |
+| [`src/payments/`](src/payments/) | The route planner for a payment: the legs facilitators offer for an asset pair and an amount, how they compose into routes, a route's weakest-leg score, the rules a person sets per payment type, and the ranking | **No.** Pure data and decisions over injected quoters, imports only `src/wallet/`'s pure modules |
 | [`src/main/`](src/main/) | Window, tabs, consent dialogs, permissions, app install, subsystem registry | **Entirely** |
+| [`src/protocols/esplora/`](src/protocols/esplora/) | The client of the Esplora explorer API (mempool.space, blockstream.info): reads that fail over, a broadcast sent once | **No** |
+| [`src/main/network-nodes/`](src/main/network-nodes/) | The built-in network nodes the main process runs under their own route identity: the Bitcoin node over Esplora, the THORChain node over THORNode and the Lightning node over Boltz, each labelled Connection L1 | **Partly:** only `main-nodes.ts` touches Electron |
+| [`src/main/network-nodes/`](src/main/network-nodes/) | The built-in network nodes the main process runs under their own route identity: the Bitcoin node over Esplora, labelled Connection L1, and the Chainlink prices that read the ether and bitcoin dollar feeds through the person's Ethereum node, labelled with that node's level | **Partly:** only `main-nodes.ts` touches Electron |
+| [`src/main/standards/`](src/main/standards/) | The registry of Standard boundary modules this process uses (the official ones, and those integrations bring) and the decoders compiled into the browser, by id | **Partly:** the registry and the decoders are plain TypeScript; only where they are wired into the main process relies on Electron |
+| [`src/main/dashboard/`](src/main/dashboard/) | Which page a new tab opens: Orivon's own, or the dashboard an integration offers, served from the files the person accepted in a sealed session of its own; and `INTEGRATION_LIST_0_1`, the list of what is installed | **Partly:** the choice, the service, the question and the list are plain TypeScript; the session relies on Electron |
+| [`src/main/integration-host/`](src/main/integration-host/) | The sealed hidden host of one hosted integration declaration: its session, which serves only the integration's own pinned bundle and lets nothing leave, and its offscreen view | **Partly:** the handler, the seal's decision and the partition name are plain TypeScript; the session, the view and the request hooks rely on Electron |
+| [`src/libraries/`](src/libraries/) | What names a shared library: the grammar of its id (`lib.<name>@<semver>`) and the reference (`id`, `version`, `sha256`) that names one copy of it | **No.** Pure data and decisions, imports only `src/contracts/` |
+| [`src/main/libraries/`](src/main/libraries/) | The shared copies of libraries on this computer, one file for each hash, and what the Libraries list of `orivon://integrations` shows of them; a private session starts none | **Partly:** the store is plain TypeScript over Node files; only the subsystem that publishes it relies on Electron |
+| [`src/main/integrations/`](src/main/integrations/) | The registry of this process (the built-ins and the integrations the person installed, in their order), what they accepted for each, and what a private session is given of both | **Partly:** the stores and the service are plain TypeScript over Node files; only the subsystem that publishes the registry relies on Electron |
+| [`src/main/wallet/`](src/main/wallet/) | The built-in Account's keystore (recovery phrases sealed by the OS keyring), its creation at a profile's first start, its health, the Account that asks the signer process to sign, the supervisor of that process and the local signing log | **Partly:** the keystore, the first start, the health, the Account and the log are plain TypeScript over Node files, an injected keyring and an injected signer; only the subsystem and the launch of the signer process rely on Electron (`safeStorage`, `utilityProcess`) |
+| [`src/protocols/account-signer/`](src/protocols/account-signer/) | The utility process that holds the built-in Account's seeds and signs, with no network: its messages, its seal and the service that derives a key for one call | **Disposable:** only `entry.ts` uses a utility process's parent port; the rest is plain TypeScript |
+| [`src/main/site-storage/`](src/main/site-storage/) | A hidden document of a site's own origin, so that origin's local storage, IndexedDB and cookies can be read and written in the session its tab uses | **Entirely**: an offscreen `WebContentsView` and Electron sessions |
+| [`src/main/web3site-data/`](src/main/web3site-data/) | Acting on what a Web3site keeps on this computer: opening its files folder, and deleting its files, browser storage, permissions and offline copy | **Partly:** the delete plan, the busy check, the files-folder path and the domain are plain TypeScript; only `web3site-data-runner.ts` imports Electron (sessions, shell, the web contents that show a site) |
 | [`src/preload/`](src/preload/) | The privilege boundary | **Entirely.** "preload" is an Electron concept |
 | [`src/loader/`](src/loader/) | Manifest discovery, fetch, cache, hash-pinning, the site's published hash tree, the update decision | Partly: the update decision is pure policy; fetching and serving the cache are Electron-specific machinery |
 | [`src/shim/`](src/shim/) | Node's `net`/`dgram`/`fs` over `orivon.*` | **Entirely.** A compatibility layer over `orivon.*` |
@@ -78,6 +95,8 @@ have to be rewritten? It is a measure of where care is worth spending.
 | [`src/protocols/ipfs/`](src/protocols/ipfs/) | IPFS: `ipfs://` and `ipns://` addresses, and loading content from Orivon's own node or trustless gateways, every block hashed against its CID | **No** |
 | [`src/protocols/verifier-host/`](src/protocols/verifier-host/) | The utility process that runs every protocol's providers, including the light client, and serves their pages on loopback | **Entirely**: an Electron utility process, reaching the network through Electron's `net` (one narrow, gated exception: `dns-fallback.ts`'s direct connection to a gateway a resolver appears to be lying about) |
 | [`src/protocols/nym-tunnel/`](src/protocols/nym-tunnel/) | The utility process that runs Nym's mixnet client (WebAssembly, pinned by hash) and offers it to the tunnel for apps as a SOCKS5 server on loopback, one tunnel per app, its only network being `https` and `wss` to public addresses | **Entirely**: an Electron utility process |
+| [`src/main/standards/decoder-host/`](src/main/standards/decoder-host/) | The utility process that runs a third party's WebAssembly decoder (no imports, a memory capped at 256 pages, 250 ms per decode, a worker thread each) so it never runs in the main process | **Entirely**: an Electron utility process |
+| [`src/protocols/links/`](src/protocols/links/) | Strict parsers for `bitcoin:` (BIP-321) and `nostr:` (NIP-21) links, which the external-link gate applies before it offers either scheme | **No.** Pure functions of a string |
 | [`src/protocols/local-node/`](src/protocols/local-node/) | The utility process that runs a node of Orivon's own (WebAssembly) behind a network and a directory it is handed, and serves its API on loopback; one entry runs any kind of node | **Entirely**: an Electron utility process (its WASI host, `src/shim/wasi-p2/`, is durable) |
 | [`src/protocols/swarm-node/`](src/protocols/swarm-node/) | Orivon's own Swarm light node, as a kind of local node: its arguments and config, and the peers that make it ready | **No** |
 | [`src/protocols/ipfs-node/`](src/protocols/ipfs-node/) | Orivon's own IPFS node, as a kind of local node: its arguments, the routing choice, and its health-check readiness | **No** |
@@ -188,11 +207,12 @@ you disagree with one, the ADR is where the objections are already answered.
   check, a moved name or a provider's lower answer, lowers it. Level 3 and above are the judgement of the provider the
   person chose (any address Orivon opens, asked by hash bucket so a request never names the site),
   named, shown grey `?` when it has not judged, and kept apart from what was observed; a
-  developer-only override can preview one, always named as an override. Only that override's
-  Level 4 makes a site's own grants read without warnings. The evidence sits under the level,
+  developer-only override can preview one, always named as an override. That override's Level 4,
+  or the first provider's Level 4 with no provider warning, shows a site's high-risk requests softer (amber,
+  no double press), never what the broker allows. The evidence sits under the level,
   never behind it
   ([`ADR-0006`](docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md),
-  [`ADR-0037`](docs/decisions/ADR-0037-a-level-4-site-s-grants-are-shown-without-warnings.md),
+  [`ADR-TBD`](docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md),
   [`ADR-0054`](docs/decisions/ADR-0054-a-web3-score-provider-is-any-address-asked-by-hash-bucket.md)).
 
 **How the API behaves**
@@ -244,7 +264,7 @@ resolution overrides in `electron.vite.config.ts`.
 
 | | |
 |---|---|
-| [`src/contracts/`](src/contracts/) | The product surface, in eleven files |
+| [`src/contracts/`](src/contracts/) | The product surface, in fourteen files |
 | [`docs/architecture/capability-api.md`](docs/architecture/capability-api.md) | The specification those files transcribe |
 | [`docs/architecture/handle-contracts.md`](docs/architecture/handle-contracts.md) | What each handle does: backpressure, close semantics, errors, revocation |
 | [`docs/architecture/security-model.md`](docs/architecture/security-model.md) | The threat model. Today's model is authorisation, not containment; stronger sandboxing is expected later; see [`SECURITY.md`](SECURITY.md) |

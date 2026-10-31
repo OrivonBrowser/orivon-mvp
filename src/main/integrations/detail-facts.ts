@@ -1,0 +1,64 @@
+// What an integration's own page reads of the running browser, put together from the parts that know it: the standards (a
+// code's title, the connection levels), the broker (the codes the sites hold), the Web3 Score of the offering site and the
+// built-in nodes that can be restarted.
+import type { Broker } from '../../broker/broker-contracts.js'
+import type { SofteningLookup } from '../consent/score-softening.js'
+import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
+import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
+import type { StandardsService } from '../standards/standards-service.js'
+import type { DetailFacts, LevelFact, SiteCodeGrant } from './entry-detail.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+
+/** How long the page waits for the score providers to rate a connection, and for the offering site's own score. */
+const RATING_WAIT_MS = 1_500
+
+export interface DetailFactsSources {
+  readonly standards: Pick<StandardsService, 'view' | 'connectionLevels'>
+  readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
+  /** Absent before the broker starts: no site holds a grant then. */
+  readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
+  readonly softeningFor?: SofteningLookup | undefined
+  readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
+  readonly approvedDevices?: DetailFacts['approvedDevices']
+}
+
+/** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
+export const providerIdOf = (entry: IntegrationEntry): string => BUILTIN_ROW_PROVIDERS[entry.id] ?? NETWORK_NODE_PROVIDERS[entry.id] ?? entry.id
+
+async function within<T> (work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ms) })
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
+  const { standards, broker, softeningFor } = sources
+  return {
+    titleOf: (code) => standards.view.describe(code)?.title,
+    healthOf: sources.healthOf,
+    connectionOf: async (entry) => {
+      const asked = await within(standards.connectionLevels.refresh(providerIdOf(entry), RATING_WAIT_MS), RATING_WAIT_MS + 500)
+      return asked ?? standards.connectionLevels.levelOf(providerIdOf(entry))
+    },
+    ...(softeningFor === undefined ? {} : {
+      scoreOf: async (origin: string): Promise<LevelFact | undefined> => {
+        const answer = await within(softeningFor(origin, true), RATING_WAIT_MS)
+        const badge = answer?.badge
+        return badge?.level != null && badge.by !== undefined ? { level: badge.level, by: badge.by } : undefined
+      }
+    }),
+    siteGrants: () => {
+      if (broker === undefined) return []
+      return broker.app.registeredOriginsSync().flatMap((origin): SiteCodeGrant[] =>
+        broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
+    },
+    restarts: sources.restarts,
+    ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices })
+  }
+}

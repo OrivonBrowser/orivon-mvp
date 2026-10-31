@@ -21,6 +21,7 @@ vi.mock('../../permissions/site-data-runner.js', () => ({
 
 const { registerSiteInfoIpc } = await import('../site-info-ipc.js')
 const { SITE_INFO_COMMAND_CHANNEL } = await import('../../channels.js')
+const { LOAD_ORDER_PLACE } = await import('../../../protocols/resolution/load-order.js')
 
 const POPUP_URL = 'app://orivon/site-info/index.html'
 const SITE_INFO_FRAME = { url: POPUP_URL }
@@ -43,11 +44,12 @@ function tabWithCookies (url = `${ORIGIN}/`): { tab: import('electron').WebConte
   return { tab, remove, flushStore }
 }
 
-const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [] }
+const EMPTY_INFO: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [] }
 
 function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
+    addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
     siteInfoFor: vi.fn(async () => EMPTY_INFO),
     inSession: vi.fn((info: SiteInfo) => info),
     withBrowserTunnel: vi.fn((info: SiteInfo) => info),
@@ -68,6 +70,11 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: true as const })),
     reviewPermissions: vi.fn(async () => true),
+    setLoadFrom: vi.fn(() => true),
+    setCrossCheck: vi.fn(() => true),
+    afterLoadChoice: vi.fn(async () => {}),
+    usesFor: vi.fn(() => []),
+    useSwitch: vi.fn(() => 'ok' as const),
     ...overrides
   }
 }
@@ -142,138 +149,6 @@ describe('registerSiteInfoIpc -- the switch only a tab\'s popup has', () => {
     register(controller)
     expect(await dispatch({ type: 'setSiteAlways', on: true, shownOrigin: ORIGIN })).toBeUndefined()
     expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-})
-
-describe('registerSiteInfoIpc -- setTunnel', () => {
-  it('sends the popup\'s fixed origin through the tunnel asked for, or through none, whatever origin the command names, and returns the info after', async () => {
-    const controller = fakeController()
-    register(controller)
-
-    const nym = await dispatch({ type: 'setTunnel', kind: 'nym', origin: 'https://evil.example' })
-    const proxy = await dispatch({ type: 'setTunnel', kind: 'socks5' })
-    const none = await dispatch({ type: 'setTunnel', kind: null })
-
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(1, ORIGIN, 'nym')
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(2, ORIGIN, 'socks5')
-    expect(controller.setTunnel).toHaveBeenNthCalledWith(3, ORIGIN, null)
-    for (const answer of [nym, proxy, none]) expect(answer).toEqual({ ok: true, info: EMPTY_INFO })
-  })
-
-  it('gives the info as the tab\'s session makes it, so a page opened through an app\'s tunnel is drawn as that tunnel\'s', async () => {
-    const session = {}
-    const inSession = vi.fn((info: SiteInfo) => ({ ...info, tunnelKind: 'nym' as const }))
-    const controller = fakeController({ inSession })
-    register(controller, { activeWebContents: () => ({ getURL: () => ORIGIN, session }) as unknown as import('electron').WebContents })
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: true, info: { ...EMPTY_INFO, tunnelKind: 'nym' } })
-    expect(inSession).toHaveBeenCalledWith(EMPTY_INFO, session)
-  })
-
-  it('refuses a page whose tunnel is fixed (opened through an app\'s tunnel, or adopted into its session) without reaching the controller', async () => {
-    const fixed = { ...EMPTY_INFO, tunnel: { fixed: 'opened' } } as unknown as SiteInfo
-    const controller = fakeController({ inSession: vi.fn(() => fixed) })
-    register(controller, { activeWebContents: () => ({ getURL: () => ORIGIN, session: {} }) as unknown as import('electron').WebContents })
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: false, info: fixed })
-    expect(await dispatch({ type: 'setTunnel', kind: null })).toEqual({ ok: false, info: fixed })
-    expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-
-  it('says it was not done when the controller could not', async () => {
-    const controller = fakeController({ setTunnel: vi.fn(async () => false) })
-    register(controller)
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' })).toEqual({ ok: false, info: EMPTY_INFO })
-  })
-
-  it('refuses a value that is not a tunnel, without reaching the controller, and answers nothing from another frame', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off']) {
-      expect(await dispatch({ type: 'setTunnel', kind })).toEqual({ ok: false, info: EMPTY_INFO })
-    }
-    expect(await dispatch({ type: 'setTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-})
-
-describe('registerSiteInfoIpc -- the tunnel of the whole browser', () => {
-  it('sends the whole browser through the tunnel asked for, or through none, and returns the info after, never touching the site\'s own entry', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const kind of ['nym', 'socks5', null]) expect(await dispatch({ type: 'setBrowserTunnel', kind, origin: 'https://evil.example' }), String(kind)).toEqual({ ok: true, info: EMPTY_INFO })
-    expect((controller.setBrowserTunnel as ReturnType<typeof vi.fn>).mock.calls).toEqual([['nym'], ['socks5'], [null]])
-    expect(controller.setTunnel).not.toHaveBeenCalled()
-  })
-
-  it('says it was not done, with the info as it was, when the controller could not', async () => {
-    register(fakeController({ setBrowserTunnel: vi.fn(() => false), setNodesTunnel: vi.fn(() => false) }))
-    expect(await dispatch({ type: 'setBrowserTunnel', kind: 'nym' })).toEqual({ ok: false, info: EMPTY_INFO })
-    expect(await dispatch({ type: 'setNodesTunnel', on: true })).toEqual({ ok: false, info: EMPTY_INFO })
-  })
-
-  it('refuses a browser-wide value that is not a tunnel, and a nodes value that is not a boolean, without reaching the controller', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const kind of [undefined, 1, 'true', true, false, 'tor', 'off', 'direct']) expect(await dispatch({ type: 'setBrowserTunnel', kind }), String(kind)).toEqual({ ok: false, info: EMPTY_INFO })
-    for (const on of [undefined, null, 1, 0, 'true', 'on', {}, []]) expect(await dispatch({ type: 'setNodesTunnel', on }), String(on)).toEqual({ ok: false, info: EMPTY_INFO })
-    expect(controller.setBrowserTunnel).not.toHaveBeenCalled()
-    expect(controller.setNodesTunnel).not.toHaveBeenCalled()
-  })
-
-  it('sets whether the nodes follow the tunnel for a true or a false, and answers nothing from another frame', async () => {
-    const controller = fakeController()
-    register(controller)
-    expect(await dispatch({ type: 'setNodesTunnel', on: true })).toEqual({ ok: true, info: EMPTY_INFO })
-    expect(await dispatch({ type: 'setNodesTunnel', on: false })).toEqual({ ok: true, info: EMPTY_INFO })
-    expect((controller.setNodesTunnel as ReturnType<typeof vi.fn>).mock.calls).toEqual([[true], [false]])
-    expect(await dispatch({ type: 'setBrowserTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(await dispatch({ type: 'setNodesTunnel', on: true }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(controller.setBrowserTunnel).toHaveBeenCalledTimes(0)
-    expect(controller.setNodesTunnel).toHaveBeenCalledTimes(2)
-  })
-
-  it('gives the info as the tab\'s session makes it, with the tunnel of the whole browser in it', async () => {
-    const session = {}
-    const inSession = vi.fn((info: SiteInfo) => ({ ...info, tunnelKind: 'nym' as const }))
-    const withBrowserTunnel = vi.fn((info: SiteInfo) => ({ ...info, everywhere: true }))
-    register(fakeController({ inSession, withBrowserTunnel }), { activeWebContents: () => ({ getURL: () => ORIGIN, session }) as unknown as import('electron').WebContents })
-    expect(await dispatch({ type: 'setBrowserTunnel', kind: 'nym' })).toEqual({ ok: true, info: { ...EMPTY_INFO, tunnelKind: 'nym', everywhere: true } })
-    expect(await dispatch({ type: 'get' })).toEqual({ ...EMPTY_INFO, tunnelKind: 'nym', everywhere: true })
-  })
-})
-
-describe('registerSiteInfoIpc -- the proxy set from the menu', () => {
-  it('saves the address the popup typed, whatever origin the command names, and returns the info after', async () => {
-    const controller = fakeController({ setProxyAddress: vi.fn(() => 'ok' as const) })
-    register(controller)
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9150', origin: 'https://evil.example' })).toEqual({ ok: true, info: EMPTY_INFO })
-    expect(controller.setProxyAddress).toHaveBeenCalledWith('127.0.0.1:9150')
-  })
-
-  it('says why it was not saved: the address is not one, or the settings hold it fixed', async () => {
-    const controller = fakeController({ setProxyAddress: vi.fn(() => 'invalid' as const) })
-    register(controller)
-    expect(await dispatch({ type: 'setProxyAddress', text: 'nonsense' })).toEqual({ ok: false, reason: 'invalid', info: EMPTY_INFO })
-    const fixed = fakeController({ setProxyAddress: vi.fn(() => 'refused' as const) })
-    register(fixed)
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9150' })).toEqual({ ok: false, reason: 'refused', info: EMPTY_INFO })
-  })
-
-  it('refuses a value that is not text without reaching the controller, and answers nothing from another frame', async () => {
-    const controller = fakeController()
-    register(controller)
-    for (const text of [undefined, 1, null, {}, ['127.0.0.1:9050']]) expect(await dispatch({ type: 'setProxyAddress', text })).toEqual({ ok: false, reason: 'invalid', info: EMPTY_INFO })
-    expect(await dispatch({ type: 'setProxyAddress', text: '127.0.0.1:9050' }, OTHER_FRAME_URL)).toBeUndefined()
-    expect(controller.setProxyAddress).not.toHaveBeenCalled()
-  })
-
-  it('tests the tunnel the popup names, naming no address of its own, and nothing else', async () => {
-    const controller = fakeController({ testTunnel: vi.fn(async () => ({ ok: true as const, authentication: 'none' as const })) })
-    register(controller)
-    expect(await dispatch({ type: 'testTunnel', kind: 'socks5', address: '10.0.0.1:1' })).toEqual({ ok: true, authentication: 'none' })
-    expect(controller.testTunnel).toHaveBeenCalledWith('socks5')
-    for (const kind of [undefined, 'tor', null, true]) expect(await dispatch({ type: 'testTunnel', kind }), String(kind)).toBeNull()
-    expect(controller.testTunnel).toHaveBeenCalledTimes(1)
-    expect(await dispatch({ type: 'testTunnel', kind: 'nym' }, OTHER_FRAME_URL)).toBeUndefined()
   })
 })
 
@@ -483,6 +358,94 @@ describe('registerSiteInfoIpc -- revokePickedPath / reload / openSiteSettings', 
     await dispatch({ type: 'openTunnelSettings', everywhere: true })
     await dispatch({ type: 'openTunnelSettings', everywhere: '/privacy' })
     expect(openSiteSettings.mock.calls).toEqual([[], ['/tunnels'], ['/tunnels#route-everywhere'], ['/tunnels']])
+  })
+
+  const afterReply = async (): Promise<void> => { await new Promise<void>((resolve) => setImmediate(resolve)) }
+
+  describe("the person's choice of where the site loads from", () => {
+    it('setLoadFrom stores the choice for the popup\'s own origin, then reloads the tab', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setLoadFrom', row: 'swarm-node', origin: 'https://evil.eth' })).toBe(true)
+      expect(controller.setLoadFrom).toHaveBeenCalledWith(ORIGIN, 'swarm-node')
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+      await afterReply()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      expect(await dispatch({ type: 'setLoadFrom', row: null })).toBe(true)
+      expect(controller.setLoadFrom).toHaveBeenLastCalledWith(ORIGIN, null)
+      await afterReply()
+      expect(reloadActiveTab).toHaveBeenCalledTimes(2)
+    })
+
+    it('reloads the tab in front only once the site\'s service workers are gone, and every other tab of the site with it', async () => {
+      const order: string[] = []
+      let dropped = (): void => {}
+      const controller = fakeController({
+        afterLoadChoice: vi.fn(async () => { await new Promise<void>((resolve) => { dropped = resolve }); order.push('workers gone, other tabs reloaded') })
+      })
+      const front = { id: 'front' } as unknown as import('electron').WebContents
+      const { reloadActiveTab } = register(controller, { activeWebContents: () => front, reloadActiveTab: () => { order.push('front reloaded') } })
+      expect(await dispatch({ type: 'setLoadFrom', row: 'ipfs-node' })).toBe(true)
+      await afterReply()
+      expect(controller.afterLoadChoice).toHaveBeenCalledWith(ORIGIN, front)
+      expect(order, 'the worker of the old source would answer a reload sent before it is gone').toEqual([])
+      dropped()
+      await afterReply()
+      expect(order).toEqual(['workers gone, other tabs reloaded', 'front reloaded'])
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it('still reloads the tab in front when taking the workers off or reloading the other tabs fails', async () => {
+      const failing = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const controller = fakeController({ afterLoadChoice: vi.fn(async () => { throw new Error('a tab went away') }) })
+      const { reloadActiveTab } = register(controller)
+      await dispatch({ type: 'setCrossCheck', on: true })
+      await afterReply()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      failing.mockRestore()
+    })
+
+    it('setLoadFrom reloads nothing when the choice was not stored, and refuses a row that is not text', async () => {
+      const controller = fakeController({ setLoadFrom: vi.fn(() => false) })
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setLoadFrom', row: 'my-own-server' })).toBe(false)
+      expect(await dispatch({ type: 'setLoadFrom', row: 7 })).toBe(false)
+      await afterReply()
+      expect(controller.setLoadFrom).toHaveBeenCalledTimes(1)
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it('setCrossCheck stores the switch for the popup\'s own origin, then reloads the tab, and refuses what is not a boolean', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      expect(await dispatch({ type: 'setCrossCheck', on: true })).toBe(true)
+      expect(controller.setCrossCheck).toHaveBeenCalledWith(ORIGIN, true)
+      await afterReply()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+      expect(await dispatch({ type: 'setCrossCheck', on: 'yes' })).toBe(false)
+      expect(controller.setCrossCheck).toHaveBeenCalledOnce()
+      expect(reloadActiveTab).toHaveBeenCalledOnce()
+    })
+
+    it('both are refused from any frame but the popup\'s', async () => {
+      const controller = fakeController()
+      const { reloadActiveTab } = register(controller)
+      await dispatch({ type: 'setLoadFrom', row: 'https' }, OTHER_FRAME_URL)
+      await dispatch({ type: 'setCrossCheck', on: true }, OTHER_FRAME_URL)
+      await afterReply()
+      expect(controller.setLoadFrom).not.toHaveBeenCalled()
+      expect(controller.setCrossCheck).not.toHaveBeenCalled()
+      expect(reloadActiveTab).not.toHaveBeenCalled()
+    })
+
+    it("openLoadOrder opens the page of the shell at the load order's place, the one this handler names", async () => {
+      const openInternal = vi.fn()
+      registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, fakeController(), ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => undefined, () => undefined, () => undefined,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
+      await dispatch({ type: 'openLoadOrder', page: 'settings', path: '/evil' })
+      expect(openInternal.mock.calls).toEqual([['integrations', '/loading']])
+      expect(LOAD_ORDER_PLACE.url).toBe('orivon://integrations/loading')
+    })
   })
 
   it('certificate calls the injected callback, from the popup only', async () => {

@@ -47,6 +47,14 @@ export interface ClearDeps {
   readonly forgetNameSchemes: () => Promise<void>
   /** What the IPFS node and the verifier host kept about the sites they served (blocks, Swarm chunks): deleted with the cache and with all history. */
   readonly forgetNodeData?: () => Promise<void>
+  /** What the person chose for each site about where it loads from: forgotten with site settings and with all history, since the choices name sites visited. */
+  readonly forgetLoadChoices?: () => void
+  /** The integrations sites were let run for themselves: every choice forgotten and every host ended, with site settings and with all history, since the choices name sites visited. */
+  readonly forgetOnTheFly?: () => Promise<void>
+  /** Ends the hosts of the integrations sites run for themselves, which clears what they stored; the choices stay. Part of clearing site data. */
+  readonly endOnTheFlyHosts?: () => Promise<void>
+  /** What each site was let use from the browser by standard code, remembered or not: forgotten with site settings. An integration's grants stay. */
+  readonly forgetCodeGrants?: () => Promise<void>
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
   readonly forgetEarnedLevels?: () => void
   readonly now: () => number
@@ -86,6 +94,8 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
         await other.clearData({ dataTypes: [...SITE_DATA] })
         await other.clearStorageData({ storages: ['cachestorage'] })
       }
+      // The sessions of a site's own integrations are in memory, one for each, and no session above is theirs: ending a host clears its session.
+      await deps.endOnTheFlyHosts?.()
     })
   }
   if (request.cache) {
@@ -97,7 +107,10 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.cache || request.history === 'all') await attempt('nameSchemes', async () => { await deps.forgetNameSchemes() })
   if (request.cache || request.history === 'all') await attempt('nodeData', async () => { await deps.forgetNodeData?.() })
   if (request.siteData || request.cache || request.history === 'all') await attempt('earnedLevels', () => { deps.forgetEarnedLevels?.() })
+  if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
+  if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
+  if (request.siteSettings) await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
   if (request.appData) {
     await attempt('appData', async () => {

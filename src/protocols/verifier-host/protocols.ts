@@ -3,24 +3,38 @@
 // and its providers here; nothing else in the host changes.
 
 import { defineProtocol } from '../protocol.js'
-import type { Protocol } from '../protocol.js'
+import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
+import { reportingEthWait } from './eth-wait.js'
+import { createEthNodes } from './eth-nodes.js'
+import type { EthNodes } from './eth-nodes.js'
+import type { CcipRequest } from '../ens/resolver.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
-import { createNodeFirstGatherer } from '../ipfs/node-first.js'
+import { nodeSource } from './ipfs-sources.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
+import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
+import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureResolver } from './fixture-resolver.js'
-import type { HostConfig } from './protocol.js'
+import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
+import type { EndpointTransport } from './endpoint-fence.js'
+import { loopbackAllowed, withRecordSources } from './record-source.js'
+import { createGatherAsker } from './gather-asker.js'
+import type { GatherAsker } from './gather-asker.js'
+import { gatherRows } from './integration-source.js'
+import type { ByteBudget } from './record-source.js'
+import { BufferBudget } from './serve/buffer-budget.js'
+import type { HostConfig, LightClientConfig } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
@@ -31,7 +45,8 @@ import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
-import { GatewayConsent } from './gateway-consent.js'
+import { offEthSource } from './eth-rpc.js'
+import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
 import { SwarmChunkDatabase } from './swarm-chunk-database.js'
 import { keptIn } from './swarm-chunk-memory.js'
@@ -42,17 +57,24 @@ export interface RunningProtocols {
   /** The `.eth` protocol among them, which a tunnel-profile website shares when the light client runs outside the tunnel. */
   readonly ens: Protocol
   readonly lightClient: LightClient | undefined
+  /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
+  readonly eth: EthSource
   readonly stores: SharedStores
+  /** The IPFS node's row alone, on the direct route: what reads back the bytes an add stored, so the read-back never walks the person's load order. Absent when the person reads IPFS from gateways. */
+  readonly nodeGatherer?: DataGatherer
   /** The route the host's own requests travel: slower than a direct connection when the whole browser is on a tunnel. */
   readonly route: RoutePace
 }
 
-/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it. */
+/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
 export interface SharedStores {
   readonly ipnsSequences: SequenceStore
   readonly swarmFeedIndexes: FeedIndexStore
+  readonly recordBytes: ByteBudget
   /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
   readonly swarmChunks?: SwarmChunkDatabase
+  /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
+  readonly gather: GatherAsker
 }
 
 export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
@@ -100,11 +122,9 @@ export function offResolver (reason: string): NameResolver {
 export interface HostControls {
   /** Whether a name service may be asked for an IPNS record after the IPFS node. */
   lookupService: boolean
-  /** The person's yes to a load through public gateways while their node could not serve it, one load each. */
-  readonly consent: GatewayConsent
 }
 
-function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): Protocol {
+function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, controls: HostControls, stores: SharedStores, route: RoutePace): { readonly protocol: Protocol, readonly node?: DataGatherer } {
   const dohFetch = allowlisted(config.dnsOverHttps, deps.fetch, 'DNS-over-HTTPS')
   // A251 (docs/open-questions.md): only for a gateway main found to have no
   // proxy in front of it, and only once net.fetch has already failed it
@@ -126,9 +146,22 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
     ipnsNameServices: config.ipnsNameServices,
     ...common
   }
-  if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
+  const installed = ipfsEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, resolveTxt: common.resolveTxt, ipnsSequences: stores.ipnsSequences })
+  if (config.ipfsNode === undefined || node === undefined) return { protocol: ipfsProtocol(viaGateways, installed) }
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
-  return ipfsFromNode({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, viaGateways, common, controls, nodeRoute: nodeRouteOf(config, route) })
+  const nodeRow = ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, common, controls, nodeRoute: nodeRouteOf(config, route) })
+  return {
+    protocol: ipfsProtocolOf({
+      node: nodeRow,
+      gateways: createIpfsGatherer(viaGateways)
+    }, common.resolveTxt, installed),
+    node: nodeRow
+  }
+}
+
+/** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
+function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -145,8 +178,6 @@ export interface IpfsFromNode {
   readonly nodeFetch: Fetch
   /** Asked for an IPNS record after the node, when the lookup service is allowed. */
   readonly nameServiceFetch: Fetch
-  /** The gateways, reached only after the person's yes for the site (`controls.consent`). */
-  readonly viaGateways: IpfsGathererOptions
   readonly common: Pick<IpfsGathererOptions, 'resolveTxt' | 'ipnsSequences' | 'route'>
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
@@ -155,8 +186,8 @@ export interface IpfsFromNode {
   readonly refusal?: () => string | undefined
 }
 
-/** The node's own endpoint answers blocks and records; a name service is still asked for a record after it. */
-export function ipfsFromNode (parts: IpfsFromNode): Protocol {
+/** The row `ipfs-node`: the node's own endpoint answers blocks and records; a name service is still asked for a record after it. */
+export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
   const { config, ipfsNode, node, controls } = parts
   const nodeOrigin = new URL(ipfsNode.endpoint).origin
   const nodeRead = node.reading(parts.nodeFetch)
@@ -171,10 +202,8 @@ export function ipfsFromNode (parts: IpfsFromNode): Protocol {
     ...parts.common,
     route: parts.nodeRoute
   }
-  return ipfsProtocolOf(createNodeFirstGatherer({
-    node: createIpfsGatherer(viaNode),
-    gateways: createIpfsGatherer(parts.viaGateways),
-    takeConsent: (partition) => controls.consent.take(partition),
+  return nodeSource({
+    gatherer: createIpfsGatherer(viaNode),
     ready: async (signal) => {
       const refused = parts.refusal?.()
       if (refused !== undefined) throw new Error(refused)
@@ -184,73 +213,124 @@ export function ipfsFromNode (parts: IpfsFromNode): Protocol {
         throw error instanceof NodeUnavailable ? new Error(error.why) : error
       }
     }
-  }))
+  })
 }
 
 function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
   const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
   const read: Fetch = async (url, init) => await endpointFetch(url, init)
+  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
   return swarmProtocol({
     fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
     endpoints: config.swarmEndpoints,
     route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
     feedIndexes: stores.swarmFeedIndexes,
-    log: (line) => { console.error(`[verifier] ${line}`) },
+    log,
     ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
     ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
     ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
-  })
+  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
 }
 
 /**
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
  */
-function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace } {
+function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
-  if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE }
-  return { web: deps.fetch, ccip: { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, pace: tunnel }
+  if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
+  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
 }
 
-function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocol: Protocol, lightClient: LightClient | undefined } {
+/**
+ * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
+ * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
+ */
+export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
+  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+}
+
+/**
+ * What answers a page's read while the shared client proves names outside the tunnel: a client of its own, started at the first read,
+ * whose requests leave by the front like any other of the whole browser's. A name's proof may show this computer's address (the setting
+ * says so); the addresses and contracts a page asks about must not, and nor must the URLs its calls' offchain lookups name.
+ */
+function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
+  const reach = lightClientFetch(light, deps.fetch, deps.localFetch, 'the light client')
+  if ('off' in reach) return offEthSource(`the Ethereum servers set in Settings cannot be used: ${reach.off}`)
+  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { syncWaitMs: paceOn(tunnel).syncWaitMs, startAfterMs: 0 }))
+  const ccip = pageCcipDeps(config, deps)
+  return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
+}
+
+function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes: EthNodes): { protocol: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
   const resolvers: NameResolver[] = []
-  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures))
-  if (config.lightClient === undefined) {
-    resolvers.push(offResolver(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified'))
-    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined }
-  }
+  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
   const route = ethereumRoute(config, deps, tunnel)
+  const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
+  /** The resolver over the person's nodes in their order, the light client among them when it runs. A name is allowed what a mount is, shared out among the nodes. */
+  const resolverOver = (lightClient: LightClient | undefined): NameResolver => createEnsResolver({
+    ethNet: nodes.selection(lightClient?.provider),
+    ccipRequest,
+    budgetMs: () => paceOn(tunnel).mountTimeoutMs,
+    log: (line) => { console.error(`[verifier] ${line}`) }
+  })
+  /** The light client does not run: a name is still read by the nodes of the person's order, and says why it cannot be verified when there is none. */
+  const withoutLightClient = (why: string): { protocol: Protocol, lightClient: undefined, eth: EthSource } => {
+    const off = offResolver(why)
+    const over = resolverOver(undefined)
+    resolvers.push({ id: 'ens', namespaces: ['.eth'], resolve: async (host, signal) => await (nodes.hasNodes() ? over : off).resolve(host, signal) })
+    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
+  }
+  if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? 'the Ethereum light client is not running, so no .eth name can be verified')
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
-    const reason = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
-    deps.post({ type: 'status', status: { state: 'failed', reason, retryAt: undefined } })
-    resolvers.push(offResolver(reason))
-    return { protocol: defineProtocol(ENS, { resolvers }), lightClient: undefined }
+    const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
+    deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
+    return withoutLightClient(why)
   }
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
-  resolvers.push(createEnsResolver({
-    provider: lightClient.provider,
-    ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  }))
-  return { protocol: defineProtocol(ENS, { resolvers }), lightClient }
+  // Helios runs in this process, so the resolver asks it directly when it is the person's first node; the wait is still reported, as a call of the code would be. A node main reaches is a call of the code that main records itself.
+  resolvers.push(reportingEthWait(resolverOver(lightClient), deps.post, nodes.heliosFirst))
+  // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
+  const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' }
+  return { protocol: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false, consent: new GatewayConsent() }): RunningProtocols {
+/** `protocol` with the rows of the sources installed integrations brought that run as pages: the names protocol serves them, as it does the rows of a website's own server. */
+export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
+  return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
+}
+
+/** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
+function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
+  const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
+  const named = withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
+  return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
+}
+
+export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post)): RunningProtocols {
   const route = routeFor(config.front !== undefined)
-  const ens = startEns(config, deps, route)
+  const ens = startEns(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
+    recordBytes: new BufferBudget(),
+    gather: createGatherAsker(deps.post),
     ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
   }
+  const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [ens.protocol, startIpfs(config, deps, ipfsNode, controls, stores, route), startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
+    eth: ens.eth,
     stores,
+    ...(ipfs.node !== undefined && { nodeGatherer: ipfs.node }),
     route
   }
 }

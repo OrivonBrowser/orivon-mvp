@@ -4,11 +4,12 @@
 scale in the root `README.md`; `website-level.ts`), the Delivery level on the Connection-to-network scale
 (`delivery-ladder.ts`), the connection ladder built from the broker's per-app connection log (a
 different axis, still unwired: nothing observes per-app connections yet), operation scoring, and
-the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the address it is shown at
-(`domain-binding.ts`, `ADR-0056`), whether an update offered to an installed app at a name is verified
+the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the name a page is shown at, given the names
+an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, at the address its manifest names
+(`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
-(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`). Click-through shows the level and, beneath it, **the
+(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and the block list a provider publishes with the matcher that holds several of them (`score-filters.ts`; `filter-words.ts`: the site info's "Blocked 3 requests" line and the Scores note beside a provider's block list switch; fetched by `../main/browsing/score-filter-lists.ts`, enforced by `../main/sessions/score-filter-gate.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, what each provider said, and what a mix may unlock needs the first provider in the order to have judged Level 4, none to warn and none to be still asking; the warnings every provider gave, each named, and the lowest Security level; `mix-words.ts`: the header's "1 of 3 says L2" and the tooltip's note of who differs; `warning-words.ts`: the red "Warning from Attila: phishing" line, the tooltip's "Warning: phishing (Attila)" and the Web3 Score page's Security line), and what they say of the contract an operation calls (`operation-subject.ts`: the CAIP-10 account a provider files it under; `operation-mix.ts`: the lowest level any provider that judged it gave, and every answer beside it). Click-through shows the level and, beneath it, **the
 actual evidence it rests on**
 ([`ADR-0006`](../../docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md)). A
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
@@ -77,3 +78,26 @@ and why a missing one is a floor rather than a zero:
 structurally identical on purpose: this directory never reaches into another stream's
 internals, and `src/loader/README.md` does not list this directory as something it may import
 either. `scripts/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
+
+**`canonicalScoreName` accepts exactly the forms
+[`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) section Names lists, and
+`parseNames` drops the rest instead of rejecting the evaluation.** A name is a lowercase ASCII host name (at least two labels,
+a last label that is not all digits so an IPv4 literal never counts and is neither `localhost` nor
+`orivon`, 253 characters at most),
+`ipns://<k51 key>` or `ipns://<DNSLink host>`. A client more lenient than the provider would count a
+level at a name nobody judged it for; a client that rejected an unknown form would hide the whole
+evaluation from an older Orivon the day a provider adds one. A non-empty list that leaves no name (past 16, or every
+entry unknown) sets `namesUnusable` on the evaluation, so it counts at no name and does not fall back to the
+manifest rule: a provider that listed names must not read as one that bound nothing. Only ASCII capitals are lowercased, because
+a full Unicode lowercase maps the Kelvin sign to a "k". [`name-binding.ts`](name-binding.ts) imports
+nothing, and knows nothing of how a name is resolved or read from an address.
+
+**Website level evidence is a union of three, because a name's content can be named in three ways.**
+`ContentEvidence` in [`website-level.ts`](website-level.ts) is a CID (`cid`), a DDOC hash tree (`tree`, the
+bundle hash) or only a web server (`server`). The first two are Level 2 and say what a Web3 Score provider
+would assess (a CID, or the bundle hash); a server is Level 1 and has nothing to assess, because a server's
+word about its own files is not an identity. `isContentAddressed` is true for the first two only, and it is
+what lets the Delivery level reach D2: a name proven on Ethereum that points at a server still leaves the files
+in the server's hands. A server over plain HTTP (`protected: false`) is shown by the red Unprotected mark
+instead of Web2, because a page nobody checked and anyone on the path could change is worse than one only its
+server can.

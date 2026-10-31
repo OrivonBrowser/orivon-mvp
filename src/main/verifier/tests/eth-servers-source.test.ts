@@ -25,6 +25,13 @@ describe('EthServersSource', () => {
     expect(made.current().executionRpcs).toEqual([A])
   })
 
+  it('names the beacon server and whether it is on this computer or a home network', () => {
+    const { source: made, set } = source()
+    expect(made.consensus()).toEqual({ url: DEFAULT_ENDPOINTS.consensusRpc, local: false })
+    set({ choice: 'custom', rpcs: '', beacon: 'http://192.168.1.20:5052/' })
+    expect(made.consensus()).toEqual({ url: 'http://192.168.1.20:5052', local: true })
+  })
+
   it('says a change is one when it differs from what the host was built with, and again only after another', () => {
     const { source: made, set } = source()
     made.forHost()

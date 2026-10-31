@@ -8,6 +8,8 @@ import { ProfilesService } from '../profiles-service.js'
 import { ProfileStore } from '../profile-store.js'
 import { isPrivateDirName } from '../private-session.js'
 import type { Runtime } from '../start-launch.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed } from '../../integrations/tests/support.js'
 
 let root: string
 let home: string
@@ -18,10 +20,10 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-function service (options: { isPrivate?: boolean, tunnel?: 'nym', profileId?: string, inherit?: string[], alive?: boolean } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
+function service (options: { isPrivate?: boolean, tunnel?: 'nym', lent?: string, profileId?: string, inherit?: string[], alive?: boolean } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
   const store = new ProfileStore(home, () => 5, () => options.alive === true)
   const runtime: Runtime = {
-    launch: options.isPrivate === true ? { kind: 'private', home, dir: null, ...(options.tunnel === undefined ? {} : { tunnel: options.tunnel }) } : { kind: 'default', home, dir: home },
+    launch: options.isPrivate === true ? { kind: 'private', home, dir: null, ...(options.tunnel === undefined ? {} : { tunnel: options.tunnel }), ...(options.lent === undefined ? {} : { keystore: options.lent }) } : { kind: 'default', home, dir: home },
     dir: home,
     profiles: store,
     source: { execPath: '/x/orivon', appPath: '/x', packaged: true, appImage: undefined, env: {} },
@@ -159,6 +161,24 @@ describe('the profiles service', () => {
       expect(existsSync(dir)).toBe(false)
     })
 
+    it('carries the integrations the person allowed, and leaves the profile alone', async () => {
+      const declaration = { type: 'crypto' as const, id: 'wallet', name: 'Wallet', codes: ['XMR_0_1'] }
+      const profile = createIntegrationsService({ userData: home, privateSession: false, log: () => {} })
+      expect(profile.install(installed(declaration, 'XMR_0_1')).ok).toBe(true)
+      expect(profile.setPrivateWindows(`${ORIGIN}#wallet`, true).ok).toBe(true)
+      expect(profile.install(installed(cryptoDeclaration('other'), 'XMR_0_1', OTHER_ORIGIN)).ok).toBe(true)
+      const before = readFileSync(join(home, 'integrations', 'installed.json'), 'utf8')
+      const { service: s, spawn, children } = service()
+      expect(s.openPrivate()).toBe(true)
+      const args = (spawn.mock.calls[0] as [unknown, string[]])[1]
+      const dir = String(args[1]).replace('--orivon-private-dir=', '')
+      const carried = JSON.parse(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')) as { entries: Array<{ id: string }> }
+      expect(carried.entries.map((entry) => entry.id)).toEqual([`${ORIGIN}#wallet`])
+      expect(readFileSync(join(home, 'integrations', 'installed.json'), 'utf8')).toBe(before)
+      children[0]?.emit('exit')
+      expect(existsSync(dir)).toBe(false)
+    })
+
     it('removes the directory when the session cannot be started after the copy', async () => {
       await allow()
       const made = service()
@@ -226,16 +246,30 @@ describe('the profiles service', () => {
     })
   })
 
+  it('lends a private session the opening profile\'s keystore, hands on the one it was itself lent, and lends nothing it does not hold', () => {
+    const keystoreFlag = (args: string[]): string | undefined => args.find((argument) => argument.startsWith('--orivon-private-keystore='))
+    const normal = service()
+    normal.service.openPrivate()
+    expect(keystoreFlag((normal.spawn.mock.calls[0] as [unknown, string[]])[1])).toBe(`--orivon-private-keystore=${join(home, 'wallet', 'keystore.json')}`)
+    const lent = join(root, 'other', 'wallet', 'keystore.json')
+    const chained = service({ isPrivate: true, lent })
+    chained.service.openPrivate()
+    expect(keystoreFlag((chained.spawn.mock.calls[0] as [unknown, string[]])[1])).toBe(`--orivon-private-keystore=${lent}`)
+    const bare = service({ isPrivate: true })
+    bare.service.openPrivate()
+    expect(keystoreFlag((bare.spawn.mock.calls[0] as [unknown, string[]])[1])).toBeUndefined()
+    for (const child of [...normal.children, ...chained.children, ...bare.children]) child.emit('exit')
+  })
+
   it('hands a private session an http or https address, and drops anything else', () => {
     const { service: s, spawn, children } = service()
     s.openPrivate('https://a.example/x?y=1')
     s.openPrivate('file:///etc/passwd')
     s.openPrivate('--inspect=9229')
-    const argsOf = (call: number): string[] => (spawn.mock.calls[call] as [unknown, string[]])[1]
-    expect(argsOf(0)).toHaveLength(3)
-    expect(argsOf(0)[2]).toBe('https://a.example/x?y=1')
-    expect(argsOf(1)).toHaveLength(2)
-    expect(argsOf(2)).toHaveLength(2)
+    const addressesOf = (call: number): string[] => (spawn.mock.calls[call] as [unknown, string[]])[1].filter((argument) => !argument.startsWith('--'))
+    expect(addressesOf(0)).toEqual(['https://a.example/x?y=1'])
+    expect(addressesOf(1)).toEqual([])
+    expect(addressesOf(2)).toEqual([])
     for (const child of children) child.emit('exit')
   })
 
@@ -243,7 +277,7 @@ describe('the profiles service', () => {
     const { service: s, spawn, children } = service()
     s.openPrivate(['https://a.example/', 'file:///etc/passwd', 'https://b.example/'])
     const args = (spawn.mock.calls[0] as [unknown, string[]])[1]
-    expect(args.slice(2)).toEqual(['https://a.example/', 'https://b.example/'])
+    expect(args.filter((argument) => !argument.startsWith('--'))).toEqual(['https://a.example/', 'https://b.example/'])
     for (const child of children) child.emit('exit')
   })
 

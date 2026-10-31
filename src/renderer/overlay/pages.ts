@@ -9,6 +9,8 @@ import { caretConfirmPage } from './caret-confirm/page.js'
 import { certErrorPage } from './cert-error/page.js'
 import { certificatePage } from './certificate/page.js'
 import { chooserPage } from './chooser/page.js'
+import { confirmCoverPage } from './confirm-cover/page.js'
+import { confirmSheetPage } from './confirm-sheet/page.js'
 import { downloadsPage } from './downloads/page.js'
 import { extensionPermissionPage } from './extension-permission/page.js'
 import { extensionsMenuPage } from './extensions-menu/page.js'
@@ -24,6 +26,7 @@ import { passwordSavePage } from './password-save/page.js'
 import { popupsBlockedPage } from './popups-blocked/page.js'
 import { qrPage } from './qr/page.js'
 import { questionPage } from './question/page.js'
+import { nodeRunnerPage } from './node-runner/page.js'
 import { restorePage } from './restore/page.js'
 import { sadTabPage } from './sad-tab/page.js'
 import { screenSharePickerPage } from './screen-share-picker/page.js'
@@ -47,6 +50,8 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'cert-error': certErrorPage,
   certificate: certificatePage,
   chooser: chooserPage,
+  'confirm-cover': confirmCoverPage,
+  'confirm-sheet': confirmSheetPage,
   downloads: downloadsPage,
   'downloads-peek': downloadsPage,
   'extension-permission': extensionPermissionPage,
@@ -57,6 +62,7 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'load-error': loadErrorPage,
   'loading-screen': loadingScreenPage,
   menu: menuPage,
+  'node-runner-sheet': nodeRunnerPage,
   omnibox: omniboxPage,
   'password-fill': passwordFillPage,
   'password-save': passwordSavePage,

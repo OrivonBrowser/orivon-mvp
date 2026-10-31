@@ -1,7 +1,8 @@
-import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
+import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { createSwitch } from './switch.js'
-import { tunnelIcon } from './icons.js'
+import { backIcon, tunnelIcon } from './icons.js'
 import { ALWAYS_FAILED, TAB_TUNNEL_FAILED } from './tab-words.js'
+import { USES_TITLE } from './uses-model.js'
 import { ADDRESS_PROBLEM, SETTINGS_LINK } from './tunnels-model.js'
 import type { AddressModel, AlwaysModel, TunnelListModel, TunnelRowModel } from './tunnels-model.js'
 import { BROWSER_FAILED } from './browser-wide-model.js'
@@ -9,7 +10,7 @@ import type { Panel } from './browser-wide-model.js'
 import { renderNodes, renderPanelTabs, renderPrompt } from './browser-wide-view.js'
 import type { PanelNames } from './browser-wide-view.js'
 
-// The tunnels page of the site-info popup: a row for each tunnel with the switch that sends this website, app or tab (or, on the
+// The tunnels page of the site-info popup: a row for each tunnel with the switch that sends this site or tab (or, on the
 // Browser-wide panel, the whole browser) through it (turning one on turns the other off, turning the lit one off sends the page
 // through none), the line that says what that does and, the first time a website would move into storage of its own, the notice
 // that comes before it. The rows are `tunnels-model.ts`'s. The words are composed here, never from anything a site wrote.
@@ -18,8 +19,8 @@ export const TUNNEL_PAGE_TITLE = 'Tunnels'
 
 export const SWARM_HINT = 'Swarm content loads only from the Swarm node Orivon runs on this computer, which cannot go through your tunnel, so this address does not open while the tunnel is on for it.'
 
-/** What a profile is called to the person: both tunnels' profiles are "the tunnel profile", whichever tunnel it is. */
-const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', direct: 'direct' }
+/** What a profile is called to the person: every tunnel's profile is "the tunnel profile", whichever tunnel it is. */
+const PROFILE_WORDS: Readonly<Record<SiteTunnelProfile, string>> = { nym: 'tunnel', socks5: 'tunnel', integration: 'tunnel', direct: 'direct' }
 
 /** Shown before a website first moves into a profile: Confirm makes the change, Cancel leaves everything as it was. */
 export function storageNotice (profile: SiteTunnelProfile): string {
@@ -49,6 +50,8 @@ export function extensionsHint (names: readonly string[], profile: SiteTunnelPro
 export const TUNNEL_FAILED = 'The tunnel could not be changed for this site.'
 
 export interface TunnelCallbacks {
+  /** The page was reached from another page of the popup, which this goes back to. Absent when the address bar's tunnel button opened it. */
+  readonly onBack?: () => void
   /** A switch was moved: `next` is the position of the switch of `kind`. */
   readonly onToggle: (kind: SiteTunnelKind, next: boolean) => void
   /** The address field changed: the page keeps the text so a redraw puts it back. */
@@ -61,7 +64,7 @@ export interface TunnelCallbacks {
   readonly onConfirmAddress: () => void
   readonly onCancelAddress: () => void
   /** Test was pressed on the row of this tunnel. */
-  readonly onTest: (kind: SiteTunnelKind) => void
+  readonly onTest: (kind: BuiltInTunnelKind) => void
   readonly onConfirm: () => void
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
@@ -217,7 +220,14 @@ function renderRow (row: TunnelRowModel, scope: string, callbacks: TunnelCallbac
   const state = document.createElement('span')
   state.className = row.state.down ? 'tunnel-state tunnel-state-down' : 'tunnel-state'
   state.textContent = row.state.text
-  text.append(name, state)
+  text.append(name)
+  if (row.from !== null) {
+    const from = document.createElement('span')
+    from.className = 'tunnel-from'
+    from.textContent = row.from
+    text.append(from)
+  }
+  text.append(state)
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
   control.setAttribute('aria-label', `Use ${row.kind.who} for ${scope}`)
@@ -228,13 +238,24 @@ function renderRow (row: TunnelRowModel, scope: string, callbacks: TunnelCallbac
 /** The page: the title, the two panels to choose between, the row of each tunnel, what else the person should know, the question while it is open, and the link to Settings. */
 export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model: TunnelListModel, view: TunnelViewState, callbacks: TunnelCallbacks): void {
   container.replaceChildren()
+  if (callbacks.onBack !== undefined) {
+    const backRow = document.createElement('button')
+    backRow.type = 'button'
+    backRow.id = 'tunnels-back'
+    backRow.className = 'back-row'
+    const backLabel = document.createElement('span')
+    backLabel.textContent = USES_TITLE
+    backRow.append(backIcon(), backLabel)
+    backRow.addEventListener('click', callbacks.onBack)
+    container.append(backRow)
+  }
   const header = document.createElement('header')
   header.className = 'site-header'
   const title = document.createElement('div')
   title.className = 'site-origin'
   title.textContent = TUNNEL_PAGE_TITLE
   header.append(title)
-  // A tab is its own name on the first panel, unless it shows a website, which is named under the title as an app is. The whole browser has no name to give.
+  // A tab is its own name on the first panel, unless it shows a website, which is named under the title as a Web3site is. The whole browser has no name to give.
   if (view.panel === 'first' && (info.tunnel?.subject !== 'tab' || info.tunnel.always !== undefined)) {
     const origin = document.createElement('div')
     origin.className = 'site-claim'
@@ -249,12 +270,15 @@ export function renderTunnelsPage (container: HTMLElement, info: SiteInfo, model
   section.id = 'tunnel-panel'
   section.setAttribute('role', 'tabpanel')
   if (view.panels !== null) section.setAttribute('aria-labelledby', `tunnel-tab-${view.panel}`)
-  const noun = info.tunnel?.subject ?? 'site'
+  const noun = info.tunnel?.subject === 'tab' ? 'tab' : 'site'
   const scope = view.panel === 'browser' ? 'the whole browser' : `this ${noun}`
   for (const row of model.rows) {
     section.append(renderRow(row, scope, callbacks))
     if (row.address !== null) section.append(renderAddress(row.address, callbacks))
-    if (row.canTest) section.append(button(`tunnel-test-${row.kind.id}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(row.kind.id) }))
+    if (row.canTest && row.kind.id !== 'integration') {
+      const tested = row.kind.id
+      section.append(button(`tunnel-test-${tested}`, 'link-button', row.testLine?.busy === true ? 'Testing…' : 'Test', () => { callbacks.onTest(tested) }))
+    }
     if (row.testLine !== null) {
       const answer = paragraph(row.testLine.down ? 'route-line route-line-down' : 'route-line', row.testLine.text)
       answer.id = `tunnel-test-result-${row.kind.id}`

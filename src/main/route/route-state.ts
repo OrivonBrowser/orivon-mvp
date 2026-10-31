@@ -1,21 +1,27 @@
 // The rule that says whether, and through which tunnel, an origin is sent. Pure.
 //
-// Every origin is `nym`, `socks5` (the person's own proxy) or `off`. The browser's default says which when the origin has
+// Every origin is `nym`, `socks5` (the person's own proxy), `integration` (the tunnel integration the person made active) or `off`. The browser's default says which when the origin has
 // no entry of its own: `off` while the whole browser is not on a tunnel, else the default tunnel. An entry overrides it.
 // Where a website lives follows its entry alone (`site-partition.ts`'s `profileOf`), never the default, so that turning the
 // default over moves no website's storage; a tunnel picked is always an entry, even when it is the default's.
 
-/** The tunnels an origin can be sent through. */
-export type TunnelKind = 'nym' | 'socks5'
+/**
+ * The tunnels an origin can be sent through. `integration` is whichever installed tunnel integration is active, not a particular
+ * one: the registry says which, and while none is, an origin that picked it goes through the built-in tunnel (`route-hub.ts`).
+ */
+export type TunnelKind = 'nym' | 'socks5' | 'integration'
 
-export const TUNNEL_KINDS: readonly TunnelKind[] = ['nym', 'socks5']
+export const TUNNEL_KINDS: readonly TunnelKind[] = ['nym', 'socks5', 'integration']
+
+/** A tunnel Orivon provides itself, as the tunnel pages list them. */
+export type BuiltInTunnel = 'nym' | 'socks5'
 
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'
 
 /** Whether `value` is one of the tunnels. */
 export function isTunnelKind (value: unknown): value is TunnelKind {
-  return value === 'nym' || value === 'socks5'
+  return value === 'nym' || value === 'socks5' || value === 'integration'
 }
 
 /** The state an origin has: its entry, else the browser's default (`defaultKind` while the whole browser is on a tunnel, else off). */

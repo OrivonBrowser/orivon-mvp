@@ -52,11 +52,48 @@ describe('createLoader: an installed app at a name that moves', () => {
     expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.cid).toBe(CID)
   })
 
+  it('carries what the offered manifest declares anew into the offer', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const integrations = [{ type: 'dashboard', id: 'home', name: 'Home' }]
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1', integrations }).fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [{ id: 'home', type: 'dashboard' }], widened: [], hashChanged: [] } })
+  })
+
+  it('says the facts could not be compared when the pinned manifest cannot be read back, never that nothing changed', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    await storage.writeAsset(ORIGIN, '/.well-known/orivon.json', utf8('{"changed":"after it was pinned"}'))
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [], widened: [], hashChanged: [], unreadable: true } })
+  })
+
   it('carries a DNSLink name\'s unproven pointers into the offer', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, cid: NEXT_CID, via: 'dnslink', pointersVerified: false })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', pointersVerified: false })
+  })
+
+  it('names the text record an offer comes from, and keeps it on the pin that records it', async () => {
+    const storage = memoryStorage()
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    expect((await loaderOver(storage, site('<!doctype html>v1').fetch, () => fromRecord).load(ORIGIN, NO_GRANTS)).outcome).toBe('installed')
+    expect((await loaderOver(storage, site('').fetch, () => fromRecord).pinFor(ORIGIN))?.content).toEqual(fromRecord)
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    const result = await loaderOver(storage, next.fetch, () => ({ ...fromRecord, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', record: 'ipfs', toCid: NEXT_CID })
+    const owner = await loaderOver(memoryStorage(), next.fetch, () => CONTENT).load(ORIGIN, NO_GRANTS)
+    expect(owner).not.toHaveProperty('record')
+  })
+
+  it('moves a pin to the record the same files now come from, as it moves one to a new root', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const same = site('<!doctype html>v1')
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    await loaderOver(storage, same.fetch, () => ({ ...fromRecord, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    expect((await loaderOver(storage, same.fetch, () => CONTENT).pinFor(ORIGIN))?.content).toEqual({ ...fromRecord, cid: NEXT_CID })
   })
 
   it('makes zero requests for a name that has not moved', async () => {
@@ -158,6 +195,25 @@ describe('createLoader: an installed app at a name that moves', () => {
     at = { ...at, cid: THIRD_CID }
     expect(await loader.load(ORIGIN, NO_GRANTS)).toMatchObject({ outcome: 'update-available', toCid: THIRD_CID })
     expect(next.seen.length).toBeGreaterThan(requests)
+  })
+
+  it('takes the record the name answers by, and who answered, from each check of an offer it keeps', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const clock = { now: 1_700_000_000_000 }
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    let at: ContentAddress = { ...CONTENT, cid: NEXT_CID, record: 'ipfs', answeredBy: { id: 'node-a', provider: 'dRPC', proven: true } }
+    const loader = loaderOver(storage, next.fetch, () => at, clock)
+    expect(await loader.load(ORIGIN, NO_GRANTS)).toMatchObject({ outcome: 'update-available', record: 'ipfs', answeredBy: { id: 'node-a' } })
+    const requests = next.seen.length
+
+    clock.now += 30 * SECOND
+    at = { ...CONTENT, cid: NEXT_CID }
+    const again = await loader.load(ORIGIN, NO_GRANTS)
+    expect(again).toMatchObject({ outcome: 'update-available', toCid: NEXT_CID })
+    expect(again).not.toHaveProperty('record')
+    expect(again).not.toHaveProperty('answeredBy')
+    expect(next.seen).toHaveLength(requests)
   })
 
   it('rejects a moved name whose new manifest is not valid, leaving the pin', async () => {

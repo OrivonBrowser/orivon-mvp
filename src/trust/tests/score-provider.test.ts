@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCORE_STANDARD, findEvaluation, parseDescriptor, scoreIdOf, verdictToShow } from '../score-provider.js'
+import { SCORE_STANDARD, connectionIdOf, evaluationListsNames, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
 import type { ProviderVerdict } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
@@ -19,6 +19,71 @@ const bucketFile = (entries: unknown[], overrides: Record<string, unknown> = {})
 
 const lookup = (entries: unknown[], overrides: Record<string, unknown> = {}): ReturnType<typeof findEvaluation> =>
   findEvaluation(bucketFile(entries, overrides), 'website', '4c', HASH)
+
+const ARW = 'abcDEF0123456789_-abcDEF0123456789_-abcDEF0'
+const BTMH = '1220' + 'ab'.repeat(32)
+const BTIH = '0a'.repeat(20)
+
+describe('scoreIdOf, widened identifiers', () => {
+  it('files an Arweave transaction under arw:, a torrent multihash under btmh: and an info-hash under btih:', () => {
+    expect(ARW).toHaveLength(43)
+    expect(scoreIdOf({ kind: 'arw', value: ARW })).toBe(`arw:${ARW}`)
+    expect(scoreIdOf({ kind: 'btmh', value: BTMH })).toBe(`btmh:${BTMH}`)
+    expect(scoreIdOf({ kind: 'btih', value: BTIH })).toBe(`btih:${BTIH}`)
+  })
+
+  it.each([
+    ['arw', ARW.slice(1)],
+    ['arw', ARW + 'a'],
+    ['arw', ARW.slice(1) + '+'],
+    ['arw', ARW.slice(1) + '='],
+    ['arw', `arw:${ARW}`],
+    ['arw', ARW.slice(1) + '\n'],
+    ['btmh', BTMH.toUpperCase()],
+    ['btmh', 'ab'.repeat(32)],
+    ['btmh', '1114' + 'ab'.repeat(32)],
+    ['btmh', BTMH.slice(1)],
+    ['btmh', BTMH + '0'],
+    ['btih', BTIH.toUpperCase()],
+    ['btih', BTIH.slice(1)],
+    ['btih', BTIH + '0'],
+    ['btih', 'g'.repeat(40)],
+    ['btih', ' ' + BTIH.slice(1)],
+    ['btih', BTIH.slice(1) + '\n']
+  ] as const)('refuses a %s value of the wrong shape (%s)', (kind, value) => {
+    expect(scoreIdOf({ kind, value })).toBeUndefined()
+  })
+
+  it('leaves the cid and sha256 identifiers as they were', () => {
+    expect(scoreIdOf({ kind: 'bundle-hash', value: HASH })).toBe(HASH)
+    expect(scoreIdOf({ kind: 'cid', value: CID })).toBe(`cid:${CID}`)
+    expect(scoreIdOf({ kind: 'cid', value: ARW })).toBeUndefined()
+  })
+})
+
+describe('scoreIdOfReported', () => {
+  it('accepts an identity in a type a source may report', () => {
+    expect(scoreIdOfReported(`arw:${ARW}`)).toBe(`arw:${ARW}`)
+    expect(scoreIdOfReported(`btmh:${BTMH}`)).toBe(`btmh:${BTMH}`)
+    expect(scoreIdOfReported(`btih:${BTIH}`)).toBe(`btih:${BTIH}`)
+  })
+
+  it('refuses a type the core derives itself, an unknown type and text with no type', () => {
+    expect(scoreIdOfReported(`cid:${CID}`)).toBeUndefined()
+    expect(scoreIdOfReported(HASH)).toBeUndefined()
+    expect(scoreIdOfReported(`caip2:eip155:1`)).toBeUndefined()
+    expect(scoreIdOfReported(`ARW:${ARW}`)).toBeUndefined()
+    expect(scoreIdOfReported(ARW)).toBeUndefined()
+    expect(scoreIdOfReported('')).toBeUndefined()
+    expect(scoreIdOfReported(`__proto__:${ARW}`)).toBeUndefined()
+  })
+
+  it('refuses a value that breaks its type, or smuggles a second colon', () => {
+    expect(scoreIdOfReported(`arw:${ARW}:x`)).toBeUndefined()
+    expect(scoreIdOfReported(`btih:${BTIH.toUpperCase()}`)).toBeUndefined()
+    expect(scoreIdOfReported(`btmh:${'ab'.repeat(32)}`)).toBeUndefined()
+  })
+})
 
 describe('scoreIdOf', () => {
   it('files a bundle hash under itself and a CID under cid:', () => {
@@ -73,7 +138,8 @@ describe('findEvaluation', () => {
         summary: 'Open source.',
         operations: [{ name: 'Swap', trustlessity: { level: 5, privacy: true }, note: 'Immutable.' }],
         connections: [{ name: 'RPC', trustlessity: { level: 1, privacy: false }, note: undefined }],
-        evidence: ['https://github.com/example/example']
+        evidence: ['https://github.com/example/example'],
+        names: []
       }
     })
   })
@@ -115,7 +181,7 @@ describe('findEvaluation', () => {
 
 describe('verdictToShow', () => {
   const provider = { name: 'P', address: 'ipfs://x/score' }
-  const judged = (level: number): ProviderVerdict => ({ status: 'judged', provider, evaluation: { id: HASH, name: 'E', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } })
+  const judged = (level: number): ProviderVerdict => ({ status: 'judged', provider, evaluation: { id: HASH, name: 'E', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } })
   const noScore: ProviderVerdict = { status: 'no-score', provider }
   const pending: ProviderVerdict = { status: 'pending', address: provider.address }
   const unreachable: ProviderVerdict = { status: 'unreachable', address: provider.address, reason: 'down' }
@@ -137,5 +203,195 @@ describe('verdictToShow', () => {
     expect(verdictToShow(unreachable, undefined)).toEqual(unreachable)
     expect(verdictToShow({ status: 'off' }, judged(4))).toEqual({ status: 'off' })
     expect(verdictToShow({ status: 'not-assessable', address: provider.address }, judged(4))).toEqual({ status: 'not-assessable', address: provider.address })
+  })
+})
+
+describe('names', () => {
+  const NAME_KEY = 'k51qzi5uqu5d' + 'a'.repeat(40) + '1b2c3d4e5f'
+  const namesOf = (value: unknown, subject: 'website' | 'operation' = 'website'): readonly string[] | undefined => {
+    const file = bucketFile([entry({ names: value })], { subject })
+    const result = findEvaluation(file, subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.names : undefined
+  }
+
+  it('is empty when the field is absent', () => {
+    expect(namesOf(undefined)).toEqual([])
+  })
+
+  it('keeps the names it knows and drops the forms it does not, so an unknown form never hides the evaluation', () => {
+    expect(namesOf(['vitalik.eth', 'Docs.IPFS.tech', `ipns://${NAME_KEY}`, 'ipns://docs.ipfs.tech'])).toEqual(['vitalik.eth', 'docs.ipfs.tech', `ipns://${NAME_KEY}`, 'ipns://docs.ipfs.tech'])
+    expect(namesOf(['vitalik.eth', 'bzz://abc', 10, null, '10.0.0.1', 'localhost', 'ens:vitalik.eth'])).toEqual(['vitalik.eth'])
+  })
+
+  it('lists a name once', () => {
+    expect(namesOf(['a.eth', 'A.ETH', 'a.eth'])).toEqual(['a.eth'])
+  })
+
+  const listsOf = (value: unknown): boolean | undefined => {
+    const result = findEvaluation(bucketFile([entry({ names: value })]), 'website', '4c', HASH)
+    return result.kind === 'found' ? evaluationListsNames(result.evaluation) : undefined
+  }
+
+  it('ignores a field that is not a list, and still reads the evaluation', () => {
+    expect(namesOf('vitalik.eth')).toEqual([])
+    expect(namesOf({ 0: 'vitalik.eth' })).toEqual([])
+    expect(listsOf('vitalik.eth')).toBe(false)
+    expect(listsOf({ 0: 'vitalik.eth' })).toBe(false)
+  })
+
+  it('reads a list past 16 names as listing names, none of which counts: a provider that tried to bind is never read as binding nothing', () => {
+    const many = Array.from({ length: 17 }, (_, i) => `n${i}.eth`)
+    expect(namesOf(many)).toEqual([])
+    expect(listsOf(many)).toBe(true)
+    expect(namesOf(Array.from({ length: 16 }, (_, i) => `n${i}.eth`))).toHaveLength(16)
+  })
+
+  it('reads an evaluation whose names are all unknown forms as listing names it cannot use', () => {
+    expect(namesOf(['bzz://abc'])).toEqual([])
+    expect(listsOf(['bzz://abc'])).toBe(true)
+    expect(listsOf(['ar://abc', 10, null])).toBe(true)
+  })
+
+  it('lists no names for an absent field and an empty list', () => {
+    expect(listsOf(undefined)).toBe(false)
+    expect(listsOf([])).toBe(false)
+  })
+
+  it('lists names when one of them is a form it knows', () => {
+    expect(listsOf(['vitalik.eth', 'bzz://abc'])).toBe(true)
+  })
+
+  it('belongs to a website evaluation only', () => {
+    expect(namesOf(['vitalik.eth'], 'operation')).toEqual([])
+  })
+})
+
+describe('warnings', () => {
+  const warningsOf = (warnings: unknown, subject: 'website' | 'connection' = 'website'): unknown => {
+    const result = findEvaluation(bucketFile([entry({ warnings })], { subject }), subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.warnings : result.kind
+  }
+
+  it('is absent from an evaluation that gives none, and from one that gives an empty list', () => {
+    expect(warningsOf(undefined)).toBeUndefined()
+    expect(warningsOf([])).toBeUndefined()
+  })
+
+  it('reads each kind, with the note a provider gave it', () => {
+    expect(warningsOf([{ kind: 'phishing' }, { kind: 'drainer', note: 'Asks for an unlimited approval.' }, { kind: 'malware' }, { kind: 'web2' }, { kind: 'other', note: 'See the report.' }])).toEqual([
+      { kind: 'phishing', note: undefined },
+      { kind: 'drainer', note: 'Asks for an unlimited approval.' },
+      { kind: 'malware', note: undefined },
+      { kind: 'web2', note: undefined },
+      { kind: 'other', note: 'See the report.' }
+    ])
+  })
+
+  it('reads a kind it does not know as other, so a kind added later never silences a warning', () => {
+    expect(warningsOf([{ kind: 'scam' }])).toEqual([{ kind: 'other', note: undefined }])
+  })
+
+  it.each([
+    ['a field that is not a list', { kind: 'phishing' }],
+    ['more than eight', Array.from({ length: 9 }, () => ({ kind: 'phishing' }))],
+    ['an entry that is not an object', ['phishing']],
+    ['a kind that is not text', [{ kind: 3 }]],
+    ['an entry with no kind', [{ note: 'No kind.' }]],
+    ['a note that is not text', [{ kind: 'phishing', note: 4 }]],
+    ['a note past 300 characters', [{ kind: 'phishing', note: 'x'.repeat(301) }]]
+  ])('drops an evaluation whose warnings break the standard: %s', (_name, warnings) => {
+    expect(warningsOf(warnings)).toBe('none')
+  })
+
+  it('reads eight, the most a provider may give', () => {
+    expect(warningsOf(Array.from({ length: 8 }, () => ({ kind: 'phishing' })))).toHaveLength(8)
+  })
+
+  it('belongs to a website evaluation only', () => {
+    expect(warningsOf([{ kind: 'phishing' }], 'connection')).toBeUndefined()
+  })
+})
+
+describe('security', () => {
+  const securityOf = (security: unknown, subject: 'website' | 'connection' = 'website'): unknown => {
+    const result = findEvaluation(bucketFile([entry({ security })], { subject }), subject, '4c', HASH)
+    return result.kind === 'found' ? result.evaluation.security : result.kind
+  }
+
+  it('is absent from an evaluation that gives none', () => {
+    expect(securityOf(undefined)).toBeUndefined()
+  })
+
+  it('reads a level from 1 to 4 and the note a provider gave it', () => {
+    expect(securityOf({ level: 2 })).toEqual({ level: 2, note: undefined })
+    expect(securityOf({ level: 4, note: 'Audited twice.' })).toEqual({ level: 4, note: 'Audited twice.' })
+    expect(securityOf({ level: 1 })).toEqual({ level: 1, note: undefined })
+  })
+
+  it.each([
+    ['a level of 0', { level: 0 }],
+    ['a level of 5', { level: 5 }],
+    ['a level that is not whole', { level: 2.5 }],
+    ['a level that is text', { level: '2' }],
+    ['no level', { note: 'None.' }],
+    ['a value that is not an object', 3],
+    ['a note that is not text', { level: 2, note: 1 }],
+    ['a note past 300 characters', { level: 2, note: 'x'.repeat(301) }]
+  ])('drops an evaluation whose security breaks the standard: %s', (_name, security) => {
+    expect(securityOf(security)).toBe('none')
+  })
+
+  it('belongs to a website evaluation only', () => {
+    expect(securityOf({ level: 2 }, 'connection')).toBeUndefined()
+  })
+})
+
+describe('connectionIdOf', () => {
+  it('files an integration under the identifier its website evaluation uses: a bundle hash, or a CID under cid:', () => {
+    expect(connectionIdOf(HASH)).toBe(HASH)
+    expect(connectionIdOf(`cid:${CID}`)).toBe(`cid:${CID}`)
+  })
+
+  it('refuses text that names no pinned content, or names it in a shape the standard does not', () => {
+    expect(connectionIdOf('')).toBeUndefined()
+    expect(connectionIdOf('ab'.repeat(32))).toBeUndefined()
+    expect(connectionIdOf('sha256:' + 'AB'.repeat(32))).toBeUndefined()
+    expect(connectionIdOf('cid:QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toBeUndefined()
+    expect(connectionIdOf(CID)).toBeUndefined()
+    expect(connectionIdOf(`arw:${ARW}`)).toBeUndefined()
+    expect(connectionIdOf('https://site.example')).toBeUndefined()
+  })
+})
+
+describe('a connection bucket', () => {
+  const connectionFile = (entries: unknown[], overrides: Record<string, unknown> = {}): Record<string, unknown> => bucketFile(entries, { subject: 'connection', ...overrides })
+  const connectionLookup = (entries: unknown[], overrides: Record<string, unknown> = {}, id = HASH): ReturnType<typeof findEvaluation> =>
+    findEvaluation(connectionFile(entries, overrides), 'connection', '4c', id)
+
+  it('holds an evaluation of the connection of the integration pinned from the content the identifier names', () => {
+    expect(connectionLookup([entry({ name: 'Bitcoin node', trustlessity: { level: 2, privacy: false } })])).toMatchObject({
+      kind: 'found',
+      evaluation: { id: HASH, name: 'Bitcoin node', trustlessity: { level: 2, privacy: false }, operations: [], connections: [], names: [] }
+    })
+    const cid = `cid:${CID}`
+    expect(connectionLookup([entry({ id: cid })], {}, cid)).toMatchObject({ kind: 'found', evaluation: { id: cid } })
+  })
+
+  it('is on the connection scale: 1 to 3, privacy only at 3', () => {
+    expect(connectionLookup([entry({ trustlessity: { level: 4 } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 0 } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 2, privacy: true } })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry({ trustlessity: { level: 3, privacy: true } })]).kind).toBe('found')
+  })
+
+  it('reads only the fields of a connection, leaving a website\'s parts, names, warnings and security unread', () => {
+    const found = connectionLookup([entry({ operations: [{ name: 'Op', trustlessity: { level: 9 } }], names: ['a.eth'], warnings: [{ kind: 'phishing' }], security: { level: 9 }, integration: 'sha256:other' })])
+    expect(found).toMatchObject({ kind: 'found', evaluation: { operations: [], connections: [], names: [] } })
+  })
+
+  it('has no entry for an identifier it does not list, and is not the website file of the same bucket', () => {
+    expect(connectionLookup([entry({ id: `cid:${CID}` })])).toEqual({ kind: 'none' })
+    expect(connectionLookup([entry()], { subject: 'website' }).kind).toBe('malformed')
+    expect(findEvaluation(bucketFile([entry()]), 'connection', '4c', HASH).kind).toBe('malformed')
   })
 })

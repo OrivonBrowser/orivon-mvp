@@ -126,6 +126,12 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
 
+The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
+that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
+code reproduces every row, and a module of [`scripts/vectors/`](../../scripts/vectors/) reproduces every row again with `node:crypto`
+alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
+rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
+
 ### 5. The update decision table
 
 `decideUpdate({pinnedHash, newHash, grantedPatterns, newPatterns, version, versionFloor})`
@@ -244,6 +250,9 @@ A spec that needs a USB HID device makes one with
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
 its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
 
+A spec that needs a real chain uses a devnet from [`test/support/devnets/`](../../test/support/devnets/README.md): a
+short-lived Docker container, opt-in with `ORIVON_DEVNETS=1`, skipped with the reason in its name otherwise.
+
 **They run automatically.** `npm run test:e2e` runs every `test/**/*.test.ts` outside `test/apps/` under
 `test/vitest.e2e.config.ts`, and `.github/workflows/ci.yml`'s `e2e` job runs it on every push and
 pull request (see section How to run above).
@@ -304,9 +313,26 @@ last run. All three launch Electron headless, like `test:e2e`.
 | Spec | Proves |
 |---|---|
 | [`e2e-qa-audit`](../../test/qa/e2e-qa-audit.test.ts) | Every layout-audit rule fires on a page broken on purpose, and none on a clean one |
-| [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | Eleven shell states in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
-| [`e2e-qa-visual-tunnels`](../../test/qa/e2e-qa-visual-tunnels.test.ts) | The tunnel list of a website with "Always use for this site" off and on, and the question about tabs that keep their own tunnel with a list long enough to scroll, in light and in dark, with the same checks as `e2e-qa-visual` |
-| [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it |
+| [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | The shell's states, one for each `state(...)` call of the spec, in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
+| [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
+| [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Integrations > Loading (the load order) and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the line Settings > Web3 shows for the order; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
+| [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
+| [`e2e-qa-visual-tunnels`](../../test/qa/e2e-qa-visual-tunnels.test.ts) | The tunnel list of a website with "Always use for this site" off and on, the question about tabs that keep their own tunnel with a list long enough to scroll, and an installed tunnel integration with the longest name a declaration may carry, in light and in dark, with the same checks as `e2e-qa-visual`: Settings > Tunnels with the tunnel as the default tunnel's third choice named with the site it came from, the box that says what Orivon's own requests then depend on, and the site info popover's tunnels page listing it beside Nym and the proxy |
+| [`e2e-qa-visual-extensions-integrations`](../../test/qa/e2e-qa-visual-extensions-integrations.test.ts) | The Site access card on the details page of an extension in light and in dark, with the same checks as `e2e-qa-visual`: the choice for all sites, and for a list of sites with two sites listed and a refused one under the field |
+| [`e2e-qa-visual-built-in-nodes`](../../test/qa/e2e-qa-visual-built-in-nodes.test.ts) | The Network nodes list of orivon://integrations as the browser ships it, on a fresh profile with nothing seeded, in light and in dark, with the same checks as `e2e-qa-visual`: the built-in THORChain node as one row under its own code, said to ship with the browser and to be working |
+| [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows |
+| [`e2e-qa-visual-dashboard-integrations`](../../test/qa/e2e-qa-visual-dashboard-integrations.test.ts) | The Dashboard type page with its choice of what a new tab opens, the banner on Orivon's new tab when the chosen dashboard cannot be shown, and the Widgets row of Orivon's new tab with two widgets laid over their cells, with and without a cell's menu, in light and in dark, with the same checks as `e2e-qa-visual` |
+| [`e2e-qa-visual-widgets`](../../test/qa/e2e-qa-visual-widgets.test.ts) | The Dashboard type page with a widget a site offers added, in light and in dark, with the same checks as `e2e-qa-visual`: the widget under a heading of its own and with no radio, and the choice of what a new tab opens left to the two dashboards |
+| [`e2e-qa-visual-integrations-health`](../../test/qa/e2e-qa-visual-integrations-health.test.ts) | The Health view of orivon://integrations in light and in dark, with the same checks as `e2e-qa-visual`: cards for the IPFS node switched Off in Loading and for an installed integration that cannot answer, and for rows Orivon turned off with their reason and Remove |
+| [`e2e-qa-visual-component`](../../test/qa/e2e-qa-visual-component.test.ts) | A site's installed component integration, in light and in dark, with the same checks as `e2e-qa-visual`: the first-visit question's row for the code the component provides and the site info popover's Uses page after a page called it, each naming the answerer as "a hidden program of" the site's host |
+| [`e2e-qa-visual-networks-integrations`](../../test/qa/e2e-qa-visual-networks-integrations.test.ts) | The Available networks popup with an installed integration that has struck out, in light and in dark, with the same checks as `e2e-qa-visual`: the Integrations group at the end of the scrolled popup with one card that names the integration, what it is and why it fails, its button into the Integrations page, and the amber dot on the toolbar button |
+| [`e2e-qa-visual-scores`](../../test/qa/e2e-qa-visual-scores.test.ts) | Three score providers that do not agree, in light and in dark, with the same checks as `e2e-qa-visual`: the site info header's amber "1 of 3 says L2", the Web3 Score page's list of every provider with the first marked, and the Scores list on orivon://integrations led by the mixing switch |
+| [`e2e-qa-visual-on-the-fly`](../../test/qa/e2e-qa-visual-on-the-fly.test.ts) | An integration a site runs for itself, in light and in dark, with the same checks as `e2e-qa-visual`: the missing-provider sheet that lists the site's own integration first and selected with where it runs and its score, and the site info Uses page that says it runs only on this site |
+| [`e2e-qa-visual-score-warnings`](../../test/qa/e2e-qa-visual-score-warnings.test.ts) | What a Web3 Score provider's warning adds, in light and in dark, with the same checks as `e2e-qa-visual`: the code-grant question leading with a red warning line and keeping a high-risk row high, the site info header's red line with the sign on the Web3 mark, and the Web3 Score page's Warnings list with the lowest Security level |
+| [`e2e-qa-visual-restart`](../../test/qa/e2e-qa-visual-restart.test.ts) | The question an install raises after it adds name resolvers for namespaces the browser does not route yet, in light and in dark, with the same checks as `e2e-qa-visual`: the namespaces named, and Later beside a guarded Restart now |
+| [`e2e-qa-visual-integration-updates`](../../test/qa/e2e-qa-visual-integration-updates.test.ts) | The question an update of two integrations asks (only what is new, under the integration it belongs to, and the button that keeps the old version), and the card in the Available networks popup of an integration whose site has a new publisher (Review and Remove in place of the button into the Integrations page), in light and in dark, with the same checks as `e2e-qa-visual` |
+| [`e2e-qa-visual-node-runner`](../../test/qa/e2e-qa-visual-node-runner.test.ts) | The node runner's sheet over the Integrations tab with a node's own runner page in its body, in light and in dark, with the same checks as `e2e-qa-visual`: the sync progress, the peers and the disk use drawn whole and readable |
+| [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it; a name carrying an IPFS contenthash and a Swarm record opens, and its site info reads the Loaded from block with the Load from button |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |
 
@@ -493,8 +519,8 @@ went, whichever file the change was in.
 
 **You must add or change a row, and a spec, when you add a capability, port an app, fix a bug an app
 reported, or change what an app can count on.** Its README says exactly when, how to add one, and what a
-failing `[app:<id>]` test means. `check:app-behaviours` keeps the catalogue, the specs and the capability
-table in step; `check:contracts-surface` keeps a snapshot of `src/contracts/`. Like the first, on pull
+failing `[app:<id>]` test means. `check:app-behaviours` keeps the catalogue, the specs and the capability and
+Standard code tables in step; `check:contracts-surface` keeps a snapshot of `src/contracts/`. Like the first, on pull
 requests it demands a line under `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md) for a change
 an app would feel.
 

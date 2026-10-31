@@ -1,0 +1,137 @@
+// What moving the installed integrations of a site to the version its name leads to would do, and what refuses it. Compared with
+// the declaration the person accepted for each integration (the snapshot its rows hold), never with the site's pin, which moves
+// with every update of the site itself. Pure over the plan the loader read; it asks and writes nothing.
+import { createHash } from 'node:crypto'
+import type { Integration } from '../../contracts/index.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { integrationWideningFrom } from '../../loader/update-route.js'
+import type { IntegrationWidening } from '../../loader/load-result.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
+import { runnableRefusal } from './install-plan.js'
+import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
+import { typeWords } from './install-refusals.js'
+
+/**
+ * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
+ * the declaration that was accepted. `removed`: the site no longer declares it, so it keeps running from the files it has.
+ */
+export type UpdateKind = 'widened' | 'type-changed' | 'moved' | 'same' | 'removed'
+
+export interface UpdateItem {
+  /** The registry id: the site's origin, then the declaration's id. */
+  readonly id: string
+  readonly principal: Principal
+  readonly kind: UpdateKind
+  /** The declaration the person accepted, and its hash. */
+  readonly installed: Integration
+  readonly installedHash: string
+  /** What the site offers for it now; undefined for `removed`. */
+  readonly next: PlanItem | undefined
+  readonly widening: IntegrationWidening | undefined
+  /** The grants and codes the person is asked about: only what is new, or everything for a type that changed. */
+  readonly grants: readonly PlannedGrant[]
+  readonly uses: readonly PlannedUse[]
+  /** What else changed, in words, for the lines under the question. */
+  readonly facts: readonly string[]
+}
+
+export interface UpdatePlan {
+  readonly origin: string
+  /** Stands for the version offered: the content root, or, for a site not served from content, a digest of what it declares. */
+  readonly offeredKey: string
+  readonly offered: InstallPlan
+  /** Every integration of the site that is installed. */
+  readonly items: readonly UpdateItem[]
+  /** Some integration asks for more or is another type now: the person is asked. */
+  readonly asks: boolean
+  /** Why the update is never offered, when it is not: a check an offered declaration fails. */
+  readonly refusals: readonly Refusal[]
+}
+
+export interface InstalledRow {
+  readonly id: string
+  readonly principal: Principal
+  readonly declaration: Integration
+  readonly declarationHash: string
+}
+
+const MOST_LISTED = 4
+const MAX_LINE = 200
+
+const clipped = (line: string): string => line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE - 1)}…`
+
+function factsOf (installed: Integration, next: Integration, widening: IntegrationWidening | undefined, kind: UpdateKind): readonly string[] {
+  if (kind === 'type-changed') return [`Its type changes from ${typeWords(installed.type)} to ${typeWords(next.type)}`]
+  if (widening === undefined) return []
+  const provides = widening.provides ?? []
+  return [
+    ...(widening.hosting === true ? ['It now runs another way'] : []),
+    ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
+    ...(widening.reach === true ? ['It now reaches an address it did not'] : []),
+    ...(widening.keys === true ? ['It now holds keys it did not'] : []),
+    ...(widening.hid === true ? ['It now lists a device filter it did not'] : []),
+    ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
+    ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
+  ].map(clipped)
+}
+
+/** The installed integrations of `origin`, one for each declaration, from the snapshot their rows hold. */
+export function installedOf (rows: readonly { readonly id: string, readonly principal?: Principal, readonly origin?: string, readonly builtIn: boolean, readonly declaration?: Integration, readonly declarationHash?: string }[], origin: string): readonly InstalledRow[] {
+  const seen = new Map<string, InstalledRow>()
+  for (const row of rows) {
+    if (row.builtIn || row.origin !== origin || row.principal === undefined || row.declaration === undefined || row.declarationHash === undefined || seen.has(row.id)) continue
+    seen.set(row.id, { id: row.id, principal: row.principal, declaration: row.declaration, declarationHash: row.declarationHash })
+  }
+  return [...seen.values()]
+}
+
+function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
+  const next = offered.items.find((candidate) => candidate.id === held.id)
+  const base = { id: held.id, principal: held.principal, installed: held.declaration, installedHash: held.declarationHash, next }
+  if (next === undefined) return { ...base, kind: 'removed', widening: undefined, grants: [], uses: [], facts: [] }
+  const widening = integrationWideningFrom(held.declaration, next.declaration)
+  if (widening === 'type-changed') return { ...base, kind: 'type-changed', widening: undefined, grants: next.grants, uses: next.uses, facts: factsOf(held.declaration, next.declaration, undefined, 'type-changed') }
+  if (widening === null || widening === 'removed') return { ...base, kind: next.declarationHash === held.declarationHash ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: [] }
+  return {
+    ...base,
+    kind: 'widened',
+    widening,
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID)),
+    uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
+    facts: factsOf(held.declaration, next.declaration, widening, 'widened')
+  }
+}
+
+function offeredKeyOf (offered: InstallPlan): string {
+  if (offered.root !== undefined) return offered.root.cid
+  const digest = createHash('sha256')
+  for (const hash of offered.items.map((item) => item.declarationHash).sort()) digest.update(hash)
+  return digest.digest('hex')
+}
+
+/**
+ * The refusals that stop an update: every check of an install, on each declaration that would be installed. The gate on what this
+ * build can run applies only where the type or the way of running changed, since what is installed passed it already.
+ */
+function refusalsOf (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, items: readonly UpdateItem[]): readonly Refusal[] {
+  return items.flatMap((item) => {
+    if (item.next === undefined) return []
+    const moved = item.kind === 'type-changed' || effectiveHosting(item.next.declaration) !== effectiveHosting(item.installed)
+    const gate = moved && deps.skipRunnableGate !== true ? runnableRefusal(item.next.declaration) : null
+    return [...item.next.refusals, ...(gate === null ? [] : [gate])]
+  })
+}
+
+/** What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. */
+export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate'>, held: readonly InstalledRow[], offered: InstallPlan): UpdatePlan {
+  const items = held.map((row) => itemOf(row, offered))
+  return {
+    origin: offered.origin,
+    offeredKey: offeredKeyOf(offered),
+    offered,
+    items,
+    asks: items.some((item) => item.kind === 'widened' || item.kind === 'type-changed'),
+    refusals: refusalsOf(deps, items)
+  }
+}

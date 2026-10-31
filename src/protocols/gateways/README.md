@@ -3,6 +3,7 @@
 **What lives here.** The scheduling every content-addressed protocol shares when it reads from public
 HTTP gateways: [`gateways.ts`](gateways.ts), a pool of gateways with a per-gateway concurrency limit
 and a cooldown record, and `askGateway`, the one request that classifies whatever happens;
+[`partition-slots.ts`](partition-slots.ts), a gateway's concurrency limit shared out by partition, so one partition's hung requests cannot hold every slot;
 [`gateway-health.ts`](gateway-health.ts), how long a gateway sits out after answering badly;
 [`stall.ts`](stall.ts), the clock of one transfer (a window for the first byte, a window with no byte, an outer cap); [`race.ts`](race.ts), one race across gateways for one answer (the first is asked, a second hedges it
 after a delay, the first verified answer wins); and [`cache.ts`](cache.ts), verified answers kept per
@@ -20,6 +21,8 @@ what a verified answer is, and whether a lie was told.
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**A pool can hold each partition to a share of a gateway's slots** (`PoolOptions.partitionShare`; [`partition-slots.ts`](partition-slots.ts)). A request that names a partition runs once the gateway has a free slot and its partition holds fewer than the share; the rest of the partition's requests wait in a line of their own, in order, and a caller that leaves takes its request out of whichever line it waits in. The share is a fixed bound and not a loan repaid when another partition asks, because a slot held by a request that hangs cannot be taken back. A request that names no partition, and a pool that sets no share, are held to the gateway's limit alone.
 
 **A gateway is trusted for availability only.** Nothing here reads a body as true. The caller hashes
 what `askGateway` returns and drops a gateway that lied (`GatewayPool.drop`); a gateway that is merely

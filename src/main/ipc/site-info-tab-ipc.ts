@@ -51,7 +51,7 @@ export function registerSiteInfoTabIpc (
         // Read again whether it was done or not: a move that could not be made gave the tab its choice back, and the rows show what is true.
         const answer = async (ok: boolean): Promise<TunnelResult> => ({ ok, info: await infoNow() ?? info })
         if (change.type === 'setTunnel') {
-          if (change.kind !== null && change.kind !== 'nym' && change.kind !== 'socks5') return { ok: false, info }
+          if (change.kind !== null && change.kind !== 'nym' && change.kind !== 'socks5' && change.kind !== 'integration') return { ok: false, info }
           return await answer(await controller.setTabTunnel(tabId, change.kind, typeof change.shownOrigin === 'string' ? change.shownOrigin : ''))
         }
         return await answer(typeof change.on === 'boolean' && typeof change.shownOrigin === 'string' && await controller.setSiteAlways(tabId, change.on, change.shownOrigin))
@@ -64,7 +64,7 @@ export function registerSiteInfoTabIpc (
         return info
       case 'setBrowserTunnel': {
         if (info === undefined) return
-        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5') return { ok: false, info } satisfies TunnelResult
+        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info } satisfies TunnelResult
         const ok = controller.setBrowserTunnel(command.kind)
         return { ok, info: await infoNow() ?? info } satisfies TunnelResult
       }

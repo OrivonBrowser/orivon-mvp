@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
+import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
+import { useCallBridge, useRequestBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -279,9 +281,11 @@ function deniedThrow (): never {
  */
 function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
+  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection }
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection },
+    app,
+    site: app,
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -298,6 +302,7 @@ function exposeFallback (): void {
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection },
     net: { lookup: deniedRejection },
+    use: deniedRejection,
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -361,7 +366,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     netConnectSecure: netConnectSecureBridge,
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
-    netLookup: netLookupBridge
+    netLookup: netLookupBridge,
+    useRequest: useRequestBridge,
+    useCall: useCallBridge
   }
 }
 
@@ -373,6 +380,9 @@ export function exposeOrivon (): void {
 
   const bridge = buildOrivonBridge()
   try {
+    // Immediately before installOrivon, in the same synchronous turn: it leaves the stream builders on the window, and
+    // installOrivon takes them off it (README.md's Design notes).
+    contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
     contextBridge.executeInMainWorld({
       func: installOrivon,
       args: [bridge, {

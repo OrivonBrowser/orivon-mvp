@@ -11,6 +11,7 @@ import type { BaseWindow, View, WebContents } from 'electron'
 import type { SiteInfoController } from './site-info-controller.js'
 import { registerSiteInfoIpc } from '../ipc/site-info-ipc.js'
 import { registerSiteInfoTabIpc } from '../ipc/site-info-tab-ipc.js'
+import type { InternalPageId } from '../pages/internal-pages.js'
 import { popupIsAbout } from './popover-arrival.js'
 import { createPopoverView } from './popover-view.js'
 import type { PopoverAnchor } from './popover-view.js'
@@ -21,10 +22,10 @@ import type { FirstPage } from '../shell/window-state.js'
 /** Which page the popup opens showing -- the connection row's own switches
  * (`'main'`) or the delivery-evidence page a shield click or the main
  * page's own Web3 Score row leads to (`'web3'`), or the list of tunnels the tunnel button
- * opens (`'tunnels'`). The Cookies and site data
+ * opens (`'tunnels'`), or the Uses page the integration status chip leads to (`'uses'`). The Cookies and site data
  * page is reached only from within the popup once open, never as an entry
  * point, so it has no argv flag of its own. */
-export type SiteInfoPage = 'main' | 'web3' | 'tunnels'
+export type SiteInfoPage = 'main' | 'web3' | 'tunnels' | 'uses'
 
 export interface SiteInfoPanel {
   /** Clicking the icon that opened the popup again closes it, the same
@@ -60,6 +61,7 @@ export function createSiteInfoPanel (
   openHome: (domain: string) => void,
   openScoreHelp: () => void,
   openSupport: (url: string) => void,
+  openInternal: (page: InternalPageId, path: string) => void,
   dirname: string
 ): SiteInfoPanel {
   // Read by the IPC registration closure below, set on every open BEFORE
@@ -86,7 +88,7 @@ export function createSiteInfoPanel (
         registerSiteInfoTabIpc(webContents, url, controller, openTab, openSettings, onContentHeight, () => { popover.close() })
         return () => {}
       }
-      registerSiteInfoIpc(webContents, url, controller, openOrigin, userDataPath, activeWebContents, reloadActiveTab, openSettings, openExtensions, onContentHeight, openCertificate, sitePermissions, () => { popover.close() }, openHome, openScoreHelp, openSupport)
+      registerSiteInfoIpc(webContents, url, controller, openOrigin, userDataPath, activeWebContents, reloadActiveTab, openSettings, openExtensions, onContentHeight, openCertificate, sitePermissions, () => { popover.close() }, openHome, openScoreHelp, openSupport, openInternal)
       return () => {}
     }
   })

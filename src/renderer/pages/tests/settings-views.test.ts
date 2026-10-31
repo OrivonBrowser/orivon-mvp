@@ -1,23 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { sizeWords } from '../settings/apps-view.js'
-import { AppsState } from '../settings/apps-state.js'
 import { PrivacyState } from '../settings/privacy-state.js'
 import { UsageState } from '../settings/usage-state.js'
 import { UpdatesState } from '../settings/updates-state.js'
 import type { OrivonInternal } from '../shared/bridge.js'
-
-describe('sizeWords', () => {
-  it('reads a size as a person would', () => {
-    expect(sizeWords(0)).toBe('0 bytes')
-    expect(sizeWords(1023)).toBe('1023 bytes')
-    expect(sizeWords(1024)).toBe('1.0 KB')
-    expect(sizeWords(1536)).toBe('1.5 KB')
-    expect(sizeWords(15 * 1024)).toBe('15 KB')
-    expect(sizeWords(5 * 1024 * 1024)).toBe('5.0 MB')
-    expect(sizeWords(3 * 1024 ** 3)).toBe('3.0 GB')
-    expect(sizeWords(5000 * 1024 ** 3)).toBe('5000 GB')
-  })
-})
 
 function state (reply: unknown): { updates: UpdatesState, changes: number[] } {
   const changes: number[] = []
@@ -122,48 +107,6 @@ describe('what "Check now" says', () => {
     const { updates } = state(undefined)
     expect(updates.handle('settings.changed', {})).toBe(false)
     expect(updates.words()).toBe('')
-  })
-})
-
-describe('AppsState.handle', () => {
-  it('reloads the list on apps.changed', async () => {
-    vi.useFakeTimers()
-    let calls = 0
-    const bridge = { request: async () => { calls += 1; return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    const apps = new AppsState(bridge, () => {})
-
-    expect(apps.handle('apps.changed')).toBe(true)
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(calls).toBe(1)
-    vi.useRealTimers()
-  })
-
-  it('coalesces a burst of apps.changed into one reload', async () => {
-    vi.useFakeTimers()
-    let calls = 0
-    const bridge = { request: async () => { calls += 1; return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    const apps = new AppsState(bridge, () => {})
-
-    apps.handle('apps.changed')
-    apps.handle('apps.changed')
-    apps.handle('apps.changed')
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(calls).toBe(1)
-    vi.useRealTimers()
-  })
-
-  it('ignores any other topic', () => {
-    const bridge = { request: async () => { throw new Error('must not be called') } } as unknown as OrivonInternal
-    expect(new AppsState(bridge, () => {}).handle('settings.changed')).toBe(false)
-  })
-
-  it('asks main to take back a kind of link, then fetches the list again', async () => {
-    const sent: unknown[] = []
-    const bridge = { request: async (_domain: string, command: unknown) => { sent.push(command); return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    await new AppsState(bridge, () => {}).forgetLink('https://torrent.example', 'magnet')
-    expect(sent).toEqual([{ type: 'forgetLink', origin: 'https://torrent.example', scheme: 'magnet' }, { type: 'list' }])
   })
 })
 

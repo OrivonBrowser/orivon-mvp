@@ -102,8 +102,8 @@ const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] }),
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 
 let server: Server

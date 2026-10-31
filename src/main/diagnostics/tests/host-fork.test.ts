@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hostForker } from '../host-fork.js'
-import { HOST_LINES_PER_MINUTE, HOST_TAIL_ENTRIES } from '../host-output.js'
+import { HOST_LINES_PER_MINUTE, HOST_TAIL_ENTRIES, QUIET_HOST_LINES_PER_MINUTE } from '../host-output.js'
 import { LOG_RING_LINES } from '../log-ring.js'
 
 class FakeUtility extends EventEmitter {
@@ -64,6 +64,17 @@ describe('hostForker', () => {
     expect(warn.mock.calls.filter(([text]) => String(text).startsWith('[verifier] line '))).toHaveLength(60)
   })
 
+  it('gives a host that asked for the quiet allowance fewer lines a minute than the others, and none when its own log switch is on', () => {
+    vi.useFakeTimers()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const decoder = { module: '/app/decoder-host.js', serviceName: 'Orivon decoder host', prefix: '[decoder-host]', linesPerMinute: QUIET_HOST_LINES_PER_MINUTE }
+    ;(hostForker(decoder)() as unknown as FakeUtility).stderr.emit('data', lines(40))
+    expect(warn.mock.calls.filter(([text]) => String(text).startsWith('[decoder-host] line '))).toHaveLength(QUIET_HOST_LINES_PER_MINUTE)
+    warn.mockClear()
+    ;(hostForker({ ...decoder, unlimited: true })() as unknown as FakeUtility).stderr.emit('data', lines(40))
+    expect(warn).toHaveBeenCalledTimes(40)
+  })
+
   it('writes the whole output of a host whose own log switch is on, a line that repeats included', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const child = hostForker({ ...SPEC, unlimited: true })() as unknown as FakeUtility
@@ -109,8 +120,8 @@ describe('the forks in src/main', () => {
     expect(forking).toEqual(['diagnostics/host-fork.ts'])
   })
 
-  it('are the verifier host, the local nodes\' host and the Nym tunnel\'s host, each through it', () => {
-    for (const path of ['verifier/verifier-subsystem.ts', 'verifier/local-node-launch.ts', 'route/nym-launch.ts']) {
+  it('are the verifier host, the local nodes\' host, the Nym tunnel\'s host and the decoder host, each through it', () => {
+    for (const path of ['verifier/verifier-subsystem.ts', 'verifier/local-node-launch.ts', 'route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts']) {
       expect(readFileSync(join(root, path), 'utf8'), path).toMatch(/fork: hostForker\(\{ module: join\(__dirname, '[a-z-]+-host\.js'\)/)
     }
   })
@@ -119,6 +130,7 @@ describe('the forks in src/main', () => {
     expect(readFileSync(join(root, 'verifier/verifier-subsystem.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\['ORIVON_VERIFIER_LOG'\] === '1'/)
     expect(readFileSync(join(root, 'verifier/local-node-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\[envName\(spec\.kind\.name, 'LOG'\)\] === '1'/)
     expect(readFileSync(join(root, 'route/nym-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: logging, onlyTagged: 'the Nym library'/)
+    expect(readFileSync(join(root, 'standards/decoder-host/decoder-host-launch.ts'), 'utf8')).toMatch(/hostForker\(\{[^\n]*unlimited: process\.env\['ORIVON_DECODER_HOST_LOG'\] === '1'/)
   })
 
   it('are few enough that every host at its allowance, and what it says of the rest, fill under a third of the ring in a minute', () => {
@@ -126,10 +138,14 @@ describe('the forks in src/main', () => {
     const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && /\bhostForker\(\{/.test(read(path)))
     // One fork call serves every kind of local node: each kind is a subsystem of its own.
     const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
-    expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts'])
+    expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts'])
+    // A host whose own code prints nothing asks for the quiet allowance, so the ring keeps its room for the hosts that talk.
+    const quiet = own.filter((path) => /linesPerMinute: QUIET_HOST_LINES_PER_MINUTE/.test(read(path)))
+    expect(quiet).toEqual(['standards/decoder-host/decoder-host-launch.ts'])
+    const talking = own.length - quiet.length + nodes.length
     // The marker and the count each add a line; the kept entries are taken as one line each (a stack is several).
-    const perHost = HOST_LINES_PER_MINUTE + 2 + HOST_TAIL_ENTRIES
-    expect(HOST_LINES_PER_MINUTE * (own.length + nodes.length)).toBeLessThan(LOG_RING_LINES / 4)
-    expect(perHost * (own.length + nodes.length)).toBeLessThan(LOG_RING_LINES / 3)
+    const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES
+    expect(HOST_LINES_PER_MINUTE * talking + QUIET_HOST_LINES_PER_MINUTE * quiet.length).toBeLessThan(LOG_RING_LINES / 4)
+    expect(written(HOST_LINES_PER_MINUTE) * talking + written(QUIET_HOST_LINES_PER_MINUTE) * quiet.length).toBeLessThan(LOG_RING_LINES / 3)
   })
 })

@@ -1,6 +1,7 @@
 import type { NetworksView } from '../../main/networks/networks-view.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import { createNetworkCards } from './cards.js'
+import { createIntegrationCards } from './integration-cards.js'
 
 // The Available networks popup's whole job: ask for the cards once, draw them, move a switch on a press, and draw
 // again whenever main pushes (on every change of a node, and every two seconds for the figures). The popup is built
@@ -11,6 +12,8 @@ interface OrivonNetworks {
   setSwitch: (id: string, on: boolean) => Promise<boolean>
   onChange: (listener: (view: NetworksView) => void) => void
   reportHeight: (height: number) => void
+  openIntegrations: () => void
+  integrationAction: (id: string, action: 'review' | 'remove' | 'import-phrase') => void
   close: () => void
 }
 
@@ -33,6 +36,8 @@ const networks = must(window.orivonNetworks, 'orivonNetworks not exposed -- prel
 closeOnEscape(document, () => { networks.close() })
 
 const container = must(document.querySelector<HTMLDivElement>('#cards'), '#cards missing')
+const integrationGroup = must(document.querySelector<HTMLElement>('#integrations'), '#integrations missing')
+const integrationList = must(document.querySelector<HTMLElement>('#integration-cards'), '#integration-cards missing')
 
 /** Measured from where the content actually ENDS, not from any element's own height: `.page` is `height: 100%` of the popup, so its own heights are floored at the popup's current height and feeding either back to main gives a fixed point that can grow but never shrink. */
 function reportContentHeight (): void {
@@ -48,6 +53,7 @@ function reportContentHeight (): void {
 
 function show (view: NetworksView): void {
   cards.update(view)
+  integrations.update(view.integrations)
   reportContentHeight()
 }
 
@@ -55,6 +61,8 @@ function show (view: NetworksView): void {
 const cards = createNetworkCards(container, (id, on) => {
   void networks.setSwitch(id, on).then(async () => await networks.view()).then((view) => { if (view !== null) show(view) })
 })
+
+const integrations = createIntegrationCards(integrationGroup, integrationList, () => { networks.openIntegrations() }, (id, action) => { networks.integrationAction(id, action) })
 
 networks.onChange(show)
 void networks.view().then((view) => { if (view !== null) show(view) })

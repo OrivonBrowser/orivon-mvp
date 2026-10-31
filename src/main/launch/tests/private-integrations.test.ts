@@ -1,0 +1,403 @@
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { codeGrantStorageFor, nodeCodeGrantStorage } from '../../../broker/grants/node-code-grant-storage.js'
+import { originHash } from '../../../broker/grants/origin-hash.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
+import { replaceActive, setState } from '../../../integrations/registry-edit.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { bundleFolder } from '../../integrations/bundle-folder.js'
+import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import type { RevocationList } from '../../../integrations/revocations.js'
+import { readCachedRevocations, revocationsInForce, writeCachedRevocations } from '../../integrations/revocation-store.js'
+import { chooseHandler } from '../../integrations/link-scheme-rows.js'
+import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { copyPrivateIntegrations } from '../private-integrations.js'
+
+const ORIGIN = 'https://site.example'
+const ROW = { code: 'ETH_NET_0_1_READONLY', group: 'read', grantedAt: 5, askedAtInstall: true }
+const messages: string[] = []
+const log = (message: string): void => { messages.push(message) }
+
+let root: string
+let from: string
+let into: string
+beforeEach(() => {
+  messages.length = 0
+  root = mkdtempSync(join(tmpdir(), 'orivon-private-integrations-'))
+  from = join(root, 'profile')
+  into = join(root, 'private')
+  mkdirSync(from, { recursive: true })
+  mkdirSync(into, { recursive: true })
+})
+afterEach(() => { rmSync(root, { recursive: true, force: true }) })
+
+const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log })
+const principalOf = (declaration: Integration, origin = ORIGIN): string => integrationPrincipal(origin, declaration.id) ?? ''
+const codesFile = (folder: string, principal: string): string => join(folder, 'grants', originHash(principal), 'codes.json')
+
+/** Installs `declaration` in the profile, with its record and a code grant, and sets its switch and state. */
+function install (declaration: Integration, key: string, options: { allow?: boolean, state?: 'on' | 'off', origin?: string, withCodes?: boolean, builtIns?: readonly NewBuiltIn[] } = {}): void {
+  const origin = options.origin ?? ORIGIN
+  const service = open(from)
+  if (options.builtIns !== undefined) service.seedBuiltIns(options.builtIns)
+  expect(service.install(installed(declaration, key, origin)).ok).toBe(true)
+  if (options.allow !== undefined) service.setPrivateWindows(`${origin}#${declaration.id}`, options.allow)
+  if (options.state === 'off') service.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === `${origin}#${declaration.id}` ? { ...entry, state: 'off' as const } : entry) }))
+  service.grants.put(grantFor(declaration, origin))
+  if (options.withCodes !== false) nodeCodeGrantStorage(from).write(principalOf(declaration, origin), [ROW])
+}
+
+/** Gives the integration's record the bundle hash of its site, and the site's bundle folder some files and a half-done download. */
+function holdBundle (declaration: Integration, origin = ORIGIN): string {
+  const service = open(from)
+  const record = service.grants.get(principalOf(declaration, origin))
+  if (record === undefined) throw new Error('no record')
+  service.grants.put({ ...record, bundleHash: `sha256:${'a'.repeat(64)}` })
+  const folder = bundleFolder(from, origin)
+  mkdirSync(join(folder, 'assets', 'std'), { recursive: true })
+  mkdirSync(join(folder, 'staging'), { recursive: true })
+  writeFileSync(join(folder, 'pin.json'), '{}')
+  writeFileSync(join(folder, 'assets', 'std', 'module.json'), '{"v":1}')
+  writeFileSync(join(folder, 'staging', 'half'), 'x')
+  return folder
+}
+
+const node = nodeDeclaration('node', ['IPFS_0_1'])
+const wallet = cryptoDeclaration('wallet', ['BTC_0_1'])
+
+describe('the integrations a private session starts with', () => {
+  it('are the installed ones whose switch is on, with their record and the code grants of their own principal', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+
+    const session = open(into, true)
+    expect(session.entries().map((entry) => entry.id)).toEqual(['https://site.example#node'])
+    expect(session.grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
+    expect(codeGrantStorageFor(into, true).read(principalOf(node))).toEqual([ROW])
+    expect(messages).toEqual([])
+  })
+
+  it('keep the hid grant row of an allowed Account in its private copy', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const service = open(from)
+    const record = service.grants.get(principalOf(ledger))
+    if (record === undefined) throw new Error('no record')
+    service.grants.put({ ...record, grants: [...record.grants, { id: 'hid', on: true, risk: 3, optional: true }] })
+    const copied = copyPrivateIntegrations(from, into, { log })
+    expect(messages).toEqual([])
+    expect(copied).toEqual(['https://site.example#ledger'])
+    expect(open(into, true).grants.get(principalOf(ledger))?.grants.find((item) => item.id === 'hid')).toMatchObject({ on: true })
+  })
+
+  it('leave out an integration whose switch was never answered or is off', () => {
+    install(node, 'IPFS_0_1')
+    install(wallet, 'BTC_0_1', { allow: false })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(readdirSync(into)).toEqual(['integrations'])
+    expect(readdirSync(join(into, 'integrations'))).toEqual(['installed.json'])
+    expect(open(into, true).entries()).toEqual([])
+  })
+
+  it('carry an allowed widget as the row it is, and leave a widget the person did not let in', () => {
+    const service = open(from)
+    const clock = widgetRow({ id: 'clock', name: 'Clock', entry: 'clock.html' })
+    expect(service.change((entries) => ({ ok: true, entries: [...entries, widgetRow(), { ...clock, privateWindows: true }] })).ok).toBe(true)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([clock.id])
+    expect(open(into, true).entries().map((entry) => entry.id)).toEqual([clock.id])
+    expect(open(into, true).entries()[0]?.widget).toEqual(clock.widget)
+    expect(messages).toEqual([])
+  })
+
+  it('leave out a row that is off and keep the integration\'s others', () => {
+    install(node, 'IPFS_0_1', { allow: true, state: 'off' })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(codesFile(into, principalOf(node)))).toBe(false)
+  })
+
+  it('never copy the code grants of a site, nor of an integration that stays behind', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1')
+    nodeCodeGrantStorage(from).write(ORIGIN, [ROW])
+    nodeCodeGrantStorage(from).write('https://other.example', [ROW])
+    copyPrivateIntegrations(from, into, { log })
+    expect(readdirSync(join(into, 'grants'))).toEqual([originHash(principalOf(node))])
+    expect(existsSync(codesFile(into, ORIGIN))).toBe(false)
+    expect(existsSync(codesFile(into, principalOf(wallet)))).toBe(false)
+    const records = open(into, true).grants.list()
+    expect(records.map((record) => record.principal)).toEqual([principalOf(node)])
+  })
+
+  it('copy an integration that was never given a code grant', () => {
+    install(node, 'IPFS_0_1', { allow: true, withCodes: false })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    expect(existsSync(join(into, 'grants'))).toBe(false)
+  })
+
+  it('leave out the integration whose file cannot be copied, and still carry the others', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1', { allow: true })
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFile: (source, target) => {
+        if (source.includes(originHash(principalOf(wallet)))) throw new Error('EBUSY: the file is open in the profile\'s process')
+        mkdirSync(join(target, '..'), { recursive: true })
+        copyFileSync(source, target)
+      }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(open(into, true).entries().map((entry) => entry.id)).toEqual(['https://site.example#node'])
+    expect(open(into, true).grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
+    expect(existsSync(codesFile(into, principalOf(wallet)))).toBe(false)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('https://site.example#wallet')
+  })
+
+  it('leave every integration out, and no file behind, when the files that list them cannot be written', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeFileSync(join(into, 'integrations'), 'a file where the folder goes')
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(codesFile(into, principalOf(node)))).toBe(false)
+    expect(messages).toHaveLength(1)
+  })
+
+  it('never throw, whatever the profile holds', () => {
+    mkdirSync(join(from, 'integrations', 'installed.json'), { recursive: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(copyPrivateIntegrations(join(root, 'nowhere'), into, { log })).toEqual([])
+  })
+
+  it('do not follow a link in place of a code grants file', () => {
+    install(node, 'IPFS_0_1', { allow: true, withCodes: false })
+    const target = join(root, 'elsewhere.json')
+    writeFileSync(target, JSON.stringify({ version: 1, principal: principalOf(node), grants: [ROW] }))
+    mkdirSync(join(from, 'grants', originHash(principalOf(node))), { recursive: true })
+    symlinkSync(target, codesFile(from, principalOf(node)))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    expect(existsSync(codesFile(into, principalOf(node)))).toBe(false)
+  })
+
+  it('carry on from a private session\'s own copies, so a window opened from one has them too', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    const second = join(root, 'second')
+    mkdirSync(second)
+    expect(copyPrivateIntegrations(into, second, { log })).toEqual(['https://site.example#node'])
+    expect(readFileSync(codesFile(second, principalOf(node)), 'utf8')).toBe(readFileSync(codesFile(from, principalOf(node)), 'utf8'))
+  })
+
+  it('leave the profile as it was', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    const files = (): string[] => readdirSync(from, { recursive: true }).map(String).sort()
+    const before = files()
+    copyPrivateIntegrations(from, into, { log })
+    expect(files()).toEqual(before)
+  })
+
+  it('carry the bundle of the site an integration runs from, without a download left half done', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    holdBundle(node)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    const copied = bundleFolder(into, ORIGIN)
+    expect(readFileSync(join(copied, 'assets', 'std', 'module.json'), 'utf8')).toBe('{"v":1}')
+    expect(existsSync(join(copied, 'pin.json'))).toBe(true)
+    expect(existsSync(join(copied, 'staging'))).toBe(false)
+  })
+
+  it('copy no bundle for an integration that runs from its declaration alone, nor for one that stays behind', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1', { origin: 'https://other.example' })
+    holdBundle(wallet, 'https://other.example')
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(into, 'integrations', 'bundles'))).toBe(false)
+  })
+
+  it('leave out an integration whose bundle cannot be copied, and its code grants with it, and still carry the others', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    install(wallet, 'BTC_0_1', { allow: true, origin: 'https://other.example' })
+    holdBundle(wallet, 'https://other.example')
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFolder: () => { throw new Error('EBUSY: the file is open in the profile\'s process') }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(existsSync(bundleFolder(into, 'https://other.example'))).toBe(false)
+    expect(existsSync(codesFile(into, principalOf(wallet, 'https://other.example')))).toBe(false)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('https://other.example#wallet')
+  })
+
+  it('leave out an integration whose record names a bundle the profile does not hold', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    rmSync(holdBundle(node), { recursive: true, force: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(messages).toHaveLength(1)
+  })
+
+  it('do not follow a link inside a bundle', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    const folder = holdBundle(node)
+    const secret = join(root, 'secret.txt')
+    writeFileSync(secret, 'secret')
+    symlinkSync(secret, join(folder, 'assets', 'link.txt'))
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'link.txt'))).toBe(false)
+    expect(existsSync(join(bundleFolder(into, ORIGIN), 'assets', 'std', 'module.json'))).toBe(true)
+  })
+})
+
+describe('the revocation list a private session starts with', () => {
+  const listAt = (issued: number, ...hashes: string[]): RevocationList => ({ issued, entries: hashes.map((value) => ({ kind: 'hash', value, reason: 'It sent addresses away.' })) })
+  const startedOn = (bundled: RevocationList): IntegrationsService => createIntegrationsService({ userData: into, privateSession: true, log, revocations: revocationsInForce(into, bundled, log) })
+
+  it('is the one the profile fetched, copied beside the integrations, and turns off a row the profile has not yet turned off', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20, declarationHashOf(node)))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#node'])
+    expect(readCachedRevocations(into)?.issued).toBe(20)
+    const session = startedOn(listAt(10))
+    expect(session.entries().map((entry) => entry.state)).toEqual(['off'])
+  })
+
+  it('is the build\'s when that is newer than the copy', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20))
+    copyPrivateIntegrations(from, into, { log })
+    const session = startedOn(listAt(30, declarationHashOf(node)))
+    expect(session.revocations().issued).toBe(30)
+    expect(session.entries().map((entry) => entry.state)).toEqual(['off'])
+  })
+
+  it('is copied when no integration is, and is not made up when the profile has none', () => {
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(join(into, 'integrations', 'revocations.json'))).toBe(false)
+    writeCachedRevocations(from, listAt(20))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(readCachedRevocations(into)?.issued).toBe(20)
+  })
+
+  it('does not keep a private window from opening when it cannot be copied, and says so', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    writeCachedRevocations(from, listAt(20))
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFile: (source, target) => {
+        if (target.endsWith('revocations.json')) throw new Error('EBUSY')
+        mkdirSync(dirname(target), { recursive: true })
+        copyFileSync(source, target)
+      }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(messages.some((message) => message.includes('revocation list could not be copied'))).toBe(true)
+    expect(existsSync(join(into, 'integrations', 'revocations.json'))).toBe(false)
+  })
+})
+
+describe('the groups a private session hands to their built-in', () => {
+  const BTC = builtIn('btc', 'crypto', 'BTC_0_1')
+  const WALLET_REF = { id: `${ORIGIN}#wallet`, key: 'BTC_0_1' }
+  const installedFile = (folder: string): string => join(folder, 'integrations', 'installed.json')
+  const handBackOf = (folder: string): unknown => existsSync(installedFile(folder)) ? (JSON.parse(readFileSync(installedFile(folder), 'utf8')) as { handBack?: unknown }).handBack : undefined
+
+  /** A profile with the built-in wallet and an installed one, which `activate` leaves active, idle or off. */
+  function profileWith (activate: 'wallet' | 'none' | 'off', options: { allow?: boolean } = {}): void {
+    install(wallet, 'BTC_0_1', { ...options, builtIns: [BTC] })
+    const service = open(from)
+    service.seedBuiltIns([BTC])
+    if (activate === 'wallet') expect(service.change((entries) => replaceActive(entries, WALLET_REF)).ok).toBe(true)
+    else expect(service.change((entries) => setState(entries, { id: 'builtin:btc', key: 'BTC_0_1' }, 'idle')).ok).toBe(true)
+    if (activate === 'off') expect(service.change((entries) => setState(entries, WALLET_REF, 'off')).ok).toBe(true)
+  }
+
+  /** The rows a private session in `folder` runs, once the built-in choices are there as the launch copies them with the preferences. */
+  const builtInStates = (folder: string): string[] => {
+    mkdirSync(join(folder, 'integrations'), { recursive: true })
+    copyFileSync(join(from, 'integrations', 'builtins.json'), join(folder, 'integrations', 'builtins.json'))
+    const session = open(folder, true)
+    session.seedBuiltIns([BTC])
+    return session.entries().map((entry) => `${entry.id}:${entry.state}`)
+  }
+
+  it('names the group whose active installed row stays behind, so the built-in stands in there', () => {
+    profileWith('wallet')
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names no group the person left with nothing active, and the private session leaves it so', () => {
+    profileWith('none')
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual(['builtin:btc:idle'])
+  })
+
+  it('names no group whose active row was switched off', () => {
+    profileWith('off', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual(['builtin:btc:idle'])
+  })
+
+  it('names no group whose active row is carried over, and runs that row', () => {
+    profileWith('wallet', { allow: true })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#wallet`])
+    expect(handBackOf(into)).toBeUndefined()
+    expect(builtInStates(into)).toEqual([`${ORIGIN}#wallet:on`, 'builtin:btc:idle'])
+  })
+
+  it('names the group of an active row whose code grants could not be copied', () => {
+    profileWith('wallet', { allow: true })
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: () => { throw new Error('EBUSY') } })
+    expect(copied).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names the group of an active row whose bundle could not be copied', () => {
+    profileWith('wallet', { allow: true })
+    holdBundle(wallet)
+    const copied = copyPrivateIntegrations(from, into, { log, copyFolder: () => { throw new Error('EBUSY') } })
+    expect(copied).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(into)).toEqual(['builtin:btc:on'])
+  })
+
+  it('names only the groups of the rows left out, whatever the others do', () => {
+    profileWith('wallet')
+    install(cryptoDeclaration('other', ['XMR_0_1']), 'XMR_0_1', { allow: true })
+    copyPrivateIntegrations(from, into, { log })
+    expect(handBackOf(into)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+  })
+
+  it('names the scheme of a link-scheme app the person chose, so the private session asks each time', () => {
+    const service = open(from)
+    service.seedBuiltIns([askEachTimeRow('magnet')])
+    expect(service.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: ORIGIN, name: 'torrent.example', now: 1 })).ok).toBe(true)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(handBackOf(into)).toEqual([{ type: 'link-scheme', key: 'magnet' }])
+    mkdirSync(join(into, 'integrations'), { recursive: true })
+    copyFileSync(join(from, 'integrations', 'builtins.json'), join(into, 'integrations', 'builtins.json'))
+    const session = open(into, true)
+    session.seedBuiltIns([askEachTimeRow('magnet')])
+    expect(session.entries().map((entry) => `${entry.name}:${entry.state}`)).toEqual(['Ask each time:on'])
+  })
+
+  it('carries the groups on to a private session\'s own copies, so a window opened from one has them too', () => {
+    profileWith('wallet')
+    copyPrivateIntegrations(from, into, { log })
+    const second = join(root, 'second')
+    mkdirSync(second)
+    copyPrivateIntegrations(into, second, { log })
+    expect(handBackOf(second)).toEqual([{ type: 'crypto', key: 'BTC_0_1' }])
+    expect(builtInStates(second)).toEqual(['builtin:btc:on'])
+  })
+})

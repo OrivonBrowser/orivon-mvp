@@ -16,26 +16,31 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab of the origin is covered at once
 (`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions; an install reloads each tab from the network and takes the
 cover away when the new page is ready, and anything else takes it away at once, with the old version untouched.
-`update-watch.ts` looks again, every 5 minutes, at each origin with an open app tab, and
+`update-watch.ts` looks again at each origin it is given: every 5 minutes at each origin with an open app tab, and, for the integrations a site offered, every 30 minutes at each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out an origin the person routed through a tunnel; and
 `dialog-caller.ts` is how a question finds the tab that raised it.
 
-**Tied to Electron.** `app-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
+`integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
+runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` and reads the standards of the
+installed integrations back into the live registry at each start. `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and their record. Its removal lets go of what an integration kept in the IPFS node through `forgetCodeFiles` of [`../verifier/`](../verifier/README.md). `integration-install-test-hook.ts` is the developer-build entry the end-to-end specs
+drive it through.
+
+**Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
 others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only and needs just `WebContents`' events and methods, so a test fakes the tabs.
 
 **What it depends on.** [`../../broker/`](../../broker/) (`broker-contracts.ts` type,
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
 `transport/token-bucket.ts`), [`../../loader/`](../../loader/) (`index.ts` type,
 `manifest/manifest.ts`, `electron/serve.ts`'s `liveCspHeaderFor` and
-`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../consent/`](../consent/) (`install-consent*`,
+`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
 `update-outcomes*`), [`../dev/`](../dev/) (`dev-mode.ts`, `eth-resolver.ts`'s name pattern, `score-levels.ts`),
-[`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
+[`../extensions/extensions-subsystem.ts`](../extensions/extensions-subsystem.ts)'s `ExtensionsApi` type (`site-extensions.ts` turns it into what the integrations' install is handed), [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, `docs/planning/extensions-exploration.md`, wired into
 the install-consent prompts here the same way `../consent/README.md` describes),
 [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts),
 [`../../contracts/`](../../contracts/), the top-level `channels.ts`/`registry.ts`,
 `node:async_hooks`.
 
-**What it must never import.** `electron`, outside the two files named above. No file here
+**What it must never import.** `electron`, outside the files named above. No file here
 constructs its own `Broker` or `Loader`: read `ctx.broker`/`ctx.loader` from `registry.ts`.
 
 **Owner stream.** `loader`. Maintenance only.
@@ -94,3 +99,12 @@ last among that session's `onHeadersReceived` handlers so Orivon's own policy is
 anything else. A cache-served origin's network-delivered document, committed in the default session
 before its tab moves to the app's partition, gets this policy too; its pinned copy, served through
 `protocol.handle`, never reaches this handler and carries its CSP from `csp.ts` (A110).
+
+**A site that holds only a code grant gets a script policy, not the app policy.** The caller filter of `orivon.use`
+counts a script of any web address as the page's, so an extension's isolated content script that writes an inline
+`<script>` would pass it. `CODE_GRANT_SCRIPT_CSP` is appended for such a site: `script-src` with no inline script and no
+`blob:`, and a `worker-src` that keeps `blob:` and `data:` workers running (an extension's content script can start one too, but a
+worker is handed no `orivon`: it has one only over a port the page's own code serves it), nothing else, because the app policy would cut an ordinary site off its own CDN, API and images. The check is
+`broker.use.hasGrantsSync`, which keeps no state for a site that holds nothing and finds a remembered grant on disk at the first
+load after a restart. The site's own inline scripts, handlers and `javascript:` addresses stop running from its next load, and an extension can still add a
+`<script src>` from a host the policy allows.

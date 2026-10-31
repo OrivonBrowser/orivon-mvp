@@ -13,6 +13,8 @@ export interface HostForkSpec {
   readonly serviceName: string
   /** How the host's own log lines begin, `[verifier]` for one that starts so. */
   readonly prefix: string
+  /** The most lines written as they come in a minute; `HOST_LINES_PER_MINUTE` when left out. A host that prints nothing of its own asks for `QUIET_HOST_LINES_PER_MINUTE`. */
+  readonly linesPerMinute?: number
   /** The host's whole output is wanted (its `LOG` switch is on): nothing is left out or collapsed for the log's sake. */
   readonly unlimited?: boolean
   /** For a host whose process also runs a library that prints what it likes: only a line that begins with `prefix` is written, and the rest is counted as coming from this (`the Nym library`). `unlimited` writes it all. */
@@ -28,7 +30,7 @@ export function hostForker (spec: HostForkSpec): () => UtilityProcess {
     prefix: spec.prefix,
     // Looked up at each line: the log is captured by replacing the console's methods, after this is made.
     write: (level, text) => { console[level](text) },
-    linesPerMinute: spec.unlimited === true ? undefined : HOST_LINES_PER_MINUTE,
+    linesPerMinute: spec.unlimited === true ? undefined : spec.linesPerMinute ?? HOST_LINES_PER_MINUTE,
     onlyTagged: spec.unlimited === true ? undefined : spec.onlyTagged
   })
   let quitWatched = false

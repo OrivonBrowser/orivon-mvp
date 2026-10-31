@@ -12,6 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
+import { savedLoadOrder } from '../support/load-order-support.js'
 import { evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => {
@@ -94,7 +95,11 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     await popup.locator('.card[data-id="ipfs"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.on === false)).toBe(true)
     expect(await cardOf(popup, 'ipfs')).toMatchObject({ status: 'Off', note: expect.stringContaining('public gateways') as string })
-    expect(await waitFor(async () => (await settingsFile(app))['web3.ipfsSource'] === 'gateways')).toBe(true)
+    // The switch moves the IPFS rows of the load order: the node Off, the gateways On, the rest as they were.
+    expect(await waitFor(async () => {
+      const order = await savedLoadOrder(app) ?? ''
+      return order.includes('ipfs-node:off') && order.includes('ipfs-gateways:on')
+    })).toBe(true)
 
     await popup.locator('.card[data-id="swarm"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
@@ -105,13 +110,20 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     expect(await cardOf(popup, 'nym')).toMatchObject({ status: 'Off', note: expect.stringContaining('not sent directly') as string })
     expect(await waitFor(async () => (await settingsFile(app))['network.nym.enabled'] === false)).toBe(true)
 
-    // Settings is the other door to the same three settings: it shows them where the popup left them.
+    // Settings and Integrations are the other doors to the same three settings: they show them where the popup left them.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings') && !w.isClosed()))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
     await settings.waitForSelector('#row-web3-swarm-enabled')
     expect(await settings.locator('#row-web3-swarm-enabled input').isChecked()).toBe(false)
-    expect(await settings.locator('#row-web3-ipfs-source select').inputValue()).toBe('gateways')
+    expect(await settings.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', '/loading') })
+    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://integrations') && !w.isClosed()))).toBe(true)
+    const loading = app.windows().find((w) => w.url().startsWith('orivon://integrations') && !w.isClosed()) as Page
+    await loading.waitForSelector('.load-order .lo-row')
+    const nodeRow = loading.locator('.load-order .lo-row[data-id="ipfs-node"]')
+    expect(await nodeRow.locator('.segmented [aria-pressed="true"]').textContent()).toBe('Off')
+    expect(await loading.locator('.load-order .lo-row[data-id="ipfs-gateways"] .segmented [aria-pressed="true"]').textContent()).toBe('On')
 
     // Moving it back from the popup is as good as from Settings.
     await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

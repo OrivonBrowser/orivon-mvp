@@ -6,7 +6,7 @@ import type { UpdateOffer } from '../app-updates.js'
 
 const ORIGIN = 'https://app.example'
 
-const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.1.0', claimedName: 'Notes', level: undefined, verified: false, reasons: [], newDomain: undefined }
+const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.1.0', claimedName: 'Notes', level: undefined, verified: false, reasons: [], newDomain: undefined, shownName: 'app.example' }
 
 interface FakeTab { readonly contents: WebContents, readonly reloads: string[], destroyed: boolean, readonly screens: ReturnType<typeof fakeScreens> }
 

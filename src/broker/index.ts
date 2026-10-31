@@ -14,7 +14,7 @@
 //
 // NO ELECTRON, NO IPC, NO MessagePortMain -- this file is constructible and
 // fully testable in a plain Node test with stub dependencies. The real IPC
-// wiring is ./transport/ipc.ts; if this file ever needs `electron`, it has
+// wiring is ./transport/ipc-subsystem.ts; if this file ever needs `electron`, it has
 // crossed into that layer's job.
 //
 // THE FIRST JOB: hold the grant ledger per origin and consult IT, never the
@@ -23,23 +23,26 @@
 // is the only layer with both the manifest and the grant ledger in hand.
 // See README.md's Design notes for this file's split history and the next seam.
 
-import { createForgetOrigin } from './forget-origin.js'
+import { createTeardown } from './assemble-teardown.js'
 import type { PersistedApp } from './grants/ledger-storage.js'
 import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
-import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { CodeGrantLedger } from './grants/code-grant-ledger.js'
+import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
 import { isolationKeyFromUrl } from './policy/origin.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
 import { createNetCapability } from './capabilities/net.js'
+import { createEgressCallers } from './capabilities/egress-callers.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createUseCapability } from './capabilities/use.js'
 import { createFsCapability } from './capabilities/fs.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
@@ -48,7 +51,6 @@ import type { PickedPath } from './grants/picked-path-ledger.js'
 import type {
   CapabilityKind,
   Grant,
-  GrantId,
   Manifest,
   Pattern
 } from '../contracts/index.js'
@@ -70,6 +72,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // The Settings Apps list's live-update source (grant-events.ts's own
   // header): every one of this file's four mutators below emits on it.
   const grantsChanged = createGrantsChangeEmitter()
+  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now })
+  forwardCodeGrantChanges(codeGrants, grantsChanged)
   // A restored app's pinned, hash-verified manifest (`hydrateFromPinnedManifest`),
   // standing in until `registerApp` supplies a fresh one. Not written into
   // `ledger`: `GrantLedger.registerApp` would raise the version floor and
@@ -102,7 +106,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  // The integrations the net path serves, over main's own answer to who holds a network grant (broker-options.ts).
+  const egress = createEgressCallers(handleTable, (principal) => deps.integrationEgress?.holds(principal) === true)
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, egress, socketAllowance: socketAllowanceSync })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -116,7 +122,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `id` above, over the SAME `handleTable`/`ledger`/`canonical` every other
   // capability shares, so a web.context grant's revocation reaches
   // `handleTable.revoke` the identical, already-wired way this file's own
-  // `grant`/`revoke`/`revokePersisted` below already cascade to every other
+  // `grant` below and ./assemble-teardown.ts's `revoke`/`revokePersisted` already cascade to every other
   // capability's live handles -- see ./capabilities/web.ts's own header.
   const web = createWebCapability({ deps, handleTable, ledger, canonical })
 
@@ -130,6 +136,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to
@@ -232,7 +239,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * already set, costs nothing and is what lets this method see the
    * `SupersededGrant`s a hydration pass replaced (A168) independent of
    * whether the floor write below throws. UNCONDITIONAL cascade, same
-   * ordering `revokePersisted`/`grant`/`revoke` below already use: a
+   * ordering ./assemble-teardown.ts's `revokePersisted`/`revoke` and `grant` below already use: a
    * version-floor write failure must never be the reason a
    * hydration-superseded grant's handles are left running.
    */
@@ -321,72 +328,6 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * -- same rethrow shape `registerApp`/`acknowledgeRollback` use, just
    * deferred past this method's own required side effects.
    */
-  /** Revokes by (origin, capability) so the settings list can revoke an app
-   * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
-   * whether anything was removed rather than resolving silently either way. */
-  async function revokePersisted (origin: string, capability: CapabilityKind): Promise<boolean> {
-    const key = canonical(origin)
-    // CAPTURED BEFORE THE DELETE, because after it `currentGrant` is undefined
-    // and the id needed to tear down this grant's handles is gone with it.
-    //
-    // WITHOUT THIS CASCADE THE REVOKE BUTTON LIES. Dropping the capability from
-    // the ledger only blocks FUTURE calls; a socket or listener the app already
-    // holds lives in `handleTable`, whose ongoing reads and writes are scoped to
-    // the HANDLE and never re-checked against the ledger. So a user could revoke
-    // network access, see the row disappear, and leave the page reading from its
-    // open socket indefinitely. `revoke` above has always done this; this method
-    // shipped without it and an adversarial review of the PR caught it.
-    const live = ledger.currentGrant(key, capability)
-    let persistError: unknown
-    let removed = false
-    try {
-      // Ledger first, synchronously, then the cascade -- the same ordering
-      // `revoke` documents: a grants()/connect() call racing the teardown must
-      // never observe a grant whose handles are already going away.
-      removed = ledger.revokePersisted(key, capability)
-    } catch (error) {
-      persistError = error
-    }
-    // UNCONDITIONAL, exactly as in `revoke`: a disk failure must never be the
-    // reason a revoked grant's handles are left running.
-    if (live !== undefined) await handleTable.revoke(key, live.id)
-    // web.embed's stored script string is not one of `handleTable`'s
-    // handles, so its own revoke above never reaches it -- without this it
-    // outlives the grant that justified storing it.
-    if (live !== undefined && capability === 'web.embed') embed.forgetScript(key)
-    // Before the throw below, same reasoning as the cascade above: a live
-    // Settings page reads `app.grants()`, which is the in-memory ledger, so
-    // it must hear about an in-memory change even when persisting it failed.
-    if (removed) grantsChanged.emit(key)
-    if (persistError !== undefined) {
-      throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
-    }
-    return removed
-  }
-
-  /**
-   * `revokePersisted`'s own picked-path counterpart -- see this method's
-   * doc on `Broker.revokeUserSelectedPath` for why it goes through
-   * `handleTable.revokeUserSelected` rather than `handleTable.revoke`: a
-   * pick holds no GrantId for the ordinary cascade to find.
-   *
-   * `pickedPaths.revoke` first, synchronously, then the handle-table
-   * cascade -- the same ordering `revokePersisted` documents: a
-   * `pickedPaths()`/`userSelected()` call racing the teardown must never
-   * observe a pick whose handle is already going away. UNCONDITIONAL,
-   * exactly as `revokePersisted`: there is no persistence failure mode to
-   * defer here -- `PickedPathLedger.revoke` never throws (its own doc: a
-   * lost write costs a stale settings row at worst, never a live handle
-   * staying open past a revoke the person just clicked).
-   */
-  async function revokeUserSelectedPath (origin: string, pickId: string): Promise<boolean> {
-    const key = canonical(origin)
-    const removed = pickedPaths.revoke(key, pickId)
-    await handleTable.revokeUserSelected(key, pickId)
-    if (removed) grantsChanged.emit(key)
-    return removed
-  }
-
   async function grant (origin: string, capability: CapabilityKind, patterns: readonly Pattern[]): Promise<Grant> {
     const key = canonical(origin)
     // Captured BEFORE the call below: GrantLedger.grant's own Map.set already
@@ -417,53 +358,14 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       await handleTable.replaceGrant(key, replaced.id, record.id, record.patterns, coversAll)
     }
     // Same "in-memory is what a live page reads" reasoning as
-    // revokePersisted above: emitted before the throw below, since the grant
+    // ./assemble-teardown.ts's `revokePersisted`: emitted before the throw below, since the grant
     // already took effect in `ledger` regardless of whether it persisted.
     grantsChanged.emit(key)
     if (persistError !== undefined) throw fail('internal', 'the grant could not be persisted', undefined, errnoOf(persistError))
     return record
   }
 
-  /**
-   * Same deferred-throw shape as `grant` above, for the same reason:
-   * `GrantLedger.revoke` (A23) can throw when persisting the removal fails,
-   * after applying it in memory, but `handleTable.revoke` below must still
-   * run regardless -- a disk failure must never be the reason a REVOKED
-   * grant's handles (an open socket, a listener) are left running. The
-   * ledger's own OrivonError is thrown only after that teardown completes.
-   */
-  async function revoke (origin: string, grantId: GrantId): Promise<void> {
-    const key = canonical(origin)
-    // CAPTURED BEFORE THE DELETE, same reason as `revokePersisted`'s own
-    // `live`: once `ledger.revoke` runs, nothing says which capability
-    // `grantId` named, and clearing an embed script below needs to know it
-    // WAS `web.embed`.
-    const embedGrant = ledger.currentGrant(key, 'web.embed')
-    let persistError: unknown
-    try {
-      // Ledger first, synchronously: a grants()/connect() call racing the
-      // cascade must never observe a grant whose handles are already mid-
-      // teardown. Mirrors HandleTable.revoke's own "tell the app before any
-      // teardown runs" ordering, one layer up.
-      ledger.revoke(key, grantId)
-    } catch (error) {
-      persistError = error
-    }
-    await handleTable.revoke(key, grantId)
-    // `revokePersisted`'s own comment above -- the script string is not a handle.
-    if (embedGrant?.id === grantId) embed.forgetScript(key)
-    grantsChanged.emit(key)
-    if (persistError !== undefined) throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
-  }
-
-  /** See `Broker.dropOrigin`'s own doc. Nothing here touches the ledger:
-   * unlike `revoke`, a session ending withdraws no grant, so what is
-   * persisted on disk is untouched -- only the in-memory handles go. */
-  async function dropOrigin (origin: string): Promise<void> {
-    await handleTable.dropOrigin(canonical(origin))
-  }
-
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps) },
     net,
@@ -472,6 +374,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     embed,
     secrets,
     trust,
+    use,
     fs,
     registerApp,
     forgetOrigin,
@@ -486,6 +389,10 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokePersisted,
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
-    dropOrigin
+    dropOrigin,
+    revokeIntegrations: egress.revoke,
+    endVisit,
+    forgetCodeGrants,
+    forgetAllSiteCodeGrants
   }
 }

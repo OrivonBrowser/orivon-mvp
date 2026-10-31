@@ -55,6 +55,15 @@ interfaces to *read and write* Web1 (`OrivonBook/Web3 Potential.md`).
 the WASI host inside Electron. WebAssembly support grows inside it; a switch to a WebAssembly
 runtime is a possible option, not a plan (`ADR-0002`).
 
+**Web3site**: any site Orivon opens, served online or kept offline; a sentence a person reads names it
+so ("This Web3site wants to:"). Buttons and short labels say *site*. The word *app* is kept for an
+operating-system program, the original desktop app, Orivon itself, an extension, and the
+developer-facing names (`orivon.app`, manifest fields).
+
+**Keep offline**: what Orivon does with a Web3site's checked files when the person allows
+anything: they stay on this computer, so the site opens without its host. It replaces *install*
+and *pinned copy* in what a person reads.
+
 **Web3 Accounts**: the no-setup identity system. Silent per-origin app keys, plus named
 identities (wallet accounts, the Nostr identity, `orivon.id`) that are cross-origin. They connect
 automatically only on a Web3 Score Level 4 site; elsewhere the person grants them with one click
@@ -110,7 +119,7 @@ standard site ("Web2"); Level 2 a site that meets DDOC, which the browser detect
 and above are judged, and only a Web3 Score provider gives them, or, in this build, a
 developer-only override previewing one (`src/main/dev/score-levels.ts`). The address bar's Web3
 Score shield leads with it, coloured red/orange/yellow/green, a mark at the pill's right end
-names it Web2 (Level 1), Web2.5 (Levels 2-3) or Web3 (Level 4), or a gray Web? when a Level 2 site has no judged score yet; the mark opens the Web3 Score card with that level marked, and the Web3 Score page the
+names it Web2 (Level 1), Web2.5 (Levels 2-3) or Web3 (Level 4), or a gray Web? when a Level 2 site has no judged score yet, and a Level 1 page loaded over plain HTTP wears a red Unprotected in place of Web2; the mark opens the Web3 Score card with that level marked, and the Web3 Score page the
 shield opens leads with it too (`ADR-0006`).
 
 **Web3 Score provider**: an entity issuing judged scores, published at an address the person
@@ -137,7 +146,30 @@ pinned, so later host compromise cannot silently swap code (`ADR-0006`).
 loopback, with no verification.
 
 **Contenthash**: the ENS record naming what a name's site is, ENSIP-7: an IPFS CID, an IPNS key,
-or a DNS name to follow through DNSLink.
+or a DNS name to follow through DNSLink. It is the name's Site Owner Default.
+
+**Record**: one pointer a name carries to where its site is, with a type (`contenthash`, `ipfs`, `bzz`,
+`arw`, `magnet`, `https`, `http`, `ddoc`, `link`), the key it was read from and a provenance. An ENS name
+carries its records beside its contenthash as text records under `content.ipfs`, `content.bzz`,
+`content.arw`, `content.magnet`, `content.https`, `content.http` and `content.ddoc`; the ENSIP-5 `url` record
+is a `link`, shown and never loaded. A `ddoc` record is a check on the files, not a source of them
+(`ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets`).
+
+**Site Owner Default**: the one record the owner set to say where the site is: an ENS name's contenthash,
+or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort order. Every other record
+is one the person has chosen to accept. Its row is the first in the recommended order of Load sites from.
+
+**Source row**: one line of the table under Loading in Integrations: the Site Owner Default,
+Orivon's IPFS node, Orivon's Swarm node, the public IPFS gateways, a site's server over HTTPS, a site's server
+over HTTP. A row has a mode, On, Ask or Off. A load tries the rows in the person's order and uses the first
+that serves a record of its type; Ask stops the load and offers the row for that one load. Surfaces name a row
+by the words the table gives it, never by its id.
+
+**Unprotected**: the mark of a page loaded over plain HTTP, from a name's `content.http` record: white on red
+in the address bar, on the Level 1 row of the Web3 Score card and in the site info, which also says the
+connection is not secure. It stands in place of Web2 because anyone on the network could have changed the page.
+A DDOC tree that checks the files lifts the page to Level 2, and the site info still says the connection is not
+secure.
 
 **CID**: an IPFS content identifier, the hash of a block and how to read it. A site's root CID
 commits to every file under it, so fetching by CID and hashing what arrives is the whole
@@ -149,6 +181,11 @@ hash against their CIDs. It is trusted for availability only.
 **DNSLink**: a DNS TXT record (`_dnslink.<domain>`) naming IPFS content. Followed, and shown as an
 unproven hop: ordinary DNS can be forged on the path.
 
+**DNSLink value**: one `dnslink=` value of that record: `/ipfs/`, `/ipns/`, `/arw/` or `/magnet/`, each a
+record of an `ipns://` DNS name. Orivon loads from the first, in DNSLink's sort order and then the person's, that
+serves it; the first `/ipfs/` or `/ipns/` value is the Site Owner Default. A `DDOC=<version>/<hash>` TXT record on
+the domain itself is read as its `ddoc` record.
+
 **Light client**: a client that verifies Ethereum state from block headers and proofs rather than
 trusting an RPC's answer. Here, Helios, started when a `.eth` address is first needed and stopped after ten idle minutes (`ADR-0031`).
 
@@ -158,6 +195,44 @@ Shipped with each release, replaced by the newest one verified here, refused pas
 **Verifier host**: the utility process that runs the light client, fetches and hashes IPFS blocks,
 and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
 
+**Standard code**: the name a site uses to ask the browser for one standard at one version, such as `BTC_0_1` or
+`ETH_NET_0_1_READONLY`. The site calls `orivon.use(code)` and the person's chosen integration answers; the site never
+names it. Grammar: `NAME_MAJOR_MINOR`, an optional `_PROFILE`, an optional `@definer` (`capability-api.md` section
+`orivon.use`).
+
+**Boundary module** (Standard boundary module): the small JSON document that says what one standard code means: its
+functions and their types, the groups a person grants together with a plain-words line and a risk, a decoder that
+explains a payload, and the test vectors a correct implementation passes. The core reads and enforces it; an
+integration implements it (`standard-boundary-module.md`).
+
+**Code profile**: a standard code with fewer functions, written as a last segment: `BTC_NET_0_1_READONLY` is
+`BTC_NET_0_1` without sending. A provider of the full code serves a site that asked for a profile.
+
+**Code kind**: the integration type that implements a code: crypto, network node, Web3 Score, name resolution, data
+gathering, or the core itself. Each code has exactly one.
+
+**Browser-only code**: a code only internal parts of the browser (the wallet, the passwords store, payments) use. A site
+that asks for it gets the answer it would get for a code that does not exist.
+
+**Core-answered code**: a code, or a group of one, the core itself answers. No integration may provide it, and its
+decoder is never third-party.
+
+**Account**: the integration type that holds keys and signs. Several can be on at once, and each lists what its keys can
+do in a descriptor. It signs a payload it hashes itself and, when its descriptor lists `nip44-v2`, encrypts and decrypts
+with a conversation key it computes inside itself; it gives out a public key and never a private one. Not the
+*Web3 Accounts* identity system above (`src/wallet/README.md`).
+
+**Crypto**: the integration type that implements one crypto code (`ETH_0_1`) and holds no key. Exactly one is active per
+code. It says which keys it needs, turns a public key into an address, and turns a site's call into a request for an
+Account.
+
+**Address list**: the integration type that turns an Account and a Crypto into addresses by index, and holds no key. A
+derivation list is a path template with one `{i}`; a fixed list names addresses and is for viewing only. A code keeps one
+default list, and a person can pick another for a site.
+
+**Address group**: a set of addresses a site or a persona is given, one index for each code it has been asked for. The
+main group is what a site gets unless the person asks for a separate address. An index belongs to one group only.
+
 ## Compatibility tiers
 **Tier 1** already a web app · **Tier 2** Electron/Node · **Tier 3** native/JVM/Qt ·
 **Tier 4** does not exist yet. See `architecture/app-compatibility.md`.
@@ -165,7 +240,11 @@ and serves `.eth` names on loopback (`src/protocols/verifier-host/`).
 ---
 
 ## Deprecated usages
-- **"Special extensions"** (`orivon.mdx`) → say **apps**.
+- **"Special extensions"** (`orivon.mdx`) → say **Web3sites**.
+- **"App"** for a site, in a sentence a person reads → **Web3site**; in a button or short label →
+  **site**.
+- **"Install"** for keeping a site → **keep offline**.
+- **"Pinned copy"** → **kept offline**.
 - **"Wallet"** for the no-setup identity → say **Web3 Account**; reserve *wallet* for
   funds-bearing, setup-requiring accounts.
 - **"Advanced WASM"** → say **execution layer**; today it is the broker, not a WASM runtime.

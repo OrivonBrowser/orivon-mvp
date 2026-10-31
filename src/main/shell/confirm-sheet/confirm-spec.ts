@@ -1,0 +1,247 @@
+// What a confirmation is, as data: the spec the wallet hands to `askConfirmation`, the view the sheet is drawn from,
+// and the cleaning every string passes through on the way. No `electron` import, so it is unit tested without a window.
+//
+// Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
+// the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
+// here is read from what main holds, never from the page that asked or the integration that will sign.
+import type { ScoreLevel } from '../../../trust/website-level.js'
+import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
+import { DOUBLE_PRESS_MS, GUARD_MS } from '../question/question-spec.js'
+import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
+import type { PanelBands } from './panel-layout.js'
+
+/** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
+export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
+
+/** Who asks: a site, by the origin main read from the tab, or the browser's own work that has no site (a payment leg, a refund). */
+export type ConfirmAsker =
+  | { readonly kind: 'site', readonly origin: string, readonly scoreLevel: ScoreLevel | null, readonly provider?: string }
+  | { readonly kind: 'internal', readonly label: string }
+
+/** The score of the operation itself (the contract being called), or that none could be had in time. */
+export type OperationScore = 'not rated' | { readonly level: ScoreLevel, readonly provider?: string }
+
+/** One line of the facts strip. `payload` marks a value that came out of the signed bytes (a message, a field name, a Nostr preview). */
+export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean }
+
+/** A flag on the operation: `danger` is black on red with a stop icon, `caution` is amber. */
+export interface ConfirmChip { readonly kind: 'danger' | 'caution', readonly text: string }
+
+/** What the code's decoder read from the payload itself, as plain data. */
+export interface ConfirmFacts {
+  readonly headline: string
+  readonly rows: readonly ConfirmRow[]
+  readonly chips: readonly ConfirmChip[]
+}
+
+/** The shell's own 'Details', or the panel of the Account that will sign (drawn by the wallet's panel placement, never from a field a request filled). */
+export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string }
+
+export interface ConfirmSpec {
+  readonly asker: ConfirmAsker
+  /** The site a nested call is for, when `asker` is an integration working for it. */
+  readonly onBehalfOf?: string
+  /** What the person is asked to do, finishing 'asks you to': 'sign a message', 'send 0.50 ETH'. */
+  readonly verb: string
+  /** The standard code the call is made through. */
+  readonly code: string
+  readonly facts: ConfirmFacts
+  readonly operationScore: OperationScore
+  readonly risk: RiskLevel
+  readonly body: ConfirmBody
+  /** The accepting button's word; 'Sign' when left out. */
+  readonly confirmLabel?: string
+  /** The id the Account knows this operation by, which an Account's panel is told; the sheet's own id when left out. */
+  readonly operationId?: string
+}
+
+/** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
+export type ConfirmPhase = 'ask' | 'waiting' | 'failed'
+
+/** What the page draws when an Account's panel goes in the body: the words over it, and the fixed rows main computed (see panel-layout.ts). */
+export interface PanelFrame extends PanelBands {
+  readonly name: string
+}
+
+/** What the page of the sheet is told on each show. */
+export interface ConfirmView {
+  readonly id: string
+  readonly asker: ConfirmAsker
+  readonly onBehalfOf: string | undefined
+  readonly verb: string
+  readonly code: string
+  readonly facts: ConfirmFacts
+  readonly operationScore: OperationScore
+  readonly risk: RiskLevel
+  readonly riskWord: string
+  readonly body: ConfirmBody
+  readonly confirmLabel: string
+  /** Confirm is a pair of presses. */
+  readonly doublePress: boolean
+  readonly guardMs: number
+  readonly doublePressMs: number
+  readonly minSecondPressMs: number
+  readonly phase: ConfirmPhase
+  readonly failure: string | undefined
+  /** Set only when `body` is an integration's and its panel will be placed over the body. */
+  readonly panel?: PanelFrame
+}
+
+export const MAX_ROWS = 12
+export const MAX_CHIPS = 4
+const MAX_HEADLINE = 160
+const MAX_LABEL = 40
+const MAX_VALUE = 200
+const MAX_CHIP = 60
+const MAX_VERB = 80
+const MAX_ORIGIN = 300
+const MAX_CODE = 64
+const MAX_PROVIDER = 60
+const MAX_BUTTON = 20
+const MAX_PATH = 300
+const MAX_FAILURE = 200
+const MAX_OPERATION_ID = 64
+const MAX_PANEL_NAME = 60
+
+/** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
+export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To', 'Amount', 'Fee', 'Spender', 'Contract'])
+
+const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
+const LEVELS: readonly unknown[] = [1, 2, 3, 4]
+
+const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
+/** Control, format (bidirectional marks, zero-width characters) and separator characters: nothing the person reads, everything that reorders or hides what they do. */
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+const MARK_RUN = /(\p{M}{3})\p{M}+/gu
+
+/**
+ * One line of text a payload or a decoder wrote: line breaks become a space, control, format and bidirectional
+ * characters go, runs of white space and of combining marks shrink, and the length is capped. A value that holds a
+ * line reading 'Low risk' stays one line inside the payload style.
+ */
+export function cleanLine (text: unknown, max: number): string {
+  if (typeof text !== 'string') return ''
+  const flat = text.replace(LINE_BREAKS, ' ').replace(UNSAFE, '').replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
+  const chars = [...flat]
+  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('')}...`
+}
+
+const cleanRisk = (risk: unknown): RiskLevel => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : 'severe'
+
+function cleanLevel (level: unknown): ScoreLevel | null {
+  return LEVELS.includes(level) ? level as ScoreLevel : null
+}
+
+function cleanAsker (asker: ConfirmAsker): ConfirmAsker {
+  if (asker.kind === 'internal') return { kind: 'internal', label: cleanLine(asker.label, MAX_ORIGIN) }
+  const provider = cleanLine(asker.provider, MAX_PROVIDER)
+  const scoreLevel = cleanLevel(asker.scoreLevel)
+  return { kind: 'site', origin: cleanLine(asker.origin, MAX_ORIGIN), scoreLevel, ...(provider === '' || scoreLevel === null ? {} : { provider }) }
+}
+
+function cleanOperationScore (score: OperationScore): OperationScore {
+  if (score === 'not rated') return score
+  const level = cleanLevel(score.level)
+  if (level === null) return 'not rated'
+  const provider = cleanLine(score.provider, MAX_PROVIDER)
+  return { level, ...(provider === '' ? {} : { provider }) }
+}
+
+/**
+ * The rows, cleaned. A row is drawn in the shell's style only when its label is one of `SHELL_LABELS`, it is the first
+ * row with that label and the decoder did not flag it as the payload's; everything else is drawn in the style a
+ * shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
+ */
+function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
+  const taken = new Set<string>()
+  const kept: ConfirmRow[] = []
+  for (const row of rows) {
+    if (kept.length >= MAX_ROWS) break
+    const label = cleanLine(row.label, MAX_LABEL)
+    const value = cleanLine(row.value, MAX_VALUE)
+    if (label === '' && value === '') continue
+    const shell = SHELL_LABELS.has(label) && !taken.has(label) && row.payload !== true
+    if (SHELL_LABELS.has(label)) taken.add(label)
+    kept.push({ label, value, ...(shell ? {} : { payload: true }) })
+  }
+  return kept
+}
+
+function cleanChips (chips: readonly ConfirmChip[]): readonly ConfirmChip[] {
+  const kept: ConfirmChip[] = []
+  for (const chip of chips) {
+    const text = cleanLine(chip.text, MAX_CHIP)
+    if (text === '' || kept.length >= MAX_CHIPS) continue
+    kept.push({ kind: chip.kind === 'danger' ? 'danger' : 'caution', text })
+  }
+  return kept
+}
+
+function cleanBody (body: ConfirmBody): ConfirmBody {
+  if (body.kind !== 'integration') return { kind: 'shell' }
+  return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
+}
+
+/** The spec with every string cleaned and every enumeration kept inside its values (a risk that is not one of the four reads Severe). Throws when the asker, verb, code or headline is empty once cleaned. */
+export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
+  const cleaned = cleanFields(spec)
+  const who = cleaned.asker.kind === 'site' ? cleaned.asker.origin : cleaned.asker.label
+  if (who === '') throw new Error('a confirmation needs an asker')
+  if (cleaned.verb === '') throw new Error('a confirmation needs a verb')
+  if (cleaned.code === '') throw new Error('a confirmation needs a code')
+  if (cleaned.facts.headline === '') throw new Error('a confirmation needs a headline')
+  return cleaned
+}
+
+function cleanFields (spec: ConfirmSpec): ConfirmSpec {
+  const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
+  const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
+  const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
+  return {
+    asker: cleanAsker(spec.asker),
+    ...(onBehalfOf === '' ? {} : { onBehalfOf }),
+    verb: cleanLine(spec.verb, MAX_VERB),
+    code: cleanLine(spec.code, MAX_CODE),
+    facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips) },
+    operationScore: cleanOperationScore(spec.operationScore),
+    risk: cleanRisk(spec.risk),
+    body: cleanBody(spec.body),
+    ...(confirmLabel === '' ? {} : { confirmLabel }),
+    ...(operationId === '' ? {} : { operationId })
+  }
+}
+
+/** Confirm is two presses at the high and severe levels, the one rule the whole consent surface shares. */
+export const needsTwoPresses = (spec: Pick<ConfirmSpec, 'risk'>): boolean => needsDoublePress([spec.risk])
+
+const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk', severe: 'Severe' }
+
+/** A failure reason as the sheet says it: one clean line. */
+export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_FAILURE)
+
+/** A panel's name as the sheet says it, cleaned like any text a site chose. */
+export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
+
+/** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame): ConfirmView {
+  return {
+    id,
+    asker: spec.asker,
+    onBehalfOf: spec.onBehalfOf,
+    verb: spec.verb,
+    code: spec.code,
+    facts: spec.facts,
+    operationScore: spec.operationScore,
+    risk: spec.risk,
+    riskWord: RISK_WORD[spec.risk],
+    body: spec.body,
+    confirmLabel: spec.confirmLabel ?? 'Sign',
+    doublePress: needsTwoPresses(spec),
+    guardMs: GUARD_MS,
+    doublePressMs: DOUBLE_PRESS_MS,
+    minSecondPressMs: MIN_SECOND_PRESS_MS,
+    phase,
+    failure,
+    ...(panel === undefined ? {} : { panel })
+  }
+}

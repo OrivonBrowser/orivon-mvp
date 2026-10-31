@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../main/channels.js'
-import type { ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult } from '../main/ipc/site-info-ipc.js'
+import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult } from '../main/ipc/site-info-ipc.js'
 import type { SiteInfo } from '../main/permissions/site-info.js'
 import type { SitePermissionsView } from '../main/site-settings/site-permissions-view.js'
 import type { SiteTrust } from '../main/browsing/site-trust.js'
@@ -51,13 +51,23 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'revokePickedPath', pickId } satisfies SiteInfoCommand)
       return (result ?? null) as SiteInfo | null
     },
+    /** Switches one group of a standard code this site holds off, or back on after it was switched off here. Main decides whether it is allowed and answers the info after. */
+    useSwitch: async (code: string, group: string, on: boolean): Promise<UseSwitchResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
+      return (result ?? null) as UseSwitchResult | null
+    },
+    /** Adds an integration this site brings. Main asks the person in the tab, refuses an id the popup did not list, and answers how it ended with the info after. */
+    addIntegration: async (id: string): Promise<AddIntegrationResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'addIntegration', id } satisfies SiteInfoCommand)
+      return (result ?? null) as AddIntegrationResult | null
+    },
     /** Takes the update offered to this origin; main refuses any `cid` but the pending offer's. */
     applyUpdate: async (cid: string): Promise<ApplyOutcome> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'applyUpdate', cid } satisfies SiteInfoCommand)
       return (result ?? { ok: false, reason: 'no answer' }) as ApplyOutcome
     },
-    /** The tunnel of the website or app: Nym, the person's proxy, or none. Main decides what it can do and answers the info after. On a tab's popup `shownOrigin` is the website the rows were drawn for, which main compares with the one the tab shows before it changes that website's entry. */
-    setTunnel: async (kind: 'nym' | 'socks5' | null, shownOrigin?: string): Promise<TunnelResult | null> => {
+    /** The tunnel of the website or app: Nym, the person's proxy, the tunnel integration the person made active, or none. Main decides what it can do and answers the info after. On a tab's popup `shownOrigin` is the website the rows were drawn for, which main compares with the one the tab shows before it changes that website's entry. */
+    setTunnel: async (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setTunnel', kind, ...(shownOrigin === undefined ? {} : { shownOrigin }) } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
@@ -66,8 +76,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setSiteAlways', on, shownOrigin } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
-    /** The tunnel of the whole browser: Nym, the person's proxy, or none. Main decides what it can do and answers the info after. */
-    setBrowserTunnel: async (kind: 'nym' | 'socks5' | null): Promise<TunnelResult | null> => {
+    /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none. Main decides what it can do and answers the info after. */
+    setBrowserTunnel: async (kind: 'nym' | 'socks5' | 'integration' | null): Promise<TunnelResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setBrowserTunnel', kind } satisfies SiteInfoCommand)
       return (result ?? null) as TunnelResult | null
     },
@@ -108,6 +118,18 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     reviewPermissions: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'reviewPermissions' } satisfies SiteInfoCommand)
     },
+    /** Loads this site from a row of the load order, or by the person's order again (null). Main stores it and reloads the tab. */
+    setLoadFrom: async (row: string | null): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setLoadFrom', row } satisfies SiteInfoCommand)) === true
+    },
+    /** Compares two sources for this site, or stops. Main stores it and reloads the tab. */
+    setCrossCheck: async (on: boolean): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'setCrossCheck', on } satisfies SiteInfoCommand)) === true
+    },
+    /** Opens Settings at the load order; main knows where it is. */
+    openLoadOrder: async (): Promise<void> => {
+      await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openLoadOrder' } satisfies SiteInfoCommand)
+    },
     openSiteSettings: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openSiteSettings' } satisfies SiteInfoCommand)
     },
@@ -136,7 +158,7 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
      * before the first `get()` round trip resolves. Both come from the
      * SAME argv main already fixed the popup's origin from; nothing here
      * is a claim the page itself gets to make. */
-    initialPage: page === 'web3' || page === 'tunnels' ? page : 'main',
+    initialPage: page === 'web3' || page === 'tunnels' || page === 'uses' ? page : 'main',
     origin: origin ?? null
   })
 }

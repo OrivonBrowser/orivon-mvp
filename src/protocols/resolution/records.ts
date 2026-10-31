@@ -13,42 +13,167 @@ export type ContentPointer =
   | { readonly kind: 'swarm', readonly cid: string }
   /** An IPNS name that is a public key, as a libp2p-key CID string. Its record is signed. */
   | { readonly kind: 'ipns-key', readonly key: string }
-  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. */
-  | { readonly kind: 'dnslink', readonly domain: string }
-  /** Arweave, an unknown codec: shown as unsupported, never guessed at. */
+  /** An IPNS name that is a DNS name: its last hop is a DNSLink TXT record, which DNS can forge. `target` is the one DNSLink value this record stands for, when the name's values were read already. */
+  | { readonly kind: 'dnslink', readonly domain: string, readonly target?: string }
+  /** A web server named by a record: `https` is checked against the site's own certificate and nothing else, `http` is not checked at all. */
+  | { readonly kind: 'url', readonly scheme: 'https' | 'http', readonly url: string }
+  /** An Arweave transaction id, in base64url. */
+  | { readonly kind: 'arweave', readonly id: string }
+  /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
+  | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
+  /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
+  | { readonly kind: 'ddoc-root', readonly bundleHash: string }
+  /** A link a name offers a person to follow. It never loads. */
+  | { readonly kind: 'link', readonly url: string }
+  /** A codec this build does not know: shown as unsupported, never guessed at. */
   | { readonly kind: 'unsupported', readonly protocol: string }
+
+/**
+ * The Ethereum node that answered a read, and whether it proves its answers. `provider` is the name the person sees ("Helios", "dRPC"),
+ * which the page that shows a name's evidence says in words.
+ */
+export interface AnsweredBy {
+  /** The node's identity, which a pin keeps: display names are not unique, ids are. */
+  readonly id: string
+  readonly provider: string
+  /** Whether the node checked its answer against the consensus it follows: only then does a record count as proven. */
+  readonly proven: boolean
+}
+
+/** The light client Orivon runs, which proves every answer: what a record or a pin with no `answeredBy` was read from. */
+export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: true }
+
+/** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
+export const MAX_NODE_NAME = 64
+
+/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
+const BUILTIN_SOURCE_NAMES: ReadonlySet<string> = new Set(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+
+/** A name as it is compared with `BUILTIN_SOURCE_NAMES`: letters and digits only, in lower case, so spacing and punctuation make no second name. */
+const comparable = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
+export function isBuiltinSourceName (name: string): boolean {
+  return BUILTIN_SOURCE_NAMES.has(comparable(name))
+}
+
+/** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
+const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
+
+/** Printable text without control or format characters (bidi overrides, zero-width joiners). */
+const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
+
+/**
+ * The name an installed resolver's answers are said to come from: its row's name, cleaned and cut to a length the verifier host
+ * may carry, and qualified when it would read as one of Orivon's own sources, so a resolver called "Helios" is never shown as
+ * the light client.
+ */
+export function integrationSourceName (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
+  const base = shown === '' ? 'Name resolver' : shown
+  return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+}
 
 /** How a record reached this machine. */
 export type Provenance =
-  /** Proven by the light client at `block`. `offchain`: a CCIP-Read answer took part, checked inside the proven call. */
-  | { readonly via: 'chain', readonly block: number, readonly offchain: boolean }
+  /** Read from Ethereum at `block` by `answeredBy`: proven only when that node proves. `offchain`: a CCIP-Read answer took part, checked inside the call. */
+  | { readonly via: 'chain', readonly block: number, readonly offchain: boolean, readonly answeredBy: AnsweredBy }
   /** Read from DNS, unauthenticated. */
   | { readonly via: 'dns', readonly domain: string }
   /** The address itself names the content, as `ipfs://<cid>` does: nothing was looked up to reach it. */
   | { readonly via: 'address' }
   /** A test build's fixed name, never compiled into an ordinary build. */
   | { readonly via: 'fixture' }
+  /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
+  | { readonly via: 'integration', readonly provider: string, readonly proven: false }
+
+/** The name of the Ethereum node that said where a record points without proving it, when it came from one. A record read from DNS, taken from the address, or read by the light client has none. */
+export const unprovenNodeOf = (provenance: Provenance): string | undefined => provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : undefined
+
+/**
+ * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
+ * set to say where the site is.
+ */
+export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
+
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+
+/** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
+export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]
+
+/** The longest `NameRecord.key` a message from the verifier host may carry. */
+export const MAX_RECORD_KEY = 64
+
+/** The longest DNSLink value, and `DDOC=` record, read: a longer one is no record, whatever it holds. */
+export const MAX_DNSLINK_VALUE = 2048
+
+/** The form of a DNSLink value (`ContentPointer.target`): visible ASCII beginning with the slash of its namespace, at most `MAX_DNSLINK_VALUE` characters. */
+export const DNSLINK_VALUE_TEXT = /^\/[\x21-\x7e]{0,2047}$/
 
 export interface NameRecord {
-  readonly type: 'contenthash'
+  readonly type: RecordType
+  /** The text key the record was read from: `content.ipfs` for an ENS text record, `dnslink` for a DNSLink value, `ddoc-txt` for a `DDOC=` TXT record. At most `MAX_RECORD_KEY` characters. */
+  readonly key?: string
   readonly pointer: ContentPointer
   readonly provenance: Provenance
 }
 
 /** One hop from a name to the content's root, as evidence. */
 export type PointerStep =
-  | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance }
-  /** A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. */
-  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string }
-  | { readonly step: 'dnslink', readonly domain: string, readonly target: string }
+  /** `record`: the type of the record the pointer came from; absent means the contenthash. */
+  | { readonly step: 'contenthash', readonly name: string, readonly pointer: ContentPointer, readonly provenance: Provenance, readonly record?: RecordType }
+  /**
+   * A signed IPNS record, its signature and validity checked, and never older than the highest sequence seen for its key. `viaSource`: an installed source
+   * that runs as a page said it followed this hop, and nothing was checked; the name is the source's.
+   */
+  | { readonly step: 'ipns-record', readonly key: string, readonly sequence: bigint, readonly target: string, readonly viaSource?: string }
+  | { readonly step: 'dnslink', readonly domain: string, readonly target: string, readonly viaSource?: string }
   /** A signed feed update, its signature checked, and never older than the highest index seen for its feed. `target` is the content's CID. */
   | { readonly step: 'swarm-feed', readonly owner: string, readonly topic: string, readonly index: bigint, readonly target: string }
 
 /** The identifier a Web3 Score provider would assess for this content. */
-export interface ContentRoot {
-  readonly kind: 'ipfs' | 'swarm'
-  /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
-  readonly cid: string
+export type ContentRoot =
+  | {
+    readonly kind: 'ipfs' | 'swarm'
+    /** A CIDv1 in base32 whichever the network: for Swarm, the root chunk's address in the CID form of its reference. */
+    readonly cid: string
+  }
+  /** A DDOC bundle's hash (ADR-0029). */
+  | { readonly kind: 'ddoc', readonly bundleHash: string }
+
+/**
+ * What a source that is neither IPFS, Swarm nor DDOC says its bytes are: a score identifier, `<type>:<value>`
+ * (`arw:<transaction id>`, `btmh:<multihash>`, `btih:<info-hash>`). Unchecked text here, like a CID: a
+ * later check parses it and refuses what does not fit its type.
+ */
+export interface ContentIdentity {
+  readonly identity: string
+}
+
+/** The form of `ContentIdentity.identity` a message from the verifier host may carry: printable ASCII with no whitespace, at most 128 characters (the longest form is 73). */
+export const IDENTITY_TEXT = /^[\x21-\x7e]{1,128}$/
+
+/** The one string that stands for a root: its CID, its bundle hash, or the identity a source reported. */
+export function rootId (root: ContentRoot | ContentIdentity): string {
+  if ('identity' in root) return root.identity
+  return root.kind === 'ddoc' ? root.bundleHash : root.cid
+}
+
+/**
+ * What stands behind the bytes a source served: `verified`, every byte checked against hashes the name's proven records gave;
+ * `ddoc`, checked against a DDOC bundle the name anchors; `unchecked`, nothing vouches for them (a web server's answer);
+ * `unprotected`, sent over a channel anyone on the path can alter.
+ */
+export type SourceChecks = 'verified' | 'ddoc' | 'unchecked' | 'unprotected'
+
+/** One source's failure to serve one record, for the surfaces that tell the person which row failed and why. */
+export interface SourceFailure {
+  readonly source: string
+  readonly record: RecordType
+  readonly failure: ResolutionFailure
+  /** The source sent what failed its check, as `ResolutionError.sourceFault` says. */
+  readonly sourceFault: boolean
+  readonly message: string
 }
 
 /**
@@ -72,13 +197,48 @@ export class ResolutionError extends Error {
 }
 
 /**
- * A source the person chose (their own node) could not serve, and public gateways could: the error page offers to load the site through
- * them once, and nothing is sent to a gateway until the person says so. Always an `unavailable` failure.
+ * Sources the person chose could not serve, and the source of the row `row` could: the error page offers to load the site through it
+ * once, and nothing is sent to it until the person says so. Always an `unavailable` failure. `server` is the host of the web server
+ * the row would load from, for a row that loads from one.
  */
-export class GatewaysOffered extends ResolutionError {
+export class SourceOffered extends ResolutionError {
+  constructor (readonly row: string, message: string, readonly server?: string) {
+    super('unavailable', message)
+  }
+}
+
+/**
+ * The walk reached a source nothing can check (the row `row`, the web server `server`) for a site the shell holds back from one while it
+ * holds permissions the person has not confirmed for it: nothing was fetched, and the page says the person is being asked. Never a
+ * `SourceOffered`, whose link would put an offer of that very source on the page. `node`: the source is held because the Ethereum node
+ * of that name said where the name points without proving it, whatever the row and whatever its files can be checked against.
+ */
+export class SourceHeld extends ResolutionError {
+  constructor (readonly row: string, message: string, readonly server?: string, readonly node?: string) {
+    super('unavailable', message)
+  }
+}
+
+/** `SourceOffered` for the public IPFS gateways, the row `ipfs-gateways`. */
+export class GatewaysOffered extends SourceOffered {
   readonly offersGateways = true
   constructor (message: string) {
-    super('unavailable', message)
+    super('ipfs-gateways', message)
+  }
+}
+
+/** The offer for `row`: a `GatewaysOffered` for the gateways row, so a consumer that tests for that class sees it. */
+export function sourceOffered (row: string, message: string, server?: string): SourceOffered {
+  return row === 'ipfs-gateways' ? new GatewaysOffered(message) : new SourceOffered(row, message, server)
+}
+
+/**
+ * A `not-found` or `unsupported` failure that carries the records the name has, so the page that explains it can say what the name does
+ * offer: the website its owner lists, or the kind of content this build cannot load.
+ */
+export class RecordsNotLoaded extends ResolutionError {
+  constructor (failure: 'not-found' | 'unsupported', message: string, readonly records: readonly NameRecord[]) {
+    super(failure, message)
   }
 }
 

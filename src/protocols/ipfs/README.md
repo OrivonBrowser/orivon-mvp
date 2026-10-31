@@ -51,16 +51,42 @@ code points. The page carries no script and no external resource, and the verifi
 and without ranges, since two reads of a listing need not agree. A file in a folder downloads under the last segment of its
 link, which is how the browser names it: the verifier sends no `Content-Disposition`.
 
-**The node is one endpoint, read as a gateway is.** [`node-first.ts`](node-first.ts) mounts from the node when
-the host says it is ready. When the node cannot serve (not ready, or ready but unable to find the content: an `unavailable` failure only) it mounts from
-the gateways only if the person said yes for this load (`takeConsent`, which uses the yes up), labelling the mounted site (`servedFrom`) so the
-person can be told, and otherwise throws `GatewaysOffered` (`../resolution/records.ts`), which the registry keeps through its aggregate
-failure and the host's error page turns into the offer. The node's gatherer is the same one, built with `localNode`, with limits from what the real
+**The node is one endpoint, read as a gateway is, and it is a row of its own.** `ipfsProtocolOf` offers two rows of the person's load order,
+`ipfs-node` and `ipfs-gateways`, each a gatherer over the same code; a host with no node has the gateways row alone. The node's row is
+[`../verifier-host/ipfs-sources.ts`](../verifier-host/ipfs-sources.ts)'s `nodeSource`: it mounts from the node when the host says it is
+ready, and says `unavailable` in words that name the node when it is not ready or ready but unable to find the content. Only that failure
+is cured by another source, so the walk (`../registry.ts`) moves on, and with the gateways row at Ask it stops there with
+`GatewaysOffered` (`../resolution/records.ts`), which the host's error page turns into the offer. Nothing is sent to a gateway before
+the person says yes. The walk, not a gatherer, says which row served (`servedFrom`). The node's gatherer is the same one, built with `localNode`, with limits from what the real
 node measured (`gatherer.ts` has the figures: blocks with a provider in 0.3 to 2.3 s, a lookup that finds
-nothing in 25 to 93 s): 12 concurrent block reads, a 45 s block timeout, a 15 s IPNS record timeout so a name
+nothing in 25 to 93 s): 12 concurrent block reads, of which one partition (a site's reads, a website, and together the requests that carry none) holds at most a third (`LOCAL_NODE_PARTITION_CONCURRENCY`; the pool queues the rest of its fetches in a line of its own, [`../gateways/partition-slots.ts`](../gateways/partition-slots.ts), so lookups that hang in one partition leave the other slots to the rest), a 45 s block timeout, a 15 s IPNS record timeout so a name
 service is asked inside a mount, a 5xx taken as the node's answer that it found nothing (so no retry passes and no
 cooldown), and a block that fails its hash sits the node out for 30 seconds instead of dropping it for the
 session. The hedge delay (2 s) is unchanged: a hedge has no second endpoint to ask here.
+
+**A DNS name's DNSLink values are its records.** [`address-resolver.ts`](address-resolver.ts) answers `ipns://<dns name>` with one record per
+usable value of `_dnslink.<name>` ([`dnslink.ts`](dnslink.ts)'s `dnslinkValues`: trimmed, deduplicated and sorted, at most 8, each
+visible ASCII of at most 2048 characters), so the walk (`../resolution/walk.ts`) tries them in the person's order instead of the
+gatherer taking one. DNSLink gives a sort and no priority, so the first `/ipfs/` or `/ipns/` value is the Site Owner Default
+(`contenthash`), every other one an `ipfs` record, and a `/arw/` or `/magnet/` value an `arw` or `magnet` record that no row loads
+yet; any other namespace is ignored. Each record's pointer carries its value (`target`), and [`pointers.ts`](pointers.ts) follows
+it without a second TXT lookup, so the evidence chain, the pin and the update check are those of a name with one value. A pointer
+hop (an ENS contenthash naming `ipns://<dns name>`, or `/ipns/<dns name>` inside a DNSLink) still takes the first IPFS value and
+reads nothing else. A name loads from the first value that serves it. When a different value follows in the walk, the gatherer reads this value's root
+block before taking it ([`root-probe.ts`](root-probe.ts)), so a value whose IPNS record nobody serves, whose CID this build cannot load,
+or whose root no source serves in the walk's share of the time is passed over for the next one, and recorded as a failed step whose words
+name the value. The probe has no timer of its own (the walk's sub-deadline is the only one), and the root it read is the root the first
+open uses, so it is not fetched twice. The last value, and a name with a single value, is taken without the check: its missing blocks end
+in the page that names them. Only a DNS name's DNSLink values are checked this way. The name is resolved before any row starts, so a DNS failure fails the load before a row is tried, inside the
+mount deadline.
+
+**A `DDOC=<version>/<hash>` record on the domain itself is read into a `ddoc` record, and anchors nothing under `ipns://` in this build.**
+Native DDOC publishes it at the domain, not at `_dnslink.<name>`, so `ddocTxtOf` asks for `<name>` in parallel with the DNSLink
+values, through the same resolver and route. The highest version wins. The lookup never fails or holds a name: an error, an error
+status or no valid value gives no record, and the name goes on without it once `DDOC_TXT_GRACE_MS` has passed after the DNSLink
+answer. A DNSLink names no server, so in this build nothing under `ipns://` is checked against the record. It is the same anchor
+`content.ddoc` gives an ENS name, read whenever a name also has a server record, so a name that gains one is checked against it
+by the check that already exists.
 
 **A block the node could not give is asked for again, patiently.** The node remembers an empty lookup for
 about 30 s, and a handshake a peer cut makes it answer a misleading instant 404 for as long. A page's files hit

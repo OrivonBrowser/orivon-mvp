@@ -5,11 +5,10 @@
 // (overridable, matching src/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
 import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
-  CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
-  MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
+  CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
 } from './main-world-bridges.js'
 
 export function installOrivon (
@@ -53,207 +52,15 @@ export function installOrivon (
     revived.catch(() => {})
     return revived
   }
-  /** A secure socket's handshake facts as plain page properties. The certificate is frozen but its `raw`/`pubkey` bytes cannot be: a non-empty typed array refuses `Object.freeze`. */
-  function handshakeFields (tls: NonNullable<MainWorldSocketBridge['tls']>): Record<string, unknown> {
-    const cert = tls.peerCertificate
-    return {
-      authorized: tls.authorized,
-      ...(tls.authorizationError === undefined ? {} : { authorizationError: tls.authorizationError }),
-      alpnProtocol: tls.alpnProtocol,
-      peerCertificate: cert === null ? null : Object.freeze({ ...cert, subject: Object.freeze({ ...cert.subject }), issuer: Object.freeze({ ...cert.issuer }) })
-    }
-  }
-
-  function buildSocket (s: Awaited<ReturnType<typeof bridge.netConnect>>): unknown {
-    let totalEnqueued = 0
-    let consumedTotal = 0
-    let readCancelled = false
-    let readController: ReadableStreamDefaultController<Uint8Array>
-    let writeController: WritableStreamDefaultController
-
-    const readable = new ReadableStream<Uint8Array>({
-      start (controller) {
-        readController = controller
-        s.onData((chunk) => {
-          // A cancelled readable has no queue left -- credit dropped bytes at once so the peer is not stalled.
-          if (readCancelled) { s.reportConsumed(chunk.byteLength); return }
-          totalEnqueued += chunk.byteLength
-          controller.enqueue(chunk)
-        })
-        s.onReadEnd((code, platformCode?: string) => {
-          if (readCancelled) return
-          if (code === undefined) {
-            controller.close()
-          } else {
-            // An abrupt read-end errors BOTH sides, not just this callback's own.
-            const error = toOrivonError(code, platformCode === undefined ? {} : { platformCode })
-            controller.error(error)
-            try { writeController.error(error) } catch { /* already settled */ }
-          }
-        })
-      },
-      cancel () { readCancelled = true },
-      pull (controller) {
-        // Bytes consumed since the last pull(), derived from desiredSize, never tracked separately -- README.md's Design notes.
-        const desiredSize = controller.desiredSize ?? 0
-        const queueSize = limits.readWindowBytes - desiredSize
-        const consumedNow = totalEnqueued - queueSize
-        const delta = consumedNow - consumedTotal
-        if (delta > 0) {
-          consumedTotal = consumedNow
-          s.reportConsumed(delta)
-        }
-      }
-    }, new ByteLengthQueuingStrategy({ highWaterMark: limits.readWindowBytes }))
-
-    const writable = new WritableStream<Uint8Array>({
-      start (controller) { writeController = controller },
-      write: async (chunk) => { await callRevived(s.write(chunk)) },
-      close: async () => { await callRevived(s.endWrite()) },
-      abort: () => { s.abortWrite() }
-    }, new ByteLengthQueuingStrategy({ highWaterMark: limits.writeWindowBytes }))
-
-    s.onFatal((code) => {
-      const error = toOrivonError(code)
-      try { readController.error(error) } catch { /* already settled */ }
-      try { writeController.error(error) } catch { /* already settled */ }
-    })
-
-    return Object.freeze({
-      id: s.id, remoteAddress: s.remoteAddress, remotePort: s.remotePort, localAddress: s.localAddress, localPort: s.localPort,
-      ...(s.tls === undefined ? {} : handshakeFields(s.tls)),
-      readable, writable,
-      closed: pageClosed(s.closed),
-      close: async () => {
-        await callRevived(s.close())
-        // Reflects the closure on both streams -- error() is the closest WritableStream has to an externally-triggered close.
-        try { readController.close() } catch { /* already closed or errored */ }
-        try { writeController.error(toOrivonError('closed')) } catch { /* already settled */ }
-      },
-      setNoDelay: async (on: boolean) => { await callRevived(s.setNoDelay(on)) },
-      setKeepAlive: async (on: boolean, initialDelayMs?: number) => { await callRevived(s.setKeepAlive(on, initialDelayMs)) }
-    })
-  }
-
-  /** Builds the page's real `TcpServer` (contracts/handles.ts), the `connections` half of A114/d-0028, over the closures ../ports/server.ts built -- `pull()`'s `reportAccepted` invariant: README.md's Design notes. */
-  function buildServer (s: Awaited<ReturnType<typeof bridge.netListen>>): unknown {
-    let readController: ReadableStreamDefaultController<unknown>
-
-    const connections = new ReadableStream({
-      start (controller) {
-        readController = controller
-        s.onConnection((socket) => { controller.enqueue(buildSocket(socket)) })
-        s.onReadEnd((code) => {
-          if (code === undefined) {
-            try { controller.close() } catch { /* already settled */ }
-          } else {
-            try { controller.error(toOrivonError(code)) } catch { /* already settled */ }
-          }
-        })
-      },
-      pull () { s.reportAccepted() }
-    }, new CountQueuingStrategy({ highWaterMark: 0 }))
-
-    return Object.freeze({
-      id: s.id, localAddress: s.localAddress, localPort: s.localPort, connections,
-      closed: pageClosed(s.closed),
-      close: async () => {
-        await callRevived(s.close())
-        try { readController.close() } catch { /* already closed or errored */ }
-      }
-    })
-  }
-
-  function buildUdpSocket (u: Awaited<ReturnType<typeof bridge.netUdpBind>>): UdpSocket {
-    let droppedInbound = 0
-    let droppedOutbound = 0
-    let readController: ReadableStreamDefaultController<MainWorldDatagram>
-    let writeController: WritableStreamDefaultController
-    let refusalController: ReadableStreamDefaultController<SendRefusal>
-
-    // Enqueued but not yet drained, oldest first -- the broker's credit window is denominated in bytes too, and CountQueuingStrategy only recovers the queue's LENGTH from desiredSize.
-    const queuedSizes: number[] = []
-    let enqueued = 0
-    let consumedTotal = 0
-
-    u.onDropped((inbound, outbound) => {
-      droppedInbound = inbound
-      droppedOutbound = outbound
-    })
-
-    const readable = new ReadableStream<MainWorldDatagram>({
-      start (controller) {
-        readController = controller
-        u.onDatagram((datagram) => {
-          enqueued += 1
-          queuedSizes.push(datagram.data.byteLength)
-          controller.enqueue(datagram)
-        })
-        u.onReadEnd((code) => {
-          if (code === undefined) {
-            try { controller.close() } catch { /* already settled */ }
-            try { refusalController.close() } catch { /* already settled */ }
-          } else {
-            const error = toOrivonError(code)
-            try { controller.error(error) } catch { /* already settled */ }
-            try { writeController.error(error) } catch { /* already settled */ }
-            try { refusalController.error(error) } catch { /* already settled */ }
-          }
-        })
-      },
-      pull (controller) {
-        // Same derivation as buildSocket's pull() (README.md's Design notes), counted rather than measured.
-        const desiredSize = controller.desiredSize ?? 0
-        const queueLength = limits.inboundDatagramWindow - desiredSize
-        const delta = (enqueued - queueLength) - consumedTotal
-        if (delta > 0) {
-          consumedTotal += delta
-          let bytes = 0
-          for (const size of queuedSizes.splice(0, delta)) bytes += size
-          u.reportConsumed(delta, bytes)
-        }
-      }
-    }, new CountQueuingStrategy({ highWaterMark: limits.inboundDatagramWindow }))
-
-    const writable = new WritableStream<MainWorldDatagram>({
-      start (controller) { writeController = controller },
-      // A broker-REFUSED datagram still resolves here, not rejects -- an out-of-grant peer is ordinary P2P traffic, reported via droppedOutbound instead (A87).
-      write: async (datagram) => { await callRevived(u.send(datagram)) },
-      close: async () => { await callRevived(u.close()) },
-      abort: async () => { await callRevived(u.close()) }
-    }, new CountQueuingStrategy({ highWaterMark: limits.outboundDatagramWindow }))
-
-    // Fed by u.onRefusal (A87): a refused destination is ordinary P2P traffic, reported here rather than by rejecting `writable`'s sink -- credit-window reasoning: README.md's Design notes.
-    const refusals = new ReadableStream<SendRefusal>({
-      start (controller) {
-        refusalController = controller
-        u.onRefusal((refusal) => {
-          if ((controller.desiredSize ?? 0) <= 0) return
-          controller.enqueue(refusal)
-        })
-      }
-    }, new CountQueuingStrategy({ highWaterMark: limits.outboundDatagramWindow }))
-
-    u.onFatal((code) => {
-      const error = toOrivonError(code)
-      try { readController.error(error) } catch { /* already settled */ }
-      try { writeController.error(error) } catch { /* already settled */ }
-      try { refusalController.error(error) } catch { /* already settled */ }
-    })
-
-    return Object.freeze({
-      id: u.id, localAddress: u.localAddress, localPort: u.localPort, readable, writable, refusals,
-      // GETTERS, not values copied once -- README.md's Design notes.
-      get droppedInbound () { return droppedInbound },
-      get droppedOutbound () { return droppedOutbound },
-      closed: pageClosed(u.closed),
-      close: async () => {
-        await callRevived(u.close())
-        try { readController.close() } catch { /* already closed or errored */ }
-        try { writeController.error(toOrivonError('closed')) } catch { /* already settled */ }
-        try { refusalController.close() } catch { /* already closed or errored */ }
-      }
-    })
+  const slotKey = Symbol.for('orivon.stream-builders')
+  /** The stream builders, taken from the slot `./main-world-streams.ts`'s `installStreamBuilders` left on `target` in the same synchronous preload turn, and removed at once. Absent, every net method that builds a stream refuses: README.md's Design notes. */
+  const makeStreamBuilders = Reflect.getOwnPropertyDescriptor(target, slotKey)?.value as MakeStreamBuilders | undefined
+  Reflect.deleteProperty(target, slotKey)
+  let streams: StreamBuilders | undefined
+  try { if (typeof makeStreamBuilders === 'function') streams = makeStreamBuilders({ toOrivonError, callRevived, pageClosed }, limits) } catch { /* no stream builders; the net methods that need them refuse */ }
+  function streamsOrDenied (): StreamBuilders {
+    if (streams === undefined) throw toOrivonError('denied', { message: 'orivon: the stream builders are unavailable in this page' })
+    return streams
   }
 
   /** `fsOpen`'s counterpart to `buildSocket`/`buildUdpSocket` -- request/reply round trips, no port; each nested closure needs its own `callRevived` since any one can reject independently. */
@@ -416,7 +223,7 @@ export function installOrivon (
     if (signal?.aborted === true) throw toOrivonError('closed', { message: 'orivon: the connection attempt was aborted before it began' })
     let hook = (): void => {}
     const onAbandon = signal === undefined ? undefined : (listener: () => void): void => { hook = () => { listener() }; signal.addEventListener('abort', hook, { once: true }) }
-    try { return buildSocket(await callRevived(open(rest as never, onAbandon))) } finally { signal?.removeEventListener('abort', hook) }
+    try { return streamsOrDenied().buildSocket(await callRevived(open(rest as never, onAbandon))) } finally { signal?.removeEventListener('abort', hook) }
   }
   const netConnectImpl = async (opts: { host: string, port: number, signal?: AbortSignal }): Promise<unknown> => await dial(bridge.netConnect, opts)
   const netConnectSecureImpl = async (opts: SecureConnectOptions): Promise<unknown> => await dial(bridge.netConnectSecure, opts)
@@ -431,14 +238,78 @@ export function installOrivon (
   const synchronousFs: Record<string, unknown> = {}
   for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
 
+  // `orivon.use`'s handles (README.md's Design notes: why the answer is read back field by field, and what a handle holds). Names and shapes
+  // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/main-world-socket-use.test.ts compares the two).
+  const freezeOwn = Object.freeze
+  const isArrayOwn = Array.isArray
+  const charCodeAtOwn = String.prototype.charCodeAt
+  const RESERVED_NAMES = ['then', 'catch', 'finally', 'constructor', 'prototype', 'toString', 'valueOf', 'toJSON', 'code', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', '__proto__']
+  const MAX_ASKED = 64
+  const MAX_HANDLE_FUNCTIONS = 128
+  function isHandleName (name: unknown): name is string {
+    if (typeof name !== 'string' || name.length < 1 || name.length > 64) return false
+    for (let i = 0; i < name.length; i++) {
+      const c = applyOwn(charCodeAtOwn, name, [i]) as number
+      const lower = c >= 97 && c <= 122
+      if (i === 0 ? !lower : !(lower || (c >= 65 && c <= 90) || (c >= 48 && c <= 57))) return false
+    }
+    return !applyOwn(someOwn, RESERVED_NAMES, [(reserved: string) => reserved === name])
+  }
+  /** An own data property of `value`, read without a getter or the prototype chain. */
+  function field (value: unknown, key: PropertyKey): unknown {
+    return typeof value === 'object' && value !== null ? bare(ownDescriptor(value, key))?.value : undefined
+  }
+  function setItem (list: unknown[], index: number, value: unknown): void { defineOwn(list, index, { __proto__: null, value, writable: true, enumerable: true, configurable: true } as PropertyDescriptor) }
+  /** A copy of a page's list of strings, or a refusal: nothing but plain strings, at most `MAX_ASKED`, ever crosses the bridge. */
+  function stringList (value: unknown, what: string): string[] {
+    const length = isArrayOwn(value) ? field(value, 'length') as number : -1
+    if (length < 0 || length > MAX_ASKED) throw toOrivonError('invalid', { message: `orivon.use: ${what} must be a list of at most ${MAX_ASKED} strings` })
+    const copy: string[] = []
+    for (let i = 0; i < length; i++) {
+      const item = field(value, i)
+      if (typeof item !== 'string') throw toOrivonError('invalid', { message: `orivon.use: ${what} must hold strings only` })
+      setItem(copy, i, item)
+    }
+    return copy
+  }
+  /** The frozen, null-prototype handle for `code` from one `use.request` entry, or null when the entry is not exactly what was asked or holds no usable function. */
+  function buildCodeHandle (code: string, spec: unknown): object | null {
+    const names = field(spec, 'functions')
+    if (field(spec, 'code') !== code || !isArrayOwn(names)) return null
+    const handle = { __proto__: null } as Record<string, unknown>
+    defineOwn(handle, 'code', { __proto__: null, value: code, enumerable: true } as PropertyDescriptor)
+    let methods = 0
+    const count = field(names, 'length') as number
+    for (let i = 0; i < count && methods < MAX_HANDLE_FUNCTIONS; i++) {
+      const name = field(names, i)
+      if (!isHandleName(name) || ownDescriptor(handle, name) !== undefined) continue
+      defineOwn(handle, name, { __proto__: null, enumerable: true, value: guarded(async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args))) } as PropertyDescriptor)
+      methods++
+    }
+    return methods === 0 ? null : freezeOwn(handle)
+  }
+  /** `orivon.use(code | codes, { groups? })`: one `use.request`, then a handle (or null) per code in the order asked. */
+  async function useCodes (codes: unknown, options: unknown): Promise<unknown> {
+    const single = typeof codes === 'string'
+    const asked = single ? [codes] : stringList(codes, 'codes')
+    if (options !== undefined && (typeof options !== 'object' || options === null)) throw toOrivonError('invalid', { message: 'orivon.use: options must be an object' })
+    const groupsDescriptor = options === undefined ? undefined : bare(ownDescriptor(options, 'groups'))
+    if ((groupsDescriptor !== undefined && !('value' in groupsDescriptor)) || (groupsDescriptor === undefined && options !== undefined && 'groups' in (options as object))) throw toOrivonError('invalid', { message: 'orivon.use: groups must be a list of strings' })
+    const groups = groupsDescriptor?.value
+    const answer = await callRevived(bridge.useRequest(asked, groups === undefined ? undefined : stringList(groups, 'groups')))
+    const handles: unknown[] = []
+    for (let i = 0; i < asked.length; i++) setItem(handles, i, buildCodeHandle(asked[i] as string, field(answer, i)))
+    return single ? handles[0] : freezeOwn(handles)
+  }
+
+  const app = Object.freeze({
+    manifest: guarded(async () => await callRevived(bridge.appManifest())),
+    grants: guarded(async () => await callRevived(bridge.appGrants())),
+    requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
+    onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme)))
+  })
   const api = {
-    version: 0,
-    app: Object.freeze({
-      manifest: guarded(async () => await callRevived(bridge.appManifest())),
-      grants: guarded(async () => await callRevived(bridge.appGrants())),
-      requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
-      onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme)))
-    }),
+    version: 0, app, site: app,
     fs: Object.freeze({
       readFile: guarded(async (path: string) => await callRevived(bridge.fsReadFile(path))),
       writeFile: guarded(async (path: string, data: Uint8Array) => { await callRevived(bridge.fsWriteFile(path, data)) }),
@@ -470,6 +341,7 @@ export function installOrivon (
       decrypt: guarded(async (ciphertext: Uint8Array) => await callRevived(bridge.secretsDecrypt(ciphertext)))
     }),
     trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
+    use: guarded(useCodes),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })
@@ -477,8 +349,8 @@ export function installOrivon (
     net: Object.freeze({
       connect: guarded(netConnectImpl),
       connectSecure: guarded(netConnectSecureImpl),
-      udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
-      listen: guarded(async (opts: { port: number, scope?: BindScope }) => buildServer(await callRevived(bridge.netListen(opts)))),
+      udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildUdpSocket } = streamsOrDenied(); return buildUdpSocket(await callRevived(bridge.netUdpBind(opts))) }),
+      listen: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
     })
   }

@@ -1,0 +1,70 @@
+// The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
+// collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
+// only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. Plain TypeScript.
+import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { answerRuleBroken } from '../../broker/transport/use-validation.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import type { CallContext } from '../../standards/call-context.js'
+import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
+import type { IntegrationChannel } from '../integration-host/channel.js'
+import type { CodeProvider, ProviderContext, ServedParties } from './standard-router.js'
+
+export interface IntegrationProviderOptions {
+  readonly principal: Principal
+  readonly name: string
+  readonly where: string
+  /** The module codes the pinned declaration provides, never what the document claims. */
+  readonly codes: readonly string[]
+  /** For a keyed code, the namespaces or record types the row serves. */
+  readonly keys?: readonly string[]
+  /** For each of those codes, the groups of its functions the pinned declaration provides: a call outside them is never routed here. */
+  readonly groups?: CodeProvider['groups']
+  /** The channel of the integration's host, starting the host when none runs. */
+  readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
+  readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
+  readonly strike: (principal: Principal, reason: string) => void
+}
+
+const unavailable = (message: string): Error => fail('unavailable', message)
+
+/** Whether the function sends something out: its group is a write section, whoever defined the code, or the official table says so. */
+function writes (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
+  if (OFFICIAL_FUNCTION_REACH[`${code}.${fn}`] === 'writes') return true
+  const module = registry.lookup(code)
+  const spec = module !== null && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  return spec !== undefined && module?.groups[spec.group]?.section === 'write'
+}
+
+export function createIntegrationProvider (options: IntegrationProviderOptions): CodeProvider {
+  const { principal } = options
+  return {
+    id: principal,
+    name: options.name,
+    where: options.where,
+    codes: options.codes,
+    ...(options.keys === undefined ? {} : { keys: options.keys }),
+    ...(options.groups === undefined ? {} : { groups: options.groups }),
+    async call (code, fn, args, context) {
+      try {
+        const parties = options.partiesOf(context)
+        if (parties === undefined) throw unavailable('the call is not one the browser made')
+        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const channel = await options.channelFor(principal)
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves })
+        // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
+        if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
+          options.strike(principal, `${fn} answered something that is not the shape the standard defines`)
+          throw unavailable('the answer did not have the shape the standard defines')
+        }
+        return value
+      } catch {
+        // A write may already be on the network: `timeout` ends the router's walk, `unavailable` would hand the same bytes to the next provider.
+        if (writes(options.registry, code, fn)) throw fail('timeout', 'the call took too long')
+        throw unavailable('the integration could not answer')
+      }
+    }
+  }
+}

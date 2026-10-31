@@ -11,8 +11,8 @@ restarts, and the origin hash that names an origin's storage on disk.
 [`../transport/`](../transport/). This directory is *consulted by* those; an edge the other way
 would let a transport detail decide what a grant means.
 
-**Tied to Electron?** No. `node-ledger-storage.ts` is the only file that touches disk, through
-Node.
+**Tied to Electron?** No. `node-ledger-storage.ts` and `node-code-grant-storage.ts` are the only files that
+touch disk, through Node.
 
 **Owner stream.** `broker`.
 
@@ -64,3 +64,38 @@ app that needs more must declare a number a person sees at grant time (A80).
 **`declined-consent.ts` is advisory only** (A145). A remembered "no" can suppress
 `src/main/consent/install-consent.ts`'s dialog and nothing else: nothing that grants reads it,
 and `app.requestGrant` stays a separate door.
+
+### `code-grant-ledger.ts`: standard-code grants, per principal
+
+**`CodeGrantLedger` is a second authority store beside `GrantLedger`, keyed by principal.** A row is
+`(principal, code, group)`: a site, an integration it offers and an internal caller are different keys, so
+a grant never crosses from one to another. Taking an app away reaches both stores through `forgetOrigin`, and so does `forgetCodeGrants` for a path that
+is not an app (a local file whose data is deleted, or a path nobody recorded). Deleting a Web3site reaches
+both through `forgetOrigin`. Clear browsing data's site settings reach only the code store, through
+`forgetAllSiteCodeGrants`, which forgets the rows of every site and never an integration's; capability grants
+stay.
+
+- **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
+  atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
+  `endVisit`, when the site's last document closes; a Not now (`declineVisit`) holds for the principal's whole
+  visit, whichever code is asked next, besides `declineFor`'s record of the codes that were asked; `dropOrigin` only closes handles, and a route change of
+  an app calls it while the page stays open. Answering Only this time on a group already
+  remembered keeps it remembered.
+- **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
+  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
+  `dropPrincipal`, which nothing calls yet: until a caller does they last until the integration is removed or
+  the browser restarts. An internal principal is never stored: `grant`
+  does nothing for one.
+- **Private window.** `codeGrantStorageFor` (`node-code-grant-storage.ts`) is the one place that decides what a
+  private window is given, and the broker's wiring uses it: `privateCodeGrantStorage`, which reads the
+  `codes.json` of the integrations the person allowed in private windows (copied into the window's folder when it
+  was made) and keeps every write and delete in memory over those copies, never on disk. A site's rows are not read.
+- **No disk.** Loopback and plain-`http` principals (an integration offered from one included) are never
+  written (T13c). Built without `CodeGrantStorage`, the ledger is memory only.
+- **Reading back is untrusted.** `parsePersistedCodeGrants` keeps a row only when its code parses, its group
+  is a group name and each field has its type; it ignores a stored `duration`, so a file cannot mint an
+  Only this time row that survives. A file that is not version 1 or that names another principal reads as empty.
+- **A refused write** throws `internal` after the change is applied in memory and announced; a refused
+  delete during a forget throws before anything is forgotten, so the person can try again.
+- **Change events.** `forwardCodeGrantChanges` tells `onGrantsChanged` listeners `'code'` for the origin that
+  holds the grant or offers the integration, so a listener keyed on origins never receives a principal string.

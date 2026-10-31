@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBackgroundPinDelayMs, parseEthTestSeam, parseUpdateWatchMs } from '../test-seam.js'
+import { asksBeaconServers, parseBackgroundPinDelayMs, parseEthTestSeam, parseUpdateWatchMs } from '../test-seam.js'
 
 describe('parseUpdateWatchMs', () => {
   it('reads the interval a suite asked for', () => {
@@ -38,5 +38,83 @@ describe('parseEthTestSeam -- a fixture IPFS node', () => {
     expect(parseEthTestSeam(fixtures)?.ipfsNode).toBeUndefined()
     expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
     expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  })
+})
+
+describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+
+  it('reads a loopback endpoint a suite serves as the Ethereum node', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: 'http://127.0.0.1:8545' })?.ethRpc).toBe('http://127.0.0.1:8545')
+  })
+
+  it('has none unless a suite names one', () => {
+    expect(parseEthTestSeam(fixtures)?.ethRpc).toBeUndefined()
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: ' ' })?.ethRpc).toBeUndefined()
+  })
+
+  it.each(['https://127.0.0.1:8545', 'http://example.com:8545', 'http://127.0.0.1', 'http://127.0.0.1:8545/path', 'not a url'])('refuses %s: a test node is on loopback', (endpoint) => {
+    expect(() => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: endpoint })).toThrow(/loopback/)
+  })
+})
+
+describe('parseEthTestSeam -- a fixture Ethereum endpoint for each network', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+  const parse = (value: string): ReturnType<typeof parseEthTestSeam> => parseEthTestSeam({ ...fixtures, ORIVON_TEST_ETH_RPC: value })
+
+  it('reads a network=url entry as that test network\'s node, and a bare address as mainnet\'s as ever', () => {
+    expect(parse('sepolia=http://127.0.0.1:8546')?.testnetRpcs).toEqual({ sepolia: 'http://127.0.0.1:8546' })
+    expect(parse('sepolia=http://127.0.0.1:8546')?.ethRpc).toBeUndefined()
+    expect(parse('http://127.0.0.1:8545,hoodi=http://localhost:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { hoodi: 'http://localhost:8547' } })
+    expect(parse('mainnet=http://127.0.0.1:8545, sepolia=http://127.0.0.1:8546 ,hoodi=http://[::1]:8547')).toMatchObject({ ethRpc: 'http://127.0.0.1:8545', testnetRpcs: { sepolia: 'http://127.0.0.1:8546', hoodi: 'http://[::1]:8547' } })
+  })
+
+  it('has no test network node unless a suite names one', () => {
+    expect(parse('http://127.0.0.1:8545')?.testnetRpcs).toBeUndefined()
+    expect(parseEthTestSeam(fixtures)?.testnetRpcs).toBeUndefined()
+  })
+
+  it.each(['sepolia=https://127.0.0.1:8546', 'sepolia=http://example.com:8546', 'hoodi=http://127.0.0.1', 'sepolia=', 'sepolia'])('refuses %s: a test node is on loopback', (entry) => {
+    expect(() => parse(entry)).toThrow(/loopback/)
+  })
+
+  it('refuses a network it does not read, and a network named twice', () => {
+    expect(() => parse('goerli=http://127.0.0.1:8546')).toThrow(/goerli/)
+    expect(() => parse('sepolia=http://127.0.0.1:8546,sepolia=http://127.0.0.1:8547')).toThrow(/twice/)
+    expect(() => parse('http://127.0.0.1:8545,mainnet=http://127.0.0.1:8546')).toThrow(/twice/)
+  })
+})
+
+describe('parseEthTestSeam -- fixture records', () => {
+  it('reads a name given as a string, or as an object of its records', () => {
+    const fixtures = { 'a.eth': 'ipfs://x', 'b.eth': { contenthash: 'ipfs://y', 'content.https': 'https://example.com/' } }
+    expect(parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures) })?.fixtures).toEqual(fixtures)
+  })
+
+  it('throws on an entry that is neither a string nor an object of strings', () => {
+    for (const bad of [{ 'a.eth': 5 }, { 'a.eth': { 'content.ipfs': 5 } }, { 'a.eth': ['ipfs://x'] }, { 'a.eth': null }, []]) {
+      expect(() => parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(bad) })).toThrow('ORIVON_TEST_ETH_FIXTURES')
+    }
+  })
+
+  it('lets records name a server on this computer only when asked', () => {
+    const base = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+    expect(parseEthTestSeam(base)?.recordUrlsOnLoopback).toBeUndefined()
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' })?.recordUrlsOnLoopback).toBe(true)
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '0' })?.recordUrlsOnLoopback).toBeUndefined()
+  })
+})
+
+describe('asksBeaconServers -- whether a test network\'s checkpoint is fetched', () => {
+  const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+
+  it('is so in an ordinary build, which has no seam', () => {
+    expect(asksBeaconServers(undefined)).toBe(true)
+  })
+
+  it('is not so in a test build unless a suite opts in', () => {
+    expect(asksBeaconServers(parseEthTestSeam(fixtures))).toBe(false)
+    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '0' }))).toBe(false)
+    expect(asksBeaconServers(parseEthTestSeam({ ...fixtures, ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS: '1' }))).toBe(true)
   })
 })

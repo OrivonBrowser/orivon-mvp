@@ -36,18 +36,30 @@ export interface ShownTab {
   readonly inflightUrl: string | undefined
 }
 
+/** Whether `tab` shows, or is loading, the website at `origin`. */
+function showing (tab: ShownTab, origin: string): boolean {
+  return originFromUrl(tab.url) === origin || (tab.inflightUrl !== undefined && originFromUrl(tab.inflightUrl) === origin)
+}
+
 /**
- * The tunnel a tab with a tunnel choice sends the website at `origin` through, when one shows it or is loading it. An installed
- * app (`isInstalledApp`) is none: it keeps its own session and route whatever the tab says.
+ * The choice of a tab that shows the website at `origin`, or is loading it: the first tab with a tunnel choice, and `direct` only when
+ * no tab with a tunnel shows it, so two tabs never leave a read less tunnelled than one of them calls for. An installed app
+ * (`isInstalledApp`) is none: it keeps its own session and route whatever the tab says.
  */
-export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TunnelKind | undefined {
+export function choiceShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TabTunnelChoice | undefined {
   if (isInstalledApp(origin)) return undefined
+  let direct = false
   for (const tab of tabs) {
-    const kind = tunnelOfChoice(tab.choice)
-    if (kind === undefined) continue
-    if (originFromUrl(tab.url) === origin || (tab.inflightUrl !== undefined && originFromUrl(tab.inflightUrl) === origin)) return kind
+    if (tab.choice === undefined || !showing(tab, origin)) continue
+    if (tab.choice !== 'direct') return tab.choice
+    direct = true
   }
-  return undefined
+  return direct ? 'direct' : undefined
+}
+
+/** The tunnel a tab with a tunnel choice sends the website at `origin` through, when one shows it or is loading it (`choiceShowing`); none for `direct`. */
+export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TunnelKind | undefined {
+  return tunnelOfChoice(choiceShowing(tabs, origin, isInstalledApp))
 }
 
 /** The tabs that carry a choice, in every window. */
@@ -63,7 +75,7 @@ export function * tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generat
 
 /** How many tabs carry each choice: counts only, for a report, never an address or an origin. */
 export function tabChoiceCounts (windows: Pick<WindowRegistry, 'all'>): Record<TabTunnelChoice, number> {
-  const counts: Record<TabTunnelChoice, number> = { nym: 0, socks5: 0, direct: 0 }
+  const counts: Record<TabTunnelChoice, number> = { nym: 0, socks5: 0, direct: 0, integration: 0 }
   for (const tab of tabsWithChoice(windows)) if (tab.choice !== undefined) counts[tab.choice] += 1
   return counts
 }

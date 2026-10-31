@@ -8,6 +8,8 @@
 import type { SenderFrameLike } from '../../policy/origin.js'
 import type { PortRegistry } from './port-registry.js'
 import type { PendingDials } from '../pending-dials.js'
+import type { PendingUses } from '../pending-uses.js'
+import type { PortDeliveryOptions } from './deliver-port.js'
 import type { BrokerToRendererMessage, SecureHandshake } from '../../../contracts/index.js'
 
 /**
@@ -139,6 +141,14 @@ export interface PortTransport {
   readonly registry: PortRegistry<RegisteredSocket>
   /** The dials a page may still cancel (../pending-dials.ts). */
   readonly dials: PendingDials
+  /** The `use.call` requests a page may still cancel (../pending-uses.ts). */
+  readonly uses: PendingUses
+  /**
+   * Where the port of a socket goes when the frame that asked is not a page under its origin, which is `deliverPort`'s one
+   * rule: the host of an integration is a document of its offering site's origin and speaks as the integration, so the
+   * check there is that it is the host's own main frame (../../../main/integration-host/net-bridge.ts). Absent, `deliverPort`.
+   */
+  readonly deliver?: (options: PortDeliveryOptions) => Promise<void>
 }
 
 /**
@@ -173,6 +183,8 @@ export interface PortDeliveryFrame extends SenderFrameLike {
  * re-established by reloading it mid-call.
  */
 export interface ControlSender {
+  /** The web contents id (Electron's `WebContents.id`). */
+  readonly id?: number
   readonly mainFrame: PortDeliveryFrame | null
   readonly session: unknown
   reload: () => void

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
 import type { MainWorldDirectoryBridge, MainWorldFile, MainWorldFileBridge } from '../main-world-bridges.js'
-import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeDirectoryBridgeResult, fakeFileBridgeResult, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
 
 // orivon.fs.open (A184) -- split out of main-world-socket.test.ts under
 // code-guidelines.md's 800-line test limit, matching main-world-socket-udp.
@@ -23,7 +22,7 @@ describe('orivon.fs.open', () => {
     const calls: Array<{ path: string, flags: string }> = []
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsOpen = async (path, flags) => { calls.push({ path, flags }); return fakeFileBridgeResult({ id: 'xyz' }) }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const file = await fsOrivon(target).open('piece.bin', 'w+')
 
@@ -35,7 +34,7 @@ describe('orivon.fs.open', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsOpen = async () => fakeFileBridgeResult({ id: 'n1', name: 'movie.mkv' })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const file = await fsOrivon(target).open('a', 'r')
     expect((file as { name?: string }).name).toBe('movie.mkv')
   })
@@ -54,7 +53,7 @@ describe('orivon.fs.open', () => {
       sync: async () => { seen.sync = true },
       close: async () => { seen.close = true }
     })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const file = await fsOrivon(target).open('a', 'w+')
 
     const readBack = await file.read({ position: 4, length: 2 })
@@ -85,7 +84,7 @@ describe('orivon.fs.open', () => {
     bridge.fsOpen = async () => fakeFileBridgeResult({
       read: async () => { throw { name: 'OrivonError', message: 'the grant authorising this fs operation was withdrawn', code: 'revoked' } }
     })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const file = await fsOrivon(target).open('a', 'r')
 
     let caught: unknown
@@ -103,7 +102,7 @@ describe('orivon.fs.open', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsOpen = async () => { throw { name: 'OrivonError', message: 'fs is not granted to this origin', code: 'denied' } }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     let caught: unknown
     try {
@@ -118,7 +117,7 @@ describe('orivon.fs.open', () => {
 
   it('orivon.fs.open is a function on the built window.orivon object', () => {
     const target: Record<string, unknown> = {}
-    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    installWithStreams(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
 
     const orivon = asPage(target.orivon) as Record<string, unknown>
     expect(typeof (orivon.fs as Record<string, unknown>).open).toBe('function')
@@ -149,7 +148,7 @@ function fakeFile (content: Uint8Array, options: { writeAtMost?: number, failWri
 
 async function openStreams (bridge: ReturnType<typeof fakeBridge>): Promise<MainWorldFile> {
   const target: Record<string, unknown> = {}
-  installOrivon(bridge, LIMITS, target)
+  installWithStreams(bridge, LIMITS, target)
   return await fsOrivon(target).open('a', 'w+') as MainWorldFile
 }
 
@@ -233,7 +232,7 @@ describe('orivon.fs.userSelected', () => {
       calls.push(opts)
       return [fakeFileBridgeResult({ id: 'p1' }), fakeFileBridgeResult({ id: 'p2' })]
     }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const files = await fsUserSelectedOrivon(target).userSelected({ multiple: true })
 
@@ -245,7 +244,7 @@ describe('orivon.fs.userSelected', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsUserSelected = async () => []
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     await expect(fsUserSelectedOrivon(target).userSelected()).resolves.toEqual([])
   })
@@ -258,7 +257,7 @@ describe('orivon.fs.userSelected', () => {
       { id: 'p1', name: 'p1.bin', read: async () => { seen.push({ id: 'p1', op: 'read' }); return new Uint8Array([1]) }, write: async () => 0, stat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }), truncate: async () => {}, sync: async () => {}, close: async () => { seen.push({ id: 'p1', op: 'close' }) } },
       { id: 'p2', name: 'p2.bin', read: async () => { seen.push({ id: 'p2', op: 'read' }); return new Uint8Array([2]) }, write: async () => 0, stat: async () => ({ size: 0, isFile: true, isDirectory: false, mtimeMs: 0 }), truncate: async () => {}, sync: async () => {}, close: async () => { seen.push({ id: 'p2', op: 'close' }) } }
     ]
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const [first, second] = await fsUserSelectedOrivon(target).userSelected({ multiple: true })
     await second?.read({ position: 0, length: 1 })
@@ -275,7 +274,7 @@ describe('orivon.fs.userSelected', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsUserSelected = async () => { throw { name: 'OrivonError', message: 'the OS picker could not be shown', code: 'internal' } }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     let caught: unknown
     try {
@@ -306,7 +305,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsUserSelectedDirectory = async () => fakeDirectoryBridgeResult({ id: 'dir-1' })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     const dir = await fsUserSelectedDirOrivon(target).userSelected({ directory: true })
 
@@ -317,7 +316,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsUserSelectedDirectory = async () => null
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     await expect(fsUserSelectedDirOrivon(target).userSelected({ directory: true })).resolves.toBeNull()
   })
@@ -338,7 +337,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
       open: async () => fakeFileBridgeResult(),
       close: async () => { seen.close = true }
     })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const dir = await fsUserSelectedDirOrivon(target).userSelected({ directory: true })
 
     const entries = await dir?.readdir('sub')
@@ -367,7 +366,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
     bridge.fsUserSelectedDirectory = async () => fakeDirectoryBridgeResult({
       open: async () => fakeFileBridgeResult({ id: 'file-1', read: async () => new Uint8Array([42]) })
     })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const dir = await fsUserSelectedDirOrivon(target).userSelected({ directory: true })
 
     const file = await dir?.open('piece.bin', 'w+')
@@ -382,7 +381,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
     bridge.fsUserSelectedDirectory = async () => fakeDirectoryBridgeResult({
       readdir: async () => { throw { name: 'OrivonError', message: 'the path is outside the picked folder', code: 'denied' } }
     })
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
     const dir = await fsUserSelectedDirOrivon(target).userSelected({ directory: true })
 
     let caught: unknown
@@ -400,7 +399,7 @@ describe('orivon.fs.userSelected -- the folder shape', () => {
     const target: Record<string, unknown> = {}
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.fsUserSelectedDirectory = async () => { throw { name: 'OrivonError', message: 'the OS picker could not be shown', code: 'internal' } }
-    installOrivon(bridge, LIMITS, target)
+    installWithStreams(bridge, LIMITS, target)
 
     let caught: unknown
     try {

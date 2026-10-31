@@ -2,8 +2,8 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState } from '../../protocols/verifier-host/protocol.js'
-import { isFromHost, isHostReplyValue } from './host-messages.js'
+import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -18,8 +18,24 @@ export interface SupervisorEvents extends ProcessEvents {
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
+  /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
+  sourceHeld?: (notice: SourceHeldNotice) => void
+  /** A resolution began or stopped waiting on a standard code (`code-wait`), whom it serves in the host's words. */
+  codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
+  /** The host asks a source that runs as a page for one step of a load (`gather-call`); the answer goes back with `send`. */
+  gatherCall?: (message: Extract<FromHost, { type: 'gather-call' }>) => void
+  /** The host no longer waits for the answer to a `gather-call`. */
+  gatherCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
+  /** The host asks an Ethereum node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
+  codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
+  /** The host no longer waits for the answer to a call it asked. */
+  codeCancel?: (id: number) => void
+  /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
+  /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
+  integrationNames?: () => ReadonlySet<string>
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -52,17 +68,44 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     }
   }
 
-  /** Rejects when the host is down, exits first, or does not answer in time: a reply that never comes is the failure to expect. */
-  async request<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<HostReplies[K]> {
+  /**
+   * Rejects when the host is down, exits first, or does not answer in time: a reply that never comes is the failure to expect.
+   * When the caller gives up (`signal`) or the deadline passes, the host is told to stop the request's work. A request the caller
+   * gave up on stays open until the host answers, which it does as soon as the work has stopped, or until the deadline: the
+   * caller's count of work in flight then stays true. A reply that comes after the deadline is dropped.
+   */
+  async request<K extends HostRequest['kind']> (request: Extract<HostRequest, { kind: K }>, timeoutMs = REQUEST_TIMEOUT_MS, signal?: AbortSignal): Promise<HostReplies[K]> {
+    signal?.throwIfAborted()
     if (this.starting !== undefined) await this.starting
+    signal?.throwIfAborted()
     const child = this.child
     if (child === undefined) throw new Error('the verifier host is not running')
     const id = this.nextId++
     return await new Promise<HostReplies[K]>((resolve, reject) => {
-      this.pending.set(id, { kind: request.kind, resolve: resolve as (value: unknown) => void, reject })
+      let told = false
+      const stopAtHost = (): void => {
+        if (told || !this.pending.has(id)) return
+        told = true
+        try {
+          child.postMessage({ type: 'cancel', id })
+        } catch {
+          // A host that is gone has nothing left to stop.
+        }
+      }
+      const finished = (): void => { signal?.removeEventListener('abort', stopAtHost) }
+      this.pending.set(id, {
+        kind: request.kind,
+        resolve: (value) => { finished(); resolve(value as HostReplies[K]) },
+        reject: (error) => { finished(); reject(error) }
+      })
       this.setTimer(() => {
-        if (this.pending.delete(id)) reject(new Error(`the verifier host did not answer ${request.kind} within ${String(timeoutMs)} ms`))
+        if (!this.pending.has(id)) return
+        stopAtHost()
+        this.pending.delete(id)
+        finished()
+        reject(new Error(`the verifier host did not answer ${request.kind} within ${String(timeoutMs)} ms`))
       }, timeoutMs)
+      signal?.addEventListener('abort', stopAtHost, { once: true })
       child.postMessage({ type: 'request', id, request })
     })
   }
@@ -82,6 +125,17 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
+      case 'source-held': events.sourceHeld?.(message); break
+      case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
+      case 'code-call': {
+        const { type: _type, ...call } = message
+        events.codeCall?.(call)
+        break
+      }
+      case 'code-cancel': events.codeCancel?.(message.id); break
+      case 'gather-call': events.gatherCall?.(message); break
+      case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return
@@ -93,6 +147,11 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         if (!isHostReplyValue(pending.kind, message.value)) {
           console.error(`[verifier] dropped a malformed ${pending.kind} reply from the host`)
           pending.reject(new Error(`the verifier host answered ${pending.kind} with something that is not one`))
+          break
+        }
+        if (creditsUnknownResolver(pending.kind, message.value, events.integrationNames?.() ?? new Set())) {
+          console.error(`[verifier] dropped a ${pending.kind} reply from the host that credits a record to a resolver main did not name`)
+          pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a resolver that is not installed`))
           break
         }
         pending.resolve(message.value)

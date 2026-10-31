@@ -1,0 +1,234 @@
+// `Manifest.integrations`: every type's valid declaration reads back unchanged, a malformed one is refused
+// with the field named, and what is skipped (an unknown type, an entry past a bound, a field with too many
+// entries) is listed and never loaded.
+
+import { describe, expect, it } from 'vitest'
+import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
+import type { Integration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../integrations.js'
+import { parseManifest } from '../manifest.js'
+
+const SHA = 'a'.repeat(64)
+
+// One declaration of every type; `satisfies` fails to compile when a member is wrong.
+const SAMPLES = {
+  account: { type: 'account', id: 'ledger', name: 'Ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } }], hid: [{ vendorId: 0x2c97 }] },
+  crypto: { type: 'crypto', id: 'monero', name: 'Monero', codes: ['XMR_0_1'] },
+  'address-list': { type: 'address-list', id: 'vanity', name: 'Vanity', codes: ['BTC_0_1'] },
+  payment: { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] },
+  'network-node': { type: 'network-node', id: 'node', name: 'Node', hosting: 'component', module: 'node.wasm', hash: SHA, export: 'orivon:integration/provider', codes: ['BTC_NET_0_1', 'BTC_PRICE_0_1'], local: true, runner: 'runner.html', background: true, onTheFly: true, uses: [{ code: 'TRADE_0_1@bisq.eth', optional: true, why: 'Sign.' }] },
+  tunnel: { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp', 'udp'] },
+  'name-resolution': { type: 'name-resolution', id: 'sol', name: 'Solana names', namespaces: ['.sol'] },
+  'data-gathering': { type: 'data-gathering', id: 'arweave', name: 'Arweave', records: ['arw'], endpoint: 'https://arweave.example' },
+  'web3-score': { type: 'web3-score', id: 'scores', name: 'Scores', address: 'ipfs://bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', outputs: ['security'] },
+  extension: { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: SHA },
+  library: { type: 'library', id: 'sqlite', name: 'SQLite', library: 'lib.sqlite@3.46.0', module: 'sqlite3.wasm', hash: SHA },
+  standard: { type: 'standard', id: 'trade', name: 'Trade', code: 'TRADE_0_1@bisq.eth', module: 'trade.json', hash: SHA },
+  catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
+  dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
+  search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/suggest?q=' },
+  'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] }
+} as const satisfies Record<Integration['type'], Integration>
+
+const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
+  orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: {}, ...fields
+})
+
+function read (integrations: unknown): { integrations: readonly Integration[] | undefined, ignored: readonly string[] } {
+  const result = parseManifest(manifestWith({ integrations }))
+  if (!result.ok) throw new Error(result.reason)
+  return { integrations: result.manifest.integrations, ignored: result.ignoredIntegrations }
+}
+
+function rejection (integrations: unknown): string {
+  const result = parseManifest(manifestWith({ integrations }))
+  if (result.ok) throw new Error('expected the manifest to be rejected, and it parsed instead')
+  return result.reason
+}
+
+describe('manifest.integrations: one valid declaration of every type', () => {
+  it('has a sample for every type the contract lists', () => {
+    expect(Object.keys(SAMPLES).sort()).toEqual([...INTEGRATION_TYPES].sort())
+  })
+
+  it.each(Object.entries(SAMPLES))('reads a %s back unchanged', (_type, sample) => {
+    expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+  })
+
+  it('reads all of them at once, in order', () => {
+    const all = Object.values(SAMPLES)
+    expect(read(all).integrations).toEqual(all)
+  })
+
+  it('leaves the field out of a manifest that has none', () => {
+    const result = parseManifest(manifestWith({}))
+    expect(result.ok && 'integrations' in result.manifest).toBe(false)
+  })
+})
+
+describe('manifest.integrations: what is refused', () => {
+  const sample = SAMPLES['network-node']
+  it.each([
+    ['a field that is not an array', 'node', 'integrations must be an array'],
+    ['an empty list', [], 'integrations must not be empty'],
+    ['an entry that is not an object', [3], 'integrations[0] must be an object'],
+    ['an entry with no type', [{ id: 'x', name: 'X' }], 'integrations[0].type is required'],
+    ['no id', [{ type: 'dashboard', name: 'X' }], 'integrations[0].id is required'],
+    ['no name', [{ type: 'dashboard', id: 'x' }], 'integrations[0].name is required'],
+    ['an id with a capital', [{ type: 'dashboard', id: 'Home', name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['an id that starts with a digit', [{ type: 'dashboard', id: '1home', name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['an id with an underscore', [{ type: 'dashboard', id: 'my_home', name: 'X' }], 'integrations[0].id must be lower-case'],
+    ['a name with a control character', [{ type: 'dashboard', id: 'x', name: 'A\u202eB' }], 'integrations[0].name contains an unsafe character'],
+    ['background: false', [{ ...sample, background: false }], 'integrations[0].background must be true'],
+    ['a repeated id', [SAMPLES.dashboard, SAMPLES.dashboard], 'integrations[1].id repeats an earlier entry'],
+    ['a module with no hash', [{ ...sample, hash: undefined }], 'integrations[0].hash is required with module'],
+    ['a hash with no module', [{ ...SAMPLES.dashboard, hash: SHA }], 'integrations[0].hash needs the module'],
+    ['component hosting with no module', [{ ...SAMPLES.dashboard, hosting: 'component' }], 'integrations[0].module is required'],
+    ['an export with no module', [{ ...SAMPLES.dashboard, export: 'a:b' }], 'integrations[0].export needs the module'],
+    ['a hash in capitals', [{ ...sample, hash: SHA.toUpperCase() }], 'integrations[0].hash must be 64 lower-case'],
+    ['a hash that is too short', [{ ...sample, hash: 'abc' }], 'integrations[0].hash must be 64 lower-case'],
+    ['a code that is not a standard code', [{ ...sample, codes: ['btc'] }], 'integrations[0].codes[0] is not a standard code'],
+    ['codes listed twice', [{ ...sample, codes: ['BTC_NET_0_1', 'BTC_NET_0_1'] }], 'integrations[0].codes lists "BTC_NET_0_1" twice'],
+    ['no codes', [{ type: 'crypto', id: 'x', name: 'X' }], 'integrations[0].codes is required'],
+    ['a use with a bad code', [{ ...sample, uses: [{ code: 'nope', why: 'x' }] }], 'integrations[0].uses[0].code is not a standard code'],
+    ['a use with no reason', [{ ...sample, uses: [{ code: 'BTC_0_1' }] }], 'integrations[0].uses[0].why is required'],
+    ['a use listed twice', [{ ...sample, uses: [{ code: 'BTC_0_1', why: 'a' }, { code: 'BTC_0_1', why: 'b' }] }], 'integrations[0].uses[1].code repeats'],
+    ['a library that asks for a grant', [{ ...SAMPLES.library, background: true }], 'is a library, which has no grants'],
+    ['a library id without a version', [{ ...SAMPLES.library, library: 'lib.sqlite' }], 'integrations[0].library must be lib.<name>@<semver>'],
+    ['an extension with a module', [{ ...SAMPLES.extension, module: 'a.wasm' }], 'is not a member of an extension'],
+    ['a standard with an invalid code', [{ ...SAMPLES.standard, code: 'trade' }], 'integrations[0].code is not a standard code'],
+    ['a namespace without its dot', [{ ...SAMPLES['name-resolution'], namespaces: ['sol'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace in capitals', [{ ...SAMPLES['name-resolution'], namespaces: ['.SOL'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['an IPFS endpoint with a path', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['ipfs'], endpoint: 'https://ipfs.io/ipfs/' }], 'integrations[0].endpoint must be the address of a server alone'],
+    ['an endpoint that is not https', [{ ...SAMPLES['data-gathering'], endpoint: 'http://a.example' }], 'integrations[0].endpoint must be an https: URL'],
+    ['a score address that is a bare word', [{ ...SAMPLES['web3-score'], address: 'scores' }], 'integrations[0].address must be an ipfs:// address, an ENS name or an https: URL'],
+    ['a score address that is not a CID', [{ ...SAMPLES['web3-score'], address: 'ipfs://bafy' }], 'integrations[0].address must be an ipfs:// address'],
+    ['a score address over http', [{ ...SAMPLES['web3-score'], address: 'http://a.example' }], 'integrations[0].address must be an ipfs:// address'],
+    ['a search url without the query', [{ ...SAMPLES.search, url: 'https://a.example/' }], 'integrations[0].url must carry the query exactly once'],
+    ['a scheme with a capital', [{ ...SAMPLES['link-scheme'], schemes: ['Magnet'] }], 'is not a valid URI scheme'],
+    ['a payment leg with no kind', [{ ...SAMPLES.payment, legs: ['BTC>XMR'] }], 'integrations[0].legs[0] must look like'],
+    ['an account with no descriptors', [{ type: 'account', id: 'x', name: 'X' }], 'integrations[0].descriptors is required'],
+    ['an account key held elsewhere with no transport', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'elsewhere' } }] }], 'key.transport is required'],
+    ['a payload size of zero', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], context: { maxPayloadSize: 0 } }] }], 'maxPayloadSize must be an integer'],
+    ['a hid filter with no vendor', [{ ...SAMPLES.account, hid: [{ productId: 1 }] }], 'integrations[0].hid[0].vendorId is required'],
+    ['a hid filter repeated', [{ ...SAMPLES.account, hid: [{ vendorId: 1 }, { vendorId: 1 }] }], 'integrations[0].hid[1] repeats an earlier filter'],
+    ['more hid filters than a device grant allows', [{ ...SAMPLES.account, hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) }], 'integrations[0].hid names more than']
+  ])('refuses %s', (_label, integrations, reason) => {
+    expect(rejection(integrations)).toContain(reason)
+  })
+
+  it.each([
+    ['a field the type does not have', { ...SAMPLES.dashboard, codes: ['BTC_0_1'] }, 'integrations[0] has an unrecognised field: "codes"'],
+    ['a field in a use', { ...SAMPLES['network-node'], uses: [{ code: 'BTC_0_1', why: 'a', all: true }] }, 'integrations[0].uses[0] has an unrecognised field'],
+    ['a field in an account section', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'device', color: 1 } }] }, 'key has an unrecognised field'],
+    ['a hosting this build lacks', { ...SAMPLES['network-node'], hosting: 'cloud' }, 'integrations[0].hosting must be'],
+    ['a held value this build lacks', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'vault' } }] }, 'key.held must be'],
+    ['a tunnel kind this build lacks', { ...SAMPLES.tunnel, kinds: ['sctp'] }, 'integrations[0].kinds[0] must be "tcp" or "udp"'],
+    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines']
+  ])('skips an entry with %s, and loads the rest', (_label, entry, note) => {
+    const result = read([entry, SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored).toEqual([expect.stringContaining(note)])
+    expect(result.ignored[0]).toMatch(/: skipped$/)
+  })
+
+  it.each(['entry', 'module', 'panel', 'runner'] as const)('refuses a %s that leaves the bundle or names a URL', (key) => {
+    const base = { ...SAMPLES['network-node'] }
+    for (const bad of ['../outside.html', '/root.html', 'a/../../b.html', '..%2Fb.html', 'https://evil.example/a.html', 'C:\\a.html', 'a//b.html']) {
+      expect(rejection([{ ...base, [key]: bad }]), `${key}: ${bad}`).toContain(`integrations[0].${key}`)
+    }
+  })
+
+  it('refuses a crx path that leaves the bundle', () => {
+    expect(rejection([{ ...SAMPLES.extension, crx: '../a.crx' }])).toContain('integrations[0].crx')
+  })
+
+  it('accepts a path in a folder of the bundle', () => {
+    expect(read([{ ...SAMPLES.dashboard, entry: 'dashboard/home page.html' }]).integrations?.[0]).toMatchObject({ entry: 'dashboard/home page.html' })
+  })
+})
+
+describe('manifest.integrations: what is skipped and listed', () => {
+  it('skips an entry of a type this Orivon does not know and loads the rest', () => {
+    const result = read([{ type: 'teleporter', id: 'x', name: 'X', beam: 9 }, SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored).toHaveLength(1)
+    expect(result.ignored[0]).toContain('integrations[0]')
+    expect(result.ignored[0]).toContain('"teleporter"')
+  })
+
+  it('leaves the field out when every entry is skipped', () => {
+    const result = read([{ type: 'teleporter', id: 'x', name: 'X' }])
+    expect(result.integrations).toBeUndefined()
+    expect(result.ignored).toHaveLength(1)
+  })
+
+  it('skips an entry whose id is past its bound, and loads the rest', () => {
+    const long = 'a'.repeat(INTEGRATION_LIMITS.idLength + 1)
+    const result = read([{ ...SAMPLES.dashboard, id: long }, SAMPLES.crypto])
+    expect(result.integrations).toEqual([SAMPLES.crypto])
+    expect(result.ignored[0]).toContain('id is 41 characters')
+  })
+
+  it('keeps an entry whose id is exactly at its bound', () => {
+    const exact = 'a'.repeat(INTEGRATION_LIMITS.idLength)
+    expect(read([{ ...SAMPLES.dashboard, id: exact }]).integrations?.[0]?.id).toBe(exact)
+  })
+
+  it('skips an entry whose name is past its bound, and loads the rest', () => {
+    const result = read([{ ...SAMPLES.dashboard, name: 'n'.repeat(INTEGRATION_LIMITS.nameLength + 1) }, SAMPLES.crypto])
+    expect(result.integrations).toEqual([SAMPLES.crypto])
+    expect(result.ignored[0]).toContain('name is 61 characters')
+  })
+
+  it('keeps an entry whose name is exactly at its bound', () => {
+    const exact = 'n'.repeat(INTEGRATION_LIMITS.nameLength)
+    expect(read([{ ...SAMPLES.dashboard, name: exact }]).integrations?.[0]?.name).toBe(exact)
+  })
+
+  it('does not count a skipped entry\'s id against a later entry using it', () => {
+    const long = 'a'.repeat(INTEGRATION_LIMITS.idLength + 1)
+    expect(read([{ ...SAMPLES.dashboard, id: long }, { ...SAMPLES.dashboard, id: 'home' }]).integrations).toHaveLength(1)
+  })
+
+  it('accepts exactly the most declarations allowed', () => {
+    const entries = Array.from({ length: INTEGRATION_LIMITS.declarations }, (_, index) => ({ type: 'dashboard', id: `home-${String(index)}`, name: 'Home' }))
+    expect(read(entries).integrations).toHaveLength(INTEGRATION_LIMITS.declarations)
+  })
+
+  it('ignores the whole field when it has more declarations than allowed', () => {
+    const entries = Array.from({ length: INTEGRATION_LIMITS.declarations + 1 }, (_, index) => ({ type: 'dashboard', id: `home-${String(index)}`, name: 'Home' }))
+    const result = read(entries)
+    expect(result.integrations).toBeUndefined()
+    expect(result.ignored).toEqual([expect.stringContaining('the whole field is ignored')])
+  })
+
+  it('does not look inside the entries of a field it ignores', () => {
+    const entries = Array.from({ length: INTEGRATION_LIMITS.declarations + 1 }, () => 'not even an object')
+    expect(read(entries).integrations).toBeUndefined()
+  })
+})
+
+describe('declarationHashOf', () => {
+  it('is 64 lower-case hexadecimal digits', () => {
+    expect(declarationHashOf(SAMPLES.crypto)).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('does not change with the order of keys, at any depth', () => {
+    const shuffled = { codes: ['BTC_NET_0_1'], uses: [{ why: 'Sign.', optional: true, code: 'BTC_0_1' }], name: 'Node', id: 'node', type: 'network-node' } as Integration
+    const ordered = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], uses: [{ code: 'BTC_0_1', optional: true, why: 'Sign.' }] } as Integration
+    expect(declarationHashOf(shuffled)).toBe(declarationHashOf(ordered))
+  })
+
+  it('is the same for a declaration parsed from a manifest and one written by hand', () => {
+    const parsed = read([SAMPLES.account]).integrations?.[0]
+    expect(parsed).toBeDefined()
+    expect(declarationHashOf(parsed as Integration)).toBe(declarationHashOf(SAMPLES.account))
+  })
+
+  it('changes with any member, and with the order of a list', () => {
+    const base = declarationHashOf(SAMPLES.crypto)
+    expect(declarationHashOf({ ...SAMPLES.crypto, name: 'Monero 2' })).not.toBe(base)
+    expect(declarationHashOf({ ...SAMPLES.crypto, codes: ['XMR_0_1', 'BTC_0_1'] })).not.toBe(declarationHashOf({ ...SAMPLES.crypto, codes: ['BTC_0_1', 'XMR_0_1'] }))
+  })
+})

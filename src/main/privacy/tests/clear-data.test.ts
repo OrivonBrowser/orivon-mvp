@@ -71,6 +71,77 @@ describe('clearing browsing data', () => {
     expect(forgetNodeData).toHaveBeenCalledTimes(2)
   })
 
+  it("forgets what the person chose for each site about where it loads from with site settings and with all history, and not with the cache or a part of history", async () => {
+    const forgetLoadChoices = vi.fn()
+    const { deps } = setup()
+    const withChoices = { ...deps, forgetLoadChoices }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withChoices)
+    expect(forgetLoadChoices).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withChoices)
+    expect(forgetLoadChoices).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withChoices)
+    expect(forgetLoadChoices).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets the integrations sites were let run for themselves with site settings and with all history, and not with the cache, site data or a part of history', async () => {
+    const forgetOnTheFly = vi.fn(async () => {})
+    const { deps } = setup()
+    const withOwn = { ...deps, forgetOnTheFly }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'week' }, withOwn)
+    expect(forgetOnTheFly).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withOwn)
+    expect(forgetOnTheFly).toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withOwn)
+    expect(forgetOnTheFly).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends the hosts of the integrations sites run for themselves when site data is cleared, and keeps their choices', async () => {
+    const endOnTheFlyHosts = vi.fn(async () => {})
+    const forgetOnTheFly = vi.fn(async () => {})
+    const { deps } = setup()
+    await clearBrowsingData({ ...NOTHING, cache: true, history: 'week' }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })
+    expect(endOnTheFlyHosts).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })
+    expect(endOnTheFlyHosts).toHaveBeenCalledTimes(1)
+    expect(forgetOnTheFly).not.toHaveBeenCalled()
+  })
+
+  it('reports the site data when a host cannot be ended, and the integrations when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings, websites } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const endOnTheFlyHosts = vi.fn(async () => { throw new Error('did not exit') })
+    const forgetOnTheFly = vi.fn(async () => { throw new Error('did not exit') })
+    expect(await clearBrowsingData({ ...NOTHING, siteData: true, siteSettings: true }, { ...deps, endOnTheFlyHosts, forgetOnTheFly })).toEqual({ ok: false, failed: ['siteData', 'onTheFly'] })
+    expect(websites.clearData).toHaveBeenCalled()
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the load choices when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetLoadChoices = vi.fn(() => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetLoadChoices })).toEqual({ ok: false, failed: ['loadChoices'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets what sites were let use from the browser with site settings, and with nothing else', async () => {
+    const forgetCodeGrants = vi.fn(async () => {})
+    const { deps } = setup()
+    const withCodes = { ...deps, forgetCodeGrants }
+    await clearBrowsingData({ ...NOTHING, cache: true, siteData: true, zoomLevels: true, appData: true, history: 'all' }, withCodes)
+    expect(forgetCodeGrants).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, siteSettings: true }, withCodes)
+    expect(forgetCodeGrants).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the code grants when forgetting them fails, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetCodeGrants = vi.fn(async () => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants })).toEqual({ ok: false, failed: ['codeGrants'] })
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -1,0 +1,106 @@
+// A channel over the broker's real use capability, ledger and router, with a fake document on the other end of the port.
+import { createUseCapability } from '../../../broker/capabilities/use.js'
+import { fail } from '../../../broker/errors.js'
+import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { moduleCodeOf } from '../../../broker/policy/standard-code.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import type { ToIntegration } from '../../../integrations/host-protocol.js'
+import { createStandardRouter } from '../../standards/standard-router.js'
+import type { CodeProvider, ProviderContext, StandardRouter } from '../../standards/standard-router.js'
+import { createChannel } from '../channel.js'
+import type { ChannelDeps, IntegrationChannel } from '../channel.js'
+
+export const SITE = 'https://bisq.eth'
+export const OTHER_SITE = 'https://other.example'
+export const NET = 'BTC_NET_0_1'
+export const ETH = 'ETH_NET_0_1'
+export const NODE = integrationPrincipal('https://node.example', 'node') ?? ''
+export const OTHER_NODE = integrationPrincipal('https://node.example', 'other') ?? ''
+
+/** What the router handed a provider, with whom the chain serves as only the router can tell. */
+export interface Seen { readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly context: ProviderContext, readonly parties: { caller: string, onBehalfOf?: string } | undefined }
+
+export interface Rig {
+  readonly channel: IntegrationChannel
+  readonly router: StandardRouter
+  readonly sent: ToIntegration[]
+  readonly strikes: string[]
+  /** The failure of each ending of the component's background instance the document reported (undefined: it returned). */
+  readonly backgroundEnds: Array<string | undefined>
+  readonly seen: Seen[]
+  readonly use: ReturnType<typeof createUseCapability>
+  readonly ledger: CodeGrantLedger
+  /** Replaces what the provider of BTC_NET_0_1 answers. */
+  answerWith: (answer: (fn: string, args: readonly unknown[], context: ProviderContext) => unknown) => void
+}
+
+const canonical = (origin: string): string => {
+  if (origin.includes('#') || origin.startsWith('integration:') || origin.startsWith('internal:')) throw fail('internal', 'not an origin')
+  return origin
+}
+
+export interface RigOptions {
+  readonly principal?: string
+  readonly granted?: boolean
+  readonly declared?: ChannelDeps['declared']
+  readonly provideWaitMs?: number
+  readonly connected?: Promise<unknown>
+  readonly provide?: boolean
+  /** Also defines, grants and lets the integration use the official ETH_NET_0_1, which the double provider answers as well. */
+  readonly eth?: boolean
+}
+
+export function rig (options: RigOptions = {}): Rig {
+  const principal = options.principal ?? NODE
+  const ledger = new CodeGrantLedger({ now: () => Date.now() })
+  const codes = options.eth === true ? [NET, ETH] : [NET]
+  const eth = OFFICIAL_MODULES.find((module) => module.code === ETH)
+  const registry = createStandardRegistry([moduleJson() as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : [])])
+  const view = registry.asView()
+  const use = createUseCapability({ ledger, standards: view, now: () => Date.now(), canonical })
+  if (options.granted !== false) use.grantPrincipal(principal, use.plan(SITE, codes), { decision: 'remembered', groups: codes.map((code) => ({ code, groups: ['read'] })) })
+  const seen: Seen[] = []
+  let answer: (fn: string, args: readonly unknown[], context: ProviderContext) => unknown = () => 7
+  let router: StandardRouter | undefined
+  const provider: CodeProvider = {
+    id: 'double', name: 'double', where: 'here', codes,
+    call: async (code, fn, args, context) => {
+      seen.push({ code, fn, args, context, parties: router?.partiesOf(context) })
+      return answer(fn, args, context)
+    }
+  }
+  router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
+  const sent: ToIntegration[] = []
+  const strikes: string[] = []
+  const backgroundEnds: Array<string | undefined> = []
+  const channel = createChannel({
+    principal,
+    send: (message) => { sent.push(message) },
+    router: router.forBroker,
+    doors: {
+      handleFor: (code, handleOptions) => use.handleForPrincipal(principal, code, handleOptions),
+      authorize: (code, fn, args, chainRoot) => use.authorizePrincipal(principal, code, fn, args, chainRoot),
+      checkResult: (code, fn, value) => use.checkResult(code, fn, value)
+    },
+    declared: options.declared ?? { provides: [NET], uses: codes },
+    functionsOf: (code) => view.functionsFor(code),
+    moduleOf: moduleCodeOf,
+    strike: (reason) => { strikes.push(reason) },
+    backgroundEnded: (failure) => { backgroundEnds.push(failure) },
+    ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
+    ...(options.connected === undefined ? {} : { connected: options.connected })
+  })
+  if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
+  return { channel, router, sent, strikes, backgroundEnds, seen, use, ledger, answerWith: (next) => { answer = next } }
+}
+
+/** The calls the document was sent, in order. */
+export const callsOf = (sent: readonly ToIntegration[]): Array<Extract<ToIntegration, { type: 'call' }>> =>
+  sent.filter((message): message is Extract<ToIntegration, { type: 'call' }> => message.type === 'call')
+
+export const answersOf = (sent: readonly ToIntegration[]): Array<Extract<ToIntegration, { type: 'answer' }>> =>
+  sent.filter((message): message is Extract<ToIntegration, { type: 'answer' }> => message.type === 'answer')

@@ -57,8 +57,8 @@ export function renderPrompt (prompt: PromptModel, onCancel: () => void, onProce
     list.append(h('li', { className: 'tunnel-kept-row' }, title, h('span', { className: 'tunnel-kept-via', textContent: tab.kept })))
   }
   const notice = h('div', { className: 'tunnel-notice' },
-    h('p', { className: 'tunnel-notice-text', textContent: prompt.text }),
-    list,
+    ...(prompt.installed === undefined ? [] : [h('p', { className: 'tunnel-notice-text', id: 'tunnel-prompt-installed', textContent: prompt.installed })]),
+    ...(prompt.text === '' ? [] : [h('p', { className: 'tunnel-notice-text', textContent: prompt.text }), list]),
     h('div', { className: 'staged-buttons' },
       h('button', { type: 'button', id: 'tunnel-prompt-cancel', className: 'btn-secondary', textContent: 'Cancel', onclick: onCancel }),
       h('button', { type: 'button', id: 'tunnel-prompt-proceed', className: 'btn-primary', textContent: 'Proceed', onclick: onProceed })))

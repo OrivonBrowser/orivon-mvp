@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { DEFAULT_SCORE_PROVIDER, describeSettings } from '../schema.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { describeSettings, useChoiceCheck } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
 
@@ -33,16 +34,58 @@ describe('SettingsStore', () => {
     expect(store.snapshot().changed).toEqual([])
   })
 
-  it('keeps a provider a person cleared, and gives the official one to a profile that never chose', async () => {
+  it('keeps a retired key exactly as the file holds it through every write, and shows it to nothing but retiredValue', async () => {
     await mkdir(join(dir, 'nested'), { recursive: true })
-    await writeFile(file, JSON.stringify({ version: 1, values: { 'web3.scoreProvider': '' } }))
-    const cleared = new SettingsStore(file)
-    await cleared.load()
-    expect(cleared.get('web3.scoreProvider')).toBe('')
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } }))
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.retiredValue('web3.scoreProvider')).toBe('http://127.0.0.1:9/score')
+    expect(store.snapshot().changed).toEqual([])
+    expect('web3.scoreProvider' in store.snapshot().values).toBe(false)
+    expect(store.set('web3.scoreProvider', 'https://example.com/score')).toEqual({ ok: false, reason: 'unknown-key' })
+
+    expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score', 'appearance.theme': 'dark' } })
+    store.resetAll()
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } })
+  })
+
+  it('keeps the retired load order through every write too, and reads the gateways of a file that chose them as the order they meant', async () => {
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsSource': 'gateways' } }))
+    const store = new SettingsStore(file)
+    await store.load()
+    const gateways = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    expect(store.retiredValue('web3.loadOrder')).toBe(gateways)
+    expect(store.set('web3.loadOrder', gateways)).toEqual({ ok: false, reason: 'unknown-key' })
+    expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
+    await store.flush()
+    // The IPFS source is not written back, or the next read would take it over the order the person has by then.
+    expect(await onDisk()).toEqual({ version: 2, values: { 'web3.loadOrder': gateways, 'appearance.theme': 'dark' } })
+    store.dropRetired('web3.loadOrder')
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: { 'appearance.theme': 'dark' } })
+  })
+
+  it('forgets a retired key when told to, writes the file without it, and has nothing to forget in a file that never held it', async () => {
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.scoreProvider': '' } }))
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.retiredValue('web3.scoreProvider')).toBe('')
+    store.dropRetired('web3.scoreProvider')
+    expect(store.retiredValue('web3.scoreProvider')).toBeUndefined()
+    await store.flush()
+    expect(await onDisk()).toEqual({ version: 2, values: {} })
 
     const untouched = new SettingsStore(join(dir, 'nested', 'none.json'))
     await untouched.load()
-    expect(untouched.get('web3.scoreProvider')).toBe(DEFAULT_SCORE_PROVIDER)
+    expect(untouched.retiredValue('web3.scoreProvider')).toBeUndefined()
+    untouched.dropRetired('web3.scoreProvider')
+    await untouched.flush()
+    await expect(readFile(join(dir, 'nested', 'none.json'), 'utf8')).rejects.toThrow()
   })
 
   it('remembers a choice across a restart, and writes only what differs from the default', async () => {
@@ -265,6 +308,60 @@ describe('where a routed app leaves', () => {
     const store = new SettingsStore(file)
     await store.load()
     expect(store.set('network.route.kind', 'tor')).toEqual({ ok: false, reason: 'invalid-value' })
+  })
+})
+
+describe('the third-party tunnel as the kind', () => {
+  let dir = ''
+  let file = ''
+  let stop: (() => void) | undefined
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'orivon-settings-third-party-'))
+    file = join(dir, 'settings.json')
+  })
+  afterEach(async () => {
+    stop?.()
+    stop = undefined
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('is refused when set while no tunnel integration is active, and accepted while one is', async () => {
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: false, reason: 'invalid-value' })
+
+    let active = true
+    stop = useChoiceCheck('network.route.kind', (value) => value !== 'integration' || active)
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: true })
+    expect(store.get('network.route.kind')).toBe('integration')
+
+    active = false
+    expect(store.set('network.route.kind', 'socks5')).toEqual({ ok: true })
+    expect(store.set('network.route.kind', 'integration')).toEqual({ ok: false, reason: 'invalid-value' })
+  })
+
+  it('is kept when the file is read before the registry is up, and still after a save: the value is not judged at parse time', async () => {
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'network.route.kind': 'integration' } }))
+    expect(readSettingBeforeReady(file, 'network.route.kind')).toBe('integration')
+    const store = new SettingsStore(file)
+    await store.load()
+    expect(store.get('network.route.kind')).toBe('integration')
+    // Nothing active answers the check, as it does before the registry starts, and an unrelated change is saved.
+    stop = useChoiceCheck('network.route.kind', (value) => value !== 'integration')
+    store.set('appearance.theme', 'dark')
+    await store.flush()
+    expect(JSON.parse(await readFile(file, 'utf8')).values).toEqual({ 'network.route.kind': 'integration', 'appearance.theme': 'dark' })
+    expect(store.get('network.route.kind')).toBe('integration')
+  })
+
+  it('is left out of the options the page is told while none is active', () => {
+    const optionsOf = (): readonly string[] => {
+      const described = describeSettings().find((one) => one.key === 'network.route.kind')
+      return described?.kind === 'enum' ? described.options : []
+    }
+    expect(optionsOf()).toEqual(['nym', 'socks5'])
+    stop = useChoiceCheck('network.route.kind', () => true)
+    expect(optionsOf()).toEqual(['nym', 'socks5', 'integration'])
   })
 })
 

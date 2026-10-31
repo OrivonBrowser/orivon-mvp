@@ -1,0 +1,97 @@
+import type { LegFee, PaymentAsk, PaymentType, Route } from './types.js'
+import { PAYMENT_TYPES } from './types.js'
+import { parseUnits } from './units.js'
+
+/** A rule a person sets for one payment type. Every rule is an allow or a deny list; none is on until the person sets it. */
+export type Rule =
+  | { readonly kind: 'never-custodial' }
+  | { readonly kind: 'max-fee'; /** A decimal in the ask's unit. */ readonly limit: string; readonly unit?: string }
+  | { readonly kind: 'prefer-lightning' }
+  | { readonly kind: 'only-facilitators'; readonly ids: readonly string[] }
+  | { readonly kind: 'always-shield-through'; readonly protocol: string }
+
+export type RuleKind = Rule['kind']
+
+export type PaymentRules = Readonly<Record<PaymentType, readonly Rule[]>>
+
+export const NO_RULES: PaymentRules = Object.freeze({ ethereum: [], 'bitcoin-onchain': [], lightning: [] })
+
+export interface RuleContext {
+  readonly unit: PaymentAsk['unit']
+  /** A fee's value in the ask's unit as base units, or `undefined` when it cannot be priced there. */
+  readonly priceFee: (fee: LegFee) => bigint | undefined
+}
+
+export interface RuleVerdict {
+  /** The rules this route breaks and the person has not set aside. */
+  readonly broken: readonly RuleKind[]
+  /** The rules it breaks that `ignoreOnce` set aside, for the log. */
+  readonly waived: readonly RuleKind[]
+}
+
+/** The rules of the funds that leave the wallet, never of the accept: a page cannot pick which rules apply. */
+export function rulesOf(rules: PaymentRules, paymentType: PaymentType): readonly Rule[] {
+  return PAYMENT_TYPES.includes(paymentType) ? (rules[paymentType] ?? []) : []
+}
+
+/** The route's fees summed in the ask's unit, or `undefined` when any non-zero fee cannot be priced. */
+export function totalFee(route: Route, priceFee: RuleContext['priceFee']): bigint | undefined {
+  let total = 0n
+  for (const leg of route.legs) {
+    if (leg.fee.amount === 0n) continue
+    const priced = priceFee(leg.fee)
+    if (typeof priced !== 'bigint' || priced < 0n) return undefined
+    total += priced
+  }
+  return total
+}
+
+export function usesLightning(route: Route): boolean {
+  return route.legs.some((leg) => leg.mechanism === 'lightning' || leg.from.code === 'LN_0_1' || leg.to.code === 'LN_0_1')
+}
+
+function feeLimit(rule: Extract<Rule, { kind: 'max-fee' }>, context: RuleContext): bigint | undefined {
+  if (rule.unit !== undefined && rule.unit !== context.unit.symbol) return undefined
+  const parsed = parseUnits(rule.limit, context.unit.decimals)
+  if (parsed.ok) return parsed.units
+  return parsed.reason === 'zero' ? 0n : undefined
+}
+
+function breaks(rule: Rule, route: Route, context: RuleContext): boolean {
+  switch (rule.kind) {
+    case 'never-custodial':
+      return route.legs.some((leg) => leg.custody === 'custodial' || leg.custody === 'network')
+    case 'max-fee': {
+      const limit = feeLimit(rule, context)
+      const fee = totalFee(route, context.priceFee)
+      return limit === undefined || fee === undefined || fee > limit
+    }
+    case 'only-facilitators':
+      return !Array.isArray(rule.ids) || route.legs.some((leg) => !rule.ids.includes(leg.facilitator))
+    case 'always-shield-through':
+      return typeof rule.protocol !== 'string' || rule.protocol === '' || !route.legs.some((leg) => leg.protocol === rule.protocol)
+    case 'prefer-lightning':
+      return false
+    default:
+      return true
+  }
+}
+
+/**
+ * Which rules a route breaks. `ignoreOnce` names rule kinds to set aside for this one call: it is a
+ * parameter, not part of `PaymentRules`, so nothing can store it.
+ */
+export function judgeRoute(route: Route, rules: PaymentRules, context: RuleContext, ignoreOnce: readonly RuleKind[] = []): RuleVerdict {
+  const broken: RuleKind[] = []
+  const waived: RuleKind[] = []
+  for (const rule of rulesOf(rules, route.paymentType)) {
+    if (!breaks(rule, route, context)) continue
+    ;(ignoreOnce.includes(rule.kind) ? waived : broken).push(rule.kind)
+  }
+  return { broken, waived }
+}
+
+/** Whether a prefer-lightning rule applies to a route's type and was not set aside. */
+export function prefersLightning(rules: PaymentRules, paymentType: PaymentType, ignoreOnce: readonly RuleKind[] = []): boolean {
+  return !ignoreOnce.includes('prefer-lightning') && rulesOf(rules, paymentType).some((rule) => rule.kind === 'prefer-lightning')
+}

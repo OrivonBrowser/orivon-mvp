@@ -1,0 +1,345 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
+import { appRootDirectoryName } from '../../../loader/index.js'
+import { integrationGrantRow } from '../../../standards/risk-table.js'
+import { createDecoderRunner } from '../../standards/decoder-runner.js'
+import { runDecode } from '../../standards/decoder-host/run-decode.js'
+import { goodDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
+import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { CANCEL } from '../install-prompt.js'
+import { createInstallRunner } from '../install-runner.js'
+import { createTurns } from '../turns.js'
+import { LATER, RESTART_NOW } from '../restart-offer.js'
+import type { InstallRunResult } from '../install-runner.js'
+import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+
+const rigs: Rig[] = []
+const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
+const refusalCodes = (result: InstallRunResult): readonly string[] => result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []
+const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
+
+/** Nothing of the install is left anywhere. */
+function expectUntouched (made: Rig): void {
+  expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  expect(made.integrations.grants.list()).toEqual([])
+  expect(made.ledger.granted(principalOf('score'))).toEqual([])
+  expect(made.registry.view.lookup(TRADE)).toBeNull()
+  expect(existsSync(join(bundleDirectory(made), 'pin.json'))).toBe(false)
+  expect(existsSync(join(bundleDirectory(made), 'staging'))).toBe(false)
+}
+
+describe('adding what a site offers', () => {
+  it('adds the integration, its record and its rows after one question', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#score`], bundleHash: undefined })
+    expect(made.asked).toHaveLength(1)
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toMatchObject([{ id: `${ORIGIN}#score`, type: 'web3-score', state: 'on', principal: principalOf('score') }])
+    expect(made.integrations.grants.get(principalOf('score'))).toMatchObject({ origin: ORIGIN, declarationId: 'score', type: 'web3-score', scope: 'browser', grantedAt: 1234 })
+  })
+
+  it('records the declaration it showed, so a later change of the site is ignored until accepted', async () => {
+    const declaration = scoreDeclaration()
+    const made = rig({ site: { integrations: [declaration] } })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    const hash = made.integrations.grants.get(principalOf('score'))?.declarationHash
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    made.serve({ integrations: [scoreDeclaration({ name: 'Renamed' })] })
+    const again = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(again)).toEqual(['declared-differently'])
+    expect(made.integrations.grants.get(principalOf('score'))?.declarationHash).toBe(hash)
+    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#score`)?.declaration).toMatchObject({ name: 'Site score' })
+    expect(made.asked).toHaveLength(1)
+  })
+
+  it('does not ask again for what is added already', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['already-added'])
+    expect(made.asked).toHaveLength(1)
+  })
+
+  it('adds only what is new when a site offers more than was added', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    made.serve({ integrations: [scoreDeclaration(), searchDeclaration()] })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#search`] })
+  })
+
+  it('asks one question for everything, and adds all of it or none', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#score`, `${ORIGIN}#search`] })
+    expect(made.asked).toHaveLength(1)
+    expect(made.asked[0]?.title).toBe(`Add 2 integrations from ${ORIGIN} to your browser?`)
+  })
+
+  it('serialises installs: the second asks after the first is answered', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    const [first, second] = await Promise.all([made.runner.install({ hintedUrl: ORIGIN }), made.runner.install({ hintedUrl: ORIGIN })])
+    expect(first.outcome).toBe('installed')
+    expect(refusalCodes(second)).toEqual(['already-added'])
+    expect(made.asked).toHaveLength(1)
+  })
+})
+
+describe('what a person can decline', () => {
+  it('adds nothing when Cancel is pressed, and leaves no file behind', async () => {
+    const made = rig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    made.script.press = CANCEL
+    expect(await made.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
+    expectUntouched(made)
+  })
+
+  it('keeps an optional row that was switched off, off', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ background: true })] } })
+    made.script.on = () => []
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.grants.get(principalOf('search'))?.grants).toEqual([
+      { id: 'search', risk: integrationGrantRow('search').risk, optional: false, on: true },
+      { id: 'background', risk: 6, optional: true, on: false }
+    ])
+  })
+
+  it('grants the required rows however the switches were left', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ background: true, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }] })] } })
+    made.script.on = () => []
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.ledger.has(principalOf('search'), 'ETH_NET_0_1_READONLY', 'read')).toBe(true)
+  })
+})
+
+describe('the code grants an install makes', () => {
+  const uses = [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }, { code: 'IPFS_0_1', optional: true, why: 'To keep.' }]
+
+  it('gives the groups to the integration, marked as asked at install, and nothing to its site', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses })] } })
+    made.script.on = (spec) => spec.choices?.filter((choice) => choice.fixed === true).map((choice) => choice.id) ?? []
+    await made.runner.install({ hintedUrl: ORIGIN })
+    const held = made.ledger.granted(principalOf('search'))
+    expect(held.map((row) => `${row.code}.${row.group}`)).toEqual(['ETH_NET_0_1_READONLY.read'])
+    expect(held[0]).toMatchObject({ duration: 'remembered', askedAtInstall: true })
+    expect(made.ledger.granted(ORIGIN)).toEqual([])
+    expect(made.integrations.grants.get(principalOf('search'))?.uses).toEqual([{ code: 'ETH_NET_0_1_READONLY', groups: ['read'] }])
+  })
+
+  it('gives an optional use only the groups left on', async () => {
+    const made = rig({ site: { integrations: [searchDeclaration({ uses })] } })
+    made.script.on = (spec) => spec.choices?.filter((choice) => choice.fixed === true || choice.tag === 'IPFS_0_1').map((choice) => choice.id).slice(0, 3) ?? []
+    await made.runner.install({ hintedUrl: ORIGIN })
+    const groups = made.ledger.granted(principalOf('search')).filter((row) => row.code === 'IPFS_0_1').map((row) => row.group)
+    expect(groups.length).toBeGreaterThan(0)
+    expect(groups.length).toBeLessThan(2)
+  })
+})
+
+describe('what an install checks first', () => {
+  it('refuses a score provider that does not answer, before asking anything', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    delete made.providerFiles[`${SCORE_BASE}/provider.json`]
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] })
+    expect(made.asked).toEqual([])
+    expectUntouched(made)
+  })
+
+  it('refuses a request one of whose integrations the plan refuses, naming every reason', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration(), { type: 'data-gathering', id: 'gather', name: 'Gather', records: ['arw'], hosting: 'component', module: 'gather.wasm', hash: sha256('gather') } as never], files: { 'gather.wasm': 'gather' } } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['not-runnable'])
+    expect(made.asked).toEqual([])
+  })
+
+  it('refuses in a private window', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] }, privateSession: true })
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['private-window'])
+    expect(made.asked).toEqual([])
+  })
+
+  it('refuses a question with more rows than it can show, without asking', async () => {
+    const uses = [{ code: 'ETH_NET_0_1_READONLY', why: 'To read.' }, { code: 'IPFS_0_1', why: 'To keep.' }]
+    const many = Array.from({ length: 9 }, (_, n) => searchDeclaration({ id: `s${String(n)}`, uses }))
+    const made = rig({ site: { integrations: many } })
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['too-many'])
+    expect(made.asked).toEqual([])
+  })
+})
+
+describe('the standard a site defines', () => {
+  const site = (file = tradeFile(), over: Record<string, unknown> = {}) => ({ integrations: [standardDeclaration(file, over)], files: { 'trade.json': file } })
+
+  it('is installed in the live registry only once the person agrees', async () => {
+    const made = rig({ site: site() })
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+    expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(made.registry.view.lookup(TRADE)?.code).toBe(TRADE)
+  })
+
+  it('is refused when the file is not the declared one, or is not in the files the site publishes', async () => {
+    const wrong = rig({ site: site(tradeFile(), { hash: sha256('another file') }) })
+    expect(refusalCodes(await wrong.runner.install({ hintedUrl: ORIGIN }))).toEqual(['module-hash'])
+    expectUntouched(wrong)
+    const missing = rig({ site: { integrations: [standardDeclaration()], files: {} } })
+    expect(refusalCodes(await missing.runner.install({ hintedUrl: ORIGIN }))).toEqual(['file-missing'])
+    expectUntouched(missing)
+  })
+
+  it('is refused when the registry holds the code with another definition, and nothing else is kept', async () => {
+    const made = rig({ site: site() })
+    const other = JSON.parse(tradeFile()) as Record<string, unknown>
+    other.title = 'Another trade'
+    expect(made.registry.install(other as never, { official: false, host: ORIGIN }).ok).toBe(true)
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['module-invalid'])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+    expect(existsSync(bundleDirectory(made))).toBe(false)
+    expect(made.registry.view.lookup(TRADE)?.title).toBe('Another trade')
+  })
+
+  it('stores the tests of its decoder in the record, with the badge, since every decoder vector expects facts', async () => {
+    const wasm = goodDecoder()
+    const hex = (bytes: number[]): string => bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    const module = JSON.parse(tradeFile()) as Record<string, unknown>
+    module.decoder = { kind: 'wasm', file: 'decoder.wasm', sha256: sha256(wasm), export: 'decode', vectors: [{ payload: hex([1, 2]), facts: 'Keep 1.2 kB' }, { payload: hex([3]), facts: 'Keep 1.2 kB' }] }
+    const file = JSON.stringify(module)
+    const made = rig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file, 'decoder.wasm': wasm } }, decoders: createDecoderRunner({ host: { request: async (job) => await runDecode(job) } }) })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.words) : []).toEqual([])
+    const record = made.integrations.grants.get(principalOf('trade'))
+    expect(record?.conformance).toMatchObject({ passed: 2, answered: 2, ran: 2, failed: [], at: 1234 })
+    expect(isVerifiedImplementation(record?.conformance)).toBe(true)
+    expect(made.asked[0]?.facts).toContain('Checked: 2 tests passed')
+  })
+})
+
+describe('the offering site\'s bundle', () => {
+  const site = (version = '1.0.0', file = tradeFile()) => ({ version, integrations: [standardDeclaration(file)], files: { 'trade.json': file } })
+
+  it('is pinned in the integrations\' store, and its hash is recorded in the record', async () => {
+    const made = rig({ site: site() })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    const hash = result.outcome === 'installed' ? result.bundleHash : undefined
+    expect(hash).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(hash)
+    expect(existsSync(join(bundleDirectory(made), 'pin.json'))).toBe(true)
+    expect(existsSync(join(made.userData, 'apps'))).toBe(false)
+    expect(made.integrations.grants.get(principalOf('trade'))?.bundleHash).toBe(hash)
+  })
+
+  it('is not fetched for an integration that needs no file from the site', async () => {
+    const made = rig({ site: { integrations: [scoreDeclaration()] } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed', bundleHash: undefined })
+    expect(existsSync(bundleDirectory(made))).toBe(false)
+  })
+
+  it('refuses a second bundle for one site until the integrations it runs are updated', async () => {
+    const made = rig({ site: site() })
+    expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const pinned = await made.bundles.pinnedHash(ORIGIN)
+    const second = tradeFile('TRADE_0_2')
+    made.serve({
+      version: '2.0.0',
+      integrations: [standardDeclaration(), standardDeclaration(second, { id: 'trade2', code: 'TRADE_0_2@app.example.com', module: 'trade2.json' })],
+      files: { 'trade.json': tradeFile(), 'trade2.json': second }
+    })
+    const result = await made.runner.install({ hintedUrl: ORIGIN, ids: ['trade2'] })
+    expect(refusalCodes(result)).toEqual(['other-bundle'])
+    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe(`Update the integrations of ${ORIGIN} first: they run another version of its files.`)
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(pinned)
+    expect(made.asked).toHaveLength(1)
+  })
+
+  it('is released with what was written when a later step fails', async () => {
+    const made = rig({ site: site() })
+    const real = made.integrations.grants.put.bind(made.integrations.grants)
+    made.integrations.grants.put = () => { throw new Error('disk full') }
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    made.integrations.grants.put = real
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expectUntouched(made)
+    expect(made.ledger.granted(principalOf('trade'))).toEqual([])
+  })
+
+  it('is released when the rows cannot be kept', async () => {
+    const made = rig({ site: site() })
+    made.integrations.change = () => ({ ok: false, reason: 'not-saved' })
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['not-saved'])
+    expectUntouched(made)
+  })
+})
+
+describe('adding a name resolver for a namespace that is not routed yet', () => {
+  const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol names', namespaces: ['.sol'], entry: 'resolver.html' } as const
+  const files = { 'resolver.html': '<!doctype html><title>resolver</title>' }
+
+  /** A runner over the rig's own state whose restart question is answered with `answer`. */
+  function withRestart (made: Rig, answer: number, routed: (namespace: string) => boolean = () => false) {
+    const restart = vi.fn()
+    const ask: typeof made.deps.ask = async (caller, spec, signal) => spec.buttons[0] === 'Later' ? pressed(answer) : await made.deps.ask(caller, spec, signal)
+    return { restart, runner: createInstallRunner({ ...made.deps, ask, invokeFor: conformanceStandIn(made.registry.view), restartOffer: { routed, restart } }) }
+  }
+
+  it('adds it, then offers a restart, and restarts when Restart now is pressed', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    const { restart, runner } = withRestart(made, RESTART_NOW)
+    const result = await runner.install({ hintedUrl: ORIGIN })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#sol`], restartFor: ['.sol'] })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toMatchObject([{ id: `${ORIGIN}#sol`, key: '.sol', type: 'name-resolution' }])
+    expect(restart).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps what was added when the person says Later, and restarts nothing', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    const { restart, runner } = withRestart(made, LATER)
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', restartFor: ['.sol'] })
+    expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#sol`)).toBe(true)
+    expect(restart).not.toHaveBeenCalled()
+  })
+
+  it('offers nothing for a namespace this run routes already, nor for an integration of another type, nor when it is cancelled', async () => {
+    const routed = rig({ site: { integrations: [{ ...resolver, namespaces: ['.eth'] }], files } })
+    const first = withRestart(routed, RESTART_NOW, (namespace) => namespace === '.eth')
+    expect(await first.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#sol`], bundleHash: expect.any(String) })
+    expect(routed.asked).toHaveLength(1)
+    const score = rig({ site: { integrations: [scoreDeclaration()] } })
+    expect(await withRestart(score, RESTART_NOW).runner.install({ hintedUrl: ORIGIN })).not.toHaveProperty('restartFor')
+    const cancelled = rig({ site: { integrations: [resolver], files } })
+    cancelled.script.press = CANCEL
+    const last = withRestart(cancelled, RESTART_NOW)
+    expect(await last.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
+    expect(last.restart).not.toHaveBeenCalled()
+  })
+
+  it('lets a removal on the same turns run while the restart question is still open', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    let open: (() => void) | undefined
+    const asked: Promise<void> = new Promise((resolve) => { open = resolve })
+    const ask: typeof made.deps.ask = async (caller, spec, signal) => {
+      if (spec.buttons[0] !== 'Later') return await made.deps.ask(caller, spec, signal)
+      open?.()
+      return await new Promise<never>(() => {})
+    }
+    const turns = createTurns()
+    const runner = createInstallRunner({ ...made.deps, ask, invokeFor: conformanceStandIn(made.registry.view), restartOffer: { routed: () => false, restart: vi.fn() } }, turns)
+    void runner.install({ hintedUrl: ORIGIN })
+    await asked
+    expect(await turns(async () => 'ran')).toBe('ran')
+  })
+
+  it('offers nothing in a build that cannot restart', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+    expect(await runner.install({ hintedUrl: ORIGIN })).not.toHaveProperty('restartFor')
+    expect(made.asked).toHaveLength(1)
+  })
+})

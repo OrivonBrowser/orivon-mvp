@@ -1,7 +1,10 @@
-// Visual QA of the tunnel list the tunnel button opens on a website, in the same way as e2e-qa-visual: each state is reached
-// through the real UI, audited, compared with a machine-local baseline and written to qa-artifacts/latest/states/ for reading.
-// The states: the first panel with "Always use for this site" off and on, and the question asked before a tunnel is set
-// browser-wide while ten tabs keep their own, whose list must scroll inside the notice with the buttons in view.
+// Visual QA of where a person chooses a tunnel, in the same way as e2e-qa-visual: each state is reached through the real UI, audited,
+// compared with a machine-local baseline and written to qa-artifacts/latest/states/ for reading (npm run qa:report lists them).
+// The states: the tunnel list the tunnel button opens on a website, with "Always use for this site" off and on; the question asked
+// before a tunnel is set browser-wide while ten tabs keep their own, whose list must scroll inside the notice with the buttons in view;
+// and, with an installed tunnel integration, Settings > Tunnels, whose default tunnel lists it as a third choice named with the site
+// it came from and asks first what Orivon's own requests then depend on, and the popup, whose tab panel lists it beside Nym and the
+// proxy and whose Browser-wide panel asks the same question. The name is the longest a declaration may carry.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -11,15 +14,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
+import { closeSiteInfo, NAMED_HOST_RULES, startAppServer, underName } from '../integrations/use-support.js'
+import { activateTunnel, LONG_TUNNEL_NAME, openTunnelPopup, seedInstalledTunnel, TUNNEL_FROM } from '../integrations/third-party-tunnel-support.js'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import { captureState, checkState, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { openSettings } from '../support/web3sites-kept-support.js'
 
 /** The address text of a fixture page in the toolbar: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The address text of a page on a mapped name: its port changes on every run. */
+const NAMED_ADDRESS: Rect = { x: 240, y: 44, width: 300, height: 24 }
+/** The line under the popup's title that names the page's origin, port included. */
+const POPUP_ORIGIN: Rect = { x: 900, y: 106, width: 200, height: 20 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -144,4 +154,75 @@ for (const scheme of SCHEMES) {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 4 * QA_TEST_TIMEOUT_MS)
+
+  it(`Settings > Tunnels names the installed tunnel with the site it came from, and asks first what Orivon's own requests then depend on (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedInstalledTunnel(true) })
+    try {
+      await runPhase('visual states of the default tunnel with an installed tunnel', async (check) => {
+        await activateTunnel(app)
+        const settings = await openSettings(app, chrome, 'tunnels')
+        await settings.waitForSelector('#row-route-kind select')
+        const label = `${LONG_TUNNEL_NAME} · from ${TUNNEL_FROM}`
+        check('the choice lists the two built in and the installed tunnel named with its site', (await settings.locator('#row-route-kind option').allTextContents()).join('|') === `Nym (built in)|Your own SOCKS5 address|${label}`)
+        check('the saved choice shows it selected', await settings.locator('#row-route-kind select').inputValue() === 'integration')
+        check('its row does not run past the page', await settings.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await prepareWindow(app)
+        await settings.mouse.move(1180, 300)
+        checkState(check, await captureState(app, `settings-tunnels-integration-${scheme}`, {
+          expected: 'orivon://settings is open on Tunnels. The first row, "Default tunnel", has its help text on the left and, at its right, a drop-down that shows the installed tunnel selected: its long name, "Onion relay that gives every tab a circuit of its own, wider", then a middle dot and "from https://tunnels.long-named-site.example" (the drop-down is narrower than the text, so the text is cut at its right edge or wraps inside the control, and nothing spills over the help text). There is no notice under the help text. The rows below it (the browser-wide switch, Nym, your proxy) are drawn as usual with nothing overlapping or cut.',
+          action: 'Started with a profile that had a tunnel installed from a site and the default tunnel already set to it, made it the active one, and opened Settings > Tunnels.'
+        }))
+        await settings.selectOption('#row-route-kind select', 'nym')
+        await settings.selectOption('#row-route-kind select', 'integration')
+        await settings.waitForSelector('#row-route-kind .route-confirm')
+        await settings.mouse.move(1180, 300)
+        checkState(check, await captureState(app, `settings-tunnels-integration-ask-${scheme}`, {
+          expected: 'orivon://settings on Tunnels, the "Default tunnel" row now showing "Nym (built in)" in its drop-down because nothing was saved yet. Under the help text sits a tinted rounded box holding a paragraph in dim type that starts "While all of Orivon\'s traffic goes through the default tunnel, Orivon\'s own requests depend on Onion relay that gives every tab a circuit of its own, wider" and goes on to say that the list that can switch integrations off goes through it and that there is no other tunnel and no direct connection to fall back to. Under the paragraph two buttons: Cancel and "Use Onion relay that gives..." (the long name wraps inside the button or the box). The text wraps inside the box and nothing is cut at its edges.',
+          action: 'Picked Nym, then picked the installed tunnel again in the Default tunnel drop-down, without pressing Use.'
+        }))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`the tunnel popup lists the installed tunnel beside Nym and the proxy in both its panels, with its long name wrapping in its row (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, args: [NAMED_HOST_RULES], seedProfile: seedInstalledTunnel() })
+    const served = await startAppServer()
+    try {
+      await runPhase('visual states of the tunnel popup with an installed tunnel', async (check) => {
+        await activateTunnel(app)
+        await visit(app, chrome, `${underName(served).origin}/`)
+        const popup = await openTunnelPopup(app, chrome)
+        const rowsOf = async (): Promise<string> => (await popup.locator('.tunnel-row[data-tunnel]').evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['tunnel'] ?? ''}`))).join('|')
+        check('three tunnels, the installed one last, named with the site it came from', await rowsOf() === 'nym|socks5|integration' && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-label').textContent() === LONG_TUNNEL_NAME && await popup.locator('.tunnel-row[data-tunnel="integration"] .tunnel-from').textContent() === `from ${TUNNEL_FROM}`)
+        check('the popup does not scroll sideways', await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-tunnels-integration-${scheme}`, {
+          expected: 'The tunnel popup under the tunnel button of the address bar is open on its tab panel: a bold title "Tunnels" over the page\'s address, a two-part control "This tab" (selected) and "Browser-wide", then three rounded rows, each with a round icon at the left, its name and a switch at the right, every switch off. The first reads "Nym" with its logo, the second "Your proxy" with the generic tunnel icon. The third has the generic tunnel icon and its long name "Onion relay that gives every tab a circuit of its own, wider" wrapped over several lines inside the row, with the dim line "from https://tunnels.long-named-site.example" under it; the switch stays at the right end, in its place, and no text runs under it or past the popup\'s edge. Under the rows a row "Always use for this site" with a switch that is off, and the one sentence under it. Nothing overlaps or is cut.',
+          action: 'Visited a website on a mapped name in a profile that had a tunnel installed and active, and pressed the tunnel button.',
+          ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
+        })
+
+        await popup.click('#tunnel-tab-browser')
+        await popup.waitForSelector('.tunnel-row[data-tunnel="integration"]')
+        check('the Browser-wide panel lists the same three tunnels, the installed one last', await rowsOf() === 'nym|socks5|integration')
+        await popup.click('#tunnel-switch-integration')
+        await popup.waitForSelector('#tunnel-prompt-installed')
+        check('turning the installed tunnel on browser-wide asks first, naming it', (await popup.locator('#tunnel-prompt-installed').textContent())?.includes(LONG_TUNNEL_NAME) === true)
+        check('the question and its buttons stay in view', await popup.evaluate(() => (document.querySelector('#tunnel-prompt-proceed') as HTMLElement).getBoundingClientRect().bottom <= window.innerHeight && document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-browser-wide-integration-ask-${scheme}`, {
+          expected: 'The tunnel popup on its Browser-wide panel ("Browser-wide" selected in the two-part control), the three tunnel rows as before, the switch of the third one now pressed, and a tinted rounded box with a paragraph in dim type that starts "While all of Orivon\'s traffic goes through" and names "Onion relay that gives every tab a circuit of its own, wider", wrapped inside the box. Under the paragraph the buttons "Cancel" and "Proceed" are fully visible. The box and the popup sit inside the window and nothing is cut off.',
+          action: 'Opened the Browser-wide panel of the tunnel popup and pressed the switch of the installed tunnel, without pressing Proceed.',
+          ignore: [NAMED_ADDRESS, POPUP_ORIGIN]
+        })
+        await popup.click('#tunnel-prompt-cancel')
+        await closeSiteInfo(app, popup)
+      })
+    } finally {
+      await closeElectron(app)
+      await served.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 }

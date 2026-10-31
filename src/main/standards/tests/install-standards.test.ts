@@ -1,0 +1,272 @@
+import type { App } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+import type { Integration, WebsiteScore } from '../../../contracts/index.js'
+import { topLevel } from '../../../standards/call-context.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
+import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
+import { move, setState } from '../../../integrations/registry-edit.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { seedBuiltins } from '../../integrations/seed-builtins.js'
+import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
+import { createSubsystemContext, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
+import type { RouteService } from '../../route/route-service.js'
+import type { BuiltinVerifier } from '../builtin-providers/environment.js'
+import { installStandards } from '../install-standards.js'
+import type { ConnectionRating } from '../connection-levels.js'
+import { createStandardsService } from '../standards-service.js'
+
+const SITE = 'https://bisq.eth'
+const never = new AbortController().signal
+/** The cryptocurrencies the browser's own wallet answers, whose rows are on in every profile. */
+const BUILT_IN_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
+const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
+
+/** The two answers of the route hub that decide whether an origin is a routed app. */
+function routesOf (apps: readonly string[], routed: readonly string[]): RouteService {
+  return { hub: { isApp: (origin: string) => apps.includes(origin), isRouted: (origin: string) => routed.includes(origin) } } as unknown as RouteService
+}
+
+/** The connection side of the score providers, with the ratings `rate` gives them. */
+function connectionScoresOf () {
+  const rated = new Map<string, ConnectionRating>()
+  const asked: string[] = []
+  return {
+    asked,
+    rate: (id: string, rating: ConnectionRating): void => { rated.set(id, rating) },
+    scores: {
+      connectionFor: vi.fn(async (id: string | undefined) => { if (id !== undefined) asked.push(id); return await Promise.resolve(mixedVerdict([], true)) }),
+      connectionKnown: (id: string): ConnectionRating | undefined => asked.includes(id) ? rated.get(id) : undefined
+    }
+  }
+}
+
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false) {
+  const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
+  const standards = createStandardsService()
+  publishStandards(ctx, standards)
+  if (routes !== undefined) publishRoutes(ctx, routes)
+  const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  if (withRegistry) {
+    publishIntegrations(ctx, integrations)
+    seedBuiltins(integrations, { modules: [] })
+  }
+  const verifier: BuiltinVerifier = {
+    verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
+    verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
+    verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
+    verifierIpfsAdd: vi.fn(async () => unavailable),
+    verifierIpfsPin: vi.fn(async () => unavailable),
+    verifierIpfsPins: vi.fn(async () => unavailable),
+    verifierSwarmGet: vi.fn(async () => unavailable),
+    verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
+  }
+  const lookup = vi.fn(score)
+  const connection = connectionScoresOf()
+  installStandards(ctx, { websiteScore: { websiteScore: lookup }, connectionScores: connection.scores, verifier })
+  return { ctx, standards, verifier, lookup, integrations, connection }
+}
+
+const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
+
+describe('installing the standards', () => {
+  it('adds the providers of the browser, the code only the browser answers, and rates the nodes and the resolver', () => {
+    const { standards } = setup()
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+      expect(standards.providers.providersFor(code), code).toHaveLength(1)
+      expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
+    }
+    expect(standards.providers.providersFor('CRYPTO_ACCESS_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('CRYPTO_ACCESS_0_1')).toHaveLength(1)
+    expect(standards.useRouter.hasProvider('CRYPTO_ACCESS_0_1', SITE)).toBe(true)
+    expect(standards.providers.providersFor('DATA_GATHERING_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('DATA_GATHERING_0_1')).toHaveLength(1)
+    expect(standards.useRouter.hasProvider('DATA_GATHERING_0_1', SITE)).toBe(true)
+    expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
+  })
+
+  it('refuses to run before the standards have started, and a second time', () => {
+    const ctx = createSubsystemContext({} as unknown as App)
+    const inputs = { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier }
+    expect(() => { installStandards(ctx, inputs) }).toThrow('have not started')
+    publishStandards(ctx, createStandardsService())
+    installStandards(ctx, inputs)
+    expect(() => { installStandards(ctx, inputs) }).toThrow()
+  })
+
+  it('answers the same score through trust and through use, asking the lookup as the same caller', async () => {
+    const { ctx, standards, lookup } = setup()
+    const viaTrust = await ctx.websiteScore?.(SITE, 'ipfs://bafy')
+    const viaUse = await standards.useRouter.call(call('WEB3_SCORE_0_1', 'websiteScore', ['ipfs://bafy']), never)
+    expect(viaTrust).toEqual({ provider: 'Web3 Score', level: 3 })
+    expect(viaUse).toEqual(viaTrust)
+    expect(lookup.mock.calls).toEqual([[SITE, 'ipfs://bafy'], [SITE, 'ipfs://bafy']])
+  })
+
+  it('answers no level when the score could not be had, and passes a limit on', async () => {
+    const broken = setup(async () => { throw new Error('the provider is down') })
+    expect(await broken.ctx.websiteScore?.(SITE, 'x')).toEqual({ provider: null, level: null } satisfies WebsiteScore)
+    const limited = setup(async () => { throw Object.assign(new Error('slow'), { code: 'limit' }) })
+    await expect(limited.ctx.websiteScore?.(SITE, 'x')).rejects.toMatchObject({ code: 'limit' })
+  })
+
+  it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
+    const { standards, verifier } = setup()
+    expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined)
+  })
+
+  it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
+    const APP = 'https://app.example'
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const routed = setup(undefined, routesOf([APP], [APP]))
+    expect(await code(routed.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never))).toBe('unavailable')
+    expect(await code(routed.standards.useRouter.call(call('IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'], APP), never))).toBe('unavailable')
+    expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
+    expect(routed.verifier.verifierEthRpc).not.toHaveBeenCalled()
+    expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
+    expect(routed.verifier.verifierSwarmGet).not.toHaveBeenCalled()
+    const direct = setup(undefined, routesOf([APP], []))
+    expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
+    const website = setup(undefined, routesOf([], [SITE]))
+    expect(await website.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+    expect(website.verifier.verifierEthRpc).toHaveBeenCalledOnce()
+  })
+
+  it('fetches content by its address as the site that asked, never lets a page call the group a source answers, and refuses a record that is not content', async () => {
+    const APP = 'https://app.example'
+    const TXID = 'A'.repeat(43)
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    const { standards, verifier } = setup()
+    expect(await standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt']), never)).toEqual({ bytes: new Uint8Array([9]), identity: `arw:${TXID}` })
+    expect(verifier.verifierRecordFetch).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 4 * 1024 * 1024, expect.any(Number), SITE, expect.any(AbortSignal), undefined)
+    expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'mount', ['arw', TXID, 'key']), never))).toBe('denied')
+    expect(await code(standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['https', 'https://example.com/']), never))).toBe('invalid')
+    expect(verifier.verifierRecordFetch).toHaveBeenCalledOnce()
+    const routed = setup(undefined, routesOf([APP], [APP]))
+    expect(await code(routed.standards.useRouter.call(call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], APP), never))).toBe('unavailable')
+    expect(routed.verifier.verifierRecordFetch).not.toHaveBeenCalled()
+  })
+
+  it('looks a .eth name up as the site that asked, and lists no cryptocurrency code before an integration brings one', async () => {
+    const { standards, verifier } = setup()
+    expect(await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })
+    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
+  })
+
+  it('tells a page that keeping files is unavailable where the node lacks it', async () => {
+    const { standards } = setup()
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    expect(await code(standards.useRouter.call(call('IPFS_0_1', 'add', [new Uint8Array([1])]), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('IPFS_0_1', 'pins'), never))).toBe('unavailable')
+    expect(await code(standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)]), never))).toBe('unavailable')
+  })
+
+  it('sends a transaction a page signed to the verifier host once, as the site that asked, and answers the hash', async () => {
+    const { standards, verifier } = setup()
+    const hash = `0x${'ab'.repeat(32)}`
+    vi.mocked(verifier.verifierEthRpc).mockResolvedValueOnce({ ok: true, result: hash, answeredBy: { provider: 'helios', proven: false } })
+    expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(hash)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledOnce()
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined)
+  })
+
+  it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    const row = { id: 'builtin:swarm-node', key: 'SWARM_0_1' }
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, row, 'off'))
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(false)
+    expect(standards.providers.providersFor('SWARM_0_1')).toEqual([])
+    expect(standards.useRouter.hasProvider('WEB3_SCORE_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, row, 'on'))
+    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
+  })
+
+  it('puts the registry in charge of the ENS resolver too, and lists the cryptocurrencies whose rows are on', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    const ens = { id: 'builtin:ens', key: '.eth' }
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+    integrations.change((entries) => setState(entries, ens, 'off'))
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
+    integrations.change((entries) => setState(entries, ens, 'on'))
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+    integrations.seedBuiltIns([{ builtIn: true, id: 'builtin:test-xmr', type: 'crypto', key: 'XMR_0_1', name: 'Monero', installedAt: 0 }])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...BUILT_IN_CRYPTOS, 'XMR_0_1'])
+    integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+  })
+
+  it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    expect(integrations.entries().some((row) => row.type === 'crypto' && row.key === 'PASSWORD_0_1' && row.state === 'on')).toBe(true)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+    expect(standards.useRouter.hasProvider('PASSWORD_0_1', SITE)).toBe(false)
+  })
+
+  it('keeps the ENS resolver answering when its row is moved, and when an installed resolver of the same names is turned on above it', () => {
+    const { standards, integrations } = setup(undefined, undefined, true)
+    const ens = { id: 'builtin:ens', key: '.eth' }
+    const mine = { id: `${ORIGIN}#mine`, key: '.eth' }
+    const hosted = `integration:${ORIGIN}#mine`
+    expect(integrations.install(installed(resolverDeclaration('mine', ['.eth']), '.eth')).ok).toBe(true)
+    const answering = (): string[] => standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)
+    expect(answering()).toEqual(['builtin-ens', hosted])
+    integrations.change((entries) => move(entries, ens, 1))
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
+    integrations.change((entries) => move(entries, ens, 0))
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+
+    integrations.change((entries) => setState(entries, mine, 'on'))
+    integrations.change((entries) => move(entries, mine, 0))
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
+    integrations.change((entries) => setState(entries, ens, 'off'))
+    expect(answering()).toEqual([hosted])
+    integrations.change((entries) => setState(entries, mine, 'off'))
+    expect(answering()).toEqual([])
+  })
+
+  describe('connection levels', () => {
+    const PINNED = 'sha256:' + 'ab'.repeat(32)
+    const ROW = `${ORIGIN}#bitcoin`
+    /** An installed Bitcoin node, whose declaration claims a connection level of its own, and a grant that pinned `bundleHash`. */
+    function withNode (bundleHash: string | undefined) {
+      const made = setup(undefined, undefined, true)
+      const claimed = { connection: { level: 3, by: 'Orivon' }, connectionLevel: 3 }
+      const declaration: Integration = { ...nodeDeclaration('bitcoin', ['BTC_NET_0_1']), ...claimed }
+      expect(made.integrations.install(installed(declaration, 'BTC_NET_0_1')).ok).toBe(true)
+      made.integrations.grants.put(grantFor(declaration, ORIGIN, bundleHash === undefined ? {} : { bundleHash }))
+      return made
+    }
+
+    it('rates an installed node from what the Web3 Score providers say of the content it was pinned from, whatever it claims itself', async () => {
+      const { standards, connection } = withNode(PINNED)
+      expect(standards.connectionLevels.levelOf(ROW)).toBe('not rated')
+      expect(await standards.connectionLevels.refresh(ROW)).toBe('not rated')
+      expect(connection.asked).toEqual([PINNED])
+      connection.rate(PINNED, { level: 1, by: 'Attila' })
+      expect(standards.connectionLevels.levelOf(ROW)).toEqual({ level: 1, by: 'Attila' })
+      expect(await standards.connectionLevels.refresh(ROW)).toEqual({ level: 1, by: 'Attila' })
+    })
+
+    it('knows the row by its principal as well', async () => {
+      const { standards, connection } = withNode(PINNED)
+      connection.rate(PINNED, { level: 2, by: 'Attila' })
+      expect(await standards.connectionLevels.refresh(`integration:${ROW}`)).toEqual({ level: 2, by: 'Attila' })
+    })
+
+    it('asks about nothing for a node pinned from no bundle, for a node that is not installed and for a built-in, whose level is the curated one', async () => {
+      const { standards, connection } = withNode(undefined)
+      expect(await standards.connectionLevels.refresh(ROW)).toBe('not rated')
+      expect(await standards.connectionLevels.refresh('https://nowhere.example#bitcoin')).toBe('not rated')
+      expect(await standards.connectionLevels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
+      expect(connection.asked).toEqual([])
+    })
+  })
+})

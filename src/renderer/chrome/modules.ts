@@ -11,6 +11,7 @@ import { createCluster } from './cluster.js'
 import { createExtensionsButton } from './extensions-button.js'
 import { createDownloadsButton } from './downloads-button.js'
 import { createHomeButton } from './home-button.js'
+import { createIntegrationChip } from './integration-chip.js'
 import { createMacWindowButtons } from './mac-window-buttons.js'
 import { createNavigation } from './navigation.js'
 import { createPanes } from './panes.js'
@@ -32,6 +33,7 @@ import { decorateTabSleeping } from './tab-sleeping.js'
 import { createTabSearchButton } from './tab-search-button.js'
 import { createTabStrip } from './tab-strip.js'
 import { createTunnelButton } from './tunnel-button.js'
+import { createWalletButton } from './wallet-button.js'
 
 const panes = createPanes()
 
@@ -56,6 +58,7 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createSearchMode(),
   createHomeButton(),
   createSiteBadges(),
+  createIntegrationChip(),
   createTunnelButton(),
   createSiteAccessChip(),
   createSharingChip(),
@@ -69,6 +72,7 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createCluster(),
   createExtensionsButton(),
   createDownloadsButton(),
+  createWalletButton(),
   createSidePanelButton(),
   createBookmarkStar(),
   createBookmarksBar(),

@@ -11,6 +11,19 @@ export const CONTENT_ROOT_HEADER = 'x-orivon-content-root'
 /** Set by the verifier on an answer that proves the content is not what its name or address names (`unverifiable`), and on no other: a gateway's outage reads as `unavailable`. */
 export const FAILURE_HEADER = 'x-orivon-failure'
 
+/** `FAILURE_HEADER`'s value on the verifier's page for a site it holds back from a source it cannot check until the person has answered: an app shows that page as it came. */
+export const HELD_FAILURE = 'held'
+
+/** Set by the loader on its request for a page the person asked to open (a navigation of a tab's main frame, as the shell saw it start), which the verifier cannot tell from a file the page asked for. */
+export const NAVIGATION_HEADER = 'x-orivon-navigation'
+
+/**
+ * The value the loader sets `NAVIGATION_HEADER` to. It is made at random in each run and known only to the shell, which
+ * trades it for `1` on its way to the verifier and strips every other value, so a page or worker that sets the header
+ * itself is never read as a page load.
+ */
+export const NAVIGATION_SECRET = globalThis.crypto.randomUUID()
+
 /** The failure a request fails with when the file it named is not the file the app's declared tree says it is (`EXPECT_LEAF_HEADER`). */
 export const DDOC_MISMATCH = 'ddoc-mismatch'
 
@@ -34,6 +47,15 @@ export const PARTITION_HEADER = 'x-orivon-partition'
  * every other: the verifier then reads and proves the name through the tunnel and nowhere else.
  */
 export const ROUTE_HEADER = 'x-orivon-route'
+
+/**
+ * Set to the row the person chose for the site a request names (the origin of its own URL, whichever page it came from), and
+ * stripped from every request that has none: a page cannot choose its own source, only the shell's stamp does.
+ */
+export const LOAD_FROM_HEADER = 'x-orivon-load-from'
+
+/** Set to `1` on a request of a site the person asked to cross-check, and stripped from every other. */
+export const CROSS_CHECK_HEADER = 'x-orivon-cross-check'
 
 export function pinnedToRoot (fetch: Fetch, cid: string | undefined): Fetch {
   if (cid === undefined) return fetch

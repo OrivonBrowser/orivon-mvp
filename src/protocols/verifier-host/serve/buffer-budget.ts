@@ -1,4 +1,4 @@
-// The bytes the loopback server holds whole before it sends them (server.ts): one share per partition, a combined
+// The bytes the loopback server holds whole before it sends them (send-body.ts): one share per partition, a combined
 // backstop over every partition, and a line of readers per partition for the files taken as their bytes arrive.
 
 import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
@@ -114,6 +114,16 @@ export class BufferBudget {
       await sleepOrAbort(BUDGET_POLL_MS, left)
     }
     return false
+  }
+
+  /** `reserve`, waiting up to `waitMs` for a response held by someone else to finish and free its share. */
+  async reserveWithin (partition: string | undefined, length: number, waitMs: number): Promise<boolean> {
+    const until = Date.now() + waitMs
+    while (!this.reserve(partition, length)) {
+      if (Date.now() >= until) return false
+      await new Promise((resolve) => setTimeout(resolve, BUDGET_POLL_MS))
+    }
+    return true
   }
 
   release (partition: string | undefined, length: number): void {

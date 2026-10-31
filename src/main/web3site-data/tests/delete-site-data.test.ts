@@ -1,0 +1,391 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { PROFILES } from '../../route/site-partition.js'
+import type { Profile } from '../../route/site-partition.js'
+import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
+import { LoadChoicesStore } from '../../verifier/load-choices.js'
+import { codePartition } from '../../verifier/verifier-requests.js'
+import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
+import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep } from '../delete-site-data.js'
+import type { DeleteStep } from '../delete-site-data.js'
+
+const ORIGIN = 'https://site.example'
+
+function recorder (): { steps: DeleteStep[], ran: string[], step: (name: string, run?: () => Promise<void> | void) => DeleteStep } {
+  const ran: string[] = []
+  return {
+    steps: [],
+    ran,
+    step: (name, run) => ({ name, run: async (origin) => { ran.push(`${name}:${origin}`); await run?.() } })
+  }
+}
+
+describe('deleteSiteData', () => {
+  it('runs every step in order on the origin and reports success', async () => {
+    const { ran, step } = recorder()
+    const report = await deleteSiteData({ refusals: [], steps: [step('one'), step('two'), step('three')] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(ran).toEqual([`one:${ORIGIN}`, `two:${ORIGIN}`, `three:${ORIGIN}`])
+  })
+
+  it('names a failing step and still runs the others', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('one'), step('two', () => { throw new Error('disk') }), step('three')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['two'] })
+    expect(ran).toEqual([`one:${ORIGIN}`, `two:${ORIGIN}`, `three:${ORIGIN}`])
+  })
+
+  it('names every failing step, a rejected promise included', async () => {
+    const { step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('one', async () => { throw new Error('a') }), step('two'), step('three', () => { throw new Error('b') })] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['one', 'three'] })
+  })
+
+  it('runs a step added to the list after the others, in its place', async () => {
+    const { ran, step } = recorder()
+    const base = [step('one'), step('two')]
+    await deleteSiteData({ refusals: [], steps: [...base.slice(0, 1), step('added'), ...base.slice(1)] }, ORIGIN)
+    expect(ran).toEqual([`one:${ORIGIN}`, `added:${ORIGIN}`, `two:${ORIGIN}`])
+  })
+
+  it('stops before any step when a refusal gives a reason, and says it', async () => {
+    const { ran, step } = recorder()
+    const report = await deleteSiteData({ refusals: [() => null, () => 'open'], steps: [step('one'), step('two')] }, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: [], refused: 'open' })
+    expect(ran).toEqual([])
+  })
+
+  it('waits for a refusal that answers later, and an added refusal stops every step', async () => {
+    const { ran, step } = recorder()
+    const added = vi.fn(async () => await Promise.resolve('copying'))
+    const report = await deleteSiteData({ refusals: [() => null, added], steps: [step('one')] }, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: [], refused: 'copying' })
+    expect(added).toHaveBeenCalledWith(ORIGIN)
+    expect(ran).toEqual([])
+  })
+
+  it('does not ask the later refusals once one has refused', async () => {
+    const later = vi.fn(() => null)
+    await deleteSiteData({ refusals: [() => 'open', later], steps: [] }, ORIGIN)
+    expect(later).not.toHaveBeenCalled()
+  })
+})
+
+describe('the step that forgets where a site loads from', () => {
+  it("forgets the site's choice, and no other site's", async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.setCrossCheck(ORIGIN, true)
+    choices.setFrom('https://other.example', 'https')
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
+    expect(choices.get('https://other.example').from).toBe('https')
+  })
+
+  it('is named in the report when it fails, and the steps after it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
+    expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+
+  it('is refused with the rest when the site is in use, and forgets nothing', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(choices.get(ORIGIN).from).toBe('swarm-node')
+  })
+})
+
+describe('the step that forgets the integrations a site was let run for itself', () => {
+  const choice = (origin: string): Parameters<ReturnType<typeof createOnTheFlyChoices>['put']>[0] =>
+    ({ origin, declarationId: 'price', declarationHash: 'a'.repeat(64), name: 'Price', codes: ['BTC_PRICE_0_1'] })
+
+  it('waits for the host to end, forgets the site\'s choices and no other site\'s', async () => {
+    const choices = createOnTheFlyChoices(null)
+    choices.put(choice(ORIGIN))
+    choices.put(choice('https://other.example'))
+    const ended: string[] = []
+    const report = await deleteSiteData({ refusals: [], steps: [onTheFlyStep(async (origin) => { await Promise.resolve(); ended.push(origin); choices.forget(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(ended).toEqual([ORIGIN])
+    expect(choices.ofSite(ORIGIN)).toEqual([])
+    expect(choices.ofSite('https://other.example')).toHaveLength(1)
+  })
+
+  it('is named in the report when a host does not exit, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), onTheFlyStep(async () => { throw new Error('did not exit') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [onTheFlyStep(() => {}).name] })
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('is a step apart from the choice of where the site loads from', () => {
+    expect(onTheFlyStep(() => {}).name).not.toBe(loadChoicesStep(() => {}).name)
+  })
+})
+
+describe('the step that forgets the grants a site confirmed for loading from its server', () => {
+  const KEY = 'https.connect:["*"]'
+  const stepsFor = (choices: LoadChoicesStore): DeleteStep[] => [
+    loadChoicesStep((origin) => { choices.forget(origin) }),
+    confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })
+  ]
+
+  it('leaves the site no confirmed grant, and no other site loses one', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    choices.confirmGrants('https://other.example', [KEY], 'https')
+    const report = await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(choices.get(ORIGIN)).toEqual({ crossCheck: false })
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+    expect(choices.confirmedGrants('https://other.example', 'https')).toEqual([KEY])
+  })
+
+  it('forgets the grants of a site that chose no source', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+  })
+
+  it('is its own step, named apart from the choice of where the site loads from', () => {
+    expect(confirmedGrantsStep(() => {}).name).not.toBe(loadChoicesStep(() => {}).name)
+  })
+
+  it('is named in the report when it fails, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), confirmedGrantsStep(() => { throw new Error('read-only profile') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [confirmedGrantsStep(() => {}).name] })
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('names the choice step alone when only that one fails, and still forgets the grants', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep(() => { throw new Error('read-only profile') }), confirmedGrantsStep((origin) => { choices.forgetConfirmedGrants(origin) })] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [loadChoicesStep(() => {}).name] })
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+  })
+
+  it('is refused with the rest when the site is in use, and forgets nothing', async () => {
+    const choices = new LoadChoicesStore(null)
+    choices.confirmGrants(ORIGIN, [KEY], 'https')
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: stepsFor(choices) }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(choices.confirmedGrants(ORIGIN, 'https')).toEqual([KEY])
+  })
+})
+
+describe('the step that forgets what a site asked the IPFS node to keep', () => {
+  const INTEGRATION = `integration:${ORIGIN}#feed`
+
+  it('forgets the site\'s own principal and each integration of it, and no other site\'s', async () => {
+    const forget = vi.fn(async (_principal: string) => {})
+    const principalsOf = vi.fn((origin: string) => [origin, INTEGRATION])
+    const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf, forget })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(principalsOf).toHaveBeenCalledWith(ORIGIN)
+    expect(forget.mock.calls.map((call) => call[0])).toEqual([ORIGIN, INTEGRATION])
+  })
+
+  it('is named in the report when a principal could not be forgotten, after every principal was tried and with the steps after it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forget = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('the IPFS node is off') })
+    const report = await deleteSiteData({ refusals: [], steps: [keptFilesStep({ principalsOf: () => [ORIGIN, INTEGRATION], forget }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['files kept through IPFS'] })
+    expect(forget).toHaveBeenCalledTimes(2)
+    expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+
+  it('is not run for a site in use', async () => {
+    const forget = vi.fn(async () => {})
+    await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [keptFilesStep({ principalsOf: (origin) => [origin], forget })] }, ORIGIN)
+    expect(forget).not.toHaveBeenCalled()
+  })
+})
+
+describe('a site that kept files in the IPFS node, deleted and visited again', () => {
+  const INTEGRATION = `integration:${ORIGIN}#feed`
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  /** The node as the host reaches it: what is pinned and what is cached, per partition name. */
+  function world () {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-ipfs-'))
+    dirs.push(dir)
+    const parts = new CodePartitions(dir, () => 'a'.repeat(64))
+    const pinned = new Map<string, Set<string>>()
+    const cached = new Map<string, Set<string>>()
+    const at = (map: Map<string, Set<string>>, principal: string, profile?: Profile): Set<string> => {
+      const name = codePartition(principal, parts.generationOf(principal, profile), profile)
+      const set = map.get(name) ?? new Set<string>()
+      map.set(name, set)
+      return set
+    }
+    // What a site's code does through IPFS_0_1, in the shared partition or in a profile's: keep (recorded, then pinned and so cached), fetch (cached), read what is cached, list.
+    const site = {
+      pin: (principal: string, cid: string, profile?: Profile) => { parts.noteKept(principal); at(pinned, principal, profile).add(cid); at(cached, principal, profile).add(cid) },
+      fetch: (principal: string, cid: string, profile?: Profile) => { at(cached, principal, profile).add(cid) },
+      read: (principal: string, cid: string, profile?: Profile) => at(cached, principal, profile).has(cid),
+      list: (principal: string, profile?: Profile) => [...at(pinned, principal, profile)]
+    }
+    const pins = vi.fn(async (principal: string, profile?: Profile): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: site.list(principal, profile).map((cid) => ({ cid })) }))
+    const unpin = vi.fn(async (principal: string, profile: Profile | undefined, cid: string): Promise<HostReplies['ipfs-pin']> => at(pinned, principal, profile).delete(cid) ? { ok: true, pin: { cid } } : { ok: false, failure: 'not-found', reason: 'no such pin' })
+    const step = keptFilesStep({ principalsOf: (origin) => parts.principalsOf(origin), forget: createCodeFilesForgetter({ partitions: () => parts, profiles: [undefined, ...PROFILES], pins, unpin }) })
+    const forgetInProfile = createOriginProfileForgetter({ partitions: () => parts, pins, unpin })
+    return { parts, site, step, pinned, pins, unpin, forgetInProfile }
+  }
+
+  it('finds none of its pins, and none of the blocks cached for it, so it cannot recognise the person', async () => {
+    const { site, step } = world()
+    const bits = Array.from({ length: 32 }, (_, bit) => `bafy-bit-${String(bit)}`)
+    for (const cid of bits) site.pin(ORIGIN, cid)
+    site.pin(INTEGRATION, 'bafy-integration')
+    expect(site.list(ORIGIN)).toHaveLength(32)
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(site.list(ORIGIN)).toEqual([])
+    expect(site.list(INTEGRATION)).toEqual([])
+    expect(bits.some((cid) => site.read(ORIGIN, cid))).toBe(false)
+    expect(site.read(INTEGRATION, 'bafy-integration')).toBe(false)
+  })
+
+  it('lets go of every pin, so none is left counted against the shared budget', async () => {
+    const { site, step, pinned } = world()
+    for (const cid of ['a', 'b', 'c']) site.pin(ORIGIN, cid)
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect([...pinned.values()].reduce((total, set) => total + set.size, 0)).toBe(0)
+  })
+
+  it('lets go of the pins a site kept inside a tunnel profile, so none is left counted against the budget under a retired name', async () => {
+    const { site, step, pinned } = world()
+    site.pin(ORIGIN, 'shared')
+    site.pin(ORIGIN, 'in-nym', 'nym')
+    site.pin(ORIGIN, 'in-proxy', 'socks5')
+    site.pin(ORIGIN, 'in-direct', 'direct')
+    site.pin(INTEGRATION, 'integration-in-nym', 'nym')
+    site.pin('https://other.example', 'theirs', 'nym')
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect([...pinned.entries()].filter(([name]) => !name.includes('other.example')).reduce((total, [, set]) => total + set.size, 0)).toBe(0)
+    expect(site.list('https://other.example', 'nym')).toEqual(['theirs'])
+    expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
+  })
+
+  it('makes what a site cached inside a profile unreachable there once the profile\'s storage is removed, and leaves its other partitions as they were', async () => {
+    const { site, forgetInProfile } = world()
+    site.pin(ORIGIN, 'in-nym', 'nym')
+    site.fetch(ORIGIN, 'read-in-nym', 'nym')
+    site.pin(ORIGIN, 'shared')
+    site.pin(ORIGIN, 'in-proxy', 'socks5')
+    await forgetInProfile(ORIGIN, 'nym')
+    expect(site.read(ORIGIN, 'in-nym', 'nym')).toBe(false)
+    expect(site.read(ORIGIN, 'read-in-nym', 'nym')).toBe(false)
+    expect(site.list(ORIGIN)).toEqual(['shared'])
+    expect(site.list(ORIGIN, 'socks5')).toEqual(['in-proxy'])
+  })
+
+  it('leaves another site\'s pins and cache alone', async () => {
+    const { site, step } = world()
+    site.pin('https://other.example', 'bafy-other')
+    site.pin(ORIGIN, 'bafy-mine')
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect(site.list('https://other.example')).toEqual(['bafy-other'])
+    expect(site.read('https://other.example', 'bafy-other')).toBe(true)
+  })
+
+  it('makes unreachable what a site only read, without starting the node for a site that kept nothing', async () => {
+    const { site, step, pins, unpin } = world()
+    site.fetch(ORIGIN, 'bafy-read')
+    expect(site.read(ORIGIN, 'bafy-read')).toBe(true)
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    expect(site.read(ORIGIN, 'bafy-read')).toBe(false)
+    expect(pins).not.toHaveBeenCalled()
+    expect(unpin).not.toHaveBeenCalled()
+  })
+
+  it('keeps a site that keeps again after the delete in a partition of its own', async () => {
+    const { site, step } = world()
+    site.pin(ORIGIN, 'before')
+    await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)
+    site.pin(ORIGIN, 'after')
+    expect(site.list(ORIGIN)).toEqual(['after'])
+    expect(await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect(site.list(ORIGIN)).toEqual([])
+    expect(site.read(ORIGIN, 'after')).toBe(false)
+  })
+})
+
+describe('integrationsStep', () => {
+  const step = (provided: readonly string[], remove: (id: string) => ReturnType<Parameters<typeof integrationsStep>[0]['remove']>): DeleteStep =>
+    integrationsStep({ providedBy: (origin) => origin === ORIGIN ? provided.map((id) => ({ id })) : [], remove })
+
+  it('removes each integration the site added, in the registry\'s order, and none of another site', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => { removed.push(id); return { ok: true } })
+    await run.run(ORIGIN)
+    await run.run('https://other.example')
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
+  })
+
+  it('is named integrations, and does nothing for a site that added none', async () => {
+    const remove = vi.fn(async () => ({ ok: true as const }))
+    const run = step([], remove)
+    expect(run.name).toBe('integrations')
+    await run.run(ORIGIN)
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('tries every integration when one is refused, then fails, naming the ones it could not remove', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`, `${ORIGIN}#c`], async (id) => {
+      removed.push(id)
+      return id.endsWith('#b') ? { ok: false, reason: 'host-running' } : { ok: true }
+    })
+    await expect(run.run(ORIGIN)).rejects.toThrow(`${ORIGIN}#b (host-running)`)
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`, `${ORIGIN}#c`])
+  })
+
+  it('fails when a removal throws, and still removes the others', async () => {
+    const removed: string[] = []
+    const run = step([`${ORIGIN}#a`, `${ORIGIN}#b`], async (id) => {
+      removed.push(id)
+      if (id.endsWith('#a')) throw new Error('disk')
+      return { ok: true }
+    })
+    await expect(run.run(ORIGIN)).rejects.toThrow('disk')
+    expect(removed).toEqual([`${ORIGIN}#a`, `${ORIGIN}#b`])
+  })
+
+  it('is named integrations in the delete report when it fails, and the steps after it still run', async () => {
+    const { ran, step: recording } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({
+      refusals: [],
+      steps: [step([`${ORIGIN}#a`], async () => ({ ok: false, reason: 'not-saved' })), recording('after')]
+    }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['integrations'] })
+    expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+})

@@ -11,10 +11,11 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Session } from 'electron'
+import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import {
-  describeExtensionInstall, loadableManifest, readExtensionManifest,
-  type ExtensionInstallDescription, type ExtensionInstallSource
-} from '../../broker/policy/extension-manifest.js'
+  describeExtensionInstall,
+  type ExtensionInstallDescription, type ExtensionInstallScore, type ExtensionInstallSource
+} from '../../broker/policy/extension-install-description.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { verifyCrx3 } from './crx.js'
 import { peekManifest, readManifestObject, unpackZip, writeFolderCopy, writeManifestOver } from './unpack-runner.js'
@@ -29,6 +30,9 @@ import { reconcileGrants } from './granted-reconcile.js'
 import type { ExtensionPrefsStore } from './extension-prefs.js'
 import { readBaseManifestText, restoreBaseManifest, writeBaseManifest } from './effective-manifest-runner.js'
 import { refusePrivateInstall } from './install-private.js'
+import type { ExtensionCodeGrants } from './extension-code-grants.js'
+import type { ExtensionEntries } from './extension-entries.js'
+import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
 
@@ -40,7 +44,8 @@ export { resolveSlotKey } from './registry-runner.js'
 
 /** `where.contents` is the page the person asked from, when one did: the question is drawn in its tab. Without it the question goes to the tab in front. */
 export type InstallWhere = { readonly contents?: object | undefined }
-export type InstallPrompt = (description: ExtensionInstallDescription, where?: InstallWhere) => Promise<boolean>
+/** `'dismissed'`: the question ended with no button pressed (its tab closed, a way out), which is neither a yes nor a no. */
+export type InstallPrompt = (description: ExtensionInstallDescription, where?: InstallWhere) => Promise<boolean | 'dismissed'>
 
 export interface InstallContext {
   readonly userDataPath: string
@@ -58,11 +63,26 @@ export interface InstallContext {
   readonly pinInstalled?: () => boolean
   /** Closes every side panel the extension has open, so none writes storage back; an uninstall runs it before `clearExtensionStorage`. */
   readonly closeSidePanels?: (id: string) => Promise<void>
+  /** The standards the extension asks for in `orivon.codes`: worded in the install question, granted with it, forgotten with the extension. Unset, none is granted. */
+  readonly codeGrants?: ExtensionCodeGrants
+  /** The row each installed extension has in the registry of integrations: added with the install, switched with the extension, removed with it. Unset, none is kept. */
+  readonly entries?: ExtensionEntries
 }
 
 export type InstallOutcome =
   | { readonly installed: true, readonly entry: InstalledExtension }
   | { readonly installed: false, readonly reason: string }
+
+/** The reason an outcome carries when the person pressed Cancel, which a caller tells from a refusal. */
+export const DECLINED_REASON = 'declined by the person'
+
+/** The reason an outcome carries when the question ended with no press, which a caller asks again at its next look. */
+export const DISMISSED_REASON = 'the question was closed before it was answered'
+
+/** The wording of the question for an install from `source`: a copy a site carries reads as an add, like the store's. */
+function promptSourceOf (source: ExtensionSource): ExtensionInstallSource {
+  return source.kind === 'site' ? 'store' : source.kind
+}
 
 function extensionsRoot (userDataPath: string): string {
   return join(userDataPath, 'extensions')
@@ -116,6 +136,10 @@ export interface PendingInstall {
   readonly preApproved?: boolean
   /** Pins (or not) a fresh install, in place of the `pinInstalled` setting: the choice of the one who bundled it. */
   readonly pin?: boolean
+  /** The name and description the person reads, when the manifest's own are message references: resolved from the package's catalogue. */
+  readonly words?: { readonly name?: string, readonly description?: string }
+  /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
+  readonly score?: ExtensionInstallScore
   /** Writes the loaded copy at `targetDir`, with `manifestJson` (already
    * carrying its resolved `key`) in place of `manifest.json` -- everything
    * install-runner.ts's caller-specific step (folder copy, or the
@@ -149,9 +173,15 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource)
-  const allowed = pending.preApproved === true || await ctx.prompt(description, where)
-  if (!allowed) return { installed: false, reason: 'declined by the person' }
+  const description = describeExtensionInstall(facts, promptSourceOf(pending.source), {
+    uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
+    ...(pending.score === undefined ? {} : { score: pending.score }),
+    ...(pending.words?.name === undefined ? {} : { name: pending.words.name }),
+    ...(pending.words?.description === undefined ? {} : { description: pending.words.description })
+  })
+  const answer = pending.preApproved === true ? true : await ctx.prompt(description, where)
+  if (answer === 'dismissed') return { installed: false, reason: DISMISSED_REASON }
+  if (!answer) return { installed: false, reason: DECLINED_REASON }
 
   const { manifest, stripped } = loadableManifest(pending.rawManifest)
   const manifestKey = ownProperty(pending.rawManifest, 'key', isString)
@@ -342,6 +372,13 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   }
   if (asideDir !== undefined) rmSync(asideDir, { recursive: true, force: true })
 
+  // What the question named is what the extension now holds; a version that asks for fewer codes holds fewer.
+  ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
+  if (ctx.entries !== undefined) {
+    const { resolvedName } = await readExtensionFacts(entry)
+    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes })
+    if (!enabled) ctx.entries.setEnabled(id, false)
+  }
   return { installed: true, entry }
 }
 
@@ -366,8 +403,19 @@ export async function installFromFolder (ctx: InstallContext, dir: string, where
  * (crx.ts's own doc) is required. A `.zip` carries no signature at all: its
  * slot is derived from the file's own bytes, never from a claimed identity.
  */
-export async function installFromFile (ctx: InstallContext, filePath: string, where?: InstallWhere): Promise<InstallOutcome> {
-  return await installPackedFile(ctx, filePath, where, {})
+export async function installFromFile (ctx: InstallContext, filePath: string, where?: InstallWhere, options: { readonly score?: CarriedScore } = {}): Promise<InstallOutcome> {
+  return await installPackedFile(ctx, filePath, where, {}, options.score)
+}
+
+/** The judgement a site carries for its extension, for the one file whose SHA-256 (lowercase hex) is `fileSha256`. */
+export interface CarriedScore extends ExtensionInstallScore {
+  readonly fileSha256: string
+}
+
+/** The judgement as the question words it, only when it was given for these bytes: the score of one copy is never shown over another. */
+export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Array): ExtensionInstallScore | undefined {
+  if (carried === undefined || carried.fileSha256 !== createHash('sha256').update(bytes).digest('hex')) return undefined
+  return { level: carried.level, by: carried.by, carrier: carried.carrier }
 }
 
 /** Installs a packed extension that ships with Orivon, with no question: the person chose Orivon, not this extension,
@@ -376,7 +424,7 @@ export async function installBundled (ctx: InstallContext, filePath: string, opt
   return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned })
 }
 
-async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>): Promise<InstallOutcome> {
+async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>, carried?: CarriedScore): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
   const bytes = Buffer.from(readFileSync(filePath))
@@ -394,12 +442,14 @@ async function installPackedFile (ctx: InstallContext, filePath: string, where: 
   // so two different key-less `.zip`s never collide.
   const slot = crx?.id ?? slotForZipUpdate(ctx.userDataPath, rawManifest) ?? slotHash(bytes)
 
+  const score = scoreForFile(carried, bytes)
   return await finishInstall(ctx, {
     rawManifest,
     source: { kind: 'file', fileName: filePath },
     updater: { kind: 'none', reason: 'installed from a local file' },
     slot,
     ...extra,
+    ...(score === undefined ? {} : { score }),
     ...(crx === undefined ? {} : { developerPublicKey: crx.developerPublicKey }),
     write: (targetDir, manifestJson) => {
       unpackZip(archive, targetDir)

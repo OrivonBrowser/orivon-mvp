@@ -7,6 +7,9 @@ import { LOG_LINE_LIMIT } from './log-ring.js'
 /** The most lines of one host that are written as they come in a minute (more are counted, and the last few are written when the minute ends). The ring holds 1000 lines in all. */
 export const HOST_LINES_PER_MINUTE = 60
 
+/** The allowance of a host whose own code prints nothing in a run that goes well, so only a crash or a failure reaches it: the fewer lines the ring is left to hold for the hosts that talk. */
+export const QUIET_HOST_LINES_PER_MINUTE = 8
+
 /** The entries of a minute's overflow that are kept and written when the minute ends. */
 export const HOST_TAIL_ENTRIES = 5
 

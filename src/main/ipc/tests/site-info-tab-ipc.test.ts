@@ -90,6 +90,8 @@ describe('registerSiteInfoTabIpc', () => {
     register(controller)
     expect(await dispatch({ type: 'setTunnel', kind: 'nym', tab: 'tab-9' })).toEqual({ ok: true, info: NEXT })
     expect(controller.setTabTunnel).toHaveBeenCalledWith(TAB, 'nym', '')
+    await dispatch({ type: 'setTunnel', kind: 'integration' })
+    expect(controller.setTabTunnel, 'the tunnel the person installed is a choice for a tab as it is for a website').toHaveBeenLastCalledWith(TAB, 'integration', '')
     await dispatch({ type: 'setTunnel', kind: null })
     expect(controller.setTabTunnel).toHaveBeenLastCalledWith(TAB, null, '')
     expect(controller.setTunnel, 'a tab\'s switch never writes a website\'s entry').not.toHaveBeenCalled()
@@ -201,6 +203,8 @@ describe('registerSiteInfoTabIpc', () => {
     expect(controller.setBrowserTunnel).toHaveBeenCalledWith('socks5')
     await dispatch({ type: 'setBrowserTunnel', kind: null })
     expect(controller.setBrowserTunnel).toHaveBeenLastCalledWith(null)
+    await dispatch({ type: 'setBrowserTunnel', kind: 'integration' })
+    expect(controller.setBrowserTunnel, 'the tunnel the person installed is a choice for the whole browser as it is for a tab').toHaveBeenLastCalledWith('integration')
     expect(controller.setTabTunnel, 'the browser-wide switch never moves the tab\'s own choice').not.toHaveBeenCalled()
   })
 

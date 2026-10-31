@@ -1,6 +1,6 @@
 # `src/broker/transport/`: how a page reaches the broker, and how bytes move
 
-**What lives here.** The Electron IPC front door ([`ipc.ts`](ipc.ts)), its message validation,
+**What lives here.** The Electron IPC front door ([`ipc.ts`](ipc.ts), wired for production by [`ipc-subsystem.ts`](ipc-subsystem.ts)), its message validation,
 the per-origin rate limiter, and the page's synchronous `fs` channel (`readFileSync` and the path-based twin;
 `SYNC_CONTROL_CHANNEL`,
 [`ADR-0016`](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)).
@@ -10,9 +10,13 @@ relays that wire a pump and a sink to a delivered port.
 
 **What it depends on.** `electron`, [`../index.ts`](../index.ts), [`../handles/`](../handles/),
 [`../adapters/`](../adapters/), [`../grants/`](../grants/),
-[`../policy/origin.ts`](../policy/origin.ts) and [`src/main/`](../../main/)'s channel and
+[`../policy/origin.ts`](../policy/origin.ts), [`../policy/standard-code.ts`](../policy/standard-code.ts), [`../use-contracts.ts`](../use-contracts.ts),
+[`src/standards/`](../../standards/) (its type checks) and [`src/main/standards/live-registry.ts`](../../main/standards/live-registry.ts) (the production wiring only), and [`src/main/`](../../main/)'s channel and
 registry definitions. `dispatch/` and `relay/` do not import each other, and `relay/` imports no
 `electron` value, so its tests run under plain Node.
+
+A `PortTransport` may bring its own `deliver`, which `dispatch/net.ts` uses in place of `deliverPort`: `deliverPort` names the frame's site, which is right for a page and wrong for an integration's host (its frame belongs to the site that offered it, and the host is not that site), so the host's own transport
+([`src/main/integration-host/net-bridge.ts`](../../main/integration-host/net-bridge.ts)) checks that the frame is the host's main frame instead.
 
 **What it must never import.** [`src/shim/`](../../shim/), [`src/loader/`](../../loader/),
 [`src/preload/`](../../preload/) or any renderer code. This directory is the trust boundary;
@@ -57,9 +61,61 @@ re-exports it.
 sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
+### `use.request`, `use.call` and `use.cancel` ([`dispatch/use.ts`](dispatch/use.ts), [`use-validation.ts`](use-validation.ts))
+
+**The browser owns the deadline, the caller and the depth.** `use.call` carries `{ code, fn, args }` and nothing else: a
+field that names a deadline, an origin, a caller or a depth makes the call `invalid`. The broker's `authorize` computes the
+deadline from the module (`deadlineMs`, never above `USE_LIMITS.maxCallMs`), the caller is the principal derived from the
+sending frame, and the call enters the router as depth 1. The message's `timeoutMs` is only the outer bound that withdraws
+the page's wait. The transport holds the router to the deadline too: the signal it gives the router aborts at the deadline,
+on `use.cancel`, when the outer bound passes, and when the call's group stops being granted
+(`UseAuthorization.signal`: a revoke, the end of an Only this time grant, forgetting the site); the call answers `timeout`,
+`closed` or `denied` then even if the router ignores
+its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
+
+**No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code
+that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
+code has a provider. A code with no handle for any reason (nobody defines it, nobody provides it, or it was declined earlier
+in the visit) is `null`, so a repeat tells a page nothing a first answer did not. A fresh Not now is `denied`, with no
+`platformCode`, and it ends all asking for the visit: every code asked afterwards that is not already granted in full is
+`null` with no question, whatever its spelling (a profile, a lower minor, a code nobody defines). With something to ask and
+nothing to ask it, the request is `unavailable`.
+
+**One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
+question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
+asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
+A request that needs no question is not held back.
+
+**Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
+not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot
+produce, so the size check is not itself a way to spend the main process's time. A byte view counts as the whole buffer behind
+it, once per buffer: a structured clone carries that buffer, so a one-byte view over a large one is as big as the buffer.
+
+**A result is checked twice before the page sees it.** The declared shape (`checkResult`; a malformed answer is
+`unavailable`), then the rules the type language cannot state (`answerRuleBroken`: an `ETH_NET_0_1` `call` answer sets
+exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invalid`).
+
+**`use.cancel` rides the handle budget, like `net.cancel`**, so a page whose control bucket is spent can still free its
+in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
+call it began, and the two kinds never reach each other.
+
+### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
+
+`control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,
+`isControlMethod`). `control-ctx.ts` is what the channel reads, live, from the subsystem context
+(`ControlCtx`). Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
+
+### [`sender-caller.ts`](sender-caller.ts): the page that asked
+
+`senderCaller` builds, from the sending WebContents and never from a payload, what a question about a request needs to
+know: the window holding the tab, whether the tab is still on the origin that asked, an identity to compare, and the
+contents the question is drawn in. `app.requestGrant` and `use.request` both take it. `use.request` records an answer only
+while `stillOn` holds when the answer arrives, so a person who answered looking at another page granted nothing, and a
+tab that closed leaves no this-time row behind.
+
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
-**Folder wording is owner-approved verbatim** (`d-0032`, 2026-09-16): three drafts were proposed,
+**The folder wording is the owner-approved one** (`d-0032`, 2026-09-16; "This Web3site" stands where it said "This app", under the site wording rule): three drafts were proposed,
 and the owner chose the strongest, on the reasoning that "read and write" understated what a
 folder grant really lets an app do. `message`'s "including files you add to it later" is the
 load-bearing phrase -- the thing people misread about a folder pick -- and is not trimmed for
@@ -89,10 +145,15 @@ the sender's own -- a real cross-window fix belongs with `ControlEvent` gaining 
 `src/main/index.ts` publishes (the way `windowForSender` is), because this layer may not import the shell's panel
 code. With no sink it only logs.
 
+**An extension frame may make `use.*` calls and nothing else.** `handleControlRequest` derives the caller from the sender frame
+(`callerKeyFromSenderFrame`, else `extensionPrincipalOf` with the session's "this extension is loaded" predicate) and for an
+extension principal refuses every method that does not start `use.`, as it refuses a frame it cannot attribute. The check that
+a site's call comes from its tab's own session does not apply to an extension, which has no site. `dispatch/use.ts` never asks
+the person for an extension: a code it holds no group of resolves `null`.
+
 **`ipc.ts`'s dispatch functions take structural types, not `electron`'s**, so `ipc.test.ts` runs
-the whole control channel under plain Node. Importing `electron` at module scope is still safe
-there: outside a real Electron process it resolves to a string, so a destructured value is
-`undefined` and breaks only if called, and only `brokerIpcSubsystem` calls one.
+the whole control channel under plain Node. `ipc.ts` imports no `electron` value: [`ipc-subsystem.ts`](ipc-subsystem.ts)
+holds the production wiring (`brokerIpcSubsystem`, the real `MessageChannelMain`) and is the only file of the control channel's core that does; [`picker-dialog.ts`](picker-dialog.ts) is the OS picker's own `electron` file.
 
 **Two call-rate budgets, both provisional (A38)** ([`control-limiter.ts`](control-limiter.ts)).
 The control bucket covers every call that names a path, a host, a grant or a new resource, and

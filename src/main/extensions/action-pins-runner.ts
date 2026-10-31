@@ -19,6 +19,7 @@ import { extensionPagePartition } from './profile-registry.js'
 import { activateTabShowing } from './extension-options-tab.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { sidePanelMenuAction } from './side-panel-runner.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 const USER_SETTINGS_EVENT = 'action.onUserSettingsChanged'
 
@@ -88,8 +89,8 @@ function install (ctx: ExtensionApiContext): void {
       if (tabs !== undefined) openExtensionTab(tabs, target, extensionPagePartition(toolbarSession, target))
     },
     togglePin: () => { ctx.prefs.update(id, { pinned: !pinned(id) }) },
-    manage: () => { focusedTabs()?.openInternal('extensions', `/details?id=${id}`) },
-    remove: () => { focusedTabs()?.openInternal('extensions', `/details?id=${id}`) }
+    manage: () => { focusedTabs()?.openInternal('integrations', extensionsPath(`/details?id=${id}`)) },
+    remove: () => { focusedTabs()?.openInternal('integrations', extensionsPath(`/details?id=${id}`)) }
   }))
 
   setExtensionsMenuDeps({

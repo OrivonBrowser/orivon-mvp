@@ -1,0 +1,261 @@
+import { base64, hex } from '@scure/base'
+import { Transaction } from '@scure/btc-signer'
+import { describe, expect, it } from 'vitest'
+import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
+import { BTC_BIP322, BTC_PSBT, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
+import { verifySimple } from '../bip322.js'
+import { decodeAddress } from '../btc-address.js'
+import { createBtcCrypto, BTC_CHAIN, BTC_CODE, BTC_REQUIRES } from '../btc-crypto.js'
+import { MAX_PROOF_READS } from '../btc-build.js'
+import { createBtcDecoder } from '../btc-decoder.js'
+import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
+import { readPsbt, viewInputs } from '../psbt-inspect.js'
+import { vectors } from './vector-rows.js'
+import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
+
+function crypto (replies: Map<string, Uint8Array> = new Map()) {
+  const read: string[] = []
+  return {
+    read,
+    provider: createBtcCrypto({
+      publicKey: async (_scheme, path) => publicKeyAt(path),
+      getTransaction: async (txid) => { read.push(txid); return replies.get(txid) ?? null }
+    })
+  }
+}
+
+const source = (path: string, kind: 'p2wpkh' | 'p2tr' = 'p2wpkh', network: 'mainnet' | 'testnet' | 'regtest' = 'mainnet'): SigningSource =>
+  ({ accountId: 'main', path, scheme: ECDSA_SCHEME, address: ownAddress(path, kind, network) })
+const op = (name: string, ...args: PlainValue[]): CryptoOperation => ({ name, args })
+const signer: BtcSigner = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path) => privateKeyAt(path) }
+const destination = ownScript(BIP84(30), 'p2wpkh')
+
+describe('what the Crypto says it is', () => {
+  it('serves BTC_0_1, asks for the two Bitcoin subtrees and signs', () => {
+    const { provider } = crypto()
+    expect(provider.code).toBe(BTC_CODE)
+    expect(provider.requires).toEqual(BTC_REQUIRES)
+    expect(provider.requires.keyList).toEqual(["m/84'/{*}", "m/86'/{*}"])
+    expect(provider.requires.capabilities).toEqual(['sign'])
+  })
+})
+
+describe('addressFromKey', () => {
+  it('gives the published BIP-84 and BIP-86 addresses for the keys of the published paths', async () => {
+    const { provider } = crypto()
+    for (const row of vectors.addresses) {
+      const publicKey = publicKeyAt(row.path)
+      expect(await provider.addressFromKey(publicKey, { path: row.path, format: row.format }), row.source).toBe(row.address)
+      expect(await provider.addressFromKey(publicKey, { path: row.path }), row.source).toBe(row.address)
+    }
+  })
+
+  it('writes testnet and regtest addresses for the formats that say so', async () => {
+    const { provider } = crypto()
+    const path = BIP84(0, 0, 1)
+    expect(await provider.addressFromKey(publicKeyAt(path), { path, format: 'p2wpkh-testnet' })).toBe(ownAddress(path, 'p2wpkh', 'testnet'))
+    expect(await provider.addressFromKey(publicKeyAt(path), { path, format: 'p2wpkh-regtest' })).toBe(ownAddress(path, 'p2wpkh', 'regtest'))
+    expect(await provider.addressFromKey(publicKeyAt(path), { path })).toBe(ownAddress(path, 'p2wpkh', 'testnet'))
+  })
+
+  it('answers null for a key or a request that does not fit', async () => {
+    const { provider } = crypto()
+    const key = publicKeyAt(BIP84(0))
+    expect(await provider.addressFromKey(key, { path: BIP84(0), format: 'p2tr' })).toBeNull()
+    expect(await provider.addressFromKey(key, { path: BIP84(0), format: 'p2wpkh-testnet' })).toBeNull()
+    expect(await provider.addressFromKey(key, { path: BIP84(0, 0, 1), format: 'p2wpkh' })).toBeNull()
+    expect(await provider.addressFromKey(key, { path: "m/44'/60'/0'/0/0" })).toBeNull()
+    expect(await provider.addressFromKey(key, { path: BIP84(0), format: 'p2pkh' })).toBeNull()
+    expect(await provider.addressFromKey(new Uint8Array(33).fill(7), { path: BIP84(0) })).toBeNull()
+    expect(await provider.addressFromKey(new Uint8Array(5), { path: BIP84(0) })).toBeNull()
+  })
+})
+
+describe('signTransaction', () => {
+  const spend = (index = 0, proof = false) => ({ script: ownScript(BIP84(index), 'p2wpkh'), amount: 100_000n, proof, path: BIP84(index), kind: 'p2wpkh' as const })
+
+  it('hands the Account one request and a plain carry, and nothing about what the person will be shown', async () => {
+    const { provider } = crypto()
+    const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
+    const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
+    expect(Object.keys(prepared).sort()).toEqual(['ok', 'request'])
+    expect(prepared.request).toMatchObject({ scheme: ECDSA_SCHEME, path: BIP84(0), payloadType: BTC_PSBT, context: { chain: BTC_CHAIN, network: 'mainnet' } })
+    expect(readPsbt(prepared.request.payload)).not.toBeNull()
+  })
+
+  it('fills the proof of each segwit input from the network read, and reads nothing for what is proven or taproot', async () => {
+    const proofless = buildPsbt([spend(0), spend(1, true), { script: ownScript(BIP86(0), 'p2tr'), amount: 5000n, path: BIP86(0), kind: 'p2tr' }], [{ script: destination, amount: 150_000n }])
+    const replies = new Map<string, Uint8Array>()
+    const first = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n }], 1)
+    replies.set(first.txid, first.raw)
+    const taproot = funding([{ script: ownScript(BIP86(0), 'p2tr'), amount: 5000n }], 3)
+    replies.set(taproot.txid, taproot.raw)
+    const { provider, read } = crypto(replies)
+    const prepared = await provider.prepare(op('signTransaction', proofless.bytes), source(BIP84(0)))
+    if (!prepared.ok) throw new Error('prepare failed')
+    expect(read).toEqual([first.txid, taproot.txid])
+    expect(viewInputs(readPsbt(prepared.request.payload) as Transaction).map((view) => view.proof)).toEqual(['previous-transaction', 'previous-transaction', 'previous-transaction'])
+  })
+
+  it('reads a transaction once for all the inputs it funds, and keeps going when a read rejects', async () => {
+    const script = ownScript(BIP84(0), 'p2wpkh')
+    const made = funding([{ script, amount: 1000n }, { script, amount: 1000n }, { script, amount: 1000n }], 5)
+    const built = buildPsbt([0, 1, 2].map((index) => ({ script, amount: 1000n, txid: made.txid, index })), [{ script: destination, amount: 1_000n }])
+    const { provider, read } = crypto(new Map([[made.txid, made.raw]]))
+    const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+    if (!prepared.ok) throw new Error('prepare failed')
+    expect(read).toEqual([made.txid])
+    expect(viewInputs(readPsbt(prepared.request.payload) as Transaction).map((view) => view.proof)).toEqual(['previous-transaction', 'previous-transaction', 'previous-transaction'])
+    const failing = createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => { throw new Error('offline') } })
+    const refused = await failing.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+    expect(refused.ok).toBe(true)
+  })
+
+  it('does not read more previous transactions than the cap, and keeps nothing a read gets wrong', async () => {
+    const many = Array.from({ length: MAX_PROOF_READS + 6 }, (_, at) => spend(at % 10))
+    const { provider, read } = crypto()
+    const built = buildPsbt(many, [{ script: destination, amount: 1_000n }])
+    const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+    if (!prepared.ok) throw new Error('prepare failed')
+    expect(read).toHaveLength(MAX_PROOF_READS)
+    expect(viewInputs(readPsbt(prepared.request.payload) as Transaction).every((view) => view.proof === 'none')).toBe(true)
+  })
+
+  it('carries a taproot request with the algorithm of its path', async () => {
+    const { provider } = crypto()
+    const built = buildPsbt([{ script: ownScript(BIP86(0), 'p2tr'), amount: 100_000n, path: BIP86(0), kind: 'p2tr' }], [{ script: destination, amount: 90_000n }])
+    const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP86(0), 'p2tr'))
+    expect(prepared.ok && prepared.request.scheme).toBe(SCHNORR_SCHEME)
+  })
+
+  it('refuses arguments that are not one PSBT, an address that does not agree with its path and an operation it has not got', async () => {
+    const { provider } = crypto()
+    const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
+    for (const args of [[], [built.bytes, built.bytes], ['psbt'], [new Uint8Array(40)], [new Uint8Array(300_000)], [null]] as PlainValue[][]) {
+      expect(await provider.prepare(op('signTransaction', ...args), source(BIP84(0)))).toEqual({ ok: false, reason: 'bad-arguments' })
+    }
+    expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: ownAddress(BIP84(0), 'p2wpkh', 'testnet') })).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: ownAddress(BIP86(0), 'p2tr') })).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2' })).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('sendEverything', built.bytes), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
+    expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
+  })
+
+  it('gives back the signed PSBT and the transaction once every input is signed, and no transaction before', async () => {
+    const { provider } = crypto()
+    const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
+    const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
+    if (!prepared.ok) throw new Error('prepare failed')
+    const signed = signBtcPayload(prepared.request, signer)
+    if (!signed.ok) throw new Error('signing failed')
+    const done = await provider.finish(op('signTransaction', built.bytes), prepared.carry, signed.signature)
+    expect(done.ok).toBe(true)
+    if (!done.ok) return
+    const result = done.result as { psbt: Uint8Array, txHex: string }
+    expect(result.psbt).toEqual(signed.signature)
+    expect(Transaction.fromRaw(hex.decode(result.txHex), { allowUnknownOutputs: true }).getOutput(0).amount).toBe(90_000n)
+    const unsigned = await provider.finish(op('signTransaction', built.bytes), undefined, built.bytes)
+    expect(unsigned).toMatchObject({ ok: true, result: { txHex: null } })
+    expect(structuredClone(done.result)).toEqual(done.result)
+  })
+
+  it('fails on a signature that is not a PSBT', async () => {
+    const { provider } = crypto()
+    expect(await provider.finish(op('signTransaction'), undefined, new Uint8Array(10))).toEqual({ ok: false, reason: 'failed' })
+    expect(await provider.finish(op('signTransaction'), undefined, new Uint8Array())).toEqual({ ok: false, reason: 'failed' })
+    expect(await provider.finish(op('mystery'), undefined, new Uint8Array(3))).toEqual({ ok: false, reason: 'unsupported-operation' })
+  })
+})
+
+describe('signMessage', () => {
+  it('asks for a signature over the confirmed address and message, and returns it as base64', async () => {
+    const { provider } = crypto()
+    const from = source(BIP84(4))
+    const prepared = await provider.prepare(op('signMessage', 'Hello World'), from)
+    if (!prepared.ok) throw new Error('prepare failed')
+    expect(prepared.request).toMatchObject({ payloadType: BTC_BIP322, path: BIP84(4), scheme: ECDSA_SCHEME })
+    expect(createBtcDecoder({})(prepared.request.payload)).toBe(`Prove you control ${from.address} by signing a message. Message: "Hello World". This moves no coins.`)
+    const signed = signBtcPayload(prepared.request, signer)
+    if (!signed.ok) throw new Error('signing failed')
+    const done = await provider.finish(op('signMessage', 'Hello World'), prepared.carry, signed.signature)
+    expect(done).toEqual({ ok: true, result: base64.encode(signed.signature) })
+    expect(verifySimple(from.address, new TextEncoder().encode('Hello World'), done.ok ? done.result as string : '')).toBe(true)
+  })
+
+  it('signs for a taproot address with the algorithm of its path', async () => {
+    const { provider } = crypto()
+    const from = source(BIP86(2), 'p2tr')
+    const prepared = await provider.prepare(op('signMessage', 'x'), from)
+    if (!prepared.ok) throw new Error('prepare failed')
+    expect(prepared.request.scheme).toBe(SCHNORR_SCHEME)
+    expect(signBtcPayload(prepared.request, signer).ok).toBe(true)
+  })
+
+  it('refuses a message that is not text, or is too long, and an address that is not the chosen path', async () => {
+    const { provider } = crypto()
+    const from = source(BIP84(4))
+    expect(await provider.prepare(op('signMessage'), from)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signMessage', 5), from)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signMessage', 'a', 'b'), from)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signMessage', 'x'.repeat(65_537)), from)).toEqual({ ok: false, reason: 'bad-arguments' })
+    expect(await provider.prepare(op('signMessage', 'x'.repeat(65_536)), from)).toMatchObject({ ok: true })
+    expect(decodeAddress(from.address)).not.toBeNull()
+  })
+})
+
+describe('buildTransaction', () => {
+  it('reads plain arguments, builds, and answers plain data that signs and finishes', async () => {
+    const coin = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n }], 5)
+    const { provider } = crypto(new Map([[coin.txid, coin.raw]]))
+    const from = source(BIP84(0))
+    const to = ownAddress(BIP84(900), 'p2wpkh')
+    const built = await provider.build([[{ address: to, amountSats: 40_000 }], 12, [{ txid: coin.txid, index: 0, sats: 100_000, address: from.address }]], from)
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    const result = built.result as { psbt: Uint8Array, feeSats: number, changeSats: number, changeAddress: string }
+    expect(structuredClone(built.result)).toEqual(built.result)
+    expect(result.feeSats + result.changeSats + 40_000).toBe(100_000)
+    const prepared = await provider.prepare(op('signTransaction', result.psbt), from)
+    if (!prepared.ok) throw new Error('prepare failed')
+    const signed = signBtcPayload(prepared.request, signer)
+    if (!signed.ok) throw new Error('signing failed')
+    const finished = await provider.finish(op('signTransaction', result.psbt), prepared.carry, signed.signature)
+    if (!finished.ok) throw new Error('finish failed')
+    const txHex = (finished.result as { txHex: string }).txHex
+    const tx = Transaction.fromRaw(hex.decode(txHex), { allowUnknownOutputs: true })
+    expect(tx.getOutput(0).amount).toBe(40_000n)
+    expect(hex.encode(tx.getOutput(0).script ?? new Uint8Array())).toBe(hex.encode(decodeAddress(to)?.script ?? new Uint8Array()))
+  })
+
+  it('refuses arguments of the wrong shape', async () => {
+    const { provider } = crypto()
+    const from = source(BIP84(0))
+    const coin = { txid: 'a'.repeat(64), index: 0, sats: 100_000, address: from.address }
+    const output = { address: ownAddress(BIP84(900), 'p2wpkh'), amountSats: 40_000 }
+    const bad: PlainValue[][] = [
+      [], [[output], 5], [[output], 5, [coin], 'extra'], ['x', 5, [coin]], [[output], 'x', [coin]], [[output], 5, 'x'],
+      [[{ ...output, amountSats: '40000' }], 5, [coin]], [[{ ...output, extra: 1 }], 5, [coin]], [[{ address: output.address }], 5, [coin]],
+      [[{ address: ownAddress(BIP84(900), 'p2wpkh', 'testnet'), amountSats: 40_000 }], 5, [coin]], [[{ address: 'nonsense', amountSats: 40_000 }], 5, [coin]],
+      [[{ data: 'zz' }], 5, [coin]], [[{ data: '' }], 5, [coin]], [[{ data: '00' }, { data: '01' }], 5, [coin]],
+      [[output], 5, [{ ...coin, extra: 1 }]], [[output], 5, [{ txid: coin.txid }]], [[output], 5, [5]], [[null], 5, [coin]], [[output, output.address], 5, [coin]]
+    ]
+    for (const [at, args] of bad.entries()) expect(await provider.build(args, from), String(at)).toEqual({ ok: false, reason: 'bad-arguments' })
+  })
+
+  it('refuses when the chosen address does not agree with its path', async () => {
+    const { provider } = crypto()
+    const output = { address: ownAddress(BIP84(900), 'p2wpkh'), amountSats: 40_000 }
+    const coin = { txid: 'a'.repeat(64), index: 0, sats: 100_000, address: ownAddress(BIP84(0), 'p2wpkh') }
+    expect(await provider.build([[output], 5, [coin]], { ...source(BIP84(0)), address: ownAddress(BIP86(0), 'p2tr') })).toEqual({ ok: false, reason: 'bad-arguments' })
+  })
+
+  it('accepts a data output given as hexadecimal', async () => {
+    const coin = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n }], 6)
+    const { provider } = crypto(new Map([[coin.txid, coin.raw]]))
+    const from = source(BIP84(0))
+    const built = await provider.build([[{ address: ownAddress(BIP84(900), 'p2wpkh'), amountSats: 40_000 }, { data: '68656c6c6f' }], 5, [{ txid: coin.txid, index: 0, sats: 100_000, address: from.address }]], from)
+    expect(built.ok).toBe(true)
+  })
+})

@@ -1,5 +1,6 @@
-import type { BrowserTunnel, SiteInfo } from '../../main/permissions/site-info.js'
+import type { BrowserTunnel, SiteInfo, SiteTunnelKind, ThirdPartyTunnelView } from '../../main/permissions/site-info.js'
 import type { TabTunnelChoice } from '../../main/route/tab-tunnel.js'
+import { ownRequestsWords, removedTunnelWords } from '../pages/shared/tunnel-words.js'
 import { UNREADABLE_HINT } from './tunnel-view.js'
 import { HELD_LINE, inUseLine, tunnelRows } from './tunnels-model.js'
 import type { NodesModel, PromptModel, TunnelLine, TunnelListModel, TunnelView } from './tunnels-model.js'
@@ -18,9 +19,9 @@ export const BROWSER_FAILED = 'The tunnel could not be changed for the browser.'
 /** A tab with neither a title nor an address yet. */
 const UNNAMED_TAB = 'New tab'
 
-/** What the first panel is called: what its switches act on. Only an installed app's switches are about the app; a website's rows set its tab, and a page with no tunnel of its own (this computer) is still asked about from a tab. */
+/** What the first panel is called: what its switches act on. Only a Web3site kept offline has switches of its own; a website's rows set its tab, and a page with no tunnel of its own (this computer) is still asked about from a tab. */
 export function firstPanelLabel (info: SiteInfo): string {
-  return info.tunnel?.subject === 'app' ? 'This app' : 'This tab'
+  return info.tunnel?.subject === 'app' ? 'This site' : 'This tab'
 }
 
 /**
@@ -33,14 +34,30 @@ export function initialPanel (info: SiteInfo): Panel {
   return info.tunnel === undefined || info.tunnel.following ? 'browser' : 'first'
 }
 
-/** What a tab keeps, in the words of the rows: the tunnel it is set to, or none. */
-export function keptWords (choice: TabTunnelChoice): string {
+/** What a tab keeps, in the words of the rows: the tunnel it is set to, or none. The installed tunnel is named as it named itself, and by what it is while none is active. */
+export function keptWords (choice: TabTunnelChoice, installed?: ThirdPartyTunnelView): string {
+  if (choice === 'integration') return installed?.name ?? 'The tunnel you installed'
   return choice === 'nym' ? 'Nym' : choice === 'socks5' ? 'Your proxy' : 'Direct'
 }
 
-function promptFor (browser: BrowserTunnel): PromptModel | null {
-  if (browser.tabs.length === 0) return null
-  return { text: BROWSER_PROMPT, tabs: browser.tabs.map((tab) => ({ title: tab.title === '' ? UNNAMED_TAB : tab.title, kept: keptWords(tab.choice) })) }
+/**
+ * The question before a tunnel is set browser-wide: about the tabs that keep their own while any does, and, for the installed tunnel,
+ * about what Orivon's own requests then depend on. Null when there is nothing to ask.
+ */
+function promptFor (browser: BrowserTunnel, pending: SiteTunnelKind): PromptModel | null {
+  const installed = pending === 'integration' && browser.integration !== undefined ? ownRequestsWords(browser.integration.name) : undefined
+  if (browser.tabs.length === 0 && installed === undefined) return null
+  return {
+    text: browser.tabs.length === 0 ? '' : BROWSER_PROMPT,
+    tabs: browser.tabs.map((tab) => ({ title: tab.title === '' ? UNNAMED_TAB : tab.title, kept: keptWords(tab.choice, browser.integration) })),
+    ...(installed === undefined ? {} : { installed })
+  }
+}
+
+/** Whether setting `kind` browser-wide asks first: a tunnel turned on or changed while a tab keeps its own, and the installed tunnel whenever it is chosen. */
+export function asksBeforeBrowser (browser: BrowserTunnel, kind: SiteTunnelKind | null): boolean {
+  if (kind === null) return false
+  return browser.tabs.length > 0 || (kind === 'integration' && browser.integration !== undefined)
 }
 
 function nodesFor (browser: BrowserTunnel, held: boolean): NodesModel {
@@ -59,11 +76,12 @@ export function browserListModel (info: SiteInfo, view: TunnelView): TunnelListM
   if (browser === undefined) return { rows: [], notes: [], empty: null, always: null, nodes: null, prompt: null }
   const held = info.tunnelHeld !== undefined
   const fixed = held || browser.unreadable
-  const rows = tunnelRows({ via: browser.via, blocked: browser.blocked, proxy: browser.proxy, held, fixed, inUse: inUseLine(browser.route, browser.nym, 'browser') }, view)
+  const rows = tunnelRows({ via: browser.via, blocked: browser.blocked, proxy: browser.proxy, held, fixed, inUse: inUseLine(browser.route, browser.nym, 'browser'), ...(browser.integration === undefined ? {} : { integration: browser.integration }) }, view)
   const notes: TunnelLine[] = [
     ...(held ? [{ text: HELD_LINE, down: false }] : []),
+    ...(browser.removed === undefined ? [] : [{ text: removedTunnelWords(browser.removed), down: false }]),
     ...(browser.unreadable ? [{ text: UNREADABLE_HINT, down: true }] : [])
   ]
   const asking = view.pending !== undefined && view.pending !== null
-  return { rows, notes, empty: null, always: null, nodes: nodesFor(browser, held), prompt: asking ? promptFor(browser) : null }
+  return { rows, notes, empty: null, always: null, nodes: nodesFor(browser, held), prompt: asking ? promptFor(browser, view.pending) : null }
 }

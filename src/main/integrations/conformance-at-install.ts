@@ -1,0 +1,165 @@
+// What an install proves about the standard a site defines, and about the code an integration claims to provide, before
+// either is written: the module is the file the site declared, it is a valid module for that code, a WebAssembly decoder
+// it carries passes its own vectors in the decoder host, and an integration that provides a code passes the vectors of
+// the module that defines it. Nothing here writes; the caller installs what passed.
+import { createHash } from 'node:crypto'
+import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
+import { runConformance } from '../../standards/conformance.js'
+import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
+import type { StandardModule } from '../../standards/module-format.js'
+import { createStandardRegistry } from '../../standards/registry.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import { validateModule } from '../../standards/validate-module.js'
+import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
+import type { DecoderRunner } from '../standards/decoder-runner.js'
+import { notRunnable } from './install-refusals.js'
+import type { PageIntegration, StartedNode } from './node-hosting.js'
+import { conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import type { RunRefusal } from './run-refusals.js'
+
+/** The most bytes a module's file may have. Official ones are a few kilobytes. */
+export const MAX_MODULE_BYTES = 256 * 1024
+
+/**
+ * The browser's standards with the modules a site defines in the same install, which the browser holds only once the install
+ * writes them. A node of the site is tested against the code the site defines. A module of a code the browser holds already is
+ * left out, so what the browser holds decides. Modules that cannot be held together throw, which refuses the install.
+ */
+export function withSiteStandards (held: StandardRegistryView, site: Iterable<StandardModule>): StandardRegistryView {
+  const known = new Set(held.list().map((module) => module.code))
+  const added = [...site].filter((module) => !known.has(module.code))
+  if (added.length === 0) return held
+  return createStandardRegistry([...held.list(), ...added]).asView()
+}
+
+/** The files of the bundle the site offers, by the path a declaration writes. */
+export interface BundleFiles {
+  readonly origin: string
+  readonly read: (declaredPath: string, maxBytes: number) => Promise<Uint8Array | undefined>
+}
+
+export interface ConformanceDeps {
+  readonly files: BundleFiles
+  /** Runs a decoder's vectors in the decoder host; absent, a module that carries a WebAssembly decoder is refused. */
+  readonly decoders?: Pick<DecoderRunner, 'checkVectors'> | undefined
+  readonly registry: StandardRegistryView
+  /** How the vectors of a code reach the integration that provides it. Absent for a code, its vectors that call the integration fail as unavailable. */
+  readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
+  /**
+   * Starts the host of a page (a node, or a data source that runs as one) or of a component node over the bundle the install pinned for
+   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
+   */
+  readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
+}
+
+export type StandardCheck =
+  | { readonly ok: true, readonly module: StandardModule, readonly conformance: ConformanceReport | undefined }
+  | { readonly ok: false, readonly refusal: RunRefusal }
+
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+function parsed (bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+async function checkDecoder (module: StandardModule, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  const decoder = module.decoder
+  if (decoder?.kind !== 'wasm') return { report: undefined }
+  const wasm = await deps.files.read(decoder.file, MAX_DECODER_BYTES)
+  if (wasm === undefined) return { refusal: fileMissing(deps.files.origin, decoder.file) }
+  if (sha256(wasm) !== decoder.sha256) return { refusal: decoderFailed(decoder.file, 'is not the file the standard names: its hash is different') }
+  const limits = checkWasmLimits(wasm)
+  if (!limits.ok) return { refusal: decoderFailed(decoder.file, `cannot be run: ${limits.reason}`) }
+  if (deps.decoders === undefined) return { refusal: decoderUnchecked(decoder.file) }
+  const outcome = await deps.decoders.checkVectors(decoder, wasm)
+  if (!outcome.ok) {
+    const test = String(outcome.index + 1)
+    const why = outcome.reason === 'mismatch' ? `gave other facts than the standard says in its test ${test}` : outcome.reason === 'invalid' ? `could not be run in its test ${test}` : 'could not be tested, because the decoder host is not available'
+    return { refusal: decoderFailed(decoder.file, why) }
+  }
+  const count = decoder.vectors.length
+  return { report: { passed: count, answered: count, ran: count, skipped: 0, failed: [] } }
+}
+
+/**
+ * The module a `standard` declaration names: the file is in the bundle, hashes to the declaration's hash, validates, defines
+ * the code the declaration names, and carries a decoder that passes its vectors when it is WebAssembly. A decoder's
+ * passing vectors are the tests the install reports.
+ */
+export async function checkStandard (declaration: StandardIntegration, deps: ConformanceDeps): Promise<StandardCheck> {
+  const bytes = await deps.files.read(declaration.module, MAX_MODULE_BYTES)
+  if (bytes === undefined) return { ok: false, refusal: fileMissing(deps.files.origin, declaration.module) }
+  if (sha256(bytes) !== declaration.hash) return { ok: false, refusal: moduleHash(declaration.module) }
+  const result = validateModule(parsed(bytes))
+  if (!result.ok) return { ok: false, refusal: moduleInvalid(declaration.module, result.errors[0] ?? 'it is not a module') }
+  if (result.module.code !== declaration.code) return { ok: false, refusal: moduleWrongCode(declaration.module, result.module.code, declaration.code) }
+  const decoded = await checkDecoder(result.module, deps)
+  if ('refusal' in decoded) return { ok: false, refusal: decoded.refusal }
+  return { ok: true, module: result.module, conformance: decoded.report }
+}
+
+const unavailable: ConformanceInvoke = async () => { throw Object.assign(new Error('unavailable'), { code: 'unavailable' }) }
+
+/**
+ * The vectors of every code the integration provides, run through the way it is reached, added together. Undefined for an
+ * integration that provides no code or whose module this browser does not hold. A code given as a profile is held to the vectors
+ * of the groups the profile covers. The first code with a failed vector refuses the install: the integration does not do what the
+ * standard says.
+ */
+export async function checkProvides (declaration: Integration, name: string, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  let total: ConformanceReport | undefined
+  for (const code of providesOf(declaration)) {
+    const module = deps.registry.lookup(code)
+    if (module === null) continue
+    const invoke = deps.invokeFor?.(declaration, code)
+    // A page or component cannot be reached in a build with no way to invoke it, so its vectors would blame the publisher.
+    if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
+      return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
+    }
+    const report = await runConformance(module, invoke ?? unavailable, { groups: deps.registry.groupsFor(code) })
+    if (report.failed.length > 0) {
+      console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
+      return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+    }
+    total = total === undefined ? report : {
+      passed: total.passed + report.passed,
+      answered: total.answered + report.answered,
+      ran: total.ran + report.ran,
+      skipped: total.skipped + report.skipped,
+      failed: []
+    }
+  }
+  return { report: total }
+}
+
+/**
+ * A node (a page or a component) or a data source that runs as a page, tested through its host: the host is started over the pinned
+ * bundle with no network and no grant, the vectors of each code it provides go through its channel, and the host is ended before the
+ * answer, whatever the answer is. One whose host cannot be ended is refused, since what it kept could not be cleared.
+ */
+export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {
+  const { name } = declaration
+  if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
+  const started = await deps.startNode(declaration)
+  if (!started.ok) return { refusal: nodeNotStarted(name) }
+  let checked: Awaited<ReturnType<typeof checkProvides>>
+  try {
+    checked = await checkProvides(declaration, name, { ...deps, invokeFor: (_integration, code) => started.invokeFor(code) })
+  } catch (error) {
+    await started.end().catch(() => undefined)
+    throw error
+  }
+  try {
+    await started.end()
+  } catch (error) {
+    console.warn(`[integrations] the host of ${name} did not end after its tests: ${String(error)}`)
+    return { refusal: nodeNotStopped(name) }
+  }
+  return checked
+}

@@ -2,17 +2,27 @@
 
 **What lives here.** Every grant decision this browser makes, in three layers per feature:
 `install-consent.ts` (whose `requestInstallConsent` says what the question came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
-`grant-prompt-render.ts` (with `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
+`grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
 `install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
-(`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its
-warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
+(`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
+group, the riskiest first by the table's level so the broadest row is never below the fold of the list, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
+turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; a question from an app's forked child is drawn in the site's own tab (`hidden-page-caller.ts`, wired by `hidden-page-wiring.ts`); `code-grant-facts.ts`
+reads the module, provider and connection level each row names from the standards, and `connectionsRefresherOf` asks the score providers about those providers: the first visit's question and the restore of an archive's code grants (`../web3site-data/import-site.ts`) wait for it and draw a settled level, while this question starts it and never waits, so the time it takes to open says nothing about the providers installed, and a rating that settles after it is drawn is drawn by the next question; the Uses page of the site-info popover names a provider and draws no level. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `missing-provider-sheet.ts` is what follows an Allow
+for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
+(Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer; `missing-provider-wiring.ts` builds that sheet over the facts of the running browser, for `code-grant-subsystem.ts` and for a card's 'Find one'. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
+Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
+softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
-become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
+become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
-questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`).
+questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
+a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
+question.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
+[`../../standards/risk-table.ts`](../../standards/risk-table.ts) (the one risk table),
 [`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
 `update.ts`, `canonical-host.ts`, `connect.ts`, `connect-patterns.ts`, `address.ts`),
 [`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts) (type only),
@@ -22,13 +32,19 @@ questions (switch, notice, confirm Trust & Force, a failed apply) and their word
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
+[`../verifier/`](../verifier/) (`name-evidence.ts`'s `loadedUnder` and `verifier-subsystem.ts`, which `code-grant-subsystem.ts` and `code-grant-request.ts` ask whether the load was checked; with [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), the origin a verifier load is named by),
+[`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
+[`../../trust/warning-words.ts`](../../trust/warning-words.ts) (`warningFacts`, the red line a question leads its facts with when a provider warns about the asker, `./code-grant-words.ts`, `./install-consent-panel.ts`, `./request-grant-prompt.ts` and `../integrations/install-prompt.ts`) and [`../../trust/score-mix.ts`](../../trust/score-mix.ts) (`MixWarning`, type only),
+[`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
+[`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol
-origin), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
+origin, and the served address of the Explore search in `./missing-provider-sheet.ts`), [`../../protocols/ens/record-keys.ts`](../../protocols/ens/record-keys.ts) (`RECORD_KEYS`, the text key
+an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor` and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -43,6 +59,31 @@ question panel.
 
 ## Design notes
 
+**A high-risk row is shown softened, never granted differently.** `../../standards/risk-table.ts` is the one table
+from a capability kind with its patterns (and a code group with its section's floor) to a risk from 0 to 10; a grant
+is broad from 8. `risk-scale.ts` reads a risk as low, medium, high or severe and decides when high shows as medium:
+the setting `consent.softenForLevel4` is on, the first Web3 Score provider rates the site Level 4 and the shield shows
+that judgement, and no provider warns. Severe never softens, and a lookup that is pending, failed or slower than
+`score-softening.ts` waits never softens. Every surface asks one function, `ctx.scoreSofteningFor` (published by
+`../shell/shell-softening.ts`), and draws the rows at the Website level it answers, so the dialogs, the site-info
+rows and the Settings rows cannot disagree. The published function answers a `SofteningLookup`: the level to soften at
+and, when the caller asks for it, the badge the question panel draws beside the origin, both from one read of the shield
+(`softeningFromContext` is the narrow projection the surfaces that need only the level use). `grant-level.ts`'s
+`shownGrantRisk` is the risk a row is drawn with, and the chip and the double press of a question read it. Nothing in the broker reads it. The wording still decides which row carries
+the alarm marker; `tests/risk-table-agreement.test.ts` fails when that and the table call a grant different things.
+
+**An update that asks for more is asked about what the person holds or has not refused, and a refusal stays refused.**
+`../../loader/update-route.ts` hands `update-outcomes.ts` the declared set without a kind the person switched off or denied
+and holds nothing of; the question lists those kinds (the ones already allowed in full marked, so the new row stands out), an
+Allow grants those and retires the refusal of those, and every other refusal stands. `app.requestGrant` writes the refusal of a
+pressed Deny into the same record (`request-grant.ts`; Escape, a withdrawn question and a page that left write nothing), so a
+page that loops on it meets a closed door; the site-info switch turns the capability on again and retires the refusal. A Deny of
+more than is held keeps what is held: the held patterns still resolve true with no question, the wider ones false, and turning
+the capability off then on gives the whole declared set. The update
+question carries the risk chip and asks for a second press on Allow when a row is high or severe, as `app.requestGrant`'s does.
+It is about files nobody has judged, so a Level 4 the shield shows for the files pinned now softens nothing there and draws no
+badge; a provider's warning about the site still leads it, and only a developer's override of the site's level softens.
+
 **[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
 only; the list it renders is computed in none of the wording files.** The extensions disclosure
 (`docs/planning/extensions-exploration.md`) needs `ctx.extensions` and a manifest read off disk
@@ -51,7 +92,7 @@ touch (this file's own header). `describeGrantRequest`/`describeInstallConsent` 
 resolved names as a plain `readonly string[]`, defaulting to none so every pre-existing call
 renders unchanged; `./request-grant-prompt.ts` and `./install-consent-prompt.ts` take a matching
 `(origin) => Promise<readonly string[]>` and fetch it once per prompt, the same injection shape
-`levelOverrideFor` already uses for ADR-0037. The real function is wired in at
+`softeningFor` already uses (`score-softening.ts`). The real function is wired in at
 `./request-grant-subsystem.ts` and `../install/app-install-subsystem.ts`, never here.
 
 **[`request-grant.ts`](request-grant.ts)'s `DialogCaller`: the tab that asked is a few
@@ -66,6 +107,14 @@ that names none (an update found in the background) asks in the tab in front.
 `../../broker/transport/ipc.ts` and `../install/manifest-hint.ts` build the closures independently, at
 the two places an Electron sender frame actually exists, rather than sharing one Electron-typed
 helper across a boundary neither side should depend on.
+
+**An app's forked child asks in the site's own tab, and in none when the site has none.** A child runs in a hidden page of its own (`../children/child-host.ts`), so the
+`contents()` of its caller is no tab and `askQuestion` would draw the question in the tab in front, which may be another site's, with the
+keyboard taken. `hidden-page-caller.ts`'s `inSiteTab` replaces such a caller with a caller for a live tab of the site the child runs for (the one in front first,
+`ctx.openTabs`), built by `hidden-page-wiring.ts`, before the question is watched: `code-grant-request.ts` does it for `orivon.use` and
+`request-grant-subsystem.ts` for `app.requestGrant`. The question is then drawn in that tab, waits for it when another tab is in front, and ends with that
+tab's page, as a page's own question does. With no tab of the site open nothing is drawn: `orivon.use` rejects `closed` and `app.requestGrant` resolves false. Only a child host is
+replaced: another page that is not a tab keeps asking in the tab in front, as a caller that names none does.
 
 **The tab's page is held while its question is open, and the question can be withdrawn.** A page
 that navigated away, redirected itself or opened a window while the question about it was up would
@@ -167,3 +216,55 @@ ask for it: the questions about a camera, notifications and the like belong to `
 flag is `consent-notes.json` (memory only in a private session), a file of its own because the settings table lists every key it
 holds on the Settings page. Both subsystems install the same note, and the first one installed is the one used.
 
+**[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
+files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
+asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so
+the colour of a row and the question cannot disagree about a grant the table calls broad; `tests/risk-table-agreement.test.ts`
+fails when the table and the wording of a grant do. A narrow grant (a named host, a private folder, a screen share chosen again each time) is not asked about; a camera
+or a microphone is, although the table keeps its row below broad, because a held grant of either is used with no question. The
+thresholds of the table are *provisional* until a real prompt has shown them to people
+(`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `grantKey` names a grant for confirmation as its kind and its sorted
+patterns, each once, written as a JSON list so a pattern holding a comma cannot read as two; past 256 characters the patterns are
+named by a digest, so the name a store keeps stays short.
+
+**[`unchecked-source-prompt.ts`](unchecked-source-prompt.ts) asks once for all the broad grants, one switch each, every one on.** The
+caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
+no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed
+and the tab is still on the origin the question is about, and never names a key the question did not offer. The tab is held where it
+is while the question is open, and the question is withdrawn, as Not now, when the tab shows a page of another origin or goes
+(`watchCaller` given the origin, which ignores a new page of the same origin: the load being held commits under it). Not now is the cancel button and the one focused, so a key meant for the
+page lands on the safe answer. Load from the server always takes two presses, whichever rows are on: every row is broad by construction, a camera or a
+microphone included, though the table shows those as medium. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
+`confirmGrants`.
+
+The question may carry a second list, `others`: the groups of standard codes at a broad risk that the site was given while its files were checked
+(`HeldRow`: its key, its words, the code under them and the risk the one risk table gives it). They follow the capability grants, every switch on, and
+`kept` and `dropped` name keys of both lists, so the caller revokes each through the kind it belongs to.
+
+**A code grant records the kind of source the page came from.** `code-grant-request.ts` reads `loadedUnder(origin)` before it shows the question and
+returns it as `givenUnder` on the answer, which the broker's `use.request` records beside the grant; a question for a page that did not come from the verifier,
+or one that cannot be read, records nothing.
+
+**The code-grant question is the same for every code, and the page learns nothing before the answer.** `code-grant-words.ts` draws a row
+for each group of each code the site asked for and has not been answered about, with `Answered by <provider> (<where>) · Connection L<n> ·
+<who rated it>` or `No provider yet. You can choose one after allowing.`, and one generic row for a code no module describes, so a person
+sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. A row is named by
+its position (`r0`, `r1`), never by its code, because a code may be 96 characters and a question cuts an id at 60. `code-grant-prompt.ts`
+answers only for a pressed button: Escape, a closed tab, an abort and the toolbar wait all end the question as `closed`, and nothing is
+recorded for them, so only a pressed Not now ends all asking for the visit. A group the question offered and an Allow or Only this time left switched off is declined for the visit too (the broker's `record`, for an answer recorded with `declineLeftOff`), and `code-grant-words.ts` draws no row for it, so the page's next `orivon.use` is not a second question about what the person just refused. `code-grant-request.ts` re-reads the plan when a question's
+turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it
+settles at once when its page leaves or stops waiting, also while it waits for the turns ahead, because the frame's place for a question is
+held until it does. The broker, not this directory, records the answer (`../../broker/transport/dispatch/use.ts`).
+
+**The missing-provider sheet opens after the page has its answer, and a failure of it is never the page's.** `code-grant-request.ts` hands the answer back,
+frees the site's turn, and only then (a timer, after everything already queued) runs `afterAllow` for the codes the person left a group on;
+`../../broker/transport/dispatch/use.ts` has by then recorded the grant, built the handles and returned, so the page is told `null` for a
+code nothing provides at the same moment it would be with no sheet at all. `missing-provider-sheet.ts` asks the router again at its own
+turn (`hasProvider`, for the principal the grant was given to) and reads the grants again, so a provider added, a grant taken back or a
+page that left in the meantime ends in no sheet; it watches the asking tab, and the sheet ends with the page it was about. One sheet is
+asked for each such code, in turn: Cancel (or a way out) ends the rest, Continue with Not now goes on to the next. A code no module
+describes is not asked about (there is no module title to name, and the allow recorded nothing for it).
+A private window (a private session) lists no Explore entry, because nothing found there could be added; with nothing else to choose between,
+the sheet is a notice that says `Integrations cannot be added in a private window.` Other ways out arrive as `SheetEntrySource`s, which the
+sheet lists above Explore (the catalogue's candidates, in [`../integrations/catalogue-sheet-source.ts`](../integrations/catalogue-sheet-source.ts), and a site's own copy, in [`../integrations/on-the-fly-sheet-source.ts`](../integrations/on-the-fly-sheet-source.ts), which is listed first and `preselected`, so Not now is not the choice the sheet opens on; a private window lists it too): a source that throws offers nothing, an entry's `choose` is told the asking tab's origin (`SheetChoice`), an entry cannot take the
+place of Explore or Not now, and the list always leaves room for both. `open` is the same sheet for a code alone, asked in the tab in front.

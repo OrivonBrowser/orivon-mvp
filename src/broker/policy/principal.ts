@@ -1,0 +1,101 @@
+// Who a call is made by, as one string the grant store and the call checks key on.
+// Only main builds a principal other than a site's, from what it has verified;
+// every parser here refuses anything that merely looks like one, because a
+// principal is authority.
+
+import { isExtensionId } from './extension-id.js'
+import { isolationKeyFromUrl } from './origin.js'
+
+/** `https://site.example`, `integration:<origin>#<declarationId>`, `chrome-extension://<id>` or `internal:<name>`. */
+export type Principal = string
+
+export type ParsedPrincipal =
+  | { readonly kind: 'site', readonly origin: string }
+  | { readonly kind: 'integration', readonly origin: string, readonly declarationId: string }
+  | { readonly kind: 'extension', readonly id: string }
+  | { readonly kind: 'internal', readonly name: string }
+
+const INTEGRATION_PREFIX = 'integration:'
+const INTERNAL_PREFIX = 'internal:'
+const EXTENSION_PREFIX = 'chrome-extension://'
+const DECLARATION_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
+const INTERNAL_NAME = /^[a-z][a-z0-9-]{0,31}$/
+
+/** The principal of an integration offered by `origin` under `declarationId`; null when either is not valid. */
+export function integrationPrincipal (origin: string, declarationId: string): Principal | null {
+  if (typeof origin !== 'string' || typeof declarationId !== 'string') return null
+  if (!DECLARATION_ID.test(declarationId)) return null
+  if (origin.includes('#') || isolationKeyFromUrl(origin) !== origin) return null
+  return `${INTEGRATION_PREFIX}${origin}#${declarationId}`
+}
+
+/** The principal of an installed extension: its 32-letter id, which Chromium derives from the extension's key. Null for anything else. */
+export function extensionPrincipal (id: string): Principal | null {
+  return isExtensionId(id) ? `${EXTENSION_PREFIX}${id}` : null
+}
+
+/**
+ * Takes a principal apart, or null for anything that is not exactly one.
+ * A site principal is a canonical origin or local-file key; a string that
+ * contains `#` or starts `internal:` or `integration:` is never read as an
+ * origin. `chrome-extension://<id>` is an extension's principal when the id
+ * is exactly 32 letters a to p, and nothing otherwise.
+ */
+export function parsePrincipal (text: string): ParsedPrincipal | null {
+  if (typeof text !== 'string') return null
+  if (text.startsWith(INTERNAL_PREFIX)) {
+    const name = text.slice(INTERNAL_PREFIX.length)
+    return INTERNAL_NAME.test(name) ? { kind: 'internal', name } : null
+  }
+  if (text.startsWith(INTEGRATION_PREFIX)) return parseIntegration(text.slice(INTEGRATION_PREFIX.length))
+  if (text.startsWith(EXTENSION_PREFIX)) {
+    const id = text.slice(EXTENSION_PREFIX.length)
+    return isExtensionId(id) ? { kind: 'extension', id } : null
+  }
+  if (text.includes('#') || isolationKeyFromUrl(text) !== text) return null
+  return { kind: 'site', origin: text }
+}
+
+/**
+ * The internal callers, the one list: main-process code that skips code grants and may call browser-only
+ * codes and groups. They are reachable only through main's own internal call (never `broker.use`, never a
+ * control message), and a frame's key is refused if it starts with `internal:` (`callerKeyFromSenderFrame`).
+ * A later caller is appended here with a test that a frame cannot become it.
+ */
+export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet']
+
+export function isInternalPrincipal (text: string): boolean {
+  return INTERNAL_PRINCIPALS.includes(text)
+}
+
+export function principalKind (text: string): ParsedPrincipal['kind'] | null {
+  return parsePrincipal(text)?.kind ?? null
+}
+
+/**
+ * The key `orivon.net` and the handle table file an integration's sockets under: the principal itself when it is exactly an
+ * integration principal, else null. Net-only on purpose. The broker's shared origin key (`isolationKeyFromUrl`) never answers
+ * for a principal, so the capabilities that read it (fs, id, secrets, web, embed, trust) refuse one; only the net path asks
+ * this, and only with a principal main built.
+ */
+export function integrationNetKey (text: string): Principal | null {
+  return parsePrincipal(text)?.kind === 'integration' ? text : null
+}
+
+/**
+ * The origin of a site principal; null for every other kind. An integration is
+ * never its offering site: grants given to the site do not reach it.
+ */
+export function siteOriginOf (text: string): string | null {
+  const parsed = parsePrincipal(text)
+  return parsed?.kind === 'site' ? parsed.origin : null
+}
+
+function parseIntegration (rest: string): ParsedPrincipal | null {
+  const hash = rest.indexOf('#')
+  if (hash === -1) return null
+  const origin = rest.slice(0, hash)
+  const declarationId = rest.slice(hash + 1)
+  if (!DECLARATION_ID.test(declarationId) || isolationKeyFromUrl(origin) !== origin) return null
+  return { kind: 'integration', origin, declarationId }
+}

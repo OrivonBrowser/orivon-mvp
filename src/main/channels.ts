@@ -27,6 +27,9 @@ export const NEWTAB_COMMAND_CHANNEL = 'orivon-newtab:command'
 /** Main -> a new-tab page: its picture changed, so it asks for it again. */
 export const NEWTAB_BACKGROUND_CHANGED_CHANNEL = 'orivon-newtab:background-changed'
 
+/** Main -> a new-tab page: the widgets the person added changed, so it asks for the list again. */
+export const NEWTAB_WIDGETS_CHANGED_CHANNEL = 'orivon-newtab:widgets-changed'
+
 // APPEND POINT: one const per channel, newest last.
 
 /** Ordinary tab -> broker: orivon.app.manifest/grants and orivon.fs.readFile/
@@ -91,6 +94,12 @@ export const SITE_INFO_COMMAND_CHANNEL = 'orivon-site-info:command'
  * figures, while the popup is open, so the page never polls.
  */
 export const NETWORKS_CHANGED_CHANNEL = 'orivon-networks:changed'
+
+/** The wallet popover's own WebContentsView -> main: its view, a copy, an account or network choice, and the buttons that lead into the wallet page (`./wallet/wallet-popover-ipc.ts`). Its own channel and its own sender check, as the Available networks popup has. */
+export const WALLET_POPOVER_COMMAND_CHANNEL = 'orivon-wallet-popover:command'
+
+/** Main to the wallet popover only: its view again, sent when a balance lands, while the popover is open. */
+export const WALLET_POPOVER_CHANGED_CHANNEL = 'orivon-wallet-popover:changed'
 
 /**
  * A page an app shows inside itself -> main (ADR-0039): the shell's own
@@ -218,3 +227,53 @@ export const DISPLAY_CAPTURE_STOP_CHANNEL = 'orivon-display-capture:stop'
 
 /** Main -> a tab's top frame: `{ devices: Array<[vendorId, productId, productName]> }`, the USB HID devices the person just allowed for this page; the tab preload tells the page's `navigator.hid` each one has connected (src/preload/hid-announce.ts). */
 export const HID_ANNOUNCE_CHANNEL = 'orivon-hid:announce'
+
+/** A sealed integration host's preload -> main, one-way, once its document is the declared entry and `window.orivonIntegration` stands: the host may now be handed its channel (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_READY_CHANNEL = 'orivon-integration-host:ready'
+
+/** Main -> a sealed integration host's main frame: delivers the host's one end of its channel as a transferred port, over `WebFrameMain.postMessage`; the host's preload (src/preload/integration-host.ts) is the only listener. */
+export const INTEGRATION_HOST_PORT_CHANNEL = 'orivon-integration-host:port'
+
+/** The launch argument that tells a sealed integration host's preload which document it is declared to run: the entry's address. */
+export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
+
+/** The launch argument that tells a sealed integration host's preload what its page may provide: JSON of each declared code with the functions the official module defines for the groups the page answers. */
+export const INTEGRATION_HOST_PROVIDES_ARGUMENT = '--orivon-integration-provides='
+
+/** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
+
+/**
+ * A sealed integration host's preload -> main, request and reply (`ipcRenderer.invoke`): the `net.*` calls of `orivonIntegration.net`,
+ * in the envelope of CONTROL_CHANNEL. Answered on the host's own web contents, for the integration that host runs for and for no other
+ * (src/main/integration-host/net-bridge.ts).
+ */
+export const INTEGRATION_HOST_NET_CHANNEL = 'orivon-integration-host:net'
+
+/** Main -> a sealed integration host's main frame: one socket's port, tagged with the handle id its `net.connect` reply carries; PORT_CHANNEL's counterpart for a host. */
+export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-port'
+
+/** The launch argument that gives a sealed integration host's preload `provideTunnel`: set only for a host whose own declaration is of type tunnel and holds that grant, so it also carries `INTEGRATION_HOST_NET_ARGUMENT` (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
+
+/** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
+export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
+
+/** The launch argument that carries the glue and codes of a component's host document; set by main only, read by the host's preload. */
+export const INTEGRATION_HOST_COMPONENT_ARGUMENT = '--orivon-integration-component='
+
+/**
+ * A component's host document -> main, request and reply (`ipcRenderer.invoke`): whether the integration holds its network now,
+ * asked at each start of the component's Worker. Answered on the host's own web contents from the browser's record, for the
+ * integration that host runs for (src/main/integration-host/component-egress.ts).
+ */
+export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
+
+/** Ordinary tab -> main, request and reply (`ipcRenderer.invoke`): a dev-only WebAuthn probe's create, get and cancel, answered as one JSON string by the probe authenticator (src/main/dev/webauthn-probe-authenticator.ts). Compiled out of an ordinary build. */
+export const WEBAUTHN_PROBE_CHANNEL = 'orivon-dev:webauthn-probe'
+
+/** The one channel an Account's panel in a confirmation speaks to the browser on (src/preload/integration-panel.ts): its calls, and the browser's notice that the confirmation is ending. */
+export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
+
+/** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
+export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='

@@ -31,7 +31,8 @@ import { maybeInstallDevServeHook } from './dev-serve.js'
 import { nodeLoaderStorage } from './cache/node-storage.js'
 import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
-import { verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { recordOfPin } from '../broker/policy/pin.js'
+import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
 
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
@@ -58,16 +59,19 @@ export const loaderSubsystem: Subsystem = {
       // request rather than none at all -- see registerServingFor's own
       // doc for why `undefined` (no broker subsystem this run) still
       // serves the app correctly, just with a narrower header.
-      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker) },
+      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) },
       serveLive: async (bundle) => { await serveLiveFor(bundle, ctx.broker) },
       endLive: endLiveFor,
       updateCheckIntervalMs: UPDATE_CHECK_INTERVAL_MS,
       contentAddress: async (origin, latest) => await verifierContentAddress(origin, undefined, latest),
       // Read per load: an installed app the person routed is not asked about from this machine.
-      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true
+      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+      ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries })
     })
     publishLoader(ctx, loader)
-    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker) })
+    // An installed app's name is read again for the record it was installed from (`contenthash` when its pin names none).
+    configurePinnedRecord(async (origin) => recordOfPin(await loader.pinFor(origin)))
+    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) })
 
     // ADR-0007's serve-from-cache half (electron/serve.ts): restores
     // protocol.handle serving for every app this machine already has a
@@ -75,6 +79,6 @@ export const loaderSubsystem: Subsystem = {
     // keeps working offline across a restart, with no dependency on the
     // consent-flow UI that triggers a fresh load() (that UI is a different
     // build step 4 lane's work, not this subsystem's).
-    await restorePinnedServing(storage, ctx.broker)
+    await restorePinnedServing(storage, ctx.broker, ctx.libraries)
   }
 }

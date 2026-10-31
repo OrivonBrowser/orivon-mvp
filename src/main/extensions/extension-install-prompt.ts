@@ -1,9 +1,11 @@
 // The real InstallPrompt (./install-runner.ts): the install question, drawn in
-// the panel of the tab it belongs to. This file only shows the words
-// `describeExtensionInstall` (src/broker/policy/extension-manifest.ts)
+// the panel of the tab it belongs to. This file only shows the question
+// `./extension-install-question.ts` laid out from the words
+// `describeExtensionInstall` (src/broker/policy/extension-install-description.ts)
 // composed, it never composes them itself.
 import { askQuestion } from '../shell/question/ask-question.js'
-import type { ExtensionInstallDescription } from '../../broker/policy/extension-manifest.js'
+import type { ExtensionInstallDescription } from '../../broker/policy/extension-install-description.js'
+import { AGREE, extensionInstallQuestion } from './extension-install-question.js'
 import type { InstallPrompt } from './install-runner.js'
 
 /** Builds the real InstallPrompt install-runner.ts's callers wire in.
@@ -14,17 +16,8 @@ import type { InstallPrompt } from './install-runner.js'
  * cannot be mistaken for who is asking. */
 export function createExtensionInstallPrompt (): InstallPrompt {
   return async (description: ExtensionInstallDescription, where) => {
-    const { response } = await askQuestion({ contents: where?.contents }, {
-      kind: 'consent',
-      warning: description.warning,
-      buttons: [description.accept ?? 'Add extension', 'Cancel'],
-      cancelId: 1,
-      guarded: [0],
-      focus: 'dialog',
-      title: description.title,
-      message: description.message,
-      detail: description.detail
-    })
-    return response === 0
+    const { response, clicked } = await askQuestion({ contents: where?.contents }, extensionInstallQuestion(description))
+    if (clicked !== true) return 'dismissed'
+    return response === AGREE
   }
 }

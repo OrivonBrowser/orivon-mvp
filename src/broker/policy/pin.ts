@@ -50,8 +50,10 @@ export const BUNDLE_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/
 export type PinnedAsset = PathLeaf
 
 /** A CIDv1 in its default base32 string form. */
-const CID_PATTERN = /^b[a-z2-7]{20,200}$/
+export const CID_PATTERN = /^b[a-z2-7]{20,200}$/
 const CONTENT_VIA: ReadonlySet<string> = new Set(['ipfs', 'ipns-key', 'dnslink', 'swarm'])
+/** The text records of a name a bundle may come from beside its contenthash. */
+const CONTENT_RECORDS: ReadonlySet<string> = new Set(['ipfs', 'bzz'])
 
 /**
  * Where a bundle fetched from IPFS or Swarm came from: the CID every one of its files
@@ -60,13 +62,26 @@ const CONTENT_VIA: ReadonlySet<string> = new Set(['ipfs', 'ipns-key', 'dnslink',
  */
 export interface ContentAddress {
   readonly cid: string
-  /** What the name's contenthash named: the CID itself, a signed IPNS key, a DNSLink domain, or a Swarm reference. */
+  /** What the record named: the CID itself, a signed IPNS key, a DNSLink domain, or a Swarm reference. */
   readonly via: 'ipfs' | 'ipns-key' | 'dnslink' | 'swarm'
+  /** The text record of the name the bundle was installed from (`content.ipfs`, `content.bzz`); absent: the owner's contenthash. An update check reads this record again and no other. */
+  readonly record?: 'ipfs' | 'bzz'
   /** The block the name was proven at, the newest the light client had verified; absent for a test build's fixture name. */
   readonly block?: number
-  /** Whether every pointer from the name to the CID was verified: false through a DNSLink. */
+  /** Whether every pointer from the name to the CID was verified: false through a DNSLink, or when the node that answered cannot prove its answers. */
   readonly pointersVerified: boolean
+  /** The Ethereum node that said what the name points to: its id, and the name the person sees. Absent: Helios, which proves every answer. */
+  readonly answeredBy?: { readonly id: string, readonly provider: string, readonly proven: boolean }
 }
+
+/** The longest node id or name a pin records. */
+const MAX_NODE_NAME = 64
+
+/** The light client the verifier runs itself: the one node a pin believes proved its answer. */
+const PROVING_NODE_ID = 'helios'
+
+/** Control and format characters (bidi overrides, zero-width joiners): a node name is shown to the person, so it carries none. */
+const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
 export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (typeof raw !== 'object' || raw === null) return null
@@ -76,7 +91,34 @@ export function parseContentAddress (raw: unknown): ContentAddress | null {
   if (cid === undefined || !CID_PATTERN.test(cid) || via === undefined || !CONTENT_VIA.has(via) || pointersVerified === undefined) return null
   const block = ownProperty(raw, 'block', isFiniteNumber)
   if (Object.hasOwn(raw, 'block') && (block === undefined || !Number.isSafeInteger(block) || block < 0)) return null
-  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }) }
+  const answeredBy = parseAnsweredBy(raw)
+  if (answeredBy === null || (answeredBy !== undefined && !answeredBy.proven && pointersVerified)) return null
+  const record = ownProperty(raw, 'record', isString)
+  if (Object.hasOwn(raw, 'record') && (record === undefined || !CONTENT_RECORDS.has(record))) return null
+  return { cid, via: via as ContentAddress['via'], pointersVerified, ...(block === undefined ? {} : { block }), ...(answeredBy === undefined ? {} : { answeredBy }), ...(record === undefined ? {} : { record: record as 'ipfs' | 'bzz' }) }
+}
+
+/**
+ * The record an update check of the app `pin` belongs to reads again: its text record, `contenthash` (the owner's) when the pin names none,
+ * and undefined for an app with no pin or one not fetched through a name (an https record's bundle, a plain website), which has no name to check.
+ */
+export function recordOfPin (pin: Pick<PinRecord, 'content'> | null): 'contenthash' | 'ipfs' | 'bzz' | undefined {
+  return pin?.content === undefined ? undefined : pin.content.record ?? 'contenthash'
+}
+
+/** The node a pin records as having answered: undefined when it records none, null when what it records is not a node. */
+function parseAnsweredBy (raw: object): ContentAddress['answeredBy'] | null | undefined {
+  if (!Object.hasOwn(raw, 'answeredBy')) return undefined
+  const held = (raw as { answeredBy?: unknown }).answeredBy
+  if (typeof held !== 'object' || held === null) return null
+  const id = ownProperty(held, 'id', isString)
+  const provider = ownProperty(held, 'provider', isString)
+  const proven = ownProperty(held, 'proven', (v): v is boolean => typeof v === 'boolean')
+  if (id === undefined || id.length === 0 || id.length > MAX_NODE_NAME || UNSHOWABLE.test(id)) return null
+  if (provider === undefined || provider.length === 0 || provider.length > MAX_NODE_NAME || UNSHOWABLE.test(provider) || proven === undefined) return null
+  // A node that is not the light client cannot have proved anything, whatever the record says.
+  if (proven && id !== PROVING_NODE_ID) return null
+  return { id, provider, proven }
 }
 
 /**

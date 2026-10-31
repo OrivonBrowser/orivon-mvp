@@ -18,8 +18,8 @@ const HOST = 'app.example'
 
 const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { cid: FROM, via: 'ipfs', pointersVerified: true } }
 
-function judged (level: number): ProviderVerdict {
-  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } }
+function judged (level: number, names: readonly string[] = []): ProviderVerdict {
+  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names } }
 }
 
 function available (overrides: Partial<LoadUpdateAvailable> = {}): LoadUpdateAvailable {
@@ -100,10 +100,25 @@ describe('a verified update', () => {
     expect(r.changes.length).toBeGreaterThan(0)
   })
 
+  it('is verified by a listed name even when the manifest names another home', async () => {
+    const r = rig({ verdict: judged(3, [HOST]) })
+    await r.updates.offered(available({ manifest: { ...manifestWith('1.0.1'), domain: 'other.example' } }))
+    expect(r.updates.pending(APP)).toMatchObject({ verified: true, shownName: HOST, newDomain: 'other.example' })
+  })
+
   it('reports the offer as verified, with its versions and level', async () => {
     const r = rig()
     await r.updates.offered(available())
     expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, fromVersion: '1.0.0', toVersion: '1.0.1', verified: true, level: 3 })
+  })
+
+  it('carries the text record the name was installed from into the offer, and none for the owner\'s contenthash', async () => {
+    const r = rig({ verified: { yes: true } })
+    await r.updates.offered(available({ record: 'ipfs' }))
+    expect(r.prompts.verified).toHaveBeenCalledWith(expect.objectContaining({ record: 'ipfs' }), undefined)
+    const owner = rig()
+    await owner.updates.offered(available())
+    expect(owner.updates.pending(APP)).not.toHaveProperty('record')
   })
 
   it('Not now keeps the offer, applies nothing, and is not asked again this run', async () => {
@@ -189,6 +204,19 @@ describe('an update that is not verified', () => {
     await r.updates.offered(available('offer' in setup ? setup.offer : {}))
     expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: [reason] }), undefined)
     expect(r.prompts.verified).not.toHaveBeenCalled()
+  })
+
+  it('is a notice that says which name is missing when the evaluation lists other names, whatever the manifest names', async () => {
+    const r = rig({ verdict: judged(3, ['other.example']) })
+    await r.updates.offered(available())
+    expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['not-listed'], shownName: HOST, newDomain: HOST }), undefined)
+    expect(r.prompts.verified).not.toHaveBeenCalled()
+  })
+
+  it('names the node that said where the name points when it cannot prove its answers', async () => {
+    const r = rig({})
+    await r.updates.offered(available({ pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }))
+    expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'dRPC' }), undefined)
   })
 
   it('a tick on the notice never silences the question the same CID becomes once it is verified', async () => {

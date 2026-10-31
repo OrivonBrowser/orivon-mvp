@@ -1,0 +1,293 @@
+// The Web3sites the page knows: what main listed, which rows are open, and the switches a person moved. A switch
+// goes through main, which checks the request; the list is fetched again after, so the page never shows a permission
+// main no longer has. A grant or revoke made elsewhere (the site-info popover, another Settings window, install)
+// arrives as `apps.changed` and reloads the same way.
+import type { OrivonInternal } from '../../shared/bridge.js'
+import { coalesce } from '../../shared/coalesce.js'
+import type { SettingsPart } from '../settings-parts.js'
+import { dataBusyWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, importFailureWords, listOf, openFolderFailureWords, refusedWords } from './web3sites-model.js'
+import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
+
+/** A second press after this long starts over. */
+export const ARM_MS = 4000
+
+/** How long a panel whose site is in use waits before it asks again: closing a tab publishes nothing the page could hear. */
+export const STATUS_POLL_MS = 2000
+
+export class Web3sitesPart implements SettingsPart {
+  /** Null until main has answered. */
+  sites: readonly SiteRow[] | null = null
+  identity: IdentityStorage = 'not-started'
+  /** True when main did not answer the first request for the list, so an empty list means "unknown", not "none". */
+  failed = false
+  /** The origins whose panel shows. It lives here, not in the DOM, so a redraw of the page leaves the open rows open. */
+  readonly open = new Set<string>()
+  /** Capabilities whose last switch was refused, by the way it was moved (true: on), so the row can say what could not be done until the next press. */
+  readonly capabilityRefused = new Map<string, boolean>()
+  /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
+  readonly capabilityBusy = new Set<string>()
+  /** Sites whose last switch of the tunnel was refused (the proxy was cleared, or the site's files are gone), so the row can say so until the next press. */
+  readonly routeRefused = new Set<string>()
+  /** What main said of each open site's data when its panel opened: in use, and whether it has a files folder. */
+  readonly dataStatus = new Map<string, SiteDataStatus>()
+  /** The site whose Delete waits for its second press. */
+  armedDelete: string | null = null
+  /** Sites whose delete is under way. */
+  readonly deleting = new Set<string>()
+  /** What a site's last data action could not do, in words, until the next action. */
+  readonly dataProblem = new Map<string, string>()
+  /** Sites whose export is under way. */
+  readonly exporting = new Set<string>()
+  /** What a site's last export did, in words, until the next action. */
+  readonly exported = new Map<string, string>()
+  /** Sites whose import is under way. */
+  readonly importing = new Set<string>()
+  /** What a site's last import did, in words, until the next action. */
+  readonly imported = new Map<string, ImportOutcome>()
+  /** What the last delete in each list removed, in words, shown at the top of that list. */
+  readonly deleted = new Map<SiteList, string>()
+  private armTimer: ReturnType<typeof setTimeout> | undefined
+  private pollTimer: ReturnType<typeof setTimeout> | undefined
+  private loading = false
+  private again = false
+  private readonly reload: () => void
+
+  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {
+    // A bulk revoke or an install granting several capabilities at once fires `apps.changed` once per grant:
+    // coalesced, it costs one refetch, not one per grant.
+    this.reload = coalesce(() => { void this.fetch() })
+    // Closing a tab publishes nothing, so coming back to the page is the moment an open panel's status can have changed.
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.refreshStatuses() })
+  }
+
+  /** Starts reading and does not wait: the section shows grey rows until main has answered. */
+  load (): Promise<void> {
+    void this.fetch().catch(() => { this.failed = true; this.sites = this.sites ?? []; this.notify() })
+    return Promise.resolve()
+  }
+
+  /** True once this was for an `apps.changed` push. */
+  handle (topic: string): boolean {
+    if (topic !== 'apps.changed') return false
+    this.reload()
+    return true
+  }
+
+  /** Asks for the list; a request made while one is under way is answered by one more read after it, so the page never keeps a list older than the last change. */
+  async fetch (): Promise<void> {
+    if (this.loading) { this.again = true; return }
+    this.loading = true
+    try {
+      do {
+        this.again = false
+        const reply = await this.bridge.request('apps', { type: 'list' }) as { apps: readonly SiteRow[], identity: IdentityStorage }
+        this.sites = reply.apps
+        this.failed = false
+        this.identity = reply.identity
+        for (const origin of [...this.open]) if (!reply.apps.some((site) => site.origin === origin)) this.open.delete(origin)
+      } while (this.again)
+    } finally {
+      this.loading = false
+    }
+    this.notify()
+    this.refreshStatuses()
+  }
+
+  /** Reads again what main says of every open panel's site: a tab closed since the panel opened lifts the note and enables Delete. */
+  refreshStatuses (): void {
+    for (const origin of this.open) void this.loadStatus(origin)
+  }
+
+  toggle (origin: string): void {
+    if (this.open.delete(origin)) {
+      this.notify()
+      return
+    }
+    this.open.add(origin)
+    this.notify()
+    void this.loadStatus(origin)
+  }
+
+  /** Asks main whether the site is in use and has a files folder; a panel opened before the answer shows both actions as they are. */
+  async loadStatus (origin: string): Promise<void> {
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'status', origin }) as SiteDataStatus | undefined
+      if (reply !== undefined) this.dataStatus.set(origin, reply)
+    } catch {
+      this.dataStatus.delete(origin)
+    }
+    this.notify()
+    this.pollWhileInUse()
+  }
+
+  /** While an open panel's site is in use, asks again after a pause, unless the page is hidden: becoming visible asks at once. */
+  private pollWhileInUse (): void {
+    if (this.pollTimer !== undefined) return
+    const inUse = [...this.open].some((origin) => dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) !== undefined)
+    if (!inUse) return
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = undefined
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this.refreshStatuses()
+    }, STATUS_POLL_MS)
+  }
+
+  async openFolder (origin: string): Promise<void> {
+    this.dataProblem.delete(origin)
+    this.exported.delete(origin)
+    this.imported.delete(origin)
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'openFolder', origin }) as { ok?: unknown, reason?: unknown } | undefined
+      if (reply?.ok !== true) this.dataProblem.set(origin, openFolderFailureWords(typeof reply?.reason === 'string' ? reply.reason : undefined))
+    } catch {
+      this.dataProblem.set(origin, openFolderFailureWords(undefined))
+    }
+    this.notify()
+  }
+
+  /** Saves the site's data as one archive where the person chooses; the status line says what is in it. */
+  async exportData (origin: string): Promise<void> {
+    if (this.exporting.has(origin)) return
+    this.dataProblem.delete(origin)
+    this.exported.delete(origin)
+    this.imported.delete(origin)
+    this.exporting.add(origin)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'export', origin }) as ExportReply | undefined
+      if (reply?.ok === true) this.exported.set(origin, exportedWords(reply))
+      else {
+        const words = exportFailureWords(reply?.reason)
+        if (words !== undefined) this.dataProblem.set(origin, words)
+      }
+    } catch {
+      this.dataProblem.set(origin, exportFailureWords(undefined) as string)
+    } finally {
+      this.exporting.delete(origin)
+    }
+    // The site may have been opened or closed while the dialog was up.
+    await this.loadStatus(origin)
+  }
+
+  /** Imports an export or a folder the person chooses; main asks which, and the status says what came in. */
+  async importData (origin: string): Promise<void> {
+    if (this.importing.has(origin)) return
+    this.dataProblem.delete(origin)
+    this.exported.delete(origin)
+    this.imported.delete(origin)
+    this.importing.add(origin)
+    this.notify()
+    const site = this.sites?.find((row) => row.origin === origin)
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'import', origin }) as ImportReply | undefined
+      if (reply?.ok === true) this.imported.set(origin, importedWords(reply))
+      else {
+        const words = importFailureWords(reply, site === undefined ? '' : domainOf(site))
+        if (words !== undefined) this.dataProblem.set(origin, words)
+      }
+    } catch {
+      this.dataProblem.set(origin, importFailureWords(undefined) as string)
+    } finally {
+      this.importing.delete(origin)
+    }
+    // The numbers under the row moved, and the site may have been opened or closed while a dialog was up.
+    await this.fetch()
+    await this.loadStatus(origin)
+  }
+
+  /** Opens the site in a new tab, so a site kept offline where it was exported can be kept offline here. */
+  async openSite (origin: string): Promise<void> {
+    try {
+      await this.bridge.request('web3siteData', { type: 'openSite', origin })
+    } catch {
+      // A tab that did not open is seen at once: there is nothing to say.
+    }
+  }
+
+  /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy. */
+  async pressDelete (origin: string): Promise<void> {
+    if (this.deleting.has(origin)) return
+    if (this.armedDelete !== origin) {
+      this.armedDelete = origin
+      this.dataProblem.delete(origin)
+      this.exported.delete(origin)
+      this.imported.delete(origin)
+      clearTimeout(this.armTimer)
+      this.armTimer = setTimeout(() => { this.armedDelete = null; this.notify() }, ARM_MS)
+      this.notify()
+      return
+    }
+    clearTimeout(this.armTimer)
+    this.armedDelete = null
+    const site = this.sites?.find((row) => row.origin === origin)
+    this.deleting.add(origin)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('web3siteData', { type: 'delete', origin }) as { ok?: unknown, failed?: unknown, refused?: unknown } | undefined
+      if (reply?.ok === true) {
+        if (site !== undefined) this.deleted.set(listOf(site), deletedWords(site))
+        this.open.delete(origin)
+        this.dataStatus.delete(origin)
+      } else if (typeof reply?.refused === 'string') {
+        // The status is read again: a site in use then shows its note, and any other reason is worded here.
+        await this.loadStatus(origin)
+        if (dataBusyWords(this.dataStatus.get(origin)?.busy ?? null) === undefined) this.dataProblem.set(origin, refusedWords(reply.refused))
+      } else {
+        this.dataProblem.set(origin, deleteFailureWords(Array.isArray(reply?.failed) ? reply.failed.filter((name): name is string => typeof name === 'string') : []))
+      }
+    } catch {
+      this.dataProblem.set(origin, deleteFailureWords([]))
+    } finally {
+      this.deleting.delete(origin)
+    }
+    await this.fetch()
+  }
+
+  async setCapability (origin: string, row: CapabilityRow, on: boolean): Promise<void> {
+    const key = `${origin}|${row.capability}`
+    if (this.capabilityBusy.has(key)) return
+    this.capabilityRefused.delete(key)
+    this.capabilityBusy.add(key)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setCapability', origin, capability: row.capability, on, patterns: row.patterns }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.capabilityRefused.set(key, on)
+    } catch {
+      this.capabilityRefused.set(key, on)
+    } finally {
+      this.capabilityBusy.delete(key)
+    }
+    await this.fetch()
+  }
+
+  async revokePickedPath (origin: string, pickId: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'revokePickedPath', origin, pickId })
+    await this.fetch()
+  }
+
+  async forgetLink (origin: string, scheme: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetLink', origin, scheme })
+    await this.fetch()
+  }
+
+  /** Takes the person to the Link schemes list of the Integrations page, where the app each kind of link opens in is chosen. */
+  async openLinkSchemes (): Promise<void> {
+    await this.bridge.request('pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' })
+  }
+
+  async forgetDevice (origin: string, key: string): Promise<void> {
+    await this.bridge.request('apps', { type: 'forgetDevice', origin, key })
+    await this.fetch()
+  }
+
+  /** Sends the site through a tunnel, or through none (null). */
+  async setRoute (origin: string, kind: SiteTunnel | null): Promise<void> {
+    this.routeRefused.delete(origin)
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setRoute', origin, kind }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.routeRefused.add(origin)
+    } catch {
+      this.routeRefused.add(origin)
+    }
+    await this.fetch()
+  }
+}

@@ -1,0 +1,361 @@
+// The wallet page, orivon://wallet: the accounts of this profile, a new account, an imported phrase, a phrase shown after a
+// double press and copied for thirty seconds, an account backed up and removed. With the test build's fake keyring the
+// accounts are kept in the keystore file, sealed; the launch's own test phrase is an account that lasts until Orivon
+// closes. Unknown routes show the accounts, an address never fills a phrase in, and a private window shows the wallet
+// only when the person allowed it there. No word of a phrase reaches the log or the report.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { createFakeKeyring } from '../../src/main/passwords/dev-password-storage.js'
+import { accountSource } from '../../src/main/wallet/builtins.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { seedInstalled } from '../support/integrations-page-support.js'
+import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { grantCode } from '../integrations/code-support.js'
+
+const TEST_PHRASE = 'test test test test test test test test test test test junk'
+const PHRASE_B = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
+/** Twelve words of the list whose checksum fails. */
+const BAD_PHRASE = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon'
+const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
+const NO_TEST_PHRASE = { ORIVON_TEST_WALLET_MNEMONIC: '' }
+const SHOW = 'Show phrase (press twice)'
+/** Words of the two phrases that no log line of the browser has a reason to hold. */
+const DISTINCT = ['abandon', 'winner', 'sausage', 'useful', 'yellow']
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+type Orivon = { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }
+const ask = async (page: Page, command: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  await page.evaluate(async (sent) => await (window as unknown as Orivon).orivonInternal.request('wallet', sent), command) as Record<string, unknown>
+
+async function openWallet (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
+  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('wallet', at) }, path)
+  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()))).toBe(true)
+  const page = app.windows().find((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()) as Page
+  await page.waitForLoadState('load')
+  await page.waitForSelector('.view h2')
+  return page
+}
+
+interface Held { id: string, label: string, backedUp: boolean, persisted: boolean }
+const accountsOf = async (app: ElectronApplication): Promise<Held[]> => await app.evaluate(() => {
+  const hook = (globalThis as unknown as { __orivonDevWallet?: { accounts: () => unknown[] } }).__orivonDevWallet
+  if (hook === undefined) throw new Error('the wallet hook is not in this build -- run node scripts/build-e2e.mjs')
+  return hook.accounts()
+}) as Held[]
+const outcomeOf = async (app: ElectronApplication): Promise<{ kind: string } | undefined> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet?: { outcome: () => unknown } }).__orivonDevWallet?.outcome()) as { kind: string } | undefined
+const userDataOf = async (app: ElectronApplication): Promise<string> => await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+const clipboardOf = async (app: ElectronApplication): Promise<string> => await app.evaluate(({ clipboard }) => clipboard.readText())
+const clearClipboard = async (app: ElectronApplication): Promise<void> => { await app.evaluate(({ clipboard }) => { clipboard.clear() }) }
+
+interface Stored { version: number, accounts: Array<{ id: string, label: string, sealed: string, backedUp: boolean }> }
+const keystoreIn = (userData: string): Stored => JSON.parse(readFileSync(join(userData, 'wallet', 'keystore.json'), 'utf8')) as Stored
+const phraseSealed = async (sealed: string): Promise<string> => (await createFakeKeyring().decryptStringAsync(Buffer.from(sealed, 'base64'))).result
+
+const card = (page: Page, name: string) => page.locator('.acard', { has: page.locator('.acard-name', { hasText: new RegExp(`^${name}$`) }) })
+const questionPanels = (app: ElectronApplication): number => app.windows().filter((window) => window.url().includes('overlay=question') && !window.isClosed()).length
+const wordsShown = async (page: Page): Promise<string[]> => await page.locator('.reveal .word-w').allTextContents()
+
+it('creates, imports, shows, copies, backs up and removes accounts, asking from main before it shows or removes', async () => {
+  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  try {
+    const userData = await userDataOf(app)
+    const page = await openWallet(app, chrome)
+    expect(await page.title()).toBe('Wallet')
+    expect(page.url()).toBe('orivon://wallet/')
+
+    // The launch's own phrase is an account in memory; Saved passwords is a card with no phrase to handle.
+    const main = card(page, 'Main account')
+    expect(await main.locator('.acard-type').textContent()).toContain('Recovery phrase on this computer')
+    expect(await main.locator('.acard-chips').textContent()).toContain('Not backed up')
+    expect(await main.locator('.acard-chips').textContent()).toContain('Lasts until you close Orivon')
+    expect(await main.locator('.acard-actions .btn').allTextContents()).toEqual(['Back up', 'Rename', 'Remove...'])
+    const vault = page.locator('.acard', { has: page.locator('.acard-name', { hasText: 'Saved passwords' }) })
+    expect(await vault.locator('.acard-type').textContent()).toContain('Saved passwords')
+    expect(await vault.locator('.acard-actions .btn').allTextContents()).toEqual(['Open Saved passwords'])
+
+    // Import: a phrase that is not one is refused in the words of the page; a valid one is kept, backed up, and sealed.
+    await page.getByRole('link', { name: 'Import recovery phrase' }).click()
+    await page.waitForSelector('#import-words')
+    expect(page.url()).toBe('orivon://wallet/import')
+    await page.fill('#import-words', BAD_PHRASE)
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    expect(await page.locator('.form-error').textContent()).toBe('Not a valid recovery phrase')
+    expect(await page.locator('#import-words').getAttribute('aria-invalid')).toBe('true')
+    await page.fill('#import-words', PHRASE_B)
+    await page.fill('#import-name', 'Savings')
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await card(page, 'Savings').waitFor()
+    expect(page.url()).toBe('orivon://wallet/accounts')
+    expect(await card(page, 'Savings').locator('.acard-chips').count()).toBe(0)
+    const afterImport = keystoreIn(userData)
+    expect(afterImport.accounts).toHaveLength(1)
+    expect(await phraseSealed(afterImport.accounts[0]?.sealed ?? '')).toBe(PHRASE_B)
+
+    // Create: the words are made by main, shown, and exactly those are sealed on "I wrote it down".
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.waitForSelector('.create .word-w')
+    const made = await page.locator('.create .word-w').allTextContents()
+    expect(made).toHaveLength(12)
+    await page.fill('#create-name', 'Everyday')
+    await page.getByRole('button', { name: 'I wrote it down' }).click()
+    await card(page, 'Everyday').waitFor()
+    expect(await page.locator('.create').count()).toBe(0)
+    const afterCreate = keystoreIn(userData)
+    expect(afterCreate.accounts.map((account) => account.label)).toEqual(['Savings', 'Everyday'])
+    expect(await phraseSealed(afterCreate.accounts[1]?.sealed ?? '')).toBe(made.join(' '))
+
+    // Show: main asks with a double press, and no word is on the page until the person presses it.
+    const savings = card(page, 'Savings')
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    const question = await waitQuestion(app)
+    expect(await readQuestion(question)).toMatchObject({
+      title: 'Show the recovery phrase of Savings?',
+      message: 'Anyone who sees these words can take everything this account holds. Make sure nobody is watching your screen.',
+      buttons: ['Cancel', SHOW], warning: true
+    })
+    await answerQuestion(app, 'Cancel')
+    await delay(600)
+    expect(await page.locator('.reveal').count()).toBe(0)
+
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    expect(await wordsShown(page)).toEqual(PHRASE_B.split(' '))
+    await savings.getByRole('button', { name: 'Copy' }).click()
+    await page.waitForFunction(() => document.querySelector('.reveal-status')?.textContent?.startsWith('Copied') === true)
+    expect(await clipboardOf(app)).toBe(PHRASE_B)
+    await savings.getByRole('button', { name: 'Hide' }).click()
+    expect(await page.locator('.reveal').count()).toBe(0)
+
+    // Straight through the channel, with no question answered: no word, and nothing on the clipboard.
+    const id = (await accountsOf(app)).find((account) => account.label === 'Savings')?.id ?? ''
+    await clearClipboard(app)
+    expect(await ask(page, { type: 'copy', id })).toEqual({ ok: false, reason: 'no-reveal' })
+    const straight = ask(page, { type: 'reveal', id, confirm: true })
+    await answerQuestion(app, 'Cancel')
+    expect(await straight).toEqual({ ok: false, reason: 'cancelled' })
+    expect(await ask(page, { type: 'copy', id })).toEqual({ ok: false, reason: 'no-reveal' })
+    expect(await ask(page, { type: 'backedUp', id })).toEqual({ ok: false, reason: 'no-reveal' })
+    expect(await clipboardOf(app)).toBe('')
+
+    // Back up: shown after the press, and "I wrote it down" takes the amber line away.
+    await main.getByRole('button', { name: 'Back up' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    expect(await wordsShown(page)).toEqual(TEST_PHRASE.split(' '))
+    await main.getByRole('button', { name: 'I wrote it down' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.reveal').length === 0)
+    expect(await waitFor(async () => (await accountsOf(app)).find((account) => account.label === 'Main account')?.backedUp === true)).toBe(true)
+    expect(await main.locator('.acard-chips').textContent()).not.toContain('Not backed up')
+
+    // A shown phrase leaves the page when another question is asked and cancelled: Remove... on its card, and Show on another.
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    await savings.getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Cancel')
+    await page.waitForFunction(() => document.querySelectorAll('.reveal').length === 0)
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    await card(page, 'Everyday').getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, 'Cancel')
+    await page.waitForFunction(() => document.querySelectorAll('.reveal').length === 0)
+
+    // Remove: main asks first; Cancel keeps the account; the press removes it, and the file keeps the others.
+    await savings.getByRole('button', { name: 'Remove...' }).click()
+    const removal = await waitQuestion(app)
+    expect(await readQuestion(removal)).toMatchObject({
+      title: 'Remove Savings from this browser?',
+      message: 'Sites connected to it are disconnected. Without its recovery phrase, what it holds is lost.',
+      buttons: ['Cancel', 'Remove account']
+    })
+    await answerQuestion(app, 'Cancel')
+    await delay(600)
+    expect(keystoreIn(userData).accounts).toHaveLength(2)
+    await savings.getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Remove account')
+    await savings.waitFor({ state: 'detached' })
+    expect(keystoreIn(userData).accounts.map((account) => account.label)).toEqual(['Everyday'])
+
+    await card(page, 'Everyday').getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Remove account')
+    await card(page, 'Everyday').waitFor({ state: 'detached' })
+    expect(keystoreIn(userData)).toEqual({ version: 1, accounts: [] })
+
+    const output = mainOutput(app)
+    expect(output).not.toContain('uncaught exception')
+    for (const word of DISTINCT) expect(output).not.toMatch(new RegExp(`\\b${word}\\b`))
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 4)
+
+it('reads the address for the place only: an unknown route shows the accounts, and an import address fills nothing in', async () => {
+  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  try {
+    const page = await openWallet(app, chrome, '/activity')
+    expect(await page.locator('.view h2').first().textContent()).toBe('Accounts')
+    expect(await waitFor(() => page.url() === 'orivon://wallet/accounts')).toBe(true)
+    expect(await page.locator('.side-item[aria-current="page"]').textContent()).toBe('Accounts')
+
+    await openWallet(app, chrome, `/import?words=${encodeURIComponent(PHRASE_B)}&label=Theirs`)
+    await page.waitForSelector('#import-words')
+    expect(await waitFor(() => page.url() === 'orivon://wallet/import')).toBe(true)
+    expect(await page.inputValue('#import-words')).toBe('')
+    expect(await page.inputValue('#import-name')).toBe('')
+
+    await openWallet(app, chrome, '/accounts/not-an-account')
+    await page.waitForSelector('.accounts')
+    expect(await waitFor(() => page.url() === 'orivon://wallet/accounts')).toBe(true)
+
+    // An address that names an account only selects it: nothing is asked and no phrase is shown.
+    const id = (await accountsOf(app))[0]?.id ?? ''
+    await openWallet(app, chrome, `/accounts/${id}?reveal=1#backup`)
+    await page.waitForSelector('h2.acard-name')
+    await delay(600)
+    expect(await page.locator('.reveal').count()).toBe(0)
+    expect(await page.locator('.create').count()).toBe(0)
+    expect(questionPanels(app)).toBe(0)
+    expect(await accountsOf(app)).toHaveLength(1)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('removing the default Account ends the grant of a site that connected plainly, and leaves the other Account alone', async () => {
+  const SITE = 'https://plain.example'
+  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  try {
+    const page = await openWallet(app, chrome, '/import')
+    await page.waitForSelector('#import-words')
+    await page.fill('#import-words', PHRASE_B)
+    await page.fill('#import-name', 'Second')
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await card(page, 'Second').waitFor()
+    // No choice is recorded for it: the grant alone says it is connected, and the oldest Account answers for it.
+    expect(await grantCode(app, SITE, 'ETH_0_1', ['addresses'])).toEqual(['addresses'])
+
+    await card(page, 'Main account').getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Remove account (press twice)')
+    await card(page, 'Main account').waitFor({ state: 'detached' })
+    expect(await grantCode(app, SITE, 'ETH_0_1', [])).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('removing the last account leaves a keystore, so the next start makes no new account', async () => {
+  const first = await launchShell({ env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE } })
+  let home = ''
+  try {
+    home = profileDirOf(first.app) ?? ''
+    expect(await waitFor(async () => (await outcomeOf(first.app))?.kind === 'created')).toBe(true)
+    const page = await openWallet(first.app, first.chrome)
+    await card(page, 'Main account').getByRole('button', { name: 'Remove...' }).click()
+    const question = await waitQuestion(first.app)
+    // Never written down, so it takes two presses.
+    expect((await readQuestion(question)).buttons).toEqual(['Cancel', 'Remove account (press twice)'])
+    await answerQuestion(first.app, 'Remove account (press twice)')
+    await card(page, 'Main account').waitFor({ state: 'detached' })
+    expect(await accountsOf(first.app)).toEqual([])
+    expect(await page.locator('.empty').textContent()).toContain('No accounts yet')
+  } finally {
+    await closeElectron(first.app, { keepProfile: true })
+  }
+  expect(JSON.parse(readFileSync(join(home, 'wallet', 'keystore.json'), 'utf8'))).toEqual({ version: 1, accounts: [] })
+
+  const second = await launchShell({ env: { ...FAKE_KEYRING, ...NO_TEST_PHRASE }, reuseProfile: home })
+  try {
+    expect(await waitFor(async () => (await outcomeOf(second.app))?.kind === 'existing')).toBe(true)
+    await delay(1_000)
+    expect(await accountsOf(second.app)).toEqual([])
+  } finally {
+    await closeElectron(second.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given. */
+const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource()) }
+
+it('in a private window shows only that the wallet is not available while its switch is off, and creates and imports nothing when it is on', async () => {
+  const closed = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(false) })
+  try {
+    const page = await openWallet(closed.app, closed.chrome)
+    expect(await page.locator('.private-words').textContent()).toBe('The Orivon wallet is not available in a private window.')
+    expect(await page.locator('.private-note .muted').textContent()).toContain('Allow in private windows')
+    expect(await page.getByRole('button', { name: 'Create account' }).count()).toBe(0)
+    expect(await page.getByRole('link', { name: 'Import recovery phrase' }).count()).toBe(0)
+    expect(await page.locator('.acard').count()).toBe(0)
+    expect(await ask(page, { type: 'createStart' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'import', words: PHRASE_B })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'list' })).toEqual({ accounts: [] })
+
+    await openWallet(closed.app, closed.chrome, '/import')
+    expect(await page.locator('#import-words').count()).toBe(0)
+    expect(await page.locator('.private-words').textContent()).toBe('The Orivon wallet is not available in a private window.')
+  } finally {
+    await closeElectron(closed.app)
+  }
+
+  const open = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(true) })
+  try {
+    const page = await openWallet(open.app, open.chrome)
+    expect(await page.locator('.view > .muted').textContent()).toBe('Accounts are created, shown and removed in a normal window.')
+    expect(await page.getByRole('button', { name: 'Create account' }).count()).toBe(0)
+    expect(await ask(page, { type: 'createStart' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'reveal', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'remove', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
+    await openWallet(open.app, open.chrome, '/import')
+    expect(await page.locator('#import-words').count()).toBe(0)
+    expect(await page.locator('.private-words').count()).toBe(0)
+    expect(await page.locator('.view > .muted').textContent()).toBe('Accounts are created, shown and removed in a normal window.')
+    expect(existsSync(join(await userDataOf(open.app), 'wallet'))).toBe(false)
+  } finally {
+    await closeElectron(open.app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('keeps every word of a phrase out of the log and the report, whether an import is refused or accepted and a show or a copy fails', async () => {
+  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  try {
+    const page = await openWallet(app, chrome, '/import')
+    await page.waitForSelector('#import-words')
+    await page.fill('#import-words', BAD_PHRASE)
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('.form-error')?.textContent === 'Not a valid recovery phrase')
+    await page.fill('#import-words', PHRASE_B)
+    await page.fill('#import-name', 'Kept')
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await card(page, 'Kept').waitFor()
+
+    const id = (await accountsOf(app)).find((account) => account.label === 'Kept')?.id ?? ''
+    const failedShow = ask(page, { type: 'reveal', id })
+    await answerQuestion(app, 'Cancel')
+    expect(await failedShow).toEqual({ ok: false, reason: 'cancelled' })
+    expect(await ask(page, { type: 'copy', id })).toEqual({ ok: false, reason: 'no-reveal' })
+    expect(await ask(page, { type: 'reveal', id: 'nope' })).toEqual({ ok: false, reason: 'unknown-account' })
+
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+    expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
+    const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    await report.fill('#report-what', 'A problem with an account')
+    expect(await waitFor(async () => (await report.locator('#report-preview').textContent() ?? '').includes('A problem with an account'))).toBe(true)
+    const text = `${await report.locator('#report-preview').textContent() ?? ''}\n${mainOutput(app)}`
+    for (const word of DISTINCT) expect(text, word).not.toMatch(new RegExp(`\\b${word}\\b`))
+    expect(text).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

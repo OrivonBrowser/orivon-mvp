@@ -17,7 +17,7 @@
 // Also covers N2's disclosure (docs/planning/extensions-exploration.md):
 // with a fixture extension seeded and enabled, the popup's "Extensions on
 // this site" section names it, and its "Manage" link opens the real
-// orivon://extensions page.
+// Extensions type of the orivon://integrations page.
 //
 // Hermetic: everything it touches is loopback. Uses the developer-only
 // grant hook (src/main/dev-grant.ts), same as every other e2e file that
@@ -286,6 +286,11 @@ it(
         check('while the question is open the page cannot take its tab elsewhere', running.windows().some((w) => w.url() === url) && !running.windows().some((w) => w.url().includes('/held-away')))
         await answerQuestion(running, 'Deny')
         check('[app:declined-capability-is-refused] and a Deny resolves false', (await answered) === false)
+        const askedAfterDeny = await asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
+          const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
+          return await orivon.app.requestGrant({ capability: 'fs' })
+        })
+        check('[app:declined-capability-is-refused] a Deny is remembered and keeps what is held: asking again for the fs the site still holds resolves true with no question', askedAfterDeny === true && await questionGone(running))
         await tabView().evaluate(() => { location.href = '/after-deny' })
         check('once answered the page can navigate again', await waitFor(() => running.windows().some((w) => w.url() === `${url}after-deny`), 10_000))
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
@@ -349,7 +354,7 @@ it(
 )
 
 it(
-  'N2\'s disclosure: the popup names a seeded extension reaching the site, and Manage opens orivon://extensions',
+  'N2\'s disclosure: the popup names a seeded extension reaching the site, and Manage opens the Extensions type of orivon://integrations',
   async () => {
     await runPhase('site-info-extensions-on-site', async (check) => {
       const { server, url } = await startFixtureServer()
@@ -390,10 +395,10 @@ it(
 
         await popup.click('button.nav-row:has-text("Manage")')
         const extensionsPageOpened = await waitFor(
-          () => (app as ElectronApplication).windows().some((w) => w.url().startsWith('orivon://extensions')),
+          () => (app as ElectronApplication).windows().some((w) => w.url().startsWith('orivon://integrations/type/extension')),
           5_000
         )
-        check('Manage opened the real orivon://extensions page', extensionsPageOpened)
+        check('Manage opened the real Extensions type of the Integrations page', extensionsPageOpened)
       } finally {
         if (app !== undefined) await closeElectronApp(app)
         await new Promise<void>((resolve) => { server.close(() => { resolve() }) })

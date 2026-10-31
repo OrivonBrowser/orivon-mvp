@@ -9,14 +9,18 @@ import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
 import { installAutofill } from '../autofill/install-autofill.js'
 import { installChoosers } from '../devices/install-choosers.js'
+import { installConfirmations } from './confirm-sheet/install-confirmations.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
 import { installDisplayCapture } from '../display-capture/install-display-capture.js'
 import { installDisplayUi } from '../display-capture/install-display-ui.js'
+import { installWidgets } from '../dashboard/install-widgets.js'
 import { installFocus } from '../focus/install-focus.js'
+import { installIntegrationHostSealSeam } from '../integration-host/install-seal-seam.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
 import { installMediaGrants } from '../media-grants/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
@@ -26,11 +30,13 @@ import { installReader } from '../reader/install-reader.js'
 import { installLoadErrors } from '../sad-tab/install-load-errors.js'
 import { installLoadingScreen } from '../loading-screen/install-loading-screen.js'
 import { installQuestions } from './question/install-questions.js'
+import { installScoreFilterGate } from '../sessions/score-filter-gate.js'
 import { installSidePanel } from '../side-panel/install-side-panel.js'
 import { installUpdateNotice } from '../self-update/install-update-notice.js'
 import { installContentSettings } from '../site-settings/install-content-settings.js'
 import { installSitePermissions } from '../site-settings/install-site-permissions.js'
 import { installSiteSessions } from './install-site-sessions.js'
+import { installSiteStorageSeam } from '../site-storage/install-site-storage-seam.js'
 import { installTabGroups } from '../tab-groups/install-tab-groups.js'
 import { installTabTunnel } from './install-tab-tunnel.js'
 import type { ShellServices } from './shell-services.js'
@@ -47,6 +53,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAuth,
   installAutofill,
   installChoosers,
+  installConfirmations,
   installContentSettings,
   installDefaultBrowserAsk,
   installDisplayCapture,
@@ -54,23 +61,28 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installEthGatewayRedirect,
   installFocus,
   installFormWatch,
+  installIntegrationHostSealSeam,
   installLauncherMenu,
   installLoadErrors,
   installLoadingScreen,
   installMediaGrants,
   installMemorySaver,
+  installPageTabs,
   installPrivacyNet,
   installQuestions,
   installReader,
+  installScoreFilterGate,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,
+  installSiteStorageSeam,
   installTabGroups,
   installTabSlots,
   installTabTunnel,
   installTabVisibility,
   installTelemetrySites,
-  installUpdateNotice
+  installUpdateNotice,
+  installWidgets
 ]
 
 /** An installer that throws is logged and skipped: one feature failing to wire must not stop the others or the first window. */

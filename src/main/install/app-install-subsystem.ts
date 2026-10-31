@@ -20,8 +20,10 @@ import { join } from 'node:path'
 import { DeclinedApps, installDeclinedApps } from './declined-apps.js'
 import { createFirstVisit } from './first-visit.js'
 import { installFromHint } from './app-install.js'
+import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
+import type { FactsOf } from '../consent/code-grant-words.js'
 import { createInstallConsentPrompt } from '../consent/install-consent-prompt.js'
-import { FirstPromptNote, installFirstPromptNote } from '../consent/first-prompt-note.js'
+import { FirstPromptNote, installFirstPromptNote, takeFirstPromptNote } from '../consent/first-prompt-note.js'
 import { createCapabilityPrompt, createReconsentPrompt, createRollbackChoicePrompt } from '../consent/update-outcomes-prompt.js'
 import { createUpdatePrompts } from '../consent/update-offer-prompts.js'
 import type { UpdateOutcomeDeps } from '../consent/update-outcomes.js'
@@ -43,6 +45,7 @@ import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
@@ -113,11 +116,11 @@ export const appInstallSubsystem: Subsystem = {
     // applied after anything else on this session).
     const grantedOriginCsp = defaultSessionGrantedOriginCsp(broker)
     forEachWebsiteSession((target) => { webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, GRANTED_ORIGIN_CSP_FILTER, () => true, grantedOriginCsp) })
-    // ADR-0037: an L4 site's grants read without warnings on every one of
-    // these -- the developer-only override is the only source of L4 today
-    // (../dev/score-levels.ts), always named as an override, never as
-    // observed. reconsentPrompt/rollbackChoicePrompt take no level at all:
-    // neither is about a grant's breadth.
+    // A site whose high-risk rows are shown softened reads so on every one of these
+    // (../consent/score-softening.ts): a developer override, or what its Web3 Score allows.
+    // reconsentPrompt/rollbackChoicePrompt take no level at all: neither is about a grant's breadth. capabilityPrompt reads
+    // the shield for a provider's warning only: the files it asks about have not been judged, so a Level 4 earned by the
+    // files pinned now softens nothing there (../consent/update-outcomes-prompt.ts).
     // The extensions disclosure (docs/planning/extensions-exploration.md), the same
     // shape ../consent/request-grant-subsystem.ts wires in.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
@@ -125,15 +128,19 @@ export const appInstallSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
-    const consent = createInstallConsentPrompt(scoreLevelOverrideFor, extensionsOnSite)
+    // What the question says of each code a manifest declares, read from the standards at every ask (`../consent/code-grant-facts.ts`); a browser that holds none names none.
+    const codeFacts: FactsOf = (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards)(code)
+    const rateConnections = async (codes: readonly string[]): Promise<void> => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) }
+    const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()), codeFacts, rateConnections)
     const reconsentPrompt = createReconsentPrompt()
-    const capabilityPrompt = createCapabilityPrompt(scoreLevelOverrideFor)
+    const capabilityPrompt = createCapabilityPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), scoreLevelOverrideFor)
     const rollbackChoicePrompt = createRollbackChoicePrompt()
     const outcomeDeps: UpdateOutcomeDeps = { broker, loader, consent, reconsentPrompt, capabilityPrompt, rollbackChoicePrompt }
     // An installed app whose name moved is offered, never installed unasked (ADR-0056).
     const updates = createAppUpdates({
       outcome: outcomeDeps,
-      verdictFor: async (id) => (await ctx.scoreVerdictFor?.(id)) ?? { status: 'off' },
+      // An update is verified by the provider first in the person's order alone: a later provider's word does not stand for it.
+      verdictFor: async (id) => (await ctx.scoreVerdictFor?.(id))?.first ?? { status: 'off' },
       prompts: createUpdatePrompts(),
       coverTabs: createUpdateCover({ tabsOn: (origin) => ctx.openTabs?.on(origin) ?? [], screensFor: (contents, address) => tabSetupNow()?.(contents, address) }),
       persistQuiet: !ctx.privateSession

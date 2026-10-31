@@ -4,7 +4,11 @@
 ([`../child-process/`](../child-process/)): `wasi:io`, `wasi:cli`, `wasi:clocks`, `wasi:random`,
 `wasi:filesystem` over `orivon.fs`, and `wasi:sockets` over `orivon.net`, in the shape jco's
 transpiled output takes (`imports.ts`), and the runner that enters it through `wasi:cli/run`
-(`run.ts`). Every call is an `orivon.*` call the app could already make: the host translates, and
+(`run.ts`). The same host runs a logic component, a reactor with no `wasi:cli/run`: `run.ts`'s
+`instantiateReactor` and `callExport` enter its exports, and `glue-check.ts` refuses output that
+names a socket. What the text of jco's output says about itself (is it jco's, which imports it left
+synchronous, the command that makes it) is read through `jco-output.ts`, which imports nothing of the
+host, so the main process can read a component's glue without reaching the host that runs it. Every call is an `orivon.*` call the app could already make: the host translates, and
 holds no authority of its own
 ([`ADR-0040`](../../../docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)).
 Durable: no Electron API, only JSPI.
@@ -23,10 +27,33 @@ README.
 **How a port ships a component.** A `wasm32-wasip2` binary is a component, which a browser cannot
 instantiate directly: jco transpiles it once, at the port's build, into JavaScript and core
 modules, and the port ships that output under `<program>.p2/` beside the program's path. The exact
-command is `run.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
-`--async-imports` are `imports.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
+command is `jco-output.ts`'s `transpileCommand`, which `spawn`'s refusal of a raw component prints. Its
+`--async-imports` are `jco-output.ts`'s `ASYNC_IMPORTS`: the imports this host answers with a
 promise, which the output must let suspend through JSPI. `spawn` refuses output that lowers any of
 them synchronously, naming each.
+
+**A logic component is socketless.** An integration that computes
+([`ADR-TBD`](../../../docs/decisions/ADR-TBD-integration-hosting-and-reach-classes.md)) runs a
+component whose world is `orivon:integration`, which names no `wasi:sockets` and no `wasi:http`. Its
+host is `componentImports` with `sockets: false`, which has no `wasi:sockets/*` member at all and
+never serves `wasi:http`; a component of a type that holds its egress grant is given a
+`SocketBinding` instead (`../worker/socket-binding.ts`, which carries each call to the host document). `glue-check.ts` reads the glue's text and refuses one that names either
+interface (a socket only for such a type), at install and again at each start. It reads the text
+rather than trusting jco's trampoline lines alone, because a hand-edited glue can name an interface
+without one; the host's imports are the belt behind it, since glue that evades the text check still
+finds nothing to call. Where the jco output sits, and how the browser calls the component, is in
+[`integration-hosting.md`](../../../docs/architecture/integration-hosting.md) section The component.
+
+**A component links a library, which is given only what its caller holds of the harmless part.** A component whose world imports
+`orivon:lib/<name>@<version>` (a WIT interface a library exports) is linked to the library its site declares as
+`lib.<name>@<version>` (`../worker/integration-libraries.ts`): the library's jco output is instantiated as a reactor of its own, with its
+own memory, and what it exports is handed to the component as that import, so a call crosses by copy and the library runs where it is
+called. A library is given `libraryImports` of the caller's imports: the interfaces of `wasi:io`, `wasi:clocks` and `wasi:random`
+(`LIBRARY_WASI_PACKAGES` in `glue-check.ts`), the very objects the caller holds, and nothing else. Its glue is read by
+`libraryGlueRefusal`, which refuses a name from any other package (`wasi:sockets`, `wasi:filesystem`, `wasi:cli`, `wasi:http`) and the
+codes of the browser (`orivon:integration/*`), at install and again at each start, and a function it exports that answers later is
+refused (`libraryMembers`): a library holds no grant and waits on nothing. Which libraries a glue links is read from its text
+(`libraryImportsOf`), so the host holds and serves the output of those and no other library of the site.
 
 **Not served:** links and file times (`orivon.fs` has neither), terminals (a program here has
 none), a second `stream()` of one UDP socket, and threads, so a Rust program runs tokio on its

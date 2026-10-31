@@ -1,4 +1,5 @@
 import type { Section } from '../model.js'
+import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-view.js'
 import { endpointListControl } from '../controls/endpoint-list.js'
 
 export const web3: Section = {
@@ -7,10 +8,17 @@ export const web3: Section = {
   rows: [
     {
       id: 'web3-score-provider',
-      label: 'Web3 Score provider',
-      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Any address Orivon opens works: https://, ipfs:// or a .eth name. Orivon asks for a group of scores named by the start of a hash, one of at most 256, so the provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used; empty asks nobody.',
-      keywords: ['web3 score', 'score', 'provider', 'trustlessity', 'judged', 'level', 'privacy'],
-      control: { type: 'text', key: 'web3.scoreProvider', placeholder: 'None', problem: 'Enter an address, like https://example.com/score' }
+      label: 'Web3 Score providers',
+      help: 'Where Orivon reads judged Web3 Score levels, such as whether a site\'s code is open source. Which providers it asks, and in which order, are set in Integrations (orivon://integrations/type/web3-score). Orivon asks each provider for a group of scores named by the start of a hash, one of at most 256, so a provider learns the group, never the site, though one that scores only a few sites can guess. Unless you change it, Orivon\'s own provider is used.',
+      keywords: ['web3 score', 'score', 'provider', 'providers', 'trustlessity', 'judged', 'level', 'privacy', 'integrations', 'attila', 'mix'],
+      control: { type: 'info', text: () => 'Change in Integrations, under Scores' }
+    },
+    {
+      id: 'web3-soften-level-4',
+      label: 'Soften high-risk colours for Level 4 sites',
+      help: 'When your first Web3 Score provider rates a site Level 4 and no provider warns about it, its high-risk requests show in amber instead of red. Severe requests never change. What the site may do does not change.',
+      keywords: ['soften', 'risk', 'red', 'amber', 'colour', 'color', 'level 4', 'score', 'warning', 'permission', 'prompt'],
+      control: { type: 'toggle', key: 'consent.softenForLevel4' }
     },
     {
       id: 'web3-light-client',
@@ -64,11 +72,11 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status === null ? '' : state.web3.status.view.summary }
     },
     {
-      id: 'web3-ipfs-source',
-      label: 'Load IPFS sites from',
-      help: 'Your own IPFS node runs on this computer: it starts when an IPFS address is opened and finds the content on the IPFS network. Public gateways are servers that fetch it for you, so they learn which sites you open. Either way, every block is checked before it is shown. With your own node, a page that the node cannot load says so and offers to load that site through gateways, once; nothing goes to a gateway unless you choose it here or press that button. A change applies at once.',
-      keywords: ['ipfs', 'node', 'gateway', 'gateways', 'source', 'privacy', 'ipns'],
-      control: { type: 'choice', key: 'web3.ipfsSource' }
+      id: 'web3-load-order',
+      label: 'Load sites from',
+      help: "Orivon tries these sources in order and loads a site from the first that has it. The order, and what each source does (On, Ask or Off), is set in Integrations, under Loading. A change applies to the next page you open.",
+      keywords: ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'node', 'privacy', 'ipns', 'integrations', 'loading'],
+      control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { await state.openPage('integrations', '/loading') } }
     },
     {
       id: 'web3-ipfs-lookup',
@@ -76,7 +84,7 @@ export const web3: Section = {
       help: 'Your node asks two lookup services, delegated-ipfs.dev and cid.contact, and the IPFS network at the same time, and uses whichever answers first. The services learn which sites you look up; what they find is still checked. Off, only the IPFS network is asked, which can be slower. A change applies at once.',
       keywords: ['ipfs', 'lookup', 'routing', 'delegated', 'privacy', 'dht', 'faster'],
       control: { type: 'toggle', key: 'web3.ipfsLookupService' },
-      visible: (state) => state.value('web3.ipfsSource') !== 'gateways'
+      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
     },
     {
       id: 'web3-ipfs-node',

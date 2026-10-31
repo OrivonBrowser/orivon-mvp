@@ -10,15 +10,16 @@ export const INTERNAL_PAGES = [
   'about',
   'bookmarks',
   'downloads',
-  'extensions',
   'history',
   'import',
+  'integrations',
   'private',
   'profiles',
   'reader',
   'report',
   'settings',
-  'tasks'
+  'tasks',
+  'wallet'
 ] as const
 export type InternalPageId = (typeof INTERNAL_PAGES)[number]
 
@@ -32,8 +33,30 @@ export interface InternalAddress {
   readonly path: string
 }
 
+const EXTENSIONS_PATH = '/type/extension'
+
+/** The place `rest` names under `base`; a bare `/` is the place `base` itself. */
+const under = (base: string, rest: string): string => `${base}${rest === '/' ? '' : rest}`
+
+/** Where a page that is now a place inside another one lives: `orivon://extensions/<rest>` is the Extensions view of Integrations. */
+export const MOVED_PAGES: Readonly<Record<string, { readonly page: InternalPageId, readonly path: string }>> = {
+  extensions: { page: 'integrations', path: EXTENSIONS_PATH }
+}
+
+/** The path inside Integrations of the Extensions view, or of the place under it that `rest` names (`/details?id=<id>`, `/shortcuts`). */
+export function extensionsPath (rest = '/'): string {
+  return under(EXTENSIONS_PATH, rest)
+}
+
+/** `orivon://<name>/<rest>` for a name in `MOVED_PAGES`, answered as the place it moved to; null for any other name. */
+export function movedAddress (name: string, rest: string): InternalAddress | null {
+  const moved = Object.hasOwn(MOVED_PAGES, name) ? MOVED_PAGES[name] : undefined
+  return moved === undefined ? null : { page: moved.page, path: under(moved.path, rest) }
+}
+
 /** Reads `orivon://<page>[/path]`, however the person capitalised or spaced
- * it. Anything else is null: another scheme, a page that does not exist, or
+ * it; a page that moved (`MOVED_PAGES`) is answered as the place it moved to.
+ * Anything else is null: another scheme, a page that does not exist, or
  * an address with a user, a password or a port, which no internal page has. */
 export function parseInternalUrl (input: string): InternalAddress | null {
   let url: URL
@@ -44,10 +67,11 @@ export function parseInternalUrl (input: string): InternalAddress | null {
   }
   if (url.protocol !== `${INTERNAL_SCHEME}:`) return null
   if (url.username !== '' || url.password !== '' || url.port !== '') return null
-  const page = url.hostname.toLowerCase()
-  if (!isInternalPageId(page)) return null
+  const name = url.hostname.toLowerCase()
   // Not a scheme the URL parser treats as special, so a bare address has no path at all.
-  return { page, path: `${url.pathname === '' ? '/' : url.pathname}${url.search}${url.hash}` }
+  const rest = `${url.pathname === '' ? '/' : url.pathname}${url.search}${url.hash}`
+  if (!isInternalPageId(name)) return movedAddress(name, rest)
+  return { page: name, path: rest }
 }
 
 /** The URL of a page, and of a place inside it. */

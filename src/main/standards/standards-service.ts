@@ -1,0 +1,142 @@
+// The standards of this process in one place: the registry (whose installing side is for the installer), the router
+// and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
+
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { ProviderOutcomes } from '../../integrations/strikes.js'
+import type { UseRouter } from '../../broker/use-contracts.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
+import { createCallTracker, type CallTracker } from './call-tracker.js'
+import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
+import { liveRegistry, type LiveRegistry } from './live-registry.js'
+import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
+
+/** The providers that answer, and the person's order among them. */
+export interface ProviderBook extends ProviderTable {
+  /**
+   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. Throws on a second provider
+   * with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
+   * module that has no leading dot (`.eth`), which the router would never match.
+   */
+  add (provider: CodeProvider, options?: { readonly core?: boolean }): void
+  remove (id: string): boolean
+  /** Puts the providers named by `ids` first, in that order (a repeated id counts once), for one module code, never a profile; the others follow as they were added. */
+  order (code: string, ids: readonly string[]): void
+  /** The providers added for a module code, in the order `order` gave them, whatever table is in charge of `providersFor`. */
+  held (code: string): readonly CodeProvider[]
+  /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
+  govern (table: ProviderTable | undefined): void
+}
+
+/** Which source answered a site's last call of a group, for the Uses page. It is the person's to read and never a page's: a call's answer does not carry it. */
+export interface ServedNotes {
+  note (origin: string, code: string, group: string, name: string): void
+  of (origin: string, code: string, group: string): string | undefined
+}
+
+/** The most sites remembered at once, and the longest name kept. */
+export const MAX_SERVED_ORIGINS = 256
+const MAX_SERVED_NAME = 120
+
+export function createServedNotes (): ServedNotes {
+  const held = new Map<string, Map<string, string>>()
+  return {
+    note (origin, code, group, name) {
+      const own = held.get(origin) ?? new Map<string, string>()
+      // Re-inserted last: the site that asked most recently is the one kept longest.
+      held.delete(origin)
+      held.set(origin, own)
+      if (held.size > MAX_SERVED_ORIGINS) held.delete(held.keys().next().value as string)
+      own.set(`${code}\n${group}`, name.slice(0, MAX_SERVED_NAME))
+    },
+    of: (origin, code, group) => held.get(origin)?.get(`${code}\n${group}`)
+  }
+}
+
+export interface StandardsService {
+  /** The installing side belongs to the integrations installer; everyone else reads `view`. */
+  readonly registry: LiveRegistry
+  readonly view: StandardRegistryView
+  readonly router: StandardRouter
+  /** What the broker is given: a router that cannot make an internal call. */
+  readonly useRouter: UseRouter
+  readonly tracker: CallTracker
+  readonly connectionLevels: ConnectionLevels
+  readonly providers: ProviderBook
+  readonly served: ServedNotes
+  /** Tells `outcomes` which provider answered each call and which missed its deadline. The router asks at each call; none until this is called. */
+  observe (outcomes: ProviderOutcomes | undefined): void
+}
+
+export interface StandardsServiceOptions {
+  /** Defaults to the process's one live registry, which throws on an official module that differs from its pin. */
+  readonly registry?: LiveRegistry
+  readonly now?: () => number
+}
+
+const NAMESPACE_KEY = /^\.[^.\s]+$/
+
+function createProviderBook (registry: StandardRegistryView): ProviderBook {
+  const ordinary: CodeProvider[] = []
+  const core: CodeProvider[] = []
+  const orders = new Map<string, readonly string[]>()
+  let governing: ProviderTable | undefined
+  const serving = (list: readonly CodeProvider[], code: string): readonly CodeProvider[] => list.filter((provider) => provider.codes.includes(code))
+  const held = (code: string): readonly CodeProvider[] => {
+    const added = serving(ordinary, code)
+    const ids = orders.get(code) ?? []
+    const first = ids.flatMap((id) => added.filter((provider) => provider.id === id))
+    return [...first, ...added.filter((provider) => !ids.includes(provider.id))]
+  }
+  return {
+    add (provider, options = {}) {
+      if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
+      if (!Array.isArray(provider.codes)) throw new Error(`provider ${provider.id} needs the list of codes it answers`)
+      if ([...ordinary, ...core].some((held) => held.id === provider.id)) throw new Error(`provider ${provider.id} is already added`)
+      for (const code of provider.codes) {
+        if (parseStandardCode(code)?.profile !== undefined) throw new Error(`provider ${provider.id} lists ${code}, a profile: list the module's code`)
+        if (registry.lookup(code)?.keyedBy?.kind === 'namespace' && provider.keys?.some((key) => !NAMESPACE_KEY.test(key))) {
+          throw new Error(`provider ${provider.id} serves ${code} by namespace: each key is a dot and a label, such as .eth`)
+        }
+      }
+      ;(options.core === true ? core : ordinary).push(provider)
+    },
+    remove (id) {
+      for (const list of [ordinary, core]) {
+        const at = list.findIndex((provider) => provider.id === id)
+        if (at !== -1) {
+          list.splice(at, 1)
+          return true
+        }
+      }
+      return false
+    },
+    order (code, ids) {
+      if (parseStandardCode(code)?.profile !== undefined) throw new Error(`${code} is a profile: order the module's code`)
+      orders.set(code, [...new Set(ids)])
+    },
+    held,
+    govern (table) {
+      governing = table
+    },
+    providersFor: (code, caller) => governing === undefined ? held(code) : governing.providersFor(code, caller),
+    coreFor: (code) => serving(core, code)
+  }
+}
+
+export function createStandardsService ({ registry = liveRegistry(), now = Date.now }: StandardsServiceOptions = {}): StandardsService {
+  const tracker = createCallTracker({ now })
+  const providers = createProviderBook(registry.view)
+  let watching: ProviderOutcomes | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching })
+  return {
+    registry,
+    view: registry.view,
+    router,
+    useRouter: router.forBroker,
+    tracker,
+    connectionLevels: createConnectionLevels(),
+    providers,
+    served: createServedNotes(),
+    observe: (outcomes) => { watching = outcomes }
+  }
+}

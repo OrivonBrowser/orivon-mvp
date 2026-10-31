@@ -2,7 +2,7 @@
 // pages, as internal interfaces. Built in, not yet open to Apps; a protocol
 // (../protocol.ts) groups them under the namespaces it serves.
 
-import type { ContentRoot, NameRecord, PointerStep } from './records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, SourceChecks, SourceFailure } from './records.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -23,6 +23,10 @@ export interface NameResolver {
   canonicalName?: (name: string) => string
   /** Throws a ResolutionError; an empty list means the name has no usable record. */
   resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
+  /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
+  available?: () => boolean
+  /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
+  answeredBy?: (records: readonly NameRecord[]) => string
 }
 
 /** Inclusive offsets, as an HTTP Range and src/loader/serve/range.ts's ByteRange are. */
@@ -40,7 +44,7 @@ export interface GatheredFile {
   readonly contentType?: string
   /** The body is a listing the protocol made of a directory's entries, not bytes of a file: served whole, in full or not at all, under a policy that forbids script and loads. With `servedPath` ending in `/`, a request for the form without the slash is only redirected, and `body` may be empty. */
   readonly listing?: true
-  /** Only bytes that were checked against their hash before being yielded. */
+  /** Only bytes that were checked against their hash before being yielded, unless the site's `ddoc()` reports `unchecked`: then the bytes are the source's word. */
   readonly body: AsyncIterable<Uint8Array>
 }
 
@@ -56,6 +60,8 @@ export interface GatheredFile {
 export type DdocReport =
   | { readonly status: 'met', readonly refusals: readonly Refusal[] }
   | { readonly status: 'failed', readonly resource: string, readonly refusals: readonly Refusal[] }
+  /** The source vouches for none of its bytes (a web server's answer): nothing was checked, so nothing can be met or failed. */
+  | { readonly status: 'unchecked', readonly refusals: readonly Refusal[] }
 
 /** A source that sent bytes which failed verification. Nothing it sent was used. */
 export interface Refusal {
@@ -65,16 +71,23 @@ export interface Refusal {
 
 /** Where a mount's bytes came from, for the surfaces that tell the person: `reason` says why a source other than the one chosen served them (for IPFS: the person's node could not, and they said yes to public gateways for this one load). */
 export interface ServedFrom {
-  readonly kind: 'node' | 'gateways'
   readonly reason?: string
+  /** The load-order row that served the bytes. */
+  readonly source?: string
+  /** The type of the record that row loaded. */
+  readonly record?: RecordType
+  readonly checks?: SourceChecks
+  /** Sources tried before this one that could not serve. */
+  readonly failed?: readonly SourceFailure[]
 }
 
 /** A name's content, with every pointer to its root already followed and checked. */
 export interface MountedSite {
   readonly gatherer: string
-  /** Set by a gatherer that reads from sources the person can choose between. */
+  /** Set by the registry's walk, never by a gatherer: the walk knows the row that loaded it. */
   readonly servedFrom?: ServedFrom
-  readonly root: ContentRoot
+  /** Undefined when the source vouches for no identity of the content: never a made-up CID. */
+  readonly root: ContentRoot | ContentIdentity | undefined
   readonly pointers: readonly PointerStep[]
   /**
    * True once a check made after this mount found a newer version of the content than the one it was mounted from, and kept
@@ -94,11 +107,24 @@ export interface MountedSite {
  */
 export interface DataGatherer {
   readonly id: string
+  /** Set by a gatherer that checks the files it serves against the tree of the name's DDOC record, which the walk then hands it beside the record it loads. */
+  readonly checksDdoc?: true
   supports: (records: readonly NameRecord[]) => boolean
   /**
    * Throws a ResolutionError. `partition` names the cache the mount may
    * share with earlier ones; mounts in different partitions share nothing a
    * page could time, and a mount with none keeps nothing it fetched.
    */
-  mount: (name: string, records: readonly NameRecord[], signal?: AbortSignal, partition?: string) => Promise<MountedSite>
+  mount: (name: string, records: readonly NameRecord[], signal?: AbortSignal, partition?: string, hints?: MountHints) => Promise<MountedSite>
+}
+
+/** What the walk knows about a load that a gatherer may act on. */
+export interface MountHints {
+  /**
+   * A different record of the same name follows this one. A gatherer may then check that this record's content is served
+   * before taking it, so that one nobody serves hands the walk on to the next instead of becoming a site whose files cannot be read.
+   */
+  readonly fallback?: boolean
+  /** Whom the mount is for when it is not a load of the name, as a progress line says it ("fetch for example.com"): a gatherer that asks a source on someone's behalf names this party. */
+  readonly party?: string
 }

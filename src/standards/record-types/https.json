@@ -1,0 +1,11 @@
+{
+  "format": "orivon-record-type/1",
+  "recordType": "https",
+  "identifierForms": [
+    {
+      "prefix": "sha256",
+      "pattern": "^[0-9a-f]{64}$",
+      "fixedByRecord": false
+    }
+  ]
+}

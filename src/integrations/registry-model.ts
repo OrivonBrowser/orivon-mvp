@@ -1,0 +1,200 @@
+// The registry of a profile as plain data: the entries, how each type groups them, and the questions the router,
+// the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
+
+import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
+import type { LibraryRef } from '../libraries/library-ref.js'
+import type { Principal } from '../broker/policy/principal.js'
+
+export const ENTRY_STATES = ['on', 'off', 'ask', 'idle'] as const
+export type EntryState = typeof ENTRY_STATES[number]
+
+/** Exclusive: one row is active. Ordered: rows are tried in the person's order. Additive: every row on is available. */
+export type GroupKind = 'exclusive' | 'ordered' | 'additive'
+
+export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
+  account: 'additive',
+  crypto: 'exclusive',
+  'address-list': 'additive',
+  payment: 'additive',
+  'network-node': 'ordered',
+  tunnel: 'exclusive',
+  'name-resolution': 'ordered',
+  'data-gathering': 'ordered',
+  'web3-score': 'ordered',
+  extension: 'additive',
+  library: 'additive',
+  standard: 'additive',
+  catalogue: 'additive',
+  dashboard: 'exclusive',
+  search: 'additive',
+  'link-scheme': 'exclusive'
+}
+
+/** The key of a `dashboard` row that is a widget a site offers, not a dashboard: `widget:<id>`. Its group is additive, so adding one never changes which dashboard a new tab opens. */
+export const WIDGET_KEY_PREFIX = 'widget:'
+
+export const widgetKey = (widgetId: string): string => `${WIDGET_KEY_PREFIX}${widgetId}`
+
+export const isWidgetKey = (key: string): boolean => key.startsWith(WIDGET_KEY_PREFIX)
+
+/** How the rows of a type and key group: the type's group, except that a widget key of the dashboard type is additive. */
+export function groupOf (type: IntegrationType, key: string): GroupKind {
+  return type === 'dashboard' && isWidgetKey(key) ? 'additive' : GROUP_BY_TYPE[type]
+}
+
+/** The states a row of each group may be in: only an exclusive group has an idle row, only an ordered one an asking row. */
+export const STATES_BY_GROUP: Readonly<Record<GroupKind, readonly EntryState[]>> = {
+  exclusive: ['on', 'idle', 'off'],
+  ordered: ['on', 'ask', 'off'],
+  additive: ['on', 'off']
+}
+
+/** What a row's `key` names, which is also what a group is keyed by. `type` is a type with one list: its key is its own name. */
+export type EntryKeyKind = 'code' | 'namespace' | 'record-type' | 'scheme' | 'scope' | 'type'
+
+export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> = {
+  account: 'type',
+  crypto: 'code',
+  'address-list': 'code',
+  payment: 'type',
+  'network-node': 'code',
+  tunnel: 'scope',
+  'name-resolution': 'namespace',
+  'data-gathering': 'record-type',
+  'web3-score': 'type',
+  extension: 'type',
+  library: 'type',
+  standard: 'type',
+  catalogue: 'type',
+  dashboard: 'type',
+  search: 'type',
+  'link-scheme': 'scheme'
+}
+
+/**
+ * The types whose rows are one list across their keys: the person orders the sources of every record type in one
+ * table, so `order` counts over all the type's rows, and the rows of one key keep the relative order they have in it.
+ */
+export const ONE_LIST_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['data-gathering'])
+
+/** The types whose key keeps one default row: the list a site gets unless the person picks another. */
+export const DEFAULTED_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['address-list', 'search'])
+
+/** The key, and the scope, of a tunnel that applies to the whole browser. */
+export const BROWSER_SCOPE = 'browser'
+
+export type EntryScope = typeof BROWSER_SCOPE | { readonly origin: string }
+
+/** A code a built-in answers with, and whether it can do without it. */
+export interface EntryUse {
+  readonly code: StandardCode
+  readonly optional?: boolean
+}
+
+/**
+ * One row. A declaration that lists several codes, namespaces, record types or schemes has one row for each, all with
+ * the same `id`, so a row is told apart by its `id` and its `key`. Everything that acts on an installed row reads
+ * `declaration`, the snapshot pinned when the person accepted it, never the site's current manifest.
+ */
+export interface IntegrationEntry {
+  /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
+  readonly id: string
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row only. A built-in is called by the browser's own principals. */
+  readonly principal?: Principal
+  readonly type: IntegrationType
+  /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
+  readonly key: string
+  /** The site that offered it; an installed row only. */
+  readonly origin?: string
+  readonly builtIn: boolean
+  /** What the person reads. For an installed row it is the declaration's, which the site chose. */
+  readonly name: string
+  readonly scope: EntryScope
+  readonly state: EntryState
+  /** The row's place among the rows of its type and key, from 0; among all the rows of its type for a one-list type (`ONE_LIST_TYPES`). */
+  readonly order: number
+  /** Set on exactly one row of a key whose type keeps a default (`DEFAULTED_TYPES`). */
+  readonly isDefault?: boolean
+  /** The person's answer to 'Allow in private windows'; unset, `allowedInPrivateWindows` gives the default. */
+  readonly privateWindows?: boolean
+  /**
+   * A built-in row that holds a place in a one-list type and gathers nothing: the stand-in for a record type no source
+   * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
+   */
+  readonly placeholder?: true
+  /** SHA-256 of the pinned declaration; an installed row only. */
+  readonly declarationHash?: string
+  readonly declaration?: Integration
+  /** The widget a row of a widget key shows, as the site declared it when the person added it. Such a row has no declaration and no principal: the widget runs as its site. */
+  readonly widget?: IntegrationWidget
+  /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`), and an extension row states its own uses. */
+  readonly provides?: readonly StandardCode[]
+  readonly uses?: readonly EntryUse[]
+  /** The shared library a built-in `library` row states. */
+  readonly library?: LibraryRef
+  /** A few words a built-in's list row shows after "Built in", such as the node it works through. */
+  readonly note?: string
+  readonly installedAt: number
+}
+
+/** A row by its id and its key. */
+export interface EntryRef {
+  readonly id: string
+  readonly key: string
+}
+
+export function findEntry (entries: readonly IntegrationEntry[], ref: EntryRef): IntegrationEntry | undefined {
+  return entries.find((entry) => entry.id === ref.id && entry.key === ref.key)
+}
+
+/** The rows of one type and key, in the person's order. */
+export function entriesOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
+  return entries.filter((entry) => entry.type === type && entry.key === key).sort((a, b) => a.order - b.order)
+}
+
+/** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
+export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {
+  return entries.filter((entry) => entry.type === type).sort((a, b) => a.order - b.order)
+}
+
+/**
+ * The rows a call for a key walks, in order. An exclusive group offers its one active row, an ordered one every row
+ * that is on or asks (the caller checks which), an additive one every row that is on.
+ */
+export function providersFor (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
+  const asks = GROUP_BY_TYPE[type] === 'ordered'
+  return entriesOf(entries, type, key).filter((entry) => entry.state === 'on' || (asks && entry.state === 'ask'))
+}
+
+/** The row that answers first: an exclusive group's active row, else the first row that is on. */
+export function activeFor (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry | undefined {
+  return providersFor(entries, type, key).find((entry) => entry.state === 'on')
+}
+
+/** The default row of a key, when its type keeps one and the row is on. */
+export function defaultFor (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry | undefined {
+  return entriesOf(entries, type, key).find((entry) => entry.isDefault === true && entry.state === 'on')
+}
+
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
+export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
+  if (entry.type === 'payment') return false
+  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account')
+}
+
+/** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */
+export function keysOf (declaration: Integration): readonly string[] {
+  switch (declaration.type) {
+    case 'crypto': case 'address-list': case 'network-node': return declaration.codes
+    case 'name-resolution': return declaration.namespaces
+    case 'data-gathering': return declaration.records
+    case 'link-scheme': return declaration.schemes
+    case 'tunnel': return [BROWSER_SCOPE]
+    default: return [declaration.type]
+  }
+}
+
+/** The scope a key means for a tunnel: the whole browser, or one site. */
+export function scopeOfKey (key: string): EntryScope {
+  return key === BROWSER_SCOPE ? BROWSER_SCOPE : { origin: key }
+}

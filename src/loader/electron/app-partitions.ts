@@ -38,7 +38,7 @@ export function registerAppOrigin (appSession: Session, origin: string, handler:
 /**
  * An origin that turned out bad is no app of this process any more: its next tab is built on the shared session
  * and its next visit is a first visit. What stays on its partition is a handler that refuses everything, so a page,
- * a worker or a popup still alive there reaches nothing, the network included. Never for an origin served from its pin.
+ * a worker or a popup still alive there reaches nothing, the network included. Never for an origin served from its pin, except through `forgetServingFor`, which is deleting that pin.
  */
 export function retireAppOrigin (appSession: Session, origin: string): void {
   const scheme = new URL(origin).protocol.replace(':', '')
@@ -93,7 +93,7 @@ export async function prepareAppSessionOrStop (appSession: Session, origin: stri
   }
 }
 
-const STOPPED_PAGE = '<!doctype html><meta charset="utf-8"><title>This app did not open</title><body style="font-family:system-ui;margin:3rem"><h1>This app did not open</h1><p>The tunnel could not start, so Orivon did not open this app and sent nothing. Check the tunnel under Tunnels, then open it again.</p></body>'
+const STOPPED_PAGE = '<!doctype html><meta charset="utf-8"><title>This Web3site did not open</title><body style="font-family:system-ui;margin:3rem"><h1>This Web3site did not open</h1><p>The tunnel could not start, so Orivon did not open this site and sent nothing. Check the tunnel under Tunnels, then open it again.</p></body>'
 
 /** The partitions whose handler answers from the origin's pin, a subset of `servedPartitions`: the rest answer from the verifier until the pin lands. */
 const pinnedPartitions = new Set<string>()
@@ -105,7 +105,7 @@ const pinnedPartitions = new Set<string>()
  * what "the same app" means, and tab-view.ts computes the identical string.
  *
  * An entry leaves only through `retireAppOrigin`, for an app that was served from
- * the verifier and then blocked; `registerAppOrigin` otherwise re-registers in place
+ * the verifier and then blocked, or whose data is being deleted (`forgetServingFor`); `registerAppOrigin` otherwise re-registers in place
  * (see its own doc), and a handler lives for the process.
  */
 const servedPartitions = new Set<string>()

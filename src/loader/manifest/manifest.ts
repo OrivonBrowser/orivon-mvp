@@ -30,13 +30,19 @@ import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { readCapabilities } from './capabilities.js'
 import { readDomain } from './domain.js'
+import { readIntegrations } from './integrations.js'
+import { readOrIgnore } from './integration-values.js'
+import { readStandards } from './standards.js'
 import { readSupport } from './support.js'
+import { readWidgets } from './widgets.js'
 
 export interface ManifestOk {
   readonly ok: true
   readonly manifest: Manifest
   /** Unknown top-level field names, in manifest order: left out of `manifest`, for the caller to warn about. */
   readonly ignoredFields: readonly string[]
+  /** What was skipped inside `integrations`, `standards` and `widgets`, one note each: an unknown type, an entry past a bound, a field with too many entries. */
+  readonly ignoredIntegrations: readonly string[]
 }
 
 export interface ManifestRejected {
@@ -55,11 +61,14 @@ export type ManifestResult = ManifestOk | ManifestRejected
  * THE BYTE BOUND ONLY COVERS THE STRING PATH -- a known, undocumented gap.
  * A caller that parses JSON itself and passes the resulting object owns the
  * size bound on that path; nothing in this codebase does that yet.
+ *
+ * `pinned` reads a manifest an earlier build installed: what this build refuses in `integrations`,
+ * `standards` and `widgets` is left out and listed, as that build ignored it, and the rest stays strict.
  */
-export function parseManifest (input: unknown): ManifestResult {
+export function parseManifest (input: unknown, options: { readonly pinned?: boolean } = {}): ManifestResult {
   try {
     const value = typeof input === 'string' ? parseJsonText(input) : input
-    return { ok: true, ...readManifest(value) }
+    return { ok: true, ...readManifest(value, options.pinned === true) }
   } catch (error) {
     if (error instanceof ManifestInvalid) return { ok: false, reason: error.message }
     throw error // a bug in this file, not an untrusted-input outcome -- never swallowed
@@ -77,7 +86,7 @@ const MAX_NAME_LENGTH = 200
 const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
-const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support']
+const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support', 'integrations', 'standards', 'widgets']
 
 // The two literals contracts/manifest.ts's ConsentGranularity actually has --
 // kept here, not derived from the type, because TypeScript erases that type
@@ -141,7 +150,7 @@ const UNPAIRED_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBF
 // a Result through every nested check -- it never escapes parseManifest's own
 // try/catch above, so this is ordinary control flow, not an I/O effect.
 
-class ManifestInvalid extends Error {}
+export class ManifestInvalid extends Error {}
 
 /** Exported so manifest/capabilities.ts's checks unwind through the same try/catch. */
 export function reject (reason: string): never {
@@ -288,7 +297,7 @@ export function optionalStringArray (
  * to a literal `..` segment) and Windows-reserved names exactly as before --
  * verified against all three in this file's test suite, not assumed.
  */
-function validateRelativePath (field: string, path: string): void {
+export function validateRelativePath (field: string, path: string): void {
   if (path.startsWith('/')) {
     reject(`${field} must be a path relative to the app root, without a leading slash: ${describeValue(path)}`)
   }
@@ -397,7 +406,7 @@ function readCrossOriginIsolated (value: Record<string, unknown>): true | undefi
 
 // --- top level ---------------------------------------------------------------
 
-function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
+function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> {
   if (!isRecord(value)) reject(`manifest must be a JSON object, got ${describeValue(value)}`)
 
   const orivonApiVersion = ownProperty(value, 'orivonApiVersion', isAny)
@@ -451,6 +460,9 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
   const crossOriginIsolated = readCrossOriginIsolated(value)
   const domain = readDomain(value)
   const support = readSupport(value)
+  const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
+  const { standards, ignored: ignoredStandards } = readOrIgnore(pinned, 'standards', () => readStandards(value), { standards: undefined })
+  const { widgets, ignored: ignoredWidgets } = readOrIgnore(pinned, 'widgets', () => readWidgets(value), { widgets: undefined })
 
   const manifest: Manifest = {
     orivonApiVersion: 0,
@@ -463,9 +475,12 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
     ...(consentGranularity !== undefined && { consentGranularity }),
     ...(crossOriginIsolated !== undefined && { crossOriginIsolated }),
     ...(domain !== undefined && { domain }),
-    ...(support !== undefined && { support })
+    ...(support !== undefined && { support }),
+    ...(integrations !== undefined && { integrations }),
+    ...(standards !== undefined && { standards }),
+    ...(widgets !== undefined && { widgets })
   }
-  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS) }
+  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredIntegrations, ...ignoredStandards, ...ignoredWidgets] }
 }
 
 function parseJsonText (text: string): unknown {

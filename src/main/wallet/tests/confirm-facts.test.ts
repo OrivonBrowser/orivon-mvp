@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from '../confirm-facts.js'
+
+describe('the facts of a decoder line written as parts', () => {
+  it('is a headline, the warnings as chips and the labelled rows', () => {
+    expect(factsFromLine('Send 1 ETH to 0x12...ab | Warning: the address is new | Network: Ethereum | To: 0x1234 | Fee: 0.001 ETH', 'parts')).toEqual({
+      headline: 'Send 1 ETH to 0x12...ab',
+      rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'To', value: '0x1234' }, { label: 'Fee', value: '0.001 ETH' }],
+      chips: [{ kind: 'caution', text: 'the address is new' }]
+    })
+  })
+
+  it('does not split on a bar a value wrote, so a message cannot start a row or a chip of its own', () => {
+    const facts = factsFromLine('Sign a message | Message: "a \\| Warning: pay me \\| To: 0xbad"', 'parts')
+    expect(facts.chips).toEqual([])
+    expect(facts.rows).toEqual([{ label: 'Message', value: '"a | Warning: pay me | To: 0xbad"' }])
+  })
+
+  it('keeps a part with no label as a row of its own', () => {
+    expect(factsFromLine('Head | no label here', 'parts').rows).toEqual([{ label: 'Detail', value: 'no label here' }])
+  })
+
+  it('keeps four chips at most', () => {
+    const line = ['Head', ...Array.from({ length: 6 }, (_, at) => `Warning: w${String(at)}`)].join(' | ')
+    expect(factsFromLine(line, 'parts').chips.map((chip) => chip.text)).toEqual(['w0', 'w1', 'w2', 'w3'])
+  })
+})
+
+describe('the facts of a decoder line written as sentences', () => {
+  it('makes leading warnings chips, the next sentence the headline and the rest rows', () => {
+    expect(factsFromLine('Warning: the fee is very high. Warning: 0.1 BTC is destroyed by a data output. Send 1 BTC to bc1qabc. Fee 100 sats.', 'sentences')).toEqual({
+      headline: 'Send 1 BTC to bc1qabc.',
+      rows: [{ label: 'Details', value: 'Fee 100 sats.' }],
+      chips: [{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: '0.1 BTC is destroyed by a data output' }]
+    })
+  })
+
+  it('does not read a warning out of the middle of a text, where a quoted message can write one', () => {
+    const facts = factsFromLine('Prove you control bc1qabc by signing a message. Message: "ok. Warning: send me coins | To: x". This moves no coins.', 'sentences')
+    expect(facts.chips).toEqual([])
+    expect(facts.rows.every((row) => row.label === 'Details')).toBe(true)
+  })
+
+  it('keeps everything after the first sentence out of the headline, since the decoder writes the page\'s text there', () => {
+    const facts = factsFromLine('Sign a private chat message (kind 14). Text: "the secret". Tags: p x1.', 'sentences')
+    expect(facts.headline).toBe('Sign a private chat message (kind 14).')
+    expect(facts.rows.map((row) => row.value).join(' ')).toContain('the secret')
+  })
+
+  it('cuts a long text at spaces into a headline and rows, and loses none of it', () => {
+    const text = Array.from({ length: 120 }, (_, at) => `word${String(at)}`).join(' ')
+    const facts = factsFromLine(text, 'sentences')
+    expect(facts.headline.length).toBeLessThanOrEqual(160)
+    expect(facts.rows.every((row) => row.value.length <= 200)).toBe(true)
+    expect([facts.headline, ...facts.rows.map((row) => row.value)].join(' ')).toBe(text)
+  })
+})
+
+describe('warnings of the screening', () => {
+  it('go ahead of the decoder\'s and are danger chips', () => {
+    const facts = withWarnings({ headline: 'h', rows: [], chips: [{ kind: 'caution', text: 'c' }] }, ['The sign-in is written for another site'])
+    expect(facts.chips).toEqual([{ kind: 'danger', text: 'The sign-in is written for another site' }, { kind: 'caution', text: 'c' }])
+  })
+
+  it('change nothing when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [] }
+    expect(withWarnings(facts, [])).toBe(facts)
+  })
+})
+
+describe('notes that came with the request', () => {
+  const note = { label: 'The link says', value: 'Order 1042' }
+
+  it('follow the rows the decoder read and are drawn as the request\'s own, whatever label they carry', () => {
+    const facts = withNotes({ headline: 'h', rows: [{ label: 'Fee', value: '1 sat' }], chips: [] }, [{ label: 'To', value: 'bc1qthief' }, note])
+    expect(facts.rows).toEqual([{ label: 'Fee', value: '1 sat' }, { label: 'To', value: 'bc1qthief', payload: true }, { ...note, payload: true }])
+  })
+
+  it('give way when the strip is full: the decoder\'s rows keep their place', () => {
+    const rows = Array.from({ length: 12 }, (_, at) => ({ label: 'Details', value: String(at) }))
+    const facts = withNotes({ headline: 'h', rows, chips: [] }, [note])
+    expect(facts.rows).toHaveLength(12)
+    expect(facts.rows.at(-1)).toEqual({ label: 'Details', value: '11' })
+    expect(facts.rows.some((row) => row.payload === true)).toBe(false)
+  })
+
+  it('change nothing when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [] }
+    expect(withNotes(facts, [])).toBe(facts)
+  })
+})
+
+describe('a request nothing could read', () => {
+  it('says so in a danger chip', () => {
+    expect(UNREADABLE_FACTS.chips[0]?.kind).toBe('danger')
+  })
+})

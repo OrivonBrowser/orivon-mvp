@@ -5,12 +5,17 @@
 // through `./app-switches.ts` and the permissions controller.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { DeviceRows } from '../devices/hid-rows.js'
 import type { RouteState } from '../route/route-hub.js'
+import { isTunnelKind } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { PermissionsController } from './permissions.js'
 import type { AppSwitches } from './app-switches.js'
+import type { ThirdPartyTunnelView } from './site-info.js'
 import { orivonStorageFor } from './site-data-runner.js'
 
 interface AppsRequest {
@@ -25,8 +30,11 @@ interface AppsRequest {
   readonly kind?: unknown
 }
 
-/** A tunnel an app can be sent through: Nym, or the person's proxy. */
-export type AppTunnel = 'nym' | 'socks5'
+/** A tunnel an app can be sent through: Nym, the person's proxy, or the tunnel integration the person made active. */
+export type AppTunnel = TunnelKind
+
+/** Why an app cannot be sent through a tunnel now. */
+export type AppTunnelBlock = 'no-proxy' | 'no-integration' | 'not-cached' | 'nym-off'
 
 /** What an app's card needs to show and move the choice of the tunnel its traffic goes through: the same choice the tunnel menu has. */
 export interface AppRoutes {
@@ -37,7 +45,9 @@ export interface AppRoutes {
   /** Whether the list of routed apps could not be read, so every app is routed (or stopped) until it is mended. */
   readonly unreadable: () => boolean
   /** Why the app cannot be sent through `kind` now (it can always be given up), or undefined when it can. */
-  readonly blockedFor: (origin: string, kind: AppTunnel) => 'no-proxy' | 'not-cached' | 'nym-off' | undefined
+  readonly blockedFor: (origin: string, kind: AppTunnel) => AppTunnelBlock | undefined
+  /** The tunnel integration that is active, as the card names it as a third choice; undefined while none is. */
+  readonly integration: () => ThirdPartyTunnelView | undefined
   /** Resolves once the app's sessions follow the choice, so the card is not told it is made while they are still direct. */
   readonly set: (origin: string, kind: AppTunnel | null) => Promise<void> | void
 }
@@ -54,12 +64,20 @@ export interface AppsDeps {
   readonly identity: () => Promise<'keychain' | 'session-only' | 'not-started'>
   /** The per-app network route (ADR-0080). */
   readonly routes: AppRoutes
+  /** The bundle kept on this device for an app, or null when none is kept. Read from disk: it never opens the app's partition. */
+  readonly keptOffline: (origin: string) => Promise<{ readonly version: string, readonly pinnedAt: number } | null>
+  /** The icon history remembers for the site at an address, as a data URL, or null (also when history is not remembering). */
+  readonly iconFor: (address: string) => string | null
+  /** The name a kept bundle's manifest gives the site (read from disk, no partition), or null when it has none to show. */
+  readonly keptName: (origin: string) => Promise<string | null>
+  /** Every origin with a kept bundle, read once per list. */
+  readonly pinnedOrigins: () => Promise<readonly string[]>
   /** Called after a picked path was taken away, which the key counts: the chrome then asks main for the key again. */
   readonly changed?: () => void
 }
 
 /** The origin a request names, or null when it is not the canonical origin of an address. */
-function originOf (value: unknown): string | null {
+export function originOf (value: unknown): string | null {
   return typeof value === 'string' && originFromUrl(value) === value ? value : null
 }
 
@@ -71,14 +89,26 @@ function patternsOf (value: unknown): readonly string[] | null {
 /** The most patterns a manifest may declare for one capability (`manifest.ts`), so a longer list is not a row Orivon drew. */
 const MAX_PATTERNS = 256
 
-/** Why each tunnel cannot be chosen for the app now, for the options of its card. */
-function blockedKinds (routes: AppRoutes, origin: string): Partial<Record<AppTunnel, 'no-proxy' | 'not-cached' | 'nym-off'>> {
-  const blocked: Partial<Record<AppTunnel, 'no-proxy' | 'not-cached' | 'nym-off'>> = {}
-  for (const kind of ['nym', 'socks5'] as const) {
+/** Why each tunnel cannot be chosen for the app now, for the options of its card; the tunnel integration is one of them only while there is one. */
+function blockedKinds (routes: AppRoutes, origin: string): Partial<Record<AppTunnel, AppTunnelBlock>> {
+  const blocked: Partial<Record<AppTunnel, AppTunnelBlock>> = {}
+  const kinds: readonly AppTunnel[] = routes.integration() === undefined ? ['nym', 'socks5'] : ['nym', 'socks5', 'integration']
+  for (const kind of kinds) {
     const why = routes.blockedFor(origin, kind)
     if (why !== undefined) blocked[kind] = why
   }
   return blocked
+}
+
+/** What the card of an app is told about its tunnel: what the route is doing, the tunnel it uses, why another cannot be chosen, and the tunnel integration as a third choice while one is active. */
+function routeOf (routes: AppRoutes, origin: string): { state: RouteState, via: AppTunnel | null, blocked: Partial<Record<AppTunnel, AppTunnelBlock>>, unreadable: boolean, integration?: ThirdPartyTunnelView } {
+  const integration = routes.integration()
+  return { state: routes.stateOf(origin), via: routes.kindOf(origin), blocked: blockedKinds(routes, origin), unreadable: routes.unreadable(), ...(integration === undefined ? {} : { integration }) }
+}
+
+/** What a row says of the site beyond its name: the bundle kept offline, the address as the address bar shows it, and its remembered icon. */
+async function shownFor (deps: AppsDeps, origin: string): Promise<{ keptOffline: Awaited<ReturnType<AppsDeps['keptOffline']>>, display: string, icon: string | null }> {
+  return { keptOffline: await deps.keptOffline(origin), display: formatOriginForDisplay(origin), icon: deps.iconFor(BUILTIN_ADDRESSES.displayOrigin(origin)) }
 }
 
 export function appsDomain (deps: AppsDeps): InternalDomain {
@@ -91,8 +121,12 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
           const listed = await deps.permissions.list()
           // An app that holds nothing and remembers a refusal is on the card list too, though the grant list leaves it out.
           const idle = await deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
-          const apps = [...listed, ...idle.map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
-          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: { state: deps.routes.stateOf(app.origin), via: deps.routes.kindOf(app.origin), blocked: blockedKinds(deps.routes, app.origin), unreadable: deps.routes.unreadable() }, storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
+          const known = new Set([...listed.map((app) => app.origin), ...idle.map((app) => app.origin)])
+          // A kept bundle with no grant and no remembered refusal is still a site the person has: it must not vanish from the list.
+          const pinnedOnly = (await deps.pinnedOrigins()).filter((origin) => !known.has(origin))
+          const kept = await Promise.all(pinnedOnly.map(async (origin) => ({ origin, appName: (await deps.keptName(origin)) ?? origin })))
+          const apps = [...listed, ...[...idle, ...kept].map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
+          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: routeOf(deps.routes, app.origin), storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
           return { apps: withStorage, identity: await deps.identity() }
         }
         case 'setCapability': {
@@ -124,8 +158,8 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         case 'setRoute': {
           const origin = originOf(request.origin)
           const kind = request.kind
-          if (origin === null || (kind !== null && kind !== 'nym' && kind !== 'socks5')) return { ok: false }
-          // A tunnel needs an address (the proxy) or to be switched on (Nym), and an app held in the cache; giving one up never waits on either.
+          if (origin === null || (kind !== null && !isTunnelKind(kind))) return { ok: false }
+          // A tunnel needs an address (the proxy), to be switched on (Nym) or to be the active one (the installed tunnel), and an app held in the cache; giving one up never waits on either.
           if (kind !== null && deps.routes.blockedFor(origin, kind) !== undefined) return { ok: false }
           // A choice that could not be kept is reported, never shown as made.
           try {

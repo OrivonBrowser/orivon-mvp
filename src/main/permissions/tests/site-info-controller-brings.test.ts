@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Integration, Manifest } from '../../../contracts/index.js'
+import type { SubsystemContext } from '../../registry.js'
+import { createSiteInfoController } from '../site-info-controller.js'
+import type { SiteTrustSources } from '../site-info-controller.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
+
+// What a site brings that the browser does not have, on the info of its popover: read from the manifest the broker holds, so a
+// popover that is only looked at asks no one, and the add handed to the install with the id of the integration.
+
+const SITE = 'https://bisq.eth'
+const NO_TRUST: SiteTrustSources = {
+  isOriginServedFromCacheSync: () => false,
+  pinCoverageFor: () => undefined,
+  nameEvidenceFor: async () => undefined,
+  levelOverrideFor: () => undefined,
+  deliveryOverrideFor: () => undefined,
+  localDdocHashFor: async () => undefined,
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
+}
+const SCORE: Integration = { type: 'web3-score', id: 'score', name: 'Site score', address: 'scoreprov.eth' }
+const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' }
+const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
+
+function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown } = {}) {
+  const broker = {
+    app: {
+      isRegisteredSync: () => options.registered ?? true,
+      manifest: vi.fn(async () => options.manifest ?? manifest([SCORE, SEARCH])),
+      grants: async () => [],
+      pickedPaths: async () => []
+    },
+    use: { hasGrantsSync: () => false }
+  }
+  const integrations = {
+    privateSession: options.privateSession ?? false,
+    entries: () => [
+      { id: 'builtin:search', builtIn: true },
+      ...(options.installed ?? []).map((id) => ({ id, builtIn: false, origin: SITE }))
+    ]
+  }
+  const ctx = { broker, integrations, integrationInstall: options.install } as unknown as SubsystemContext
+  return { broker, controller: createSiteInfoController(ctx, NO_TRUST) }
+}
+
+describe('createSiteInfoController -- what the site brings', () => {
+  it('lists the declarations of the site\'s manifest that are not installed, addable in a normal window', async () => {
+    const { controller } = world({ installed: [`${SITE}#score`] })
+    const info = await controller.siteInfoFor(SITE)
+    expect(info.brings).toEqual([{ id: 'search', name: 'Site search', typeWords: 'search', addable: true }])
+  })
+
+  it('lists them as not addable in a private window', async () => {
+    const info = await world({ privateSession: true }).controller.siteInfoFor(SITE)
+    expect(info.brings?.map((row) => row.addable)).toEqual([false, false])
+  })
+
+  it('has no brings for a manifest that declares nothing, for everything installed, or for a site that is not registered', async () => {
+    expect((await world({ manifest: manifest() }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
+    expect((await world({ installed: [`${SITE}#score`, `${SITE}#search`] }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
+    expect((await world({ registered: false }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
+  })
+
+  it('reads the manifest the broker holds and nothing else', async () => {
+    const { broker, controller } = world()
+    await controller.siteInfoFor(SITE)
+    expect(broker.app.manifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands an add to the install with the origin and the id, and says so when the install is not there', async () => {
+    const addOne = vi.fn(async () => ({ outcome: 'installed' as const }))
+    const { controller } = world({ install: { addOne } })
+    const caller = {} as never
+    expect(await controller.addIntegration(SITE, 'score', caller)).toEqual({ outcome: 'installed' })
+    expect(addOne).toHaveBeenCalledWith(SITE, 'score', caller)
+    expect(await world().controller.addIntegration(SITE, 'score')).toMatchObject({ outcome: 'refused' })
+  })
+})

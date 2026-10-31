@@ -67,6 +67,17 @@ describe('the session a website must run in, in a tab with a tunnel choice', () 
     expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:direct-profile')
     setSiteRoutes({ profileFor: () => 'nym' })
     expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:tunnel-profile')
+    setSiteRoutes({ profileFor: () => 'socks5' })
+    expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:proxy-profile')
+    setSiteRoutes({ profileFor: () => 'integration' })
+    expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:third-party-tunnel-profile')
+  })
+
+  it('is the installed tunnel\'s profile for a choice of it, whatever the website\'s own entry says', () => {
+    for (const own of [undefined, 'direct', 'nym', 'socks5'] as const) {
+      setSiteRoutes({ profileFor: () => own })
+      expect(sitePartitionForTab(SITE, 'integration'), String(own)).toBe('persist:third-party-tunnel-profile')
+    }
   })
 
   it('is the shared session for this computer whatever the choice, and until routes are running', () => {
@@ -98,6 +109,11 @@ describe('the session a tab with a choice gets in a window held to Nym', () => {
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: undefined, temporary: false }, () => false, nym, 'direct')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'socks5', temporary: false }, () => false, nym, 'socks5')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, nym, 'direct')).toBe(false)
+  })
+
+  it('lets a website whose own pick is the installed tunnel load in a direct tab while the built-in tunnel carries it', () => {
+    setSiteRoutes({ profileFor: () => 'integration' })
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, () => 'nym', 'direct')).toBe(false)
   })
 })
 
@@ -197,6 +213,24 @@ describe('a load of a tab with a tunnel choice the shell\'s own move missed', ()
     setSiteRoutes({ profileFor: () => 'nym' })
     expect(mustLeaveSession(`${SITE}/`, direct, cached, (origin) => origin === SITE ? 'nym' : undefined, 'direct')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, (origin) => origin === SITE ? 'nym' : undefined, 'direct')).toBe(false)
+  })
+
+  it('keeps the installed tunnel a website was sent through in a direct tab, as it keeps the others: its session must go through it', () => {
+    setSiteRoutes({ profileFor: () => 'integration' })
+    const installed = (origin: string): 'integration' | undefined => origin === SITE ? 'integration' : undefined
+    expect(mustLeaveSession(`${SITE}/`, shared, cached, installed, 'direct')).toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, direct, cached, installed, 'direct')).toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, installed, 'direct')).toBe(false)
+  })
+
+  it('judges a tab that chose the installed tunnel by the tunnel that carries it now: itself while one is active, the built-in tunnel while none is', () => {
+    setSiteRoutes({ profileFor: () => undefined })
+    const active = (origin: string): 'integration' | undefined => origin === 'orivon-third-party-tunnel-profile' ? 'integration' : undefined
+    const gone = (origin: string): 'nym' | undefined => origin === 'orivon-third-party-tunnel-profile' ? 'nym' : undefined
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, active, 'integration')).toBe(false)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, active, 'integration'), 'a session on the built-in tunnel is not the installed one').toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, gone, 'integration')).toBe(false)
+    expect(mustLeaveSession(`${SITE}/`, direct, cached, gone, 'integration'), 'and a session pointed at no tunnel never carries it').toBe(true)
   })
 
   it('never judges this computer, an app served from the cache or a temporary session by the choice', () => {

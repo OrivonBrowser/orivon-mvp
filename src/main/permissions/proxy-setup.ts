@@ -29,6 +29,7 @@ export function browserTunnels (settings: Pick<SettingsStore, 'get' | 'set'>, ta
   return {
     tabs,
     nodes: () => settings.get('network.tunnel.nodes'),
+    kind: () => settings.get('network.route.kind'),
     setKind: (kind) => settings.set('network.route.kind', kind).ok,
     setEverywhere: (on) => settings.set('network.tunnel.everywhere', on).ok,
     setNodes: (on) => settings.set('network.tunnel.nodes', on).ok

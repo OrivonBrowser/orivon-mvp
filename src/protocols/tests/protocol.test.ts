@@ -67,15 +67,59 @@ describe('describeProtocol', () => {
 })
 
 describe('defineProtocol', () => {
-  it('registers resolvers and gatherers under the descriptor', () => {
+  it('registers resolvers under the descriptor', () => {
     const resolver: NameResolver = { id: 'r', namespaces: ['ipfs:'], resolve: noop }
     const protocol = defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { resolvers: [resolver] })
     expect(protocol.resolvers).toEqual([resolver])
-    expect(protocol.gatherers).toEqual([])
+    expect(protocol.sources).toEqual([])
   })
 
   it('refuses a resolver answering a namespace the descriptor does not declare, since the shell would never route it', () => {
     const stray: NameResolver = { id: 'stray', namespaces: ['.sol'], resolve: noop }
     expect(() => defineProtocol({ id: 'ens', schemes: [], topLevelDomains: ['eth'] }, { resolvers: [stray] })).toThrow(/answers \.sol/)
+  })
+})
+
+describe('defineProtocol sources', () => {
+  const descriptor = { id: 'p', schemes: [], topLevelDomains: ['eth'] }
+  const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
+
+  it('accepts the rows a protocol offers, and freezes them', () => {
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer }, { row: 'https', gatherer }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-node', 'https'])
+    expect(Object.isFrozen(protocol.sources) && Object.isFrozen(protocol.sources[0])).toBe(true)
+  })
+
+  it('offers no rows by default', () => {
+    expect(defineProtocol(descriptor, {}).sources).toEqual([])
+  })
+
+  it('refuses a row that is not an id, and a row declared twice', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'Bad Row', gatherer }] })).toThrow(/source row/)
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }, { row: 'https', gatherer }] })).toThrow(/twice/)
+  })
+
+  it('refuses a row the load order does not have, since the walk would never try it', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer }] })).toThrow(/other-ipfs is not a row of the load order/)
+  })
+
+  it('accepts the row an installed integration brought beside the built-in rows, with its type and name', () => {
+    const row = 'https://fast.example#gateway'
+    const protocol = defineProtocol(descriptor, { sources: [{ row: 'ipfs-gateways', gatherer }, { row, gatherer, installed: { type: 'ipfs', name: 'Fast gateway' } }] })
+    expect(protocol.sources.map((source) => source.row)).toEqual(['ipfs-gateways', row])
+    expect(protocol.sources[1]?.installed).toEqual({ type: 'ipfs', name: 'Fast gateway' })
+    expect(Object.isFrozen(protocol.sources[1]?.installed)).toBe(true)
+  })
+
+  it('refuses an installed row that is not a registry id, one that is a built-in row, and one declared twice', () => {
+    const installed = { type: 'ipfs', name: 'Fast gateway' } as const
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'other-ipfs', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'ipfs-node', gatherer, installed }] })).toThrow(/not the id of a row an installed integration brought/)
+    const row = 'https://fast.example#gateway'
+    expect(() => defineProtocol(descriptor, { sources: [{ row, gatherer, installed }, { row, gatherer, installed }] })).toThrow(/twice/)
+  })
+
+  it('refuses a registry id for a row that says nothing of what an installed integration brought', () => {
+    expect(() => defineProtocol(descriptor, { sources: [{ row: 'https://fast.example#gateway', gatherer }] })).toThrow(/source row/)
   })
 })

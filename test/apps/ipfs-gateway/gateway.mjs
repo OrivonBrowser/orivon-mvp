@@ -3,8 +3,9 @@
 // `?format=ipns-record` for the signed IPNS records it publishes, and the
 // JSON form of DNS-over-HTTPS for DNSLink TXT records, logs every request,
 // and can flip a byte in any file's block so a test can watch the verifier
-// refuse it. Plain HTTP on loopback, on a port the OS picks.
+// refuse it. Plain HTTP on loopback, on a port the OS picks, or HTTPS with a certificate the test names.
 import { createServer } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import { importer } from 'ipfs-unixfs-importer'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
@@ -15,7 +16,7 @@ const HOST = '127.0.0.1'
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean }} [options] `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does
+ * @param {{ dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add` or `pin` the node's `/orivon/*` requests are answered; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -54,6 +55,11 @@ export async function startFixtureGateway (sites, options = {}) {
 
   const requests = []
   const tampered = new Set()
+  /** @type {Map<string, Set<string>>} partition key -> the CIDs it has pinned */
+  const pinned = new Map()
+  /** The CID the next add answers instead of the one its bytes have, as a node that names content wrongly would. */
+  let nextAddLie
+  const features = options.features ?? ''
   /** @type {Map<string, { status: number, times: number }>} block -> the next answers it fails with */
   const failures = new Map()
   /** @type {Map<string, { ms: number, times: number }>} block -> the next answers it holds back, and for how long */
@@ -62,10 +68,60 @@ export async function startFixtureGateway (sites, options = {}) {
   /** When the shared link, if there is one, is next free. */
   let linkFreeAt = 0
 
-  const server = createServer((req, res) => {
+  const sizeOf = (cid) => {
+    const bytes = blocks.get(cid)
+    return bytes === undefined ? 0 : bytes.length
+  }
+
+  /** The requests of a node that adds and keeps content, kept per partition (the `x-orivon-partition` key every one carries). */
+  const keep = async (req, res, url) => {
+    const partition = req.headers['x-orivon-partition']
+    if (typeof partition !== 'string' || partition === '') { res.writeHead(400).end('no partition'); return }
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const body = Buffer.concat(chunks)
+    const json = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value)) }
+    const kept = pinned.get(partition) ?? new Set()
+    pinned.set(partition, kept)
+    if (url.pathname === '/orivon/add' && req.method === 'POST' && features.includes('add')) {
+      if (body.length > 1024 * 1024) { res.writeHead(413).end('too large'); return }
+      let cid
+      for await (const entry of importer([{ content: body }], store, { cidVersion: 1, rawLeaves: true })) cid = entry.cid.toString()
+      const answered = nextAddLie ?? cid
+      nextAddLie = undefined
+      json(200, { cid: answered })
+      return
+    }
+    const pin = /^\/orivon\/pin\/([^/]+)$/.exec(url.pathname)
+    if (pin !== null && features.includes('pin')) {
+      const cid = CID.parse(pin[1]).toString()
+      if (req.method === 'DELETE') { kept.delete(cid); res.writeHead(204).end(); return }
+      if (req.method === 'POST') {
+        if (!blocks.has(cid)) { res.writeHead(404).end('not found'); return }
+        kept.add(cid)
+        json(200, { cid, blocks: 1, bytes: sizeOf(cid) })
+        return
+      }
+    }
+    if (url.pathname === '/orivon/pins' && req.method === 'GET' && features.includes('pin')) {
+      json(200, { pins: [...kept].map((cid) => ({ cid, blocks: 1, bytes: sizeOf(cid) })) })
+      return
+    }
+    res.writeHead(404).end('no such request')
+  }
+
+  const handle = (req, res) => {
     const url = new URL(req.url ?? '/', `http://${HOST}`)
     requests.push(`${url.pathname}${url.search}`)
     if (options.hang === true) return
+    if (url.pathname === '/health') {
+      res.writeHead(200, features === '' ? {} : { 'x-orivon-node-features': features }).end('ok')
+      return
+    }
+    if (url.pathname.startsWith('/orivon/')) {
+      keep(req, res, url).catch(() => { res.writeHead(500).end('broken') })
+      return
+    }
     const ipns = /^\/ipns\/([^/]+)$/.exec(url.pathname)
     if (ipns !== null && url.searchParams.get('format') === 'ipns-record') {
       const record = ipnsRecords.get(ipns[1])
@@ -110,12 +166,13 @@ export async function startFixtureGateway (sites, options = {}) {
       return
     }
     res.writeHead(400).end('not a trustless request')
-  })
+  }
+  const server = options.tls === undefined ? createServer(handle) : createTlsServer(options.tls, handle)
   await new Promise((resolve) => { server.listen(0, HOST, resolve) })
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
 
   return {
-    url: `http://${HOST}:${String(port)}`,
+    url: `${options.tls === undefined ? 'http' : 'https'}://${HOST}:${String(port)}`,
     roots,
     keys,
     requests,
@@ -126,6 +183,12 @@ export async function startFixtureGateway (sites, options = {}) {
       state.sequence += 1n
       ipnsRecords.set(state.name, marshalIPNSRecord(await createIPNSRecord(state.key, `/ipfs/${roots[target]}`, state.sequence, 60 * 60 * 1000)))
     },
+    /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
+    lieOnNextAdd: (cid) => { nextAddLie = cid },
+    /** The CIDs a partition key has pinned. */
+    pinsOf: (partition) => [...(pinned.get(partition) ?? [])],
+    /** Makes the node hold pins for a partition key before the browser starts, as if a page had kept them in an earlier run. */
+    holdPins: (partition, cids) => { const kept = pinned.get(partition) ?? new Set(); for (const cid of cids) kept.add(CID.parse(cid).toString()); pinned.set(partition, kept) },
     /** The CID of the block holding this site's file, which is what a refusal of it names. */
     blockOf: (site, path) => {
       const cid = files.get(`${site}/${path}`)

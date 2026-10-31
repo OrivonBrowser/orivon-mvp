@@ -8,6 +8,7 @@ import { baseManifestOr } from './base-manifest-source.js'
 import { parentOf } from './extension-popup-policy.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { setGrantedHostSource } from './granted-host-rule.js'
+import { setSiteAccessHostSource } from './site-access-host-rule.js'
 import {
   classifyRequest, heldSet, mergeGranted, patternCovers, promptLines, requiredOf, subtractGranted,
   type PermissionRequest, type PermissionSet
@@ -73,6 +74,7 @@ async function identityOf (ctx: ExtensionApiContext, extensionId: string, fallba
 
 export function installPermissions (ctx: ExtensionApiContext, deps: PermissionsApiDeps): void {
   setGrantedHostSource(ctx.prefs)
+  setSiteAccessHostSource(ctx.prefs)
   const asking = new Set<string>()
 
   const grantedOf = (id: string): PermissionSet => ctx.prefs.get(id).granted

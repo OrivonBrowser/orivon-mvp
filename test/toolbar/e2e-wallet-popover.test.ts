@@ -1,0 +1,237 @@
+// The wallet popover under the toolbar's Wallet button, in the running shell: the account's three addresses, what each chain
+// holds and who vouched for it, a copy that puts main's own address on the clipboard, the Ethereum node row that leads to
+// Settings, the account that needs an OS keyring, and a private window that shows one sentence and reads nothing. The
+// Ethereum chain is a JSON-RPC fixture, which a light client could never prove, so its answer is never marked verified; the
+// Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase.
+// RUN THIS WITH:
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-wallet-popover.test.ts
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { accountSource } from '../../src/main/wallet/builtins.js'
+import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
+import { pressKey } from '../support/e2e-helpers.js'
+import { startEsploraFixture } from '../support/esplora-fixture.js'
+import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { seedInstalled } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
+
+const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+const BTC_ADDRESS_0 = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+const ACCOUNT_ID = 'builtin:orivon-mnemonic'
+const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
+const MAX_ADDRESSES = 20
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+const popoverOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed())
+
+async function openPopover (app: ElectronApplication, chrome: Page): Promise<Page> {
+  await chrome.locator('#identity').click()
+  expect(await waitFor(() => popoverOf(app) !== undefined)).toBe(true)
+  return popoverOf(app) as Page
+}
+
+interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraFixture }
+
+async function withFixtures<T> (run: (fixtures: Fixtures) => Promise<T>): Promise<T> {
+  const rpc = await startEthRpcFixture()
+  const esplora = await startEsploraFixture()
+  try {
+    return await run({ rpc, esplora })
+  } finally {
+    await esplora.close()
+    await rpc.close()
+  }
+}
+
+const chainEnv = ({ rpc, esplora }: Fixtures): Record<string, string> => ({
+  ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
+  ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+  ORIVON_TEST_ETH_RPC: rpc.url,
+  ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}`
+})
+
+const balanceOf = (popover: Page, chain: string) => popover.locator(`.row[data-chain="${chain}"] .balance`)
+
+it('shows the account\'s three addresses with what each chain holds, marks no fixture answer verified, and copies main\'s own address', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      const popover = await openPopover(app, chrome)
+      await popover.locator('.row[data-chain="nostr"]').waitFor()
+      expect(await popover.locator('h1').textContent()).toBe('Main account')
+      expect(await popover.locator('.row').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['chain']))).toEqual(['ethereum', 'bitcoin', 'nostr'])
+      expect(await popover.locator('.row[data-chain="ethereum"] .address').textContent()).toBe('0x9858..da94')
+      expect(await popover.locator('.row[data-chain="ethereum"] .address').getAttribute('title')).toBe(ETH_ADDRESS_0)
+      expect(await popover.locator('.row[data-chain="bitcoin"] .address').textContent()).toBe('bc1qcr..6fyu')
+      expect((await popover.locator('.row[data-chain="nostr"] .address').textContent())?.startsWith('npub1')).toBe(true)
+      expect(await balanceOf(popover, 'nostr').count()).toBe(0)
+
+      const ether = balanceOf(popover, 'ethereum')
+      await ether.and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      // The fixture chain answers 1 ETH for every address, and the popover adds up the 20 main addresses.
+      expect(await ether.locator('.amount').textContent()).toBe('20 ETH')
+      const badge = ether.locator('.badge')
+      expect(await badge.getAttribute('data-kind')).toBe('node')
+      expect((await badge.textContent())?.toLowerCase()).not.toContain('verified')
+      expect(await popover.locator('.badge[data-kind="verified"]').count()).toBe(0)
+
+      const coin = balanceOf(popover, 'bitcoin')
+      await coin.and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      expect(await coin.locator('.amount').textContent()).toBe('0 BTC')
+      expect(await coin.locator('.badge').textContent()).toMatch(/^mempool\.space L\d$/)
+
+      expect(await popover.locator('.event, .events').count()).toBe(0)
+      expect(await popover.locator('.empty').textContent()).toBe('Nothing signed yet.')
+      // The account holds coins and has not been backed up.
+      expect(await popover.locator('.backup').textContent()).toContain('Back up your account')
+      expect(await popover.locator('[data-key="back-up"]').textContent()).toBe('Back up')
+      expect(await popover.locator('.networks').count()).toBe(0)
+
+      await app.evaluate(({ clipboard }) => { clipboard.writeText('before') })
+      await popover.locator('[data-key="copy-ethereum"]').click()
+      expect(await waitFor(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === ETH_ADDRESS_0)).toBe(true)
+      expect(await popover.locator('[data-key="copy-ethereum"]').textContent()).toBe('Copied')
+      await popover.locator('[data-key="copy-bitcoin"]').click()
+      expect(await waitFor(async () => await app.evaluate(({ clipboard }) => clipboard.readText()) === BTC_ADDRESS_0)).toBe(true)
+
+      // The burst is the main addresses only, at most one request each: nothing else of the person's reaches the explorer.
+      const asked = fixtures.esplora.requests.filter((request) => request.url.startsWith('/address/'))
+      expect(asked.length).toBeGreaterThan(0)
+      expect(asked.length).toBeLessThanOrEqual(MAX_ADDRESSES)
+      expect(asked[0]?.url).toBe(`/address/${BTC_ADDRESS_0}/utxo`)
+      expect(fixtures.esplora.requests.filter((request) => !request.url.startsWith('/address/'))).toEqual([])
+
+      await pressKey(app, '/wallet-popover/', 'Escape')
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('closes the popover on a second press of the button, and does not read again within the half minute', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      const first = await openPopover(app, chrome)
+      await balanceOf(first, 'bitcoin').and(first.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      const read = fixtures.esplora.requests.length
+      await chrome.locator('#identity').click()
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+      // Past the debounce that reads a toggle just after a blur close as that close's echo.
+      await delay(450)
+      const second = await openPopover(app, chrome)
+      await balanceOf(second, 'bitcoin').and(second.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      expect(fixtures.esplora.requests.length).toBe(read)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+const withTestnets = async (dir: string): Promise<void> => {
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'developer.ethTestnets': true } }))
+}
+
+it('offers the Ethereum networks only while test networks are on, and prices nothing on a test network', async () => {
+  await withFixtures(async (fixtures) => {
+    const plain = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      const popover = await openPopover(plain.app, plain.chrome)
+      await popover.locator('.row[data-chain="nostr"]').waitFor()
+      expect(await popover.locator('.networks').count()).toBe(0)
+    } finally {
+      await closeElectron(plain.app)
+    }
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures), seedProfile: withTestnets })
+    try {
+      const popover = await openPopover(app, chrome)
+      await popover.locator('.networks').waitFor()
+      expect(await popover.locator('.network').allTextContents()).toEqual(['Mainnet', 'Sepolia', 'Hoodi'])
+      expect(await popover.locator('[data-key="network-mainnet"]').getAttribute('aria-checked')).toBe('true')
+      await balanceOf(popover, 'ethereum').and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      expect(await popover.locator('.row[data-chain="ethereum"] .fiat').count()).toBe(1)
+      await popover.locator('[data-key="network-sepolia"]').click()
+      await popover.locator('[data-key="network-sepolia"][aria-checked="true"]').waitFor()
+      expect(await popover.locator('[data-key="network-mainnet"]').getAttribute('aria-checked')).toBe('false')
+      expect(await popover.locator('.fiat').count()).toBe(0)
+      expect(await popover.locator('.badge[data-kind="verified"]').count()).toBe(0)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('says the Ethereum node is off when nothing answers and leads to Settings, where it is switched on', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(fixtures.esplora.port)}` } })
+    try {
+      const popover = await openPopover(app, chrome)
+      const row = popover.locator('[data-key="node-off"]')
+      await row.waitFor({ timeout: 30_000 })
+      expect(await row.textContent()).toBe('Ethereum node off')
+      await row.click()
+      expect(await waitFor(() => app.windows().some((w) => !w.isClosed() && w.url().startsWith('orivon://settings') && w.url().endsWith('/web3')), 15_000)).toBe(true)
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it.skipIf(process.platform !== 'linux')('says the wallet needs an OS keyring when none was found, and offers the recovery phrase import', async () => {
+  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' } })
+  try {
+    const popover = await openPopover(app, chrome)
+    expect(await popover.locator('.notice').textContent()).toBe('Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.')
+    expect(await popover.locator('[data-key="import"]').textContent()).toBe('Import a recovery phrase')
+    expect(await popover.locator('.row').count()).toBe(0)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? [ACCOUNT_ID] : [], accountSource()) }
+
+it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(false) })
+    try {
+      const popover = await openPopover(app, chrome)
+      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
+      expect(await popover.locator('.hint').textContent()).toBe(PRIVATE_HINT)
+      expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(fixtures.esplora.requests).toEqual([])
+      expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('in a private window where the Account is allowed says it works on sites there, without a hint, and still reads nothing', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ...chainEnv(fixtures) }, seedProfile: seedAccountRow(true) })
+    try {
+      const popover = await openPopover(app, chrome)
+      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)
+      expect(await popover.locator('.hint').count()).toBe(0)
+      expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(fixtures.esplora.requests).toEqual([])
+      expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)

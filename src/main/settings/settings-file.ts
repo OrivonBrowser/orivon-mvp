@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder, isLoadOrderText, withIpfsSource } from '../../protocols/resolution/load-order.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -27,6 +28,20 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
   if (typeof address === 'string' && address !== '' && !overrides.has('network.route.kind')) overrides.set('network.route.kind', 'socks5')
 }
 
+/** Settings an earlier build wrote that a later one folds into another: read once into the successor, never counted as refused, and not written back. */
+const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
+
+/**
+ * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
+ * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
+ * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
+ * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back.
+ */
+export const KEPT_RETIRED_KEYS = ['web3.scoreProvider', 'web3.loadOrder'] as const
+export type KeptRetiredKey = (typeof KEPT_RETIRED_KEYS)[number]
+
+const isKeptRetiredKey = (key: string): key is KeptRetiredKey => (KEPT_RETIRED_KEYS as readonly string[]).includes(key)
+
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
@@ -43,12 +58,30 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (typeof values !== 'object' || values === null) return { overrides, dropped: 0 }
   let dropped = 0
   for (const [key, value] of Object.entries(values)) {
+    if (RETIRED_KEYS.has(key) || isKeptRetiredKey(key)) continue
     const accepted = isSettingKey(key) ? validateSetting(SETTINGS[key], value) : undefined
     if (accepted === undefined || !isSettingKey(key)) { dropped += 1; continue }
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
   }
   if (version === 1) fromVersion1(overrides)
   return { overrides, dropped }
+}
+
+/**
+ * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.
+ * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as the load order it meant: a file that chose the gateways and holds no
+ * order holds the default order with the gateways On and the node Off as its `web3.loadOrder`; the node was the default, so any other file changes nothing. The
+ * order is written back in its place and `web3.ipfsSource` is not, because kept, it would read as the gateways again once the person had moved the order back to the default.
+ */
+export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
+  const kept = new Map<KeptRetiredKey, unknown>()
+  if (!isSettingsFile(parsed)) return kept
+  const values = (parsed as { values: Record<string, unknown> }).values
+  for (const [key, value] of Object.entries(values)) {
+    if (isKeptRetiredKey(key)) kept.set(key, value)
+  }
+  if (values['web3.ipfsSource'] === 'gateways' && !isLoadOrderText(values['web3.loadOrder'])) kept.set('web3.loadOrder', encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')))
+  return kept
 }
 
 /** The saved value of `key`, or its default when the file is missing, unreadable or does not hold it. Synchronous, and never throws. */

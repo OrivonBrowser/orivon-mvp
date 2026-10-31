@@ -8,12 +8,21 @@ import { HELD_LINE, NYM_OFF_LINE, tunnelListModel } from '../site-info/tunnels-m
 const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 const base: SiteInfo = {
   origin: '', displayOrigin: 'This tab', claimedName: undefined, homeDomain: undefined, update: undefined, asked: false,
-  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], tunnel, tunnelKind: 'nym', everywhere: false
+  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
 }
 const tab = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => ({ ...base, tunnel: { ...tunnel, ...patch }, ...rest })
 const noView = { pending: undefined }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5') => model.rows.find((one) => one.kind.id === id)
 const notes = (info: SiteInfo): string[] => tunnelListModel(info, noView).notes.map((note) => note.text)
+
+describe('the tunnels page of a tab that chose an installed tunnel no longer active', () => {
+  it('names the built-in tunnel that carries it, says what went away, and never claims the installed one', () => {
+    const lines = notes(tab({ via: 'nym', following: false, tabChoice: 'integration', removed: { name: 'Tor', builtIn: 'nym' } }, { route: 'ok', nym: { state: 'off' } }))
+    expect(lines.join(' ')).toContain('Sites in this tab go through Nym until the tab closes')
+    expect(lines.join(' ')).not.toContain('the tunnel you installed')
+    expect(lines).toContain('Tor was removed, so sites use Nym again.')
+  })
+})
 
 describe('the tunnels page of a tab', () => {
   it('lists Nym and the proxy, both off with no line, for a tab whose sites go direct', () => {
@@ -207,5 +216,19 @@ describe('the tunnels page of a tab showing a website', () => {
     const info = site({ swarm: true, notices: { nym: 'nym' } })
     expect(notes(info).join(' ')).toContain('Swarm')
     expect(info.tunnel?.notices).toEqual({ nym: 'nym' })
+  })
+})
+
+describe('the tunnels page of a tab, with a tunnel integration the person made active', () => {
+  const relay = { name: 'Relay', origin: 'relay.example' }
+
+  it('lists it as a third row, lit for a tab that chose it, in the words of a tab', () => {
+    const model = tunnelListModel(tab({ via: 'integration', following: false, tabChoice: 'integration', integration: relay }, { route: 'ok' }), noView)
+    expect(model.rows.map((one) => [one.kind.id, one.on])).toEqual([['nym', false], ['socks5', false], ['integration', true]])
+    expect(model.rows.find((one) => one.kind.id === 'integration')?.state.text).toBe('This tab\'s traffic goes through your tunnel.')
+  })
+
+  it('names it in the note under the list', () => {
+    expect(notes(tab({ via: 'integration', following: false, tabChoice: 'integration', integration: relay }, { route: 'ok' }))).toContain('Sites in this tab go through Relay until the tab closes, with their sign-ins kept apart.')
   })
 })

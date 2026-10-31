@@ -1,0 +1,122 @@
+// The configuration the shell hands the verifier host each time it starts:
+// what the host may reach, which light client checkpoint it starts from, and
+// what the shell remembered for it between runs. Nothing here holds state of
+// its own; the subsystem passes in what it owns.
+
+import { withIpfsSource } from '../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { EthProviderEntry, HostConfig, NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
+import type { RouteService } from '../route/route-service.js'
+import type { CheckpointRenewal } from './checkpoint-renewal.js'
+import { DEFAULT_ENDPOINTS } from './endpoints.js'
+import type { EthServersSource } from './eth-servers-source.js'
+import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import type { InstalledSources } from './installed-sources.js'
+import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
+import { lightClientConfig } from './light-client-config.js'
+import type { ListeningGate } from './listening-gate.js'
+import { loopbackPort } from './loopback-port.js'
+import { swarmEndpoints } from './node-endpoints.js'
+import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { swarmSwitchedOff } from './swarm-node-subsystem.js'
+import { beaconJson } from './checkpoint-fetch-net.js'
+import { ethTestnetsConfig } from './testnet-config.js'
+import { asksBeaconServers, ethTestSeam } from './test-seam.js'
+import type { EthTestSeam } from './test-seam.js'
+import type { VerifierStore } from './verifier-store.js'
+
+/** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
+export interface HostConfigInputs {
+  readonly loadOrder: () => readonly LoadRow[]
+  /** The sources installed integrations brought that load by asking a server, read once for each host built. */
+  readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost'>
+  readonly ipfsLookupServiceChoice: () => boolean
+  readonly routesOf: () => RouteService | undefined
+  /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
+  readonly ethProviders: () => readonly EthProviderEntry[] | undefined
+  /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
+  readonly namespaces: () => readonly string[]
+  /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
+  readonly nameResolvers: () => readonly NameResolverEntry[]
+  readonly renewal: CheckpointRenewal
+  /** The Ethereum servers the light client asks, read once for each host built. */
+  readonly ethServers: Pick<EthServersSource, 'forHost'>
+  readonly store: () => VerifierStore
+  readonly listeningGate: ListeningGate
+  readonly lightClientSwitchedOff: () => boolean
+  /** Whether the person has the Ethereum test networks on (`developer.ethTestnets`), read once for each host built. */
+  ethTestnets?: () => boolean
+  /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
+  readonly throughTunnel: (through: boolean) => void
+}
+
+/**
+ * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, or from a fixture
+ * standing in for the node when it names one, whatever the person's order says.
+ */
+export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
+  return seam === undefined ? rows : withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways')
+}
+
+/** Whether IPFS may be read from the node Orivon runs: its row is not Off in `rows` (as `effectiveLoadOrder` gave them). */
+export function ipfsNodeRowUsed (rows: readonly LoadRow[]): boolean {
+  return rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+}
+
+export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
+  const { renewal, listeningGate, routesOf } = inputs
+  // Started before anything is awaited, so the requests waiting for the host count their time to start from its end.
+  const renewing = renewal.start()
+  if (renewing !== undefined) listeningGate.hold(renewing)
+  const seam = ethTestSeam()
+  const front = await tunnelFront(routesOf())
+  inputs.throughTunnel(front !== undefined)
+  const stored = inputs.store()
+  const swarmChunks = stored.swarmChunks()
+  const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
+  const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
+  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
+  const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
+  const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
+  const profileFronts = await tunnelProfileFronts(routesOf())
+  const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
+  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
+  const endpointSources = inputs.installedSources.forHost()
+  const gatherSources = inputs.installedSources.gatherForHost()
+  // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
+  const ethProviders = inputs.ethProviders()
+  const nameResolvers = inputs.nameResolvers()
+  return {
+    port: loopbackPort(),
+    namespaces: inputs.namespaces(),
+    nameResolvers,
+    ...lightClient,
+    loadOrder,
+    ...(endpointSources.length > 0 && { endpointSources }),
+    ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
+    gateways,
+    // Through the tunnel nothing is reached around it, whatever the proxy check answers.
+    unproxiedGateways,
+    ccipDirect,
+    ...(recordHttpDirect && { recordHttpDirect: true }),
+    ...(front === undefined ? {} : { front }),
+    profileFronts,
+    ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
+    dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
+    ipnsSequences: stored.ipnsSequences(),
+    swarmEndpoints: swarmEndpoints(seam),
+    ...(seam === undefined && { swarmNode: true }),
+    ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
+    tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
+    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
+    swarmFeedIndexes: stored.swarmFeedIndexes(),
+    ...(swarmChunks !== undefined && { swarmChunks }),
+    ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
+    ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
+    ...(ethTestnets !== undefined && { ethTestnets }),
+    ...(ethProviders !== undefined && { ethProviders })
+  }
+}

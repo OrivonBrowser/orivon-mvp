@@ -11,6 +11,7 @@ import { knownIcon } from '../history/favicon-host.js'
 import type { TabRecord } from './tab-types.js'
 import { ensureLocalSession } from '../local-files/local-partition.js'
 import { ensureSiteSession } from '../route/site-routes.js'
+import { offersPrivateWindow } from '../route/tab-tunnel.js'
 import { isLocalPartition } from '../local-files/partition.js'
 import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
@@ -22,7 +23,7 @@ import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
 import { keepsOpenerSession, openerCutNeeded, popupTargetIsApp } from './popup-opener.js'
 import { DASHBOARD_BACKGROUND, DEFAULT_BACKGROUND, resolveThemeColor } from './theme-colors.js'
-import { isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
+import { dashboardUrlOf, isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
 import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
@@ -51,17 +52,8 @@ export { popupTargetIsApp } from './popup-opener.js'
 export { appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionForTab, partitionForTarget } from './tab-partition.js'
 export type { PartitionSwap } from './tab-partition.js'
 
-/** tabs.ts's own tab-count ceiling: an unbounded window.open() flood (an
- * ad/popunder pattern, not hypothetical) would otherwise mint unlimited
- * WebContentsViews -- each its own renderer process -- until the machine
- * OOMs. Refusing beyond this ceiling is far cheaper than crashing the
- * whole browser; no legitimate manual use opens anywhere near 100 tabs.
- * Lives here, not in tabs.ts, only to keep that file under Rule 2's line
- * limit -- it is TabManager's own constant, used nowhere in this file. */
-export const MAX_TABS = 100
-
 /** tabs.ts's exitHtmlFullscreen(): any id but 0 (the page's own world) and
- * 999 (the preload's). Same reason as MAX_TABS for living here. */
+ * 999 (the preload's). Lives here, not in tabs.ts, only to keep that file under Rule 2's line limit. */
 export const EXIT_FULLSCREEN_WORLD_ID = 1001
 
 /** Blink features an app tab turns on, as Electron apps do in their own window's
@@ -227,8 +219,9 @@ export function wireView (id: string, record: TabRecord): void {
     // become an app tab afterwards, however it was later granted.
     //
     // By address, not origin: about:blank, data: and file: pages share the dashboard's opaque origin.
-    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, record.host.dashboardUrl)) {
+    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, dashboardUrlOf(record))) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       // The dashboard's own pre-paint colour (makeTabView's own doc) must not
       // bleed through a site with no CSS background of its own -- and a
       // navigation with nothing to swap partitions over (the common case:
@@ -301,9 +294,10 @@ export function wireView (id: string, record: TabRecord): void {
     if (!isMainFrame || code === -3 || wc.getURL() !== failedUrl || !shown()) return
     // A new tab whose first address failed shows that address, not the dashboard, as did-navigate says of one that loaded:
     // left set, a tunnel switched on for the site would never move the tab, and the tab would not be restored.
-    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, record.host.dashboardUrl)
+    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, dashboardUrlOf(record))
     if (leftDashboard) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       resetViewBackground(view)
     }
     if (faviconOnFailedLoad(record, failedUrl) || leftDashboard) record.host.emitState()
@@ -377,8 +371,8 @@ export function wireView (id: string, record: TabRecord): void {
       openInSplit: (url) => { record.host.openInSplit(id, url) },
       openInWindow: (url) => { record.host.openWindow(url, undefined, record.tunnelChoice) },
       // A private window has no way back to the profile: it offers no second private session.
-      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to the proxy offers none.
-      ...(services === undefined || services.isPrivate || record.tunnelChoice === 'socks5' ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
+      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to any other tunnel offers none.
+      ...(services === undefined || services.isPrivate || !offersPrivateWindow(record.tunnelChoice) ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
       page: {
         bare: () => record.internalPage !== null || record.isDashboardTab,
         viewSource: () => canViewSource(record, wc.getURL()),
@@ -425,6 +419,8 @@ export function wireView (id: string, record: TabRecord): void {
     isApp: (url) => popupTargetIsApp(url, record.host.broker),
     gatewayTarget,
     popupBlocked: (details, from) => refuseHeldWindow(wc, details.url) || sitePopups.check(wc, from.url, details.url),
+    personInput: () => sitePopups.personInput(wc),
+    spendInput: () => { sitePopups.spendInput(wc) },
     openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)

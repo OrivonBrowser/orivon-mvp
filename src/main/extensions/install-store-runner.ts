@@ -3,9 +3,8 @@
 // person approved, then handed to `finishInstall` like every other install.
 
 import { join } from 'node:path'
-import {
-  describeExtensionInstall, readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts
-} from '../../broker/policy/extension-manifest.js'
+import { readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
+import { describeExtensionInstall, installRowWords } from '../../broker/policy/extension-install-description.js'
 import { verifyCrx3 } from './crx.js'
 import { peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
 import { patchStoreUpdater, readRegistry } from './registry-runner.js'
@@ -15,15 +14,15 @@ import { downloadCrxBytes } from '../../../vendor/electron-chrome-web-store/src/
 import { refusePrivateInstall } from './install-private.js'
 import { storeCrxDownloadUrl, storeTestPublisherKeyHash } from './store-download-seam.js'
 
-/** The lines `describeExtensionInstall(next, 'store').detail` has that
- * `describeExtensionInstall(previous, 'store').detail` does not -- reuses
- * the install prompt's own wording rather than inventing a second way to
- * describe a permission, so a held-back update's registered reason and a
- * store install's prompt never disagree about what a given permission
- * means. */
-function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts): string {
-  const before = new Set(describeExtensionInstall(previous, 'store').detail.split('\n'))
-  const added = describeExtensionInstall(next, 'store').detail.split('\n').filter((line) => line !== '' && !before.has(line))
+/** The rows `describeExtensionInstall(next, 'store')` words that
+ * `describeExtensionInstall(previous, 'store')` does not -- reuses the install
+ * prompt's own wording rather than inventing a second way to describe a
+ * permission, so a held-back update's registered reason and a store
+ * install's prompt never disagree about what a given permission means. */
+export function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts, ctx: InstallContext): string {
+  const wordsOf = (facts: ExtensionManifestFacts): readonly string[] => installRowWords(describeExtensionInstall(facts, 'store', { uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [] }).rows)
+  const before = new Set(wordsOf(previous))
+  const added = wordsOf(next).filter((line) => !before.has(line))
   return added.length > 0 ? added.join('; ') : 'more access'
 }
 
@@ -91,7 +90,7 @@ export async function installFromStoreCrx (
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
     if (updateRequiresConsent(approved.facts, next.facts)) {
-      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts)}`
+      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts, ctx)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {
         lastCheckedAt: Date.now(),
         lastResult: reason,

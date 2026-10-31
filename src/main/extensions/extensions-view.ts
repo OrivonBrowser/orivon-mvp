@@ -7,13 +7,13 @@ import {
   describeHostAccess, describeStrippedPermissions, GRANTED_APPS_CLAUSE, GRANTS_STAY_WITH_APPS
 } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
+import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { describeUpdater } from './registry.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
-/** What every website and Web3 site an installed extension can reach, and
- * cannot -- the same clause `describeExtensionInstall`'s Web3 line closes
+/** Where an installed extension runs, and where it does not -- the same clause `describeExtensionInstall`'s Web3 line closes
  * with, so the install prompt and this page never disagree. */
-export const WHERE_EXTENSIONS_RUN = `Every website and Web3 site, and ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`
+export const WHERE_EXTENSIONS_RUN = `Every website, every site opened from a Web3 name or network, and ${GRANTED_APPS_CLAUSE}. ${GRANTS_STAY_WITH_APPS}`
 
 export interface ExtensionRow {
   readonly id: string
@@ -21,6 +21,8 @@ export interface ExtensionRow {
   readonly version: string
   readonly description: string
   readonly enabled: boolean
+  /** The build ships this extension: it can be turned off and is never removed. */
+  readonly builtIn: boolean
   /** A `data:` URL, or undefined when the manifest names no icon `extensions-view-runner.ts` could read. */
   readonly iconDataUrl: string | undefined
   /** What each feature adds for its own card badge, keyed by the feature (extensions-detail-parts.ts's `ROW_PARTS`). */
@@ -68,6 +70,7 @@ export function describeSource (source: ExtensionSource): string {
     case 'unpacked': return `Unpacked folder ${source.from}`
     case 'file': return `File ${basename(source.fileName)}`
     case 'store': return 'Chrome Web Store'
+    case 'site': return `${basename(source.crxPath)} carried by ${source.origin}`
   }
 }
 
@@ -130,6 +133,7 @@ export function buildExtensionRow (entry: InstalledExtension, facts: ExtensionFa
     version: entry.version,
     description: facts.resolvedDescription ?? '',
     enabled: entry.enabled,
+    builtIn: isBuiltInExtension(entry.id),
     iconDataUrl: facts.iconDataUrl,
     parts: {}
   }

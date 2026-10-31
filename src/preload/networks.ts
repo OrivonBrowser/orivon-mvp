@@ -13,7 +13,7 @@ const URL_PREFIX = '--orivon-networks-url='
 const expectedUrl = process.argv.find((arg) => arg.startsWith(URL_PREFIX))?.slice(URL_PREFIX.length)
 
 function isView (value: unknown): value is NetworksView {
-  return typeof value === 'object' && value !== null && Array.isArray((value as { cards?: unknown }).cards)
+  return typeof value === 'object' && value !== null && Array.isArray((value as { cards?: unknown }).cards) && Array.isArray((value as { integrations?: unknown }).integrations)
 }
 
 if (expectedUrl !== undefined && location.href === expectedUrl) {
@@ -35,6 +35,14 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     /** Escape in the page: asks main to close the popup and hand the keyboard back to the tab. */
     close: (): void => {
       void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'close' } satisfies NetworksCommand)
+    },
+    /** The button on an integration's card: asks main to close the popup and open the Integrations page at its Health view. */
+    openIntegrations: (): void => {
+      void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'openIntegrations' } satisfies NetworksCommand)
+    },
+    /** The Review, Remove or Import a recovery phrase button on a card: main finds the integration by its id and acts. */
+    integrationAction: (id: string, action: 'review' | 'remove' | 'import-phrase'): void => {
+      void ipcRenderer.invoke(NETWORKS_COMMAND_CHANNEL, { type: 'integrationAction', id, action } satisfies NetworksCommand)
     },
     /** Tells main how tall the rendered content is, so the popup sizes to it. Fire-and-forget: a popup that failed to resize is cosmetic, and must never break rendering the cards. */
     reportHeight: (height: number): void => {

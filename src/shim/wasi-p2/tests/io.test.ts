@@ -270,7 +270,7 @@ describe('the imports object', () => {
       'wasi:cli/terminal-output': ['TerminalOutput']
     }
     const stream = { stdin: new InputStream(async () => new Uint8Array(0)), stdout: new OutputStream(async () => {}), stderr: new OutputStream(async () => {}) }
-    const imports = componentImports({ fs: {} as never, net: {} as never, preopens: {}, args: [], env: {}, ...stream })
+    const imports = componentImports({ fs: {} as never, sockets: {} as never, preopens: {}, args: [], env: {}, ...stream })
     for (const [iface, names] of Object.entries(resources)) {
       for (const name of names) expect(typeof imports[iface]?.[name], `${iface} ${name}`).toBe('function')
     }

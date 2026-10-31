@@ -1,0 +1,137 @@
+// The registry of one profile on disk: `integrations/builtins.json`, what the person chose for each built-in row, and
+// `integrations/installed.json`, the rows of the integrations they installed with the declaration each was accepted
+// under. Both are version 1, read once as untrusted text and written whole and atomically. A private session reads the
+// copies it was given and writes nothing. A row offered from a loopback or plain-http origin is never written (T13c):
+// it holds until the browser quits.
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { isPersistableOrigin } from '../../broker/policy/origin.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
+import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
+import type { RevocationList } from '../../integrations/revocations.js'
+import { installedNamesDescriptor } from '../../protocols/installed-names.js'
+import { parseBuiltInChoices, parseHandBack, parseInstalledEntries, serializeBuiltInChoices, serializeInstalled } from './entry-codec.js'
+import type { BuiltInChoice, GroupRef } from './entry-codec.js'
+import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
+import type { Log, StoredFile } from './stored-file.js'
+
+const FILE_VERSION = 1
+
+/** What the files hold. `handBack` is only ever in a private session's copy. */
+export interface StoredRegistry {
+  readonly choices: readonly BuiltInChoice[]
+  readonly installed: readonly IntegrationEntry[]
+  readonly handBack: readonly GroupRef[]
+}
+
+/** What `installed.json` of a folder holds: its rows, and the groups a private copy left without their active row. */
+export interface InstalledFile {
+  readonly entries: readonly IntegrationEntry[]
+  readonly handBack: readonly GroupRef[]
+}
+
+/** The change could not be kept. */
+export class RegistryStoreError extends Error {}
+
+export interface RegistryStoreOptions {
+  /** False for a private session: the files are read and nothing is written. */
+  readonly writable: boolean
+  readonly log?: Log
+}
+
+/** Whether a row survives a restart: an installed row, offered from an origin a grant may be kept for. */
+export function isKept (entry: IntegrationEntry): boolean {
+  return !entry.builtIn && entry.origin !== undefined && isPersistableOrigin(entry.origin)
+}
+
+/** `installed.json` of the folder `userData`, read without a store; what a private session is copied from. */
+export function readInstalledFile (userData: string, log: Log = () => {}): InstalledFile {
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, INSTALLED_FILE), FILE_VERSION, log, { setAside: false })
+  return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : { entries: [], handBack: [] }
+}
+
+/** The rows of the profile folder `userData`, read without a store. */
+export const readInstalledEntries = (userData: string, log: Log = () => {}): readonly IntegrationEntry[] => readInstalledFile(userData, log).entries
+
+/**
+ * The namespaces of the installed name-resolution rows that may be routed, read straight from disk and synchronously, for
+ * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
+ * command-line switch). The file is a person's file, so each row is checked again here: one that is off, that
+ * `revocations` turn off, or whose namespace is reserved or one Orivon cannot route is left out on its own, never the list.
+ */
+export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
+  const index = indexRevocations(revocations)
+  const namespaces = new Set<string>()
+  const dropped = (entry: IntegrationEntry, reason: string): void => { log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${reason}`) }
+  for (const entry of readInstalledEntries(userData, log)) {
+    if (entry.type !== 'name-resolution' || entry.builtIn || entry.state === 'off') continue
+    const subject = subjectOfEntry(entry)
+    const revoked = subject === undefined ? undefined : index.reasonFor(subject)
+    if (subject === undefined) { dropped(entry, 'it has no publisher to check against the revocation list'); continue }
+    if (revoked !== undefined) { dropped(entry, `it is revoked (${revoked})`); continue }
+    if (isReservedNamespace(entry.key)) { dropped(entry, 'the name is reserved'); continue }
+    if (installedNamesDescriptor([entry.key], []) === undefined) { dropped(entry, 'Orivon cannot route that name'); continue }
+    namespaces.add(entry.key)
+  }
+  return [...namespaces]
+}
+
+export class RegistryStore {
+  readonly #dir: string
+  readonly #writable: boolean
+  readonly #log: Log
+  /** The text each file holds now, as far as this store knows; a write that would change nothing is not made. */
+  readonly #held = new Map<string, string>()
+  /** Files that are there and could not be read or set aside: writing them would destroy what the person might mend. */
+  readonly #blocked = new Set<string>()
+
+  constructor (userData: string, options: RegistryStoreOptions) {
+    this.#dir = join(userData, INTEGRATIONS_DIR)
+    this.#writable = options.writable
+    this.#log = options.log ?? ((message: string) => { console.warn(message) })
+  }
+
+  /** Reads both files. A row that does not hold is dropped and counted in the log, never the file. */
+  load (): StoredRegistry {
+    const builtIns = this.#read(BUILTINS_FILE)
+    const installed = this.#read(INSTALLED_FILE)
+    const choices = builtIns.kind === 'read' ? parseBuiltInChoices(builtIns.file.entries) : []
+    const parsed = installed.kind === 'read' ? parseInstalledEntries(installed.file.entries) : { entries: [], dropped: 0 }
+    if (parsed.dropped > 0) this.#log(`[integrations] ${String(parsed.dropped)} installed rows did not hold and were left out`)
+    this.#held.set(BUILTINS_FILE, serializeBuiltInChoices(choices))
+    this.#held.set(INSTALLED_FILE, serializeInstalled(parsed.entries))
+    return { choices, installed: parsed.entries, handBack: installed.kind === 'read' ? parseHandBack(installed.file.handBack) : [] }
+  }
+
+  /**
+   * Writes the choices and the installed rows that survive a restart, each file only when it changed, the built-ins first:
+   * a crash between the two leaves the order the built-ins hold right and at worst a row not installed, never a row
+   * installed above built-ins that no longer remember their place. Throws `RegistryStoreError` and has written
+   * nothing it did not finish; a private session writes nothing and does not throw.
+   */
+  save (choices: readonly BuiltInChoice[], installed: readonly IntegrationEntry[]): void {
+    if (!this.#writable) return
+    this.#write(BUILTINS_FILE, serializeBuiltInChoices(choices))
+    this.#write(INSTALLED_FILE, serializeInstalled(installed.filter(isKept)))
+  }
+
+  #read (name: string): StoredFile {
+    const read = readStoredFile(join(this.#dir, name), FILE_VERSION, this.#log)
+    if (read.kind === 'unreadable' && !read.kept) this.#blocked.add(name)
+    return read
+  }
+
+  #write (name: string, text: string): void {
+    if (this.#held.get(name) === text) return
+    if (this.#blocked.has(name)) throw new RegistryStoreError(`${name} could not be read and is not written over`)
+    try {
+      mkdirSync(this.#dir, { recursive: true, mode: 0o700 })
+      writeFileAtomic(join(this.#dir, name), text)
+    } catch (error) {
+      throw new RegistryStoreError(`${name} could not be written: ${String(error)}`)
+    }
+    this.#held.set(name, text)
+  }
+}

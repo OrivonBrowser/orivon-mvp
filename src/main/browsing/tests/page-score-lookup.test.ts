@@ -16,8 +16,8 @@ const CALLER_B = 'http://127.0.0.1:5002'
 
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 const descriptor = { standard: SCORE_STANDARD, name: 'Test provider', bucketHexChars: 2 }
-const bucketFile = (id: string, level: number): FetchedJson => ok({
-  standard: SCORE_STANDARD, subject: 'website', bucket: bucketOf(id, 2), entries: [{ id, name: 'Site', evaluated: '2026-10-03', trustlessity: { level } }]
+const bucketFile = (id: string, level: number, names?: readonly string[]): FetchedJson => ok({
+  standard: SCORE_STANDARD, subject: 'website', bucket: bucketOf(id, 2), entries: [{ id, name: 'Site', evaluated: '2026-10-03', trustlessity: { level }, ...(names === undefined ? {} : { names }) }]
 })
 
 interface Harness {
@@ -36,7 +36,8 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
   const clock = { t: 0 }
   const manifestReads: Array<{ origin: string, cid: string }> = []
   const lookup = createPageScoreLookup({
-    providerAddress: () => setting,
+    sources: () => setting === '' ? [] : [{ id: 'builtin:test', name: 'Test', address: setting }],
+    mixOn: () => true,
     isDevEthName: () => false,
     fetchJson: async (url) => { asked.push(url); return files[url] ?? { kind: 'missing' } },
     resolveEthContent: async (host, partition) => { resolved.push({ host, partition }); return host === 'scored.eth' ? ETH_CID : undefined },
@@ -47,9 +48,9 @@ function harness (files: Record<string, FetchedJson>, over: Partial<PageScoreDep
   return { lookup, asked, resolved, clock, manifestReads }
 }
 
-const provided = (id: string, level: number): Record<string, FetchedJson> => ({
+const provided = (id: string, level: number, names?: readonly string[]): Record<string, FetchedJson> => ({
   [`${BASE}/provider.json`]: ok(descriptor),
-  [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level)
+  [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level, names)
 })
 
 describe('createPageScoreLookup -- for a routed app', () => {
@@ -181,6 +182,57 @@ describe('createPageScoreLookup', () => {
     })
   })
 
+  describe('an evaluation that lists names counts only at those names and at the content\'s own address', () => {
+    const resolvesBoth = async (host: string): Promise<string | undefined> => host === 'scored.eth' || host === 'copy.eth' ? ETH_CID : undefined
+
+    it('gives the level to a listed .eth name and none to another name resolving to the same content', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { resolveEthContent: resolvesBoth })
+      expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.eth/page')).toEqual({ provider: 'Test provider', level: 4 })
+      expect(await h.lookup.websiteScore(CALLER_A, 'copy.eth')).toEqual({ provider: 'Test provider', level: null })
+    })
+
+    it('compares a name as the provider lists it: the capitals of the address do not matter', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 3, ['Scored.ETH']), { resolveEthContent: resolvesBoth })
+      expect(await h.lookup.websiteScore(CALLER_A, 'SCORED.eth')).toEqual({ provider: 'Test provider', level: 3 })
+    })
+
+    it('reads no manifest: a manifest naming another home changes nothing', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['scored.eth']), { manifestAt: async () => appNaming('other.eth') })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: 4 })
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('gives an ipfs:// or bzz:// address its judged level, listed or not, because the address is the content\'s own', async () => {
+      const ipfs = harness(provided(`cid:${CID}`, 3, ['someone.eth']), { manifestAt: async () => appNaming('app.eth') })
+      expect(await ipfs.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(ipfs.manifestReads).toEqual([])
+      const swarmCid = referenceCid('cd'.repeat(32))
+      const swarm = harness(provided(`cid:${swarmCid}`, 4, ['someone.eth']))
+      expect(await swarm.lookup.websiteScore(CALLER_A, `bzz://${'cd'.repeat(32)}`)).toEqual({ provider: 'Test provider', level: 4 })
+    })
+
+    it('answers a routed app the level of an ipfs:// address, and still resolves no name for it', async () => {
+      const h = harness({ ...provided(`cid:${CID}`, 3, ['someone.eth']), ...provided(`cid:${ETH_CID}`, 4, ['scored.eth']) }, { routedCaller: () => true })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 3 })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(h.resolved).toEqual([])
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('counts a name in a form this client does not know at no name, and reads no manifest: the provider listed names', async () => {
+      const h = harness(provided(`cid:${ETH_CID}`, 4, ['https://scored.eth', 'ipfs://scored.eth']), { manifestAt: async () => appNaming('scored.eth') })
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(h.manifestReads).toEqual([])
+    })
+
+    it('counts an evaluation that lists more than 16 names at no name, a manifest-less website included', async () => {
+      const many = Array.from({ length: 17 }, (_, i) => `n${i}.eth`)
+      const h = harness(provided(`cid:${ETH_CID}`, 4, many))
+      expect(await h.lookup.websiteScore(CALLER_A, 'scored.eth')).toEqual({ provider: 'Test provider', level: null })
+      expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${ETH_CID}`)).toEqual({ provider: 'Test provider', level: 4 })
+    })
+  })
+
   it('names the provider but gives no level for a name that does not resolve', async () => {
     const h = harness(provided(`cid:${ETH_CID}`, 4))
     expect(await h.lookup.websiteScore(CALLER_A, 'gone.eth')).toEqual({ provider: 'Test provider', level: null })
@@ -241,11 +293,48 @@ describe('createPageScoreLookup', () => {
     await expect(h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).rejects.toMatchObject({ code: 'limit' })
   })
 
-  it('applies a changed setting at once', async () => {
+  it('applies a changed list of providers at once', async () => {
     let setting = BASE
-    const h = harness(provided(`cid:${CID}`, 3), { providerAddress: () => setting })
+    const h = harness(provided(`cid:${CID}`, 3), { sources: () => setting === '' ? [] : [{ id: 'builtin:test', name: 'Test', address: setting }] })
     expect((await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).level).toBe(3)
     setting = ''
     expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: null, level: null })
+  })
+})
+
+describe('createPageScoreLookup -- with several providers', () => {
+  const OTHER = 'https://other.example/score'
+  const other = (id: string, level: number): Record<string, FetchedJson> => ({
+    [`${OTHER}/provider.json`]: ok({ ...descriptor, name: 'Other provider' }),
+    [`${OTHER}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level)
+  })
+  const both = [{ id: 'builtin:test', name: 'Test', address: BASE }, { id: 'https://other.example#p', name: 'Other', address: OTHER }]
+  const id = `cid:${CID}`
+
+  it('answers the level of the first provider that judged the page, by the name of the provider that answered', async () => {
+    const h = harness({ ...provided(id, 4), ...other(id, 2) }, { sources: () => both })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: 4 })
+  })
+
+  it('answers from the second provider, named, when the first has no score for the page', async () => {
+    const h = harness({ [`${BASE}/provider.json`]: ok(descriptor), ...other(id, 2) }, { sources: () => both })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Other provider', level: 2 })
+  })
+
+  it('asks the first provider alone when mixing is off', async () => {
+    const h = harness({ [`${BASE}/provider.json`]: ok(descriptor), ...other(id, 2) }, { sources: () => both, mixOn: () => false })
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Test provider', level: null })
+    expect(h.asked.some((url) => url.startsWith(OTHER))).toBe(false)
+  })
+
+  it('keeps each provider\'s answers apart for each caller: a second ask of one caller costs no fetch, another caller\'s costs its own', async () => {
+    const h = harness({ ...provided(id, 3), ...other(id, 3) }, { sources: () => both })
+    await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)
+    const afterFirst = h.asked.length
+    expect(afterFirst).toBe(4)
+    await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)
+    expect(h.asked.length).toBe(afterFirst)
+    await h.lookup.websiteScore(CALLER_B, `ipfs://${CID}`)
+    expect(h.asked.length).toBe(afterFirst * 2)
   })
 })

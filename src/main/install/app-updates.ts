@@ -12,13 +12,14 @@ import { isQuiet, withQuiet } from '../../loader/update-offer.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { updateTrust } from '../../trust/app-update-trust.js'
 import type { UnverifiedReason } from '../../trust/app-update-trust.js'
-import { originHost } from '../../trust/domain-binding.js'
+import { originHost } from '../../trust/home-line.js'
 import { scoreIdOf } from '../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { describeCapabilityGrant } from '../consent/grant-prompt-render.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { driveLoadResult } from '../consent/update-outcomes.js'
 import type { UpdateOutcomeDeps } from '../consent/update-outcomes.js'
+import { shownAt } from '../browsing/shown-name.js'
 import { loadContextFor } from './app-install.js'
 import { withOriginQueue } from './origin-queue.js'
 
@@ -30,14 +31,20 @@ export interface UpdateOffer {
   /** The version in use, when its pin is readable. */
   readonly fromVersion: string | undefined
   readonly toVersion: string
+  /** The text record of the name this version comes from (`content.ipfs`, `content.bzz`); absent for the owner's contenthash. */
+  readonly record?: LoadUpdateAvailable['record']
   /** The name the new manifest claims for itself: shown as a claim, never as who it is. */
   readonly claimedName: string
   /** The provider's level for this exact version, when it has one. */
   readonly level: number | undefined
   readonly verified: boolean
   readonly reasons: readonly UnverifiedReason[]
-  /** The `domain` the new manifest names. */
+  /** The `domain` the new manifest names: information, and the check only when the evaluation lists no names. */
   readonly newDomain: string | undefined
+  /** The name the app is shown at, which the offered version's evaluation must list to be verified. */
+  readonly shownName: string
+  /** The Ethereum node that said where the name points, when it cannot prove its answers. */
+  readonly unprovenBy?: string
 }
 
 /** `null` is a question nobody answered: the tab left, so the offer is raised again on the next visit. */
@@ -114,10 +121,12 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
     const origin = result.canonicalOrigin
     const [pin, floor, verdict] = await Promise.all([loader.pinFor(origin), broker.versionFloorFor(origin), deps.verdictFor(cidId(result.toCid))])
     const pinnedVerdict: ProviderVerdict = pin?.content === undefined ? { status: 'off' } : await deps.verdictFor(cidId(pin.content.cid))
+    const at = shownAt(origin, cidId(result.toCid), false)
     const trust = updateTrust({
       verdict,
       pinnedVerdict,
       versionOrder: compareVersions(result.manifest.version, floor),
+      shownAt: at,
       newDomain: result.manifest.domain,
       originHost: originHost(origin),
       pointersVerified: result.pointersVerified
@@ -128,11 +137,14 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       toCid: result.toCid,
       fromVersion: pin?.version,
       toVersion: result.manifest.version,
+      ...(result.record === undefined ? {} : { record: result.record }),
       claimedName: result.manifest.name,
       level: verdict.status === 'judged' ? verdict.evaluation.trustlessity.level : undefined,
       verified: trust.verified,
       reasons: trust.verified ? [] : trust.reasons,
-      newDomain: result.manifest.domain
+      newDomain: result.manifest.domain,
+      shownName: at.kind === 'name' ? at.name : originHost(origin),
+      ...(result.answeredBy === undefined || result.answeredBy.proven ? {} : { unprovenBy: result.answeredBy.provider })
     }
   }
 

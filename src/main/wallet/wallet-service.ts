@@ -1,0 +1,107 @@
+// The triage over what this process holds: the registry's rows, the Accounts that can answer now and the Cryptos and
+// Address lists the build ships. The registry says which Crypto is active, which list is a code's default and what is off;
+// `../../wallet/triage.ts` reads that, and this only gathers its inputs and keeps the one thing the wallet owns, the index
+// each caller was given. An Account that is locked or has no setup is not offered: to a site it is as if there were none.
+import type { AccountDescriptor } from '../../contracts/index.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { AccountProvider } from '../../wallet/account.js'
+import { choiceFor, ensureIndex, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
+import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
+import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
+import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
+import { compatibleAccounts, listsFor, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
+import type { ModuleKind } from '../../standards/module-format.js'
+import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID, WALLET_LISTS } from './builtins.js'
+import type { TriageStore } from './triage-store.js'
+import type { WalletEvents } from './wallet-events.js'
+
+/** An Account provider and the registry row that stands for it. */
+export interface AccountSource {
+  readonly entryId: string
+  readonly provider: AccountProvider
+}
+
+export interface WalletServiceDeps {
+  readonly entries: () => readonly IntegrationEntry[]
+  readonly accounts: () => readonly AccountSource[]
+  readonly triage: TriageStore
+  /** The kind of a standard module, for an Account that reaches its key through a network code. */
+  readonly kindOf: (code: string) => ModuleKind | undefined
+  readonly events: WalletEvents
+  readonly log?: (message: string) => void
+}
+
+const CRYPTOS: readonly CryptoOffer[] = [
+  { id: ETH_CRYPTO_ID, code: 'ETH_0_1', requires: ETH_REQUIRES },
+  { id: BTC_CRYPTO_ID, code: 'BTC_0_1', requires: BTC_REQUIRES },
+  { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
+]
+
+export interface WalletService {
+  /** The inputs of the triage as they are now. Accounts are asked each time: a keystore changes under it. */
+  sources: () => Promise<TriageSources>
+  /** Whether an Account can answer for the active Crypto of `code` now. */
+  available: (code: string) => Promise<boolean>
+  /** Where `principal`'s address for `code` is. A caller with no index yet is given the next one, kept before it is returned. */
+  siteAddress: (principal: string, code: string) => Promise<SiteAddressResult>
+  /** The lists a caller may choose among for `code`, default first, as the account that would answer can derive them. */
+  usableLists: (code: string) => Promise<readonly { readonly id: string, readonly label: string, readonly format?: string, readonly isDefault: boolean }[]>
+  /** The provider behind a registry row of the Accounts. */
+  accountOf: (entryId: string) => AccountProvider | undefined
+  /** Calls `listener` when the triage or the registry changes. Returns the removal. */
+  onChange: (listener: () => void) => () => void
+}
+
+export function createWalletService (deps: WalletServiceDeps): WalletService {
+  const log = deps.log ?? ((message: string) => { console.warn(message) })
+
+  async function offersOf (source: AccountSource): Promise<AccountOffer[]> {
+    try {
+      const summaries = (await source.provider.accountList()).filter((summary) => summary.state === 'ready')
+      return await Promise.all(summaries.map(async (summary): Promise<AccountOffer> => {
+        const descriptors: readonly AccountDescriptor[] = await source.provider.getAccountDescriptor(summary.id)
+        return { entryId: source.entryId, summary, descriptors }
+      }))
+    } catch (error) {
+      log(`[wallet] an Account could not be listed: ${(error as Error).message}`)
+      return []
+    }
+  }
+
+  async function sources (): Promise<TriageSources> {
+    const accounts = (await Promise.all(deps.accounts().map(offersOf))).flat()
+    const kinds: Record<string, ModuleKind> = {}
+    for (const offer of accounts) {
+      for (const descriptor of offer.descriptors) {
+        const code = descriptor.key.transport
+        const kind = code === undefined ? undefined : deps.kindOf(code)
+        if (code !== undefined && kind !== undefined) kinds[code] = kind
+      }
+    }
+    return { entries: deps.entries(), cryptos: CRYPTOS, lists: WALLET_LISTS, accounts, kinds }
+  }
+
+  return {
+    sources,
+    async available (code) {
+      return compatibleAccounts(await sources(), code).length > 0
+    },
+    async siteAddress (principal, code) {
+      const read = await sources()
+      const first = siteAddressFor(read, deps.triage.state(), principal, code)
+      if (first.ok || first.reason !== 'no-index') return first
+      const groupId = choiceFor(deps.triage.state(), principal, code)?.groupId ?? MAIN_GROUP_ID
+      // Kept before it is used: a restart must never hand the same index to a second caller.
+      if (!deps.triage.edit((state) => ensureIndex(state, groupId, code)).ok) return first
+      return siteAddressFor(read, deps.triage.state(), principal, code)
+    },
+    async usableLists (code) {
+      const read = await sources()
+      const account = compatibleAccounts(read, code)[0]
+      const defaultRow = read.entries.find((entry) => entry.type === 'address-list' && entry.key === code && entry.isDefault === true)
+      return listsFor(read, code, account).map((list) => ({ id: list.id, label: list.label, ...(list.format === undefined ? {} : { format: list.format }), isDefault: list.id === defaultRow?.id }))
+    },
+    accountOf: (entryId) => deps.accounts().find((source) => source.entryId === entryId)?.provider,
+    onChange: deps.events.onChange
+  }
+}

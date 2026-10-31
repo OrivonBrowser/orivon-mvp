@@ -4,6 +4,7 @@ import { lookup } from 'node:dns/promises'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createEnsResolver } from '../../../ens/resolver.js'
+import { heliosOnly } from '../../../ens/eth-net-selection.js'
 import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
 import { allowlisted, guardedCcipRequest } from '../../egress.js'
 import { createDirectFetch } from '../../direct-fetch.js'
@@ -65,13 +66,18 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ provider: client.provider, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
+    const fallbacks: string[] = []
+    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), log: (m) => { fallbacks.push(m) }, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
     const kinds: Record<string, string | undefined> = {}
     for (const name of ['vitalik.eth', 'ens.eth', 'tornadocash.eth', 'app.ens.eth', 'uniswap.eth']) {
-      const [record] = await resolver.resolve(name)
+      const records = await resolver.resolve(name)
+      const [record] = records
       kinds[name] = record?.pointer.kind
       expect(record?.provenance.via).toBe('chain')
+      expect(new Set(records.map((r) => r.provenance.via === 'chain' ? r.provenance.block : undefined)).size).toBe(1)
+      if (name === 'vitalik.eth') expect(records).toContainEqual(expect.objectContaining({ type: 'link', key: 'url' }))
     }
+    expect(fallbacks).toEqual([])
     expect(kinds).toEqual({ 'vitalik.eth': 'ipfs', 'ens.eth': 'swarm', 'tornadocash.eth': 'ipfs', 'app.ens.eth': 'ipns-key', 'uniswap.eth': 'dnslink' })
   }, 240_000)
 
@@ -80,7 +86,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ provider: client.provider, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
+    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
     await expect(resolver.resolve('test.offchaindemo.eth')).resolves.toEqual([])
     await expect(resolver.resolve('orivon-unregistered.vitalik.eth')).rejects.toMatchObject({ failure: 'not-found' })
   }, 240_000)
@@ -90,7 +96,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([proxyUrl, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: [proxyUrl], consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ provider: client.provider, ccipRequest: async () => { throw new Error('no offchain lookup expected') } })
+    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), ccipRequest: async () => { throw new Error('no offchain lookup expected') } })
     await expect(resolver.resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable' })
   }, 240_000)
 })

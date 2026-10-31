@@ -22,7 +22,7 @@ export interface ElectronAppLinks {
    * only while the page has a click or key press behind it.
    */
   setAsDefaultProtocolClient(protocol: string, path?: string, args?: readonly string[]): boolean
-  /** Always `false`: an app cannot take itself back out. The person does that in Settings, under Apps. */
+  /** Always `false`: an app cannot take itself back out. The person does that in Settings, under Web3sites. */
   removeAsDefaultProtocolClient(protocol: string, path?: string, args?: readonly string[]): boolean
   /** As of `whenReady()` and this app's own requests since; a change the person makes in Settings is read the next time the app starts. */
   isDefaultProtocolClient(protocol: string, path?: string, args?: readonly string[]): boolean

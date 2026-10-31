@@ -12,10 +12,11 @@ export const TUNNEL_NOTES = {
 
 const TUNNEL_NOTES_VIA = {
   nym: { on: 'This page goes through Nym', down: 'Nym is not answering, so this page\'s traffic is stopped' },
-  socks5: { on: 'This page goes through your proxy', down: 'Your proxy is not answering, so this page\'s traffic is stopped' }
+  socks5: { on: 'This page goes through your proxy', down: 'Your proxy is not answering, so this page\'s traffic is stopped' },
+  integration: { on: 'This page goes through the tunnel you installed', down: 'The tunnel you installed is not answering, so this page\'s traffic is stopped' }
 } as const
 
-export function tunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | null): string {
+export function tunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | 'integration' | null): string {
   return (via === null ? TUNNEL_NOTES : TUNNEL_NOTES_VIA[via])[state]
 }
 
@@ -28,7 +29,7 @@ export const TAB_TUNNEL_NOTES = {
 
 const TAB_NOTES_NYM = { on: 'Sites you open in this tab go through Nym', down: 'Nym is not answering, so this tab\'s traffic is stopped' } as const
 
-export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | null): string {
+export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | 'integration' | null): string {
   return via === 'nym' ? TAB_NOTES_NYM[state] : TAB_TUNNEL_NOTES[state]
 }
 

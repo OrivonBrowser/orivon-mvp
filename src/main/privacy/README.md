@@ -1,7 +1,7 @@
 # `src/main/privacy/`: what the browser keeps, and what it lets out
 
 **What lives here.** Two jobs. Forgetting: `clear-data.ts` does "Clear browsing data": history back as far as
-chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, and (only when asked for
+chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay) and the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), and (only when asked for
 by name) the browser storage of every cache-served app that holds permissions; `privacy-domain.ts` is what the
 Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` is what Settings may ask about local files: the recorded files, deleting one's data, and clearing what the others share. Letting out: the network privacy controls, all on the
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
@@ -56,10 +56,10 @@ so site data and the cache are all or nothing, and the page says so.
 
 **An app's storage is a separate choice, only for a cache-served app.** Such an app keeps working data (a
 signed-in session, a local database) in its own session, so clearing "cookies and site data" never reaches it;
-choosing App data clears every cache-served app's own session instead, leaving the files an app saved in its
-own folder, its permissions and its installed code untouched. A granted-without-install app has no session of
+choosing Data of Web3sites kept offline clears every cache-served app's own session instead, leaving the files an
+app saved in its own folder, its permissions and its installed code untouched. A granted-without-install app has no session of
 its own: its storage sits in the same session ordinary websites use, so "cookies and site data" reaches it and
-App data does not.
+Data of Web3sites kept offline does not.
 
 **One part failing does not stop the others.** The result names what could not be cleared.
 

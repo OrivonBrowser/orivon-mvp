@@ -27,11 +27,11 @@ const B = 'other.socks.test'
 const MIN = 60_000
 type Choice = 'nym' | 'socks5' | 'direct'
 
-interface Hosted { port: number, hits: number, close: () => Promise<void> }
+interface Hosted { port: number, hits: number, asked: string[], close: () => Promise<void> }
 
 async function host (answer: (request: IncomingMessage, response: ServerResponse) => void): Promise<Hosted> {
-  const hosted: Hosted = { port: 0, hits: 0, close: async () => {} }
-  const server = createServer((request, response) => { hosted.hits += 1; answer(request, response) })
+  const hosted: Hosted = { port: 0, hits: 0, asked: [], close: async () => {} }
+  const server = createServer((request, response) => { hosted.hits += 1; hosted.asked.push(`${request.headers.host ?? ''}${request.url ?? ''}`); answer(request, response) })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   hosted.port = (server.address() as AddressInfo).port
   hosted.close = async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
@@ -119,11 +119,15 @@ async function onlyTab (chrome: Page, keep: string): Promise<void> {
   expect(await waitFor(async () => (await tabIds(chrome)).length === 1 && await activeId(chrome) === keep), 'the opener is the only tab and in front').toBe(true)
 }
 
-/** Waits for `name` to be asked of the tunnel more than `before` times, then checks nothing reached the decoy since `directBefore`. */
-async function viaTunnel (name: string, before: number, directBefore: number, what: string): Promise<void> {
+/**
+ * Waits for `name` to be asked of the tunnel more than `before` times, then checks nothing reached the decoy since `directBefore`.
+ * `held` is a website the tab reached directly on purpose: the icon of that page may still arrive, and is no request of `name`.
+ */
+async function viaTunnel (name: string, before: number, directBefore: number, what: string, held?: string): Promise<void> {
   expect(await waitFor(() => asked(name) > before, 30_000), `${what}: ${name} was asked of the tunnel`).toBe(true)
   await delay(1000)
-  expect(hosts.decoy.hits - directBefore, `${what}: the first request never reached the website directly`).toBe(0)
+  const direct = hosts.decoy.asked.slice(directBefore).filter((request) => held === undefined || !request.startsWith(`${held}:`))
+  expect(direct, `${what}: the first request never reached the website directly`).toEqual([])
 }
 
 /** Presses `selector` in `page` and checks the website `name` it leads to is reached through the tunnel. */
@@ -291,7 +295,7 @@ it('[app:tab-tunnel-direct-tab-keeps-a-sites-own-tunnel] with the whole browser 
     const directBefore = hosts.decoy.hits
     const before = asked(B)
     await open(app, chrome, urlB(), 'tunnelled-b')
-    await viaTunnel(B, before, directBefore, 'a website with a tunnel of its own, in a direct tab')
+    await viaTunnel(B, before, directBefore, 'a website with a tunnel of its own, in a direct tab', A)
 
     // The control: a tab with no choice goes through the tunnel the whole browser is on.
     const control = asked(A)

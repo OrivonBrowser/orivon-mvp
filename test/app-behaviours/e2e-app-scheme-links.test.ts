@@ -18,6 +18,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion, type QuestionText } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const SHOTS_DIR = process.env.ORIVON_UI_SHOTS_DIR
 const HTML = 'text/html; charset=utf-8'
@@ -29,6 +30,12 @@ const SECOND = magnet('b')
 const THIRD = magnet('c')
 const FOURTH = magnet('d')
 const MALFORMED = 'magnet:?xt=urn:btih:not-a-hash'
+const BITCOIN_BAD_CHECKSUM = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5?amount=0.001'
+const BITCOIN_REQUIRED = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?req-pop=1'
+const BITCOIN_DECIMALS = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.123456789'
+const NPUB = 'nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
+const NSEC_LINK = 'nostr:nsec10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qw6eqda'
+const NPUB_TRAILING = `${NPUB}?relay=wss://r.example`
 const SYSTEM = 'Open with your system\'s app'
 
 /** What an app page does with the API: keeps each link it is sent, and records what its requests settle to. */
@@ -52,6 +59,12 @@ const SITE_PAGE = `<!doctype html><title>links</title><body>
 <a id="third" href="${THIRD}">third</a>
 <a id="fourth" href="${FOURTH}">fourth</a>
 <a id="malformed" href="${MALFORMED}">malformed</a>
+<a id="btc-bad" href="${BITCOIN_BAD_CHECKSUM}">bad</a>
+<a id="btc-req" href="${BITCOIN_REQUIRED}">req</a>
+<a id="btc-dec" href="${BITCOIN_DECIMALS}">dec</a>
+<a id="npub" href="${NPUB}">npub</a>
+<a id="nsec" href="${NSEC_LINK}">nsec</a>
+<a id="npub-tail" href="${NPUB_TRAILING}">tail</a>
 <button id="open" onclick="window.open('${FOURTH}')">open</button></body>`
 
 let torrent: AppServer
@@ -169,6 +182,19 @@ it('[app:scheme-link-always-skips-the-question] [app:scheme-link-malformed-is-re
       await delay(ABSENCE_SETTLE_MS)
       check('[app:scheme-link-malformed-is-refused] a magnet link that is not a BitTorrent one raises no question and opens nothing', await questionGone(app) && appView(app, chrome) === undefined && launched() === '')
 
+      for (const id of ['btc-bad', 'btc-req', 'btc-dec', 'nsec', 'npub-tail']) {
+        await siteView.click(`#${id}`)
+        await delay(ABSENCE_SETTLE_MS)
+        check(`[app:scheme-link-malformed-is-refused] the altered link #${id} raises no question and opens nothing`, await questionGone(app) && appView(app, chrome) === undefined && launched() === '')
+      }
+      for (const [id, link] of [['npub', NPUB]] as const) {
+        await siteView.click(`#${id}`)
+        const asked = await readQuestion(await waitQuestion(app))
+        check(`[app:scheme-link-malformed-is-refused] the well-formed link #${id} raises the question with the whole link`, asked.detail.includes(link), JSON.stringify(asked))
+        await answerQuestion(app, 'Cancel')
+        check(`the question for #${id} closed`, await waitFor(() => questionGone(app)))
+      }
+
       await siteView.click('#first')
       const question = await readQuestion(await waitQuestion(app))
       const page = await waitQuestion(app)
@@ -193,14 +219,18 @@ it('[app:scheme-link-always-skips-the-question] [app:scheme-link-malformed-is-re
       await siteView.click('#open')
       check('[app:scheme-link-always-skips-the-question] window.open of a magnet link goes to the default app too', await waitFor(async () => (await linksOf(view)).length === 3) && (await linksOf(view))[2] === FOURTH && launched() === '', JSON.stringify(await linksOf(view)))
 
-      // Settings lists the choice on the app's card and takes it back.
+      // Settings lists the choice in the site's permissions panel and takes it back.
       await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
       expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
       const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
-      const card = settings.locator('.app-card', { hasText: new URL(torrent.origin).port })
-      await card.waitFor()
+      const card = await openWeb3site(settings, new URL(torrent.origin).port)
       await shoot(app, chrome, settings, 'scheme-link-settings-card')
-      check('[app:scheme-link-always-skips-the-question] Settings lists the default on the app\'s card', /Opens magnet links/.test(await card.innerText()), await card.innerText())
+      check('[app:scheme-link-always-skips-the-question] Settings lists the default in the site\'s permissions panel under Settings, Web3sites', /Opens magnet links/.test(await card.innerText()), await card.innerText())
+      check('[app:scheme-link-always-skips-the-question] the card points to the Integrations page, where the app each kind of link opens in is chosen for every site', await card.locator('button[data-action="open-link-schemes"]').count() === 1)
+      await card.locator('button[data-action="open-link-schemes"]').click()
+      check('[app:scheme-link-always-skips-the-question] pressing it opens the Link schemes list of the Integrations page in a tab', await waitFor(() => app.windows().some((w) => w.url() === 'orivon://integrations/type/link-scheme')), JSON.stringify(app.windows().map((w) => w.url())))
+      await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('tab.close') })
+      await waitFor(async () => (await evaluateRetrying(settings, () => document.visibilityState)) === 'visible')
       await card.locator('li', { hasText: 'Opens magnet links' }).locator('.switch').click()
       check('[app:scheme-link-always-skips-the-question] switching it off in Settings takes the choice back', await waitFor(async () => !/Opens magnet links/.test(await card.innerText())))
 

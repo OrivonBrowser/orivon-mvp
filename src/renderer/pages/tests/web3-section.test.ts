@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
+import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-view.js'
+import { DEFAULT_LOAD_ORDER, rowNameOf, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
+import type { SummaryRow } from '../shared/load-order-view.js'
 import type { Row } from '../settings/model.js'
 
 const SUMMARY = 'Switched off. No .eth name can be verified, so none loads.'
@@ -63,19 +67,93 @@ describe('the gateway redirect row', () => {
   })
 })
 
+describe('the Web3 Score providers row', () => {
+  it('is an info row that says where the providers are changed, with no setting of its own', () => {
+    const candidate = row('web3-score-provider')
+    expect(candidate.label).toBe('Web3 Score providers')
+    expect(candidate.control.type).toBe('info')
+    expect(candidate.control.type === 'info' && candidate.control.text(stateWith(null))).toBe('Change in Integrations, under Scores')
+    expect(candidate.help).toContain('orivon://integrations/type/web3-score')
+    expect('key' in candidate.control).toBe(false)
+  })
+})
+
+describe('the softening row', () => {
+  it('is a toggle on its own setting, always shown and always usable, under the score provider', () => {
+    const candidate = row('web3-soften-level-4')
+    expect(candidate.label).toBe('Soften high-risk colours for Level 4 sites')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('consent.softenForLevel4')
+    for (const status of [null, { forcedOff: true }, { forcedOff: false }]) {
+      const state = stateWith(status)
+      expect(candidate.visible?.(state) ?? true).toBe(true)
+      expect(candidate.control.type === 'toggle' && (candidate.control.disabled?.(state) ?? false)).toBe(false)
+    }
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-soften-level-4')).toBe(ids.indexOf('web3-score-provider') + 1)
+  })
+
+  it('says what changes and what does not', () => {
+    const help = row('web3-soften-level-4').help ?? ''
+    expect(help).toContain('first Web3 Score provider rates a site Level 4')
+    expect(help).toContain('Severe requests never change')
+    expect(help).toContain('What the site may do does not change')
+  })
+})
+
 describe('the IPFS rows', () => {
-  function withSource (source: string, view: unknown = undefined): SettingsState {
+  const named = (order: readonly LoadRow[]): SummaryRow[] => order.map((each) => ({ ...each, name: rowNameOf(each.id) }))
+  function withOrder (order: readonly LoadRow[]): SettingsState {
     const state = stateWith({ forcedOff: false })
-    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.ipfsSource' ? source : undefined))
+    state.web3.loadOrder = named(order)
+    return state
+  }
+  const withSource = (source: string, view: unknown = undefined): SettingsState => {
+    const state = withOrder(withIpfsSource(DEFAULT_LOAD_ORDER, source === 'gateways' ? 'gateways' : 'node'))
     if (view !== undefined) (state.web3.status as unknown as { view: unknown }).view = view
     return state
   }
 
-  it('offers the choice of source on its own setting, always shown', () => {
-    const candidate = row('web3-ipfs-source')
-    expect(candidate.label).toBe('Load IPFS sites from')
-    expect(candidate.control.type === 'choice' && candidate.control.key).toBe('web3.ipfsSource')
+  it('shows the order as a line and sends the person to Integrations, under Loading, to change it', async () => {
+    const candidate = row('web3-load-order')
+    expect(candidate.label).toBe('Load sites from')
     expect(candidate.visible?.(withSource('node')) ?? true).toBe(true)
+    for (const word of ['ipfs', 'swarm', 'https', 'http', 'gateways', 'order', 'source', 'record', 'contenthash', 'site owner default', 'priority', 'integrations', 'loading']) expect(candidate.keywords).toContain(word)
+    expect(candidate.help).toContain('set in Integrations, under Loading')
+    const control = candidate.control
+    expect(control.type).toBe('action')
+    if (control.type !== 'action') return
+    expect(control.label).toBe('Change in Integrations')
+    expect(control.wrap).toBe(true)
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    const state = withSource('node')
+    const openPage = vi.spyOn(state, 'openPage').mockResolvedValue()
+    await control.run(state)
+    expect(openPage).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+  })
+
+  it('leaves out of the line a source that is Off, and says which ones ask first', () => {
+    const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask'))
+    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
+  })
+
+  it('sits just before the lookup switch', () => {
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-lookup') - 1)
+  })
+
+  it('reads the order main last said, and counts the node as in use while it has not been said', () => {
+    expect(withSource('gateways').web3.loadOrder.find((each) => each.id === 'ipfs-node')?.mode).toBe('off')
+    expect(ipfsNodeInUse(stateWith({ forcedOff: false }).web3.loadOrder)).toBe(true)
+    expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
+  })
+
+  it('hides the lookup switch while the node row is Off', () => {
+    const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask'))
+    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(false)
+  })
+
+  it('keeps the lookup switch while the node row is Ask, since the node runs', () => {
+    expect(row('web3-ipfs-lookup').visible?.(withOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')))).toBe(true)
   })
 
   it('shows the lookup service switch only while the source is the node', () => {
@@ -88,6 +166,19 @@ describe('the IPFS rows', () => {
 
   it('says in a sentence what the lookup service learns', () => {
     expect(row('web3-ipfs-lookup').help).toMatch(/learn which sites you look up/)
+  })
+
+  it('never tells the person that nobody else learns which sites the node opens', () => {
+    for (const lookupOn of [true, false]) {
+      expect(ipfsNodeNote(lookupOn)).toMatch(/^Verified\. Runs on this computer/)
+      expect(ipfsNodeNote(lookupOn)).not.toMatch(/nobody/i)
+      expect(ipfsNodeNote(lookupOn)).toMatch(/IPFS peers/)
+    }
+  })
+
+  it('names the lookup services in the node\'s note while they are asked, and only the peers once they are switched off', () => {
+    expect(ipfsNodeNote(true)).toMatch(/delegated-ipfs\.dev and cid\.contact/)
+    expect(ipfsNodeNote(false)).not.toMatch(/delegated-ipfs|cid\.contact|lookup service/)
   })
 
   it('shows the node\'s state only when main reports one, in the sentence main gives', () => {

@@ -45,6 +45,8 @@ export interface ProcessNames {
   readonly noun: string
   /** `[verifier]`. */
   readonly log: string
+  /** A message the supervisor drops is logged by its `type` alone, because the process it supervises holds secrets and a dropped message may carry one. */
+  readonly quietDrops?: true
 }
 
 /** What a config function throws when the process must not run until it is asked for again (a proxy is set, a file is bad): the supervisor reports it once and does not restart on its backoff. */
@@ -54,6 +56,8 @@ const FIRST_BACKOFF_MS = 1_000
 const MAX_BACKOFF_MS = 60_000
 /** Up this long, and the next crash is treated as a first one. */
 const STABLE_AFTER_MS = 60_000
+
+const droppedType = (message: unknown): string => typeof message === 'object' && message !== null && typeof (message as { type?: unknown }).type === 'string' ? (message as { type: string }).type.slice(0, 32) : typeof message
 
 export abstract class ProcessSupervisor<Config, Message extends { readonly type: string }, Events extends ProcessEvents = ProcessEvents> {
   protected child: HostProcess | undefined
@@ -106,7 +110,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.startedAt = this.now()
     child.on('message', (message) => {
       if (this.child !== child) return
-      if (!this.accepts(message)) { console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, message); return }
+      if (!this.accepts(message)) { console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, this.names.quietDrops === true ? droppedType(message) : message); return }
       // A handler that throws here (a checkpoint the disk refused) would otherwise end the browser.
       try {
         this.receive(message)
@@ -153,6 +157,11 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.restartAfterFailure = restart
     this.deps.events.down(reason, restart)
     this.child?.kill()
+  }
+
+  /** Whether a process put to sleep is still exiting. */
+  protected get isLeaving (): boolean {
+    return this.leaving !== undefined
   }
 
   /** Resolves once a process that was put to sleep has exited: what it held open (a database file) is free then. At once when none is leaving. */

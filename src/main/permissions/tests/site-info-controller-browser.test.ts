@@ -1,10 +1,13 @@
 import { NYM_SWITCHED_OFF } from '../../route/nym-subsystem.js'
+import type { TunnelFallback } from '../../route/route-switch.js'
+import type { ActiveTunnel } from '../../route/third-party-tunnels.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 import type { BrowserTunnels } from '../site-info-browser.js'
 import type { BrowserTunnelTab, SiteTunnelKind } from '../site-info.js'
 
@@ -18,7 +21,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 
 interface World {
@@ -30,6 +33,12 @@ interface World {
   noProxy?: boolean
   routeState?: string
   tabs?: readonly BrowserTunnelTab[]
+  /** The installed tunnel that is active, if any. */
+  active?: ActiveTunnel
+  /** What the browser fell back to when the tunnel it was set to went away. */
+  fell?: TunnelFallback
+  /** The built-in tunnel that carries what the installed tunnel would while none is active. */
+  carrier?: SiteTunnelKind
 }
 
 /** The settings and routes of one browser, which the fake setters really move, and the calls they took in order. */
@@ -41,19 +50,20 @@ function world (start: Partial<World> = {}, refuse: Partial<Record<'kind' | 'eve
     setEverywhere: vi.fn((on: boolean) => { calls.push(`everywhere:${String(on)}`); if (refuse.everywhere === true) return false; state.everywhere = on; return true }),
     setNodes: vi.fn((on: boolean) => { calls.push(`nodes:${String(on)}`); if (refuse.nodes === true) return false; state.nodes = on; return true })
   }
-  const tunnels: BrowserTunnels = { tabs: () => state.tabs ?? [], nodes: () => state.nodes, ...setters }
+  const tunnels: BrowserTunnels = { tabs: () => state.tabs ?? [], nodes: () => state.nodes, kind: () => state.kind, ...setters }
   const routes = {
     hub: {
       state: (origin: string) => { calls.push(`state:${origin}`); return state.routeState ?? 'ok' },
       unreadable: () => state.unreadable === true,
       profileFor: () => state.unreadable === true ? 'nym' : undefined,
       isEverywhere: () => state.everywhere,
-      kindOf: () => undefined
+      kindOf: () => state.active === undefined ? state.carrier : 'integration'
     },
-    routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined },
+    activeTunnel: () => state.active,
+    routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, fallback: () => state.fell },
     store: { entries: () => [], stateOf: () => undefined },
     defaultKind: () => state.kind,
-    targetOf: (kind: SiteTunnelKind) => kind === 'socks5' && state.noProxy === true ? undefined : { host: '127.0.0.1', port: 9050 },
+    targetOf: (kind: SiteTunnelKind) => kind === 'socks5' && state.noProxy === true || kind === 'integration' && state.active === undefined ? undefined : { host: '127.0.0.1', port: 9050 },
     nym: { state: () => state.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'ready' } }
   } as unknown as SubsystemContext['routes']
   return { state, calls, setters, tunnels, routes }
@@ -122,11 +132,48 @@ describe('what the controller says of the browser\'s tunnel', () => {
   })
 })
 
+const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
+
+describe('the installed tunnel in the Browser-wide panel', () => {
+  it('is offered with its name and the site it came from while one is active, and the whole browser can be on it', async () => {
+    const off = world({ active: TOR })
+    expect((await popupInfo(controllerFor(off, off.routes)))?.browserTunnel).toMatchObject({ via: null, integration: { name: 'Tor', origin: 'https://tor.example' } })
+    const on = world({ active: TOR, everywhere: true, kind: 'integration' })
+    expect((await popupInfo(controllerFor(on, on.routes)))?.browserTunnel).toMatchObject({ via: 'integration', defaultKind: 'integration', integration: { name: 'Tor' } })
+  })
+
+  it('is not offered while none is active', async () => {
+    const w = world()
+    expect((await popupInfo(controllerFor(w, w.routes)))?.browserTunnel).not.toHaveProperty('integration')
+  })
+
+  it('reads as the built-in tunnel that carries the browser, with a note naming the tunnel, when the one it was set to is gone', async () => {
+    const w = world({ kind: 'integration', everywhere: true, carrier: 'socks5', fell: { name: 'Tor', builtIn: 'socks5' } })
+    const browser = (await popupInfo(controllerFor(w, w.routes)))?.browserTunnel
+    expect(browser).toMatchObject({ via: 'socks5', defaultKind: 'socks5', removed: { name: 'Tor', builtIn: 'socks5' } })
+    expect(browser).not.toHaveProperty('integration')
+  })
+
+  it('says nothing of a removal while the browser was never set to the tunnel', async () => {
+    const w = world({ kind: 'nym', fell: { name: 'Tor', builtIn: 'nym' } })
+    expect((await popupInfo(controllerFor(w, w.routes)))?.browserTunnel).not.toHaveProperty('removed')
+  })
+})
+
 describe('setBrowserTunnel', () => {
   it('saves the tunnel first and only then turns the whole browser on, so the routes never see the old tunnel switched on', async () => {
     const w = world()
     expect(controllerFor(w, w.routes).setBrowserTunnel('socks5')).toBe(true)
     expect(w.calls.filter((call) => !call.startsWith('state:'))).toEqual(['kind:socks5', 'everywhere:true'])
+  })
+
+  it('saves the installed tunnel first and then turns the browser on while it is active, and refuses it once none is', async () => {
+    const active = world({ active: TOR })
+    expect(controllerFor(active, active.routes).setBrowserTunnel('integration')).toBe(true)
+    expect(active.calls.filter((call) => !call.startsWith('state:'))).toEqual(['kind:integration', 'everywhere:true'])
+    const gone = world()
+    expect(controllerFor(gone, gone.routes).setBrowserTunnel('integration')).toBe(false)
+    expect(gone.calls.filter((call) => !call.startsWith('state:'))).toEqual([])
   })
 
   it('turns only the browser-wide switch off when the lit tunnel is turned off, and leaves the default tunnel alone', async () => {

@@ -1,0 +1,171 @@
+// use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
+// and its siblings share. The rules these three enforce are in ../README.md section Design notes.
+
+import type { CodeGrantAnswer, CodeGrantCaller, UseCall, UseCtx } from '../../use-contracts.js'
+import { fail, isOrivonErrorLike } from '../../errors.js'
+import type { Broker } from '../../broker-contracts.js'
+import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
+import type { UseCallParams, UseRequestParams } from '../use-validation.js'
+import type { ControlMethod } from '../ipc-validation.js'
+import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
+import { principalKind } from '../../policy/principal.js'
+import { senderCaller } from '../sender-caller.js'
+
+/** The `use.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
+export type UseControlMethod = Extract<ControlMethod, `use.${string}`>
+
+export async function dispatchUse (
+  broker: Broker,
+  origin: string,
+  method: UseControlMethod,
+  payload: unknown,
+  ctx: UseCtx | undefined,
+  event: ControlEvent,
+  transport: PortTransport | undefined,
+  abandoned: AbortSignal,
+  cancelled: AbortSignal | undefined,
+  windowForSender?: (sender: unknown) => unknown
+): Promise<unknown> {
+  // Built once, from the sending WebContents: the question is drawn in this page's tab, and an answer is recorded only while the page is still there.
+  const caller = senderCaller(event, windowForSender)
+  switch (method) {
+    case 'use.request': {
+      if (!isUseRequestParams(payload)) throw fail('invalid', 'use.request requires { codes: string[], groups?: string[] }')
+      return await request(broker, origin, payload, ctx, event.senderFrame, caller, abandoned)
+    }
+    case 'use.call': {
+      if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
+      return await call(broker, origin, payload, ctx, abandoned, cancelled, caller, event.sender.id)
+    }
+    case 'use.cancel': {
+      if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
+      if (event.senderFrame !== null) transport?.uses.cancel(event.senderFrame, origin, payload.requestId)
+      return undefined
+    }
+    default: {
+      // Exhaustiveness check, same reasoning and shape as ./id.ts's own.
+      const unrouted: never = method
+      throw fail('internal', `unrouted use control method: ${unrouted as string}`)
+    }
+  }
+}
+
+/** The principals each frame has a question open for, so a page cannot queue questions behind the person's answer. A frame can outlive its document, so the place belongs to a frame and the principal that asked. */
+const asking = new WeakMap<object, Set<string>>()
+
+/** Takes the one place a frame has for a principal's open question; `limit` while it holds it. The release frees it once the asker has settled. */
+function openQuestion (frame: object | null, principal: string): () => void {
+  if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
+  const held = asking.get(frame) ?? new Set<string>()
+  if (held.has(principal)) throw fail('limit', 'a question is already open for this page')
+  held.add(principal)
+  asking.set(frame, held)
+  return () => { held.delete(principal) }
+}
+
+/**
+ * Asks once for every code that needs it, then answers one entry per code asked, in order. Nothing is learned from a
+ * provider before the person answers, and a code that has no handle for any reason is `null` (the same for a code nobody
+ * defines, a code nobody provides and a code the person already declined): only a fresh Not now is `denied`, and after it
+ * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
+ * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts. An answer is recorded only
+ * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
+ * An extension is never asked here: it asked for its codes at install, so a code it holds no group of is `null` for it as for a page the person declined.
+ */
+async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+  const plan = broker.use.plan(origin, params.codes, params.groups)
+  if (plan.unasked && principalKind(origin) !== 'extension') {
+    const ask = ctx?.askCodeGrant
+    if (ask === undefined) throw fail('unavailable', 'this browser cannot ask for a standard right now')
+    const release = openQuestion(frame, plan.origin)
+    let answer: CodeGrantAnswer
+    try {
+      answer = await ask(origin, plan, caller, abandoned)
+    } catch (error) {
+      throw isOrivonErrorLike(error) ? error : fail('unavailable', 'the question was not answered')
+    } finally {
+      release()
+    }
+    if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
+    broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
+    if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
+  }
+  const router = ctx?.standards?.useRouter
+  return params.codes.map((code) => broker.use.handleFor(origin, code, {
+    provided: router?.hasProvider(code, plan.origin) === true,
+    ...(params.groups === undefined ? {} : { groups: params.groups })
+  }))
+}
+
+/**
+ * One call to a granted function. The caller is the principal the broker derived from the sending frame, the depth is the
+ * page's own call, and the deadline is the one `authorize` computed from the module: nothing in the payload sets any of them.
+ * The tab that sent it goes with the call, built from the sending WebContents, for the browser's own providers (`partiesOf`), and so does that WebContents' id, which the chain's reads follow to the tab's tunnel choice.
+ * The in-flight slot is held until the answer, a cancel, a revoke of its group, or the deadline, whichever comes first, even if the router never answers.
+ */
+async function call (
+  broker: Broker,
+  origin: string,
+  params: UseCallParams,
+  ctx: UseCtx | undefined,
+  abandoned: AbortSignal,
+  cancelled: AbortSignal | undefined,
+  caller: CodeGrantCaller,
+  sender?: number
+): Promise<unknown> {
+  const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
+  try {
+    const router = ctx?.standards?.useRouter
+    if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
+    const routed: UseCall = {
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args],
+      page: { contents: () => caller.contents?.(), stillOn: caller.stillOn },
+      ...(sender === undefined ? {} : { sender })
+    }
+    let value: unknown
+    try {
+      value = await untilEnded(authorization.deadlineAt - Date.now(), [abandoned, cancelled, authorization.signal], async (stop) => await router.call(routed, stop))
+    } catch (error) {
+      // A call withdrawn because its group was taken away is refused as every call of that group now is, not as one the page gave up.
+      if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+      throw error
+    }
+    if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+    if (!broker.use.checkResult(params.code, params.fn, value)) throw fail('unavailable', `${params.fn}: the answer did not have the shape the standard defines`)
+    if (answerRuleBroken(params.code, params.fn, value)) throw fail('invalid', `${params.fn}: the answer must set exactly one of its fields`)
+    return value
+  } finally {
+    authorization.release()
+  }
+}
+
+/**
+ * Runs `work` with a signal that aborts at the deadline or when any of `ends` does, and settles with the first of its
+ * answer, `timeout` at the deadline and `closed` on a withdrawal -- so the caller's slot is freed even by a router that
+ * ignores its signal.
+ */
+export async function untilEnded (remainingMs: number, ends: ReadonlyArray<AbortSignal | undefined>, work: (stop: AbortSignal) => Promise<unknown>): Promise<unknown> {
+  const controller = new AbortController()
+  const cleanup: Array<() => void> = []
+  const ended = new Promise<never>((_resolve, reject) => {
+    const end = (error: Error): void => { reject(error); controller.abort() }
+    const timer = setTimeout(() => { end(fail('timeout', 'the call passed its deadline')) }, Math.max(0, remainingMs))
+    timer.unref()
+    cleanup.push(() => { clearTimeout(timer) })
+    for (const signal of ends) {
+      if (signal === undefined) continue
+      const withdrawn = (): void => { end(fail('closed', 'the call was withdrawn')) }
+      if (signal.aborted) withdrawn()
+      else {
+        signal.addEventListener('abort', withdrawn, { once: true })
+        cleanup.push(() => { signal.removeEventListener('abort', withdrawn) })
+      }
+    }
+  })
+  void ended.catch(() => {})
+  try {
+    return await Promise.race([work(controller.signal), ended])
+  } finally {
+    for (const undo of cleanup) undo()
+  }
+}

@@ -1,0 +1,42 @@
+# `src/renderer/pages/settings/web3sites/`: the Web3sites section's lists and their state
+
+**What lives here.** `web3sites-model.ts` holds the decisions (which list a site is in, the order, the words a row, its
+tunnel and its stored files are told in), `web3sites-part.ts` the state (what main listed, which rows are open, which
+switch waits for main's answer), `web3sites-view.ts` the lists and their rows, and `web3sites-panel.ts` the panel a row
+opens onto. `web3sites.css` is the look. The section's rows are in [`../sections/apps.ts`](../sections/apps.ts); the
+section keeps the id `apps`, so its address does not change.
+
+**Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
+
+**What it depends on.** `../model.ts`, `../settings-parts.ts`, `../state.ts`, [`../passwords/passwords-model.ts`](../passwords/passwords-model.ts)
+(the letter mark of a site), [`../../shared/`](../../shared/) and, for pure string work, [`../../../../protocols/builtin.ts`](../../../../protocols/builtin.ts).
+
+**What it must never import.** `electron`, or a value from [`../../../../main/`](../../../../main/).
+
+**Owner stream.** `shell`.
+
+## Design notes
+
+**State never touches the DOM and the view never calls the bridge.** The two lists are drawn again with the whole page;
+which rows are open is held in the part, so a redraw leaves an open row open.
+
+**One list, two views.** Main lists every site once. A site whose bundle is kept on this computer is in "Kept offline",
+every other in "Using permissions"; a site in neither case has no row.
+
+**A switch is held while its request is under way**, and the list is read again after, so the page never shows a
+permission main no longer has. A change made elsewhere arrives as `apps.changed` and is read the same way.
+
+**Text goes in as text.** A site's name and the words for what it asked for come from the site and are never markup.
+
+**The panel is where a site's actions live.** A control for one site is added in `web3sites-panel.ts`, below the stored
+line, not in the row.
+
+**Delete asks twice, and not while the site is open.** The first press arms it for four seconds (`ARM_MS`; the page does
+not redraw while a button waits for its second press); the second sends the request. Whether a tab of the site is open
+is asked when a panel opens, and main checks again at the delete, so a tab opened since is refused there and the panel
+then shows the note. After a delete the row leaves the list and the list says what was removed.
+
+**Export saves one archive and says what is in it.** The button asks main, which opens the save dialog in the window of
+the page; a cancel changes nothing and says nothing. The line under the actions then names the file and, when browser
+storage was left out, why (a tab open, a worker still running, shared storage or a site too large). Whether storage is
+left out is main's call at the moment of the export, never this page's earlier reading, so the line is always the truth.

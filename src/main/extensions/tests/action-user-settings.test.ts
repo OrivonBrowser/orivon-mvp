@@ -180,9 +180,9 @@ describe('the right-click menu of an action', () => {
     expect(r.prefs.get(A).pinned).toBe(false)
     expect(menuBuilder?.(A, [])[3]).toMatchObject({ label: 'Pin to Toolbar' })
     ;(template[4]?.['click'] as () => void)()
-    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('extensions', `/details?id=${A}`)
+    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('integrations', `/type/extension/details?id=${A}`)
     ;(template[5]?.['click'] as () => void)()
-    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('extensions', `/details?id=${A}`)
+    expect(r.tabs.openInternal).toHaveBeenLastCalledWith('integrations', `/type/extension/details?id=${A}`)
   })
 })
 

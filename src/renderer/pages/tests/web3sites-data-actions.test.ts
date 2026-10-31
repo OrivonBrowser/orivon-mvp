@@ -1,0 +1,362 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
+import { armedDeleteWords, dataBusyWords, deleteFailureWords, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords } from '../settings/web3sites/web3sites-model.js'
+import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
+import type { OrivonInternal } from '../shared/bridge.js'
+
+const ORIGIN = 'https://site.example'
+const SITE = { origin: ORIGIN, appName: 'Site', display: ORIGIN, icon: null, keptOffline: null, capabilityRows: [], pickedPathRows: [], deviceRows: [], linkSchemes: [], storage: { filesBytes: 0, codeBytes: 0 }, route: { state: 'off', via: null, blocked: {} } } as SiteRow
+
+function part (data: (command: { type: string }) => unknown): { apps: Web3sitesPart, request: ReturnType<typeof vi.fn> } {
+  const request = vi.fn(async (domain: string, command: { type: string }) => domain === 'apps' ? { apps: [SITE], identity: 'keychain' } : data(command))
+  return { apps: new Web3sitesPart({ request } as unknown as OrivonInternal, () => {}), request }
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+describe('Web3sitesPart Delete', () => {
+  it('sends nothing on the first press and deletes on the second', async () => {
+    const { apps, request } = part(() => ({ ok: true, failed: [] }))
+    await apps.fetch()
+    await apps.pressDelete(ORIGIN)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    expect(request.mock.calls.filter(([domain]) => domain === 'web3siteData')).toEqual([])
+    await apps.pressDelete(ORIGIN)
+    expect(apps.armedDelete).toBeNull()
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'delete', origin: ORIGIN })
+    expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
+    expect(request).toHaveBeenLastCalledWith('apps', { type: 'list' })
+  })
+
+  it('disarms after ARM_MS, so a press after that arms again', async () => {
+    const { apps, request } = part(() => ({ ok: true, failed: [] }))
+    await apps.pressDelete(ORIGIN)
+    vi.advanceTimersByTime(ARM_MS - 1)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    vi.advanceTimersByTime(1)
+    expect(apps.armedDelete).toBeNull()
+    await apps.pressDelete(ORIGIN)
+    expect(apps.armedDelete).toBe(ORIGIN)
+    expect(request.mock.calls.filter(([domain]) => domain === 'web3siteData')).toEqual([])
+  })
+
+  it('arms for one site at a time: a press on another site starts over', async () => {
+    const { apps } = part(() => ({ ok: true, failed: [] }))
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete('https://other.example')
+    expect(apps.armedDelete).toBe('https://other.example')
+  })
+
+  it('names what could not be deleted and keeps the row', async () => {
+    const { apps } = part(() => ({ ok: false, failed: ['browser storage', 'list'] }))
+    await apps.fetch()
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not delete everything: browser storage, list. Try again.')
+    expect(apps.deleted.size).toBe(0)
+  })
+
+  it('reads the status again after a refusal: a site in use shows its note and no second line', async () => {
+    const { apps } = part((command) => command.type === 'status' ? { busy: 'open', filesFolder: 'exists', private: false } : { ok: false, failed: [], refused: 'a tab of this site is open' })
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open')
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+    expect(apps.deleted.size).toBe(0)
+  })
+
+  it('words any other refusal with the reason main gave, and says nothing was deleted', async () => {
+    const { apps } = part((command) => command.type === 'status' ? { busy: null, filesFolder: 'exists', private: false } : { ok: false, failed: [], refused: 'other code relies on its kept copy' })
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon did not delete anything: other code relies on its kept copy.')
+    expect(apps.deleted.size).toBe(0)
+  })
+
+  it('treats a failed request as a failed delete', async () => {
+    const { apps } = part(() => { throw new Error('closed') })
+    await apps.pressDelete(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not delete everything: Orivon did not answer. Try again.')
+  })
+})
+
+describe('Web3sitesPart status and Open folder', () => {
+  it('asks for the status when a panel opens, not when it closes', async () => {
+    const { apps, request } = part(() => ({ busy: 'open', filesFolder: 'exists', private: false }))
+    apps.toggle(ORIGIN)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)).toEqual({ busy: 'open', filesFolder: 'exists', private: false }) })
+    request.mockClear()
+    apps.toggle(ORIGIN)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('shows the reason main gave when the folder did not open, and clears it at the next press', async () => {
+    const { apps } = part(() => ({ ok: false, reason: 'This site keeps no files' }))
+    await apps.openFolder(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not open the folder: This site keeps no files.')
+    await apps.pressDelete(ORIGIN)
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+  })
+})
+
+describe('Web3sitesPart keeps an open panel\'s status current', () => {
+  it('reads the status of every open panel again whenever the list is fetched', async () => {
+    let busy: SiteDataStatus['busy'] = 'open'
+    const { apps } = part(() => ({ busy, filesFolder: 'exists', private: false }))
+    await apps.fetch()
+    apps.toggle(ORIGIN)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open') })
+    busy = null
+    await apps.fetch()
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBeNull() })
+  })
+
+  it('asks again after a pause while a panel\'s site is in use, and stops once it is not', async () => {
+    let busy: SiteDataStatus['busy'] = 'open'
+    const { apps, request } = part(() => ({ busy, filesFolder: 'exists', private: false }))
+    apps.toggle(ORIGIN)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBe('open') })
+    busy = null
+    await vi.advanceTimersByTimeAsync(STATUS_POLL_MS)
+    await vi.waitFor(() => { expect(apps.dataStatus.get(ORIGIN)?.busy).toBeNull() })
+    request.mockClear()
+    await vi.advanceTimersByTimeAsync(STATUS_POLL_MS * 3)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('reads them again when the page becomes visible, and not when it is hidden', async () => {
+    const listeners: Array<() => void> = []
+    const doc = { visibilityState: 'hidden', addEventListener: (_type: string, listener: () => void) => { listeners.push(listener) } }
+    vi.stubGlobal('document', doc)
+    try {
+      const { apps, request } = part(() => ({ busy: null, filesFolder: 'exists', private: false }))
+      apps.open.add(ORIGIN)
+      listeners[0]?.()
+      expect(request).not.toHaveBeenCalled()
+      doc.visibilityState = 'visible'
+      listeners[0]?.()
+      await vi.waitFor(() => { expect(request).toHaveBeenCalledWith('web3siteData', { type: 'status', origin: ORIGIN }) })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('the words of the data actions', () => {
+  const status = (over: Partial<SiteDataStatus>): SiteDataStatus => ({ busy: null, filesFolder: 'exists', private: false, ...over })
+
+  it('asks for tabs to be closed only for a page, and says a copy is under way for a copy', () => {
+    expect(dataBusyWords('open')).toBe('Close this site\'s tabs to import or delete its data.')
+    expect(dataBusyWords('copying')).toContain('copying')
+    expect(dataBusyWords('background')).toBeUndefined()
+    expect(dataBusyWords(null)).toBeUndefined()
+  })
+
+  it('disables the folder only for a site with no folder that holds no fs permission, and in a private window', () => {
+    const fs = { ...SITE, capabilityRows: [{ capability: 'fs', on: true, canTurnOn: true, warning: false, message: '', patterns: [] }] } as SiteRow
+    expect(noFolderWords(SITE, undefined)).toBeUndefined()
+    expect(noFolderWords(SITE, status({ filesFolder: 'none' }))).toBe('This site keeps no files')
+    expect(noFolderWords(SITE, status({}))).toBeUndefined()
+    expect(noFolderWords(fs, status({ filesFolder: 'none' }))).toBeUndefined()
+    expect(noFolderWords(fs, status({ private: true }))).toContain('private window')
+  })
+
+  it('words a deleted site by its domain, and failures with the part that failed', () => {
+    expect(deletedWords(SITE)).toBe('Deleted site.example: its files, browser storage, permissions and offline copy.')
+    expect(deletedWords({ display: 'https://x.eth' })).toContain('x.eth')
+    expect(deleteFailureWords(['permissions'])).toBe('Orivon could not delete everything: permissions. Try again.')
+    expect(refusedWords('a tab is open')).toBe('Orivon did not delete anything: a tab is open.')
+    expect(openFolderFailureWords('no such file')).toBe('Orivon could not open the folder: no such file.')
+  })
+})
+
+describe('the line under an armed Delete', () => {
+  const status = (providedIntegrations: NonNullable<SiteDataStatus['providedIntegrations']>): SiteDataStatus => ({ busy: null, filesFolder: 'none', private: false, providedIntegrations })
+  const site = { display: 'https://scoresite.eth' }
+
+  it('names what the site added to the browser', () => {
+    expect(armedDeleteWords(site, status([{ id: `${ORIGIN}#score`, name: 'Site score', typeWords: 'Web3 Score' }, { id: `${ORIGIN}#feed`, name: 'Site feed', typeWords: 'catalogue' }])))
+      .toBe('Press again to delete. This also removes what scoresite.eth added to your browser: Site score, Site feed.')
+  })
+
+  it('says nothing for a site that added nothing, or when the status is not known yet', () => {
+    expect(armedDeleteWords(site, status([]))).toBeUndefined()
+    expect(armedDeleteWords(site, { busy: null, filesFolder: 'none', private: false })).toBeUndefined()
+    expect(armedDeleteWords(site, undefined)).toBeUndefined()
+  })
+})
+
+describe('Web3sitesPart Export', () => {
+  const status = { busy: null, filesFolder: 'exists', private: false }
+
+  it('asks main to export and says what is in the file', async () => {
+    const { apps, request } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.orivon-site.zip' } : status)
+    await apps.exportData(ORIGIN)
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'export', origin: ORIGIN })
+    expect(apps.exported.get(ORIGIN)).toBe('Exported to a.orivon-site.zip: its files, browser storage and permissions.')
+    expect(apps.exporting.has(ORIGIN)).toBe(false)
+  })
+
+  it('says why browser storage was left out', async () => {
+    const { apps } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.zip', leftOut: 'open' } : status)
+    await apps.exportData(ORIGIN)
+    expect(apps.exported.get(ORIGIN)).toBe('Exported to a.zip: its files and permissions. Browser storage was left out because the site is open; close its tabs and export again to include it.')
+  })
+
+  it('says nothing when the person cancels, and clears the line of the last export', async () => {
+    let reply: unknown = { ok: true, fileName: 'a.zip' }
+    const { apps } = part((command) => command.type === 'export' ? reply : status)
+    await apps.exportData(ORIGIN)
+    reply = { ok: false, reason: 'cancelled' }
+    await apps.exportData(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+  })
+
+  it('words a site that is too large as a problem and any other failure as a retry', async () => {
+    let reply: unknown = { ok: false, reason: 'too-large' }
+    const { apps } = part((command) => command.type === 'export' ? reply : status)
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Not exported: this site keeps more than 1 GB. Use Open folder to copy its files.')
+    reply = { ok: false, reason: 'failed' }
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not export this site. Try again.')
+  })
+
+  it('treats a failed request as a failed export', async () => {
+    const { apps } = part(() => { throw new Error('closed') })
+    await apps.exportData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not export this site. Try again.')
+  })
+
+  it('does not start a second export of a site while one waits for its dialog', async () => {
+    let release: (reply: unknown) => void = () => {}
+    const { apps, request } = part((command) => command.type === 'export' ? new Promise((resolve) => { release = resolve }) : status)
+    const first = apps.exportData(ORIGIN)
+    await apps.exportData(ORIGIN)
+    expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'export')).toHaveLength(1)
+    release({ ok: true, fileName: 'a.zip' })
+    await first
+  })
+
+  it('is cleared by the next action on the site', async () => {
+    const { apps } = part((command) => command.type === 'export' ? { ok: true, fileName: 'a.zip' } : { ok: true, failed: [], ...status })
+    await apps.exportData(ORIGIN)
+    await apps.openFolder(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+    await apps.exportData(ORIGIN)
+    await apps.pressDelete(ORIGIN)
+    expect(apps.exported.has(ORIGIN)).toBe(false)
+  })
+
+  it('is unavailable in a private window, with the reason as its title', () => {
+    expect(noExportWords({ busy: null, filesFolder: 'exists', private: true })).toBe('Not available in a private window')
+    expect(noExportWords({ busy: null, filesFolder: 'exists', private: false })).toBeUndefined()
+    expect(noExportWords(undefined)).toBeUndefined()
+  })
+
+  it('words each place browser storage can be left out of', () => {
+    const words = (leftOut: string): string => exportedWords({ ok: true, fileName: 'a.zip', leftOut })
+    expect(words('background')).toContain('still running in the background; export again in a minute')
+    expect(words('shared-storage')).toContain('this site shares the browser\'s storage')
+    expect(words('too-large')).toContain('too large')
+    expect(words('something-new')).toBe('Exported to a.zip: its files and permissions. Browser storage was left out.')
+    expect(exportFailureWords('private')).toBe('Not available in a private window')
+  })
+})
+
+describe('Web3sitesPart Import', () => {
+  const status = { busy: null, filesFolder: 'exists', private: false }
+  const folder = { ok: true, kind: 'folder', imported: { files: 214, bytes: 13_000_000 }, source: 'lounge-home' }
+  const archive = { ok: true, kind: 'archive', imported: { files: 3, bytes: 20 }, source: 'a.orivon-site.zip', storage: 'imported', permissions: 3, notes: [], notUnderstood: 0 }
+
+  it('asks main to import and says what came in and what did not, for a folder', async () => {
+    const { apps, request } = part((command) => command.type === 'import' ? folder : status)
+    await apps.importData(ORIGIN)
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'import', origin: ORIGIN })
+    expect(apps.imported.get(ORIGIN)).toEqual({ lines: ['Imported 214 files (12 MB) from lounge-home. Browser storage from another app is not imported.'], offerOpen: false })
+    expect(apps.importing.has(ORIGIN)).toBe(false)
+  })
+
+  it('says what an export brought back', async () => {
+    const { apps } = part((command) => command.type === 'import' ? archive : status)
+    await apps.importData(ORIGIN)
+    expect(apps.imported.get(ORIGIN)?.lines).toEqual(['Imported its files, browser storage and 3 permissions from a.orivon-site.zip.'])
+  })
+
+  it('words each thing an export left undone, and offers to open a site kept offline where it was exported', () => {
+    const lines = (over: object): readonly string[] => importedWords({ ...archive, ...over } as never).lines
+    expect(lines({ permissions: 0, storage: 'not-in-export' })).toEqual(['Imported its files from a.orivon-site.zip.', 'Browser storage was not in this export.'])
+    expect(lines({ permissions: 1, storage: 'busy' })).toEqual(['Imported its files and 1 permission from a.orivon-site.zip.', 'Its browser storage was not imported because the site was opened meanwhile. Close its tabs and import again.'])
+    expect(lines({ storage: 'failed' })).toContain('Its browser storage could not be imported. Its files were.')
+    expect(lines({ notUnderstood: 2 })).toContain('2 parts of this export need a newer Orivon and were not imported.')
+    expect(lines({ notUnderstood: 1 })).toContain('1 part of this export needs a newer Orivon and was not imported.')
+    expect(lines({ notes: ['permissions-not-registered'] })).toContain('Its permissions were not given back: open the site once, then import again to be asked.')
+    const kept = importedWords({ ...archive, notes: ['kept-offline'] } as never)
+    expect(kept.offerOpen).toBe(true)
+    expect(kept.lines.at(-1)).toBe('It was kept offline where it was exported. Open it to keep it offline here.')
+    expect(importedWords(archive as never).offerOpen).toBe(false)
+  })
+
+  it('says nothing when the person cancels, and clears the line of the last import', async () => {
+    let reply: unknown = { ...folder, imported: { files: 1, bytes: 5 }, source: 'f' }
+    const { apps } = part((command) => command.type === 'import' ? reply : status)
+    await apps.importData(ORIGIN)
+    expect(apps.imported.get(ORIGIN)?.lines).toEqual(['Imported 1 file (5 bytes) from f. Browser storage from another app is not imported.'])
+    reply = { ok: false, reason: 'cancelled' }
+    await apps.importData(ORIGIN)
+    expect(apps.imported.has(ORIGIN)).toBe(false)
+    expect(apps.dataProblem.has(ORIGIN)).toBe(false)
+  })
+
+  it('words each refusal', () => {
+    expect(importFailureWords({ ok: false, reason: 'link', detail: 'sub/l' })).toBe('This folder holds a link to somewhere else (sub/l), which Orivon does not import.')
+    expect(importFailureWords({ ok: false, reason: 'too-many' })).toBe('This folder holds more than 50 000 files or more than 1 GB.')
+    expect(importFailureWords({ ok: false, reason: 'quota', detail: 1_048_576, size: 5 * 1_048_576 })).toBe('This site keeps no more than 1.0 MB; the import holds 5.0 MB.')
+    expect(importFailureWords({ ok: false, reason: 'open' })).toBe('Close this site\'s tabs first.')
+    expect(importFailureWords({ ok: false, reason: 'background' })).toBe('This site is still running in the background. Try again in a minute.')
+    expect(importFailureWords({ ok: false, reason: 'other-origin', detail: 'https://other.example' }, 'site.example')).toBe('This export is from other.example, not site.example. Import it from that site\'s row.')
+    expect(importFailureWords({ ok: false, reason: 'not-export' })).toBe('This is not an export made by Orivon.')
+    expect(importFailureWords({ ok: false, reason: 'newer' })).toBe('This export was made by a newer Orivon and cannot be read here.')
+    expect(importFailureWords({ ok: false, reason: 'damaged', detail: 'a path climbs out.' })).toBe('This export is damaged: a path climbs out.')
+    expect(importFailureWords({ ok: false, reason: 'failed' })).toBe('Orivon could not import this. Try again.')
+    expect(importFailureWords({ ok: false, reason: 'cancelled' })).toBeUndefined()
+  })
+
+  it('shows a refusal as a problem line with the site named from its row', async () => {
+    const { apps } = part((command) => command.type === 'import' ? { ok: false, reason: 'other-origin', detail: 'https://other.example' } : status)
+    await apps.fetch()
+    await apps.importData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('This export is from other.example, not site.example. Import it from that site\'s row.')
+  })
+
+  it('treats a failed request as a failed import', async () => {
+    const { apps } = part(() => { throw new Error('closed') })
+    await apps.importData(ORIGIN)
+    expect(apps.dataProblem.get(ORIGIN)).toBe('Orivon could not import this. Try again.')
+  })
+
+  it('does not start a second import of a site while one waits for its dialog', async () => {
+    let release: (reply: unknown) => void = () => {}
+    const { apps, request } = part((command) => command.type === 'import' ? new Promise((resolve) => { release = resolve }) : status)
+    const first = apps.importData(ORIGIN)
+    await apps.importData(ORIGIN)
+    expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'import')).toHaveLength(1)
+    release({ ok: false, reason: 'cancelled' })
+    await first
+  })
+
+  it('asks main to open the site', async () => {
+    const { apps, request } = part(() => ({ ok: true }))
+    await apps.openSite(ORIGIN)
+    expect(request).toHaveBeenCalledWith('web3siteData', { type: 'openSite', origin: ORIGIN })
+  })
+
+  it('is unavailable only in a private window, with the reason as its title', () => {
+    expect(noImportWords({ busy: null, filesFolder: 'none', private: true })).toBe('Not available in a private window')
+    expect(noImportWords({ busy: null, filesFolder: 'none', private: false })).toBeUndefined()
+    expect(noImportWords(undefined)).toBeUndefined()
+  })
+})

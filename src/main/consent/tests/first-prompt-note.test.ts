@@ -56,6 +56,6 @@ describe('withFirstPromptLine', () => {
   })
 
   it('says it in the words the wording asks for', () => {
-    expect(FIRST_PROMPT_LINE).toBe('This is a desktop app. It needs more than a web page may have, so it asks you once.')
+    expect(FIRST_PROMPT_LINE).toBe('This Web3site needs more than a web page may have, so it asks you once.')
   })
 })

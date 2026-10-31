@@ -1,0 +1,198 @@
+// The whole path of a wallet code call, with every outside part a fake and everything the wallet owns real: the router and
+// the official modules, the registry rows the build seeds, the triage, the built-in Account over the signer's own logic
+// and a keystore holding one phrase. The sheet is a fake whose answer a test gives.
+import { vi } from 'vitest'
+import { SigningLog } from '../signing-log.js'
+import { SignerService } from '../../../protocols/account-signer/service.js'
+import type { SignerJob } from '../../../protocols/account-signer/protocol.js'
+import { NOT_RATED } from '../../../trust/operation-mix.js'
+import type { OperationMix } from '../../../trust/operation-mix.js'
+import { caip10For } from '../../../trust/operation-subject.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import type { UseCall } from '../../../broker/use-contracts.js'
+import { createStandardRouter } from '../../standards/standard-router.js'
+import type { CodeProvider, ProviderTable } from '../../standards/standard-router.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { profile } from '../../integrations/tests/support.js'
+import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
+import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
+import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
+import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { createWalletProviders } from '../code-providers.js'
+import { createMnemonicAccount } from '../mnemonic-account.js'
+import { createNetReads } from '../net-reads.js'
+import type { SignFlowDeps } from '../sign-flow.js'
+import { createTriageStore } from '../triage-store.js'
+import { createWalletDecoder } from '../wallet-decode.js'
+import { createWalletEvents } from '../wallet-events.js'
+import { createWalletService } from '../wallet-service.js'
+import { PHRASE_A, make } from './keystore-support.js'
+
+export const SITE = 'https://shop.example'
+export const OTHER_SITE = 'https://other.example'
+export const INTEGRATION = 'integration:https://attila.example#scores'
+/** The first address of the phrase `PHRASE_A` at the MetaMask path. */
+export const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+export const BTC_ADDRESS_0 = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+
+export interface FakeTab {
+  readonly id: number
+  origin: string
+  alive: boolean
+}
+
+export interface OpenSheet {
+  readonly contents: unknown
+  readonly anchored: AnchorCaller | undefined
+  readonly spec: ConfirmSpec
+  readonly failures: string[]
+  finished: number
+  answer: (answer: ConfirmAnswer) => void
+}
+
+export interface CallOptions {
+  readonly caller?: string
+  readonly onBehalfOf?: string
+  /** The tab the page that called is in; none for a call no page started. */
+  readonly tab?: FakeTab | undefined
+  /** For a nested call: the id of the tab the chain serves. */
+  readonly sender?: number
+  readonly deadlineMs?: number
+}
+
+export async function walletFixture () {
+  const made = make()
+  const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account' })
+  if (!created.ok) throw new Error(created.reason)
+  const signerService = new SignerService()
+  const signerJobs: SignerJob[] = []
+  const signer = {
+    unlock: async (accountId: string, entropyHex: string) => signerService.unlock(accountId, entropyHex),
+    request: async (accountId: string, job: SignerJob) => { signerJobs.push(job); return await signerService.request(accountId, job) },
+    onStarting: () => () => {},
+    onGone: () => () => {}
+  }
+  const account = createMnemonicAccount({ keystore: made.keystore, signer, privateSession: false, allowedInPrivate: () => true, log: () => {} })
+  const operate = vi.spyOn(account, 'accountOperate')
+  const cipher = vi.spyOn(account, 'accountCipher')
+
+  const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  const triage = createTriageStore({ log: () => {} })
+  const events = createWalletEvents()
+  const registry = createStandardRegistry(OFFICIAL_MODULES)
+  const service = createWalletService({
+    entries: () => integrations.entries(),
+    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: account }],
+    triage,
+    kindOf: (code) => registry.asView().lookup(code)?.kind,
+    events
+  })
+
+  const tabs = new Map<number, FakeTab>()
+  const newTab = (id: number, origin = SITE): FakeTab => {
+    const tab = { id, origin, alive: true }
+    tabs.set(id, tab)
+    return tab
+  }
+
+  const sheets: OpenSheet[] = []
+  const auto: { answer: ConfirmAnswer | undefined, ignoreAbort: boolean } = { answer: undefined, ignoreAbort: false }
+  const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal): Confirmation & AnchoredConfirmation => {
+    let settle: (answer: ConfirmAnswer) => void = () => {}
+    const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
+    const sheet: OpenSheet = { contents, anchored, spec, failures: [], finished: 0, answer: (given) => { settle(given) } }
+    sheets.push(sheet)
+    // A sheet that ignored the abort would still hand the call a Confirm; the wallet must not sign for it.
+    signal?.addEventListener('abort', () => { if (!auto.ignoreAbort) settle('cancelled') }, { once: true })
+    if (auto.answer !== undefined) setTimeout(() => { sheet.answer(auto.answer as ConfirmAnswer) }, 0)
+    return { answer, failed: async (reason) => { sheet.failures.push(reason) }, finish: () => { sheet.finished += 1; if (!auto.ignoreAbort) settle('cancelled') } }
+  }
+
+  const scores = new Map<string, number>()
+  const scored: string[] = []
+  const flow: SignFlowDeps = {
+    decode: createWalletDecoder((code) => registry.asView().lookup(code)),
+    scoreOf: async (target): Promise<OperationMix> => {
+      const id = caip10For(target)
+      scored.push(id ?? '')
+      const level = id === undefined ? undefined : scores.get(id)
+      return level === undefined ? NOT_RATED : { shown: { level, privacy: false, by: 'Attila' }, disagreeing: [], providers: [] }
+    },
+    places: { contentsById: (id) => tabs.get(id), stillOnContents: (contents, key) => { const tab = contents as FakeTab; return tab.alive && tab.origin === key } },
+    openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal),
+    askAnchored: (spec, caller) => open(undefined, caller, spec),
+    siteScore: async () => ({ level: 3, provider: 'Attila' }),
+    entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId),
+    log: new SigningLog({}),
+    now: Date.now
+  }
+  const log = flow.log as SigningLog
+
+  const reply: { eth: (fn: string, args: readonly unknown[]) => unknown, btc: (fn: string, args: readonly unknown[]) => unknown } = {
+    eth: (fn) => ({ chainId: 1, getBlock: { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 30_000_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }, maxPriorityFeePerGas: '0x59682f00', getTransactionCount: 0, estimateGas: 21_000, gasPrice: '0x3b9aca00' } as Record<string, unknown>)[fn],
+    btc: () => null
+  }
+  const netCalls: Array<{ code: string, fn: string }> = []
+  const netProvider = (code: 'ETH_NET_0_1' | 'BTC_NET_0_1', answer: (fn: string, args: readonly unknown[]) => unknown): CodeProvider => ({
+    id: `fake-${code}`, name: code, where: 'test', codes: [code],
+    call: async (moduleCode, fn, args) => { netCalls.push({ code: moduleCode, fn }); return answer(fn, args) }
+  })
+  const ethNet = netProvider('ETH_NET_0_1', (fn, args) => reply.eth(fn, args))
+  const btcNet = netProvider('BTC_NET_0_1', (fn, args) => reply.btc(fn, args))
+
+  const holder: { table: ProviderTable | undefined } = { table: undefined }
+  const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: () => [] }, now: Date.now })
+  const wallet = createWalletProviders({
+    service,
+    partiesOf: (context) => router.partiesOf(context),
+    reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
+    flow
+  })
+  const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
+  holder.table = { providersFor: byCode, coreFor: () => [] }
+
+  function call (code: string, fn: string, args: readonly unknown[] = [], options: CallOptions = {}, abandoned: AbortSignal = new AbortController().signal): Promise<unknown> {
+    const { tab, onBehalfOf, sender } = options
+    const caller = options.caller ?? SITE
+    const nested = onBehalfOf !== undefined
+    const routed: UseCall = {
+      caller,
+      depth: nested ? 2 : 1,
+      deadlineAt: Date.now() + (options.deadlineMs ?? 60_000),
+      code,
+      fn,
+      args: [...args],
+      ...(onBehalfOf === undefined ? {} : { onBehalfOf }),
+      ...(tab === undefined ? {} : { page: { contents: () => tab, stillOn: (origin: string) => tab.alive && tab.origin === origin }, sender: tab.id }),
+      ...(tab === undefined && sender !== undefined ? { sender } : {})
+    }
+    return router.forBroker.call(routed, abandoned)
+  }
+
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet }
+}
+
+export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>
+
+/** Gives the next sheet to open its answer. */
+export async function nextSheet (fixture: Pick<WalletFixture, 'sheets'>, at = 0): Promise<OpenSheet> {
+  for (let turn = 0; turn < 400; turn += 1) {
+    const sheet = fixture.sheets[at]
+    if (sheet !== undefined) return sheet
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error('no sheet opened')
+}
+
+/** The error code a rejected call carries. */
+export async function codeOf (work: Promise<unknown>): Promise<string> {
+  try {
+    await work
+    return 'resolved'
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'unknown'
+  }
+}

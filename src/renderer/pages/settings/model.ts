@@ -5,9 +5,11 @@
 import type { SettingKey } from '../../../main/settings/schema.js'
 import type { SettingsState } from './state.js'
 
+export type ChoiceOptions = ReadonlyArray<{ readonly value: string, readonly label: string }>
+
 export type Control =
-  /** A choice among a setting's options. Options default to the schema's own, with its labels. */
-  | { readonly type: 'choice', readonly key: SettingKey, readonly options?: ReadonlyArray<{ readonly value: string, readonly label: string }>, readonly locked?: (state: SettingsState) => boolean
+  /** A choice among a setting's options. Options default to the schema's own, with its labels; a function gives them for a setting whose options the browser holds elsewhere. */
+  | { readonly type: 'choice', readonly key: SettingKey, readonly options?: ChoiceOptions | ((state: SettingsState) => ChoiceOptions), readonly locked?: (state: SettingsState) => boolean
     /** Runs when the person picks `value`, before it is saved; true when it dealt with the choice itself (the setting is then whatever it left it), false to save it as chosen. */
     readonly intercept?: (value: string, state: SettingsState) => Promise<boolean> }
   /** `problem` is what the row says when main refuses the value; without it, the search address's own message. */
@@ -23,16 +25,16 @@ export type Control =
   | { readonly type: 'shortcut', readonly id: string }
   /** Usage statistics: the choice, the exact text that would be sent, and what has been. */
   | { readonly type: 'usage' }
-  /** The apps, each with a switch for what it may do. */
-  | { readonly type: 'apps' }
+  /** The Web3sites kept offline, or those that use permissions: one row each, opening onto what the site may do. */
+  | { readonly type: 'web3sites', readonly list: 'kept' | 'permissions' }
   /** What to forget, and the button that forgets it. */
   | { readonly type: 'clearData' }
   /** A control a feature draws itself; `wide` stacks it under its label at full width. It reads what it shows from `state` and acts through `state.request` or a part of `state.part`. */
   | { readonly type: 'custom', readonly wide?: boolean, readonly render: (state: SettingsState) => HTMLElement }
   /** A value shown, not changed; `keys` draws it as a key cap. */
   | { readonly type: 'info', readonly text: (state: SettingsState) => string, readonly keys?: boolean }
-  /** A button. With `confirm`, the first click arms it and the second does it. With `shows`, a value is shown before it. */
-  | { readonly type: 'action', readonly label: string, readonly confirm?: string, readonly danger?: boolean, readonly shows?: (state: SettingsState) => string, readonly run: (state: SettingsState) => Promise<void> }
+  /** A button. With `confirm`, the first click arms it and the second does it. With `shows`, a value is shown before it, on one line cut with an ellipsis, or over several lines with `wrap`. */
+  | { readonly type: 'action', readonly label: string, readonly confirm?: string, readonly danger?: boolean, readonly shows?: (state: SettingsState) => string, readonly wrap?: boolean, readonly run: (state: SettingsState) => Promise<void> }
 
 export interface Row {
   readonly id: string

@@ -18,6 +18,12 @@ export class EthServersSource {
     return this.read()
   }
 
+  /** The beacon server the light client bootstraps from, and whether it is on this computer or a home network. */
+  consensus (): { readonly url: string, readonly local: boolean } {
+    const { consensusRpc, localEndpoints } = this.read()
+    return { url: consensusRpc, local: localEndpoints.includes(consensusRpc) }
+  }
+
   /** The servers a host is being built with, remembered so that `changed` can tell. */
   forHost (): EthServers {
     this.applied = this.read()

@@ -4,11 +4,17 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { GatewaysOffered, ResolutionError } from '../../resolution/records.js'
+import { ResolutionError, rootId, SourceOffered } from '../../resolution/records.js'
+import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
-import type { ProtocolRegistry } from '../../registry.js'
+import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
+import type { LoadRow } from '../../resolution/load-order.js'
+import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
+import { recordTypeOf } from '../../resolution/walk.js'
 import { Slots } from '../../resolution/slots.js'
-import type { FetchRoute, TunnelRoute } from '../protocol.js'
+import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
+import { choiceKey, NO_CHOICE } from './load-choice-of.js'
+import { CrossCheck, secondCandidateOf } from './cross-check.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -30,20 +36,57 @@ export const MAX_SITES = 64
 const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
 export const MAX_CONCURRENT_MOUNTS = 4
+/** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
+export const MAX_MOUNTS_PER_PRINCIPAL = 1
+
+/**
+ * Whether a mounted site must be mounted again for a page load the person starts: one a yes loaded (`ServedFrom.reason`: no other
+ * mount gives one, and the next load asks again), and one served while the person has just said yes to another row for this site.
+ */
+export const mustRemount = (site: MountedSite, consented: string | undefined): boolean =>
+  site.servedFrom?.reason !== undefined || (consented !== undefined && consented !== site.servedFrom?.source)
+
+/** The distinct types of `records` that a row could load. */
+function loadableTypes (records: readonly NameRecord[]): RecordType[] {
+  const types = new Set<RecordType>()
+  for (const record of records) {
+    const type = recordTypeOf(record)
+    if (type !== undefined && type !== 'ddoc' && type !== 'link') types.add(type)
+  }
+  return [...types]
+}
+
+/** What a page's bytes were served from: the root, the row and what stands behind them, and the web server a root-less mount read. */
+function servedAs ({ site }: SiteRecord): string {
+  const server = site.pointers.find((step) => step.step === 'contenthash' && step.pointer.kind === 'url')
+  return JSON.stringify([site.root === undefined ? null : rootId(site.root), site.servedFrom?.source, site.servedFrom?.checks, server?.step === 'contenthash' && server.pointer.kind === 'url' ? server.pointer.url : null])
+}
 
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
   readonly mountedAt: number
+  /** Every (row, record) pair the order could load for this mount. */
+  readonly candidates: WalkedSite['candidates']
+  /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
+  readonly recordTypes: readonly RecordType[]
+  /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
+  readonly crossCheck?: CrossCheck
+}
+
+/**
+ * A load of records the caller fixed, not of a name to resolve (a page's fetch of a record by its address): `names` stands for the name, and `party` is
+ * whom the sources are asked for. The walk takes only a row whose content the core could check, since the answer is for a page.
+ */
+export interface FixedLoad {
+  readonly names: ResolvedName
+  readonly party: string
 }
 
 interface Entry {
-  /** The mount this entry is currently waiting on: the very first one for
-   * this key, once there is no `good` yet. Once `good` exists, a fresh
-   * request within `SITE_TTL_MS` still reads this directly (it is simply
-   * the already-resolved record), so nothing above needs to branch on
-   * whether `good` exists for the FRESH case -- only the stale one below
-   * does. */
+  /** The mount this entry is currently waiting on: the very first one for this key, once there is no `good` yet. Once `good`
+   * exists, a request within `SITE_TTL_MS` still reads this directly (it is the already-resolved record), so only the stale
+   * case has to look at `good`. */
   settled: Promise<SiteRecord>
   /** Past this, `settled` is no longer served with no check at all. */
   expires: number
@@ -57,52 +100,72 @@ interface Entry {
    * distinguishes "absent" from "present and undefined", and this entry
    * always assigns one or the other rather than omitting the key. */
   good: SiteRecord | undefined
-  /** A background re-prove already running -- kept separate from `expires`
-   * so a stale request is served the same fast, non-blocking way whether
-   * or not one happens to already be in flight; `expires` alone conflating
-   * "still fresh" with "a revalidation was just paced" would make the
-   * SECOND concurrent stale caller wait on the revalidation the FIRST one
-   * only started as a side effect, which is not what either caller asked
-   * for. */
+  /**
+   * A background re-prove that landed on other bytes than `good` was served from (another root, row or check), kept
+   * apart: `good` goes on describing what the open document runs until the person loads the page again.
+   */
+  moved: SiteRecord | undefined
+  /** A re-prove already running -- kept apart from `expires`, so a stale request is served the same fast way whether or not one is in
+   * flight (`expires` alone would make the second stale caller wait on a re-prove the first only started as a side effect). It
+   * answers the record it found, for a caller that joins it (`proveNow`). */
   revalidating: Promise<SiteRecord> | undefined
   /** Paces a FAILED revalidation's retry; checked only once nothing is
    * currently revalidating. */
   retryAt: number | undefined
+  /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
+  readonly held?: { readonly host: string, readonly partition: string }
 }
 
 export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
-  /** `latest` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
+  /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
+  private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
+  /** `proveNow` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
   private readonly asking = new Slots(1)
+  /** Part of every key, so a mount made under an order the person has since changed is never found. */
+  private generation = 0
 
   constructor (
     private readonly registry: ProtocolRegistry,
     private readonly now: () => number = Date.now,
     /** The wait for one mount, read when the mount starts: a route's patience follows what it has measured. */
     private readonly timeoutMs: number | (() => number) = MOUNT_TIMEOUT_MS,
-    /** Told which gatherer is about to load a host's records, before any of its content is fetched, whatever partition the mount is for. Not told of a mount the deadline has already failed. */
-    private readonly onGatherer: (host: string, gatherer: string) => void = () => {},
+    /** Told which row is about to load a host's records, before any of its content is fetched, whatever partition the mount is for. Not told of a mount the deadline has already failed. */
+    private readonly onRow: (host: string, row: string) => void = () => {},
     /**
      * Whether a mounted site must be mounted again for a page load the person starts: one that a yes loaded for one load (the next load
-     * asks again), and one the node served while the person has just said yes to gateways for this site (the load they asked for).
+     * asks again), and one that another row than the person's fresh yes served (the load they asked for).
      */
-    private readonly remount: (site: MountedSite, partition: string) => boolean = () => false
+    private readonly remount: (site: MountedSite, partition: string) => boolean = () => false,
+    /** Uses up the person's yes for `row` of the site `partition`, for the walk that stops at that row. */
+    private readonly takeConsent: (partition: string, row: string) => boolean = () => false,
+    private order: readonly LoadRow[] = DEFAULT_LOAD_ORDER,
+    /** The mounts one partition may have being proven at once, of the shared slots; absent, a partition may fill them. A mount kept in no partition is never held to it. */
+    private readonly mountsPerPartition?: number
   ) {}
+
+  /** The person changed the order: no mount made under the old one is served again. */
+  setOrder (order: readonly LoadRow[]): void {
+    this.order = order
+    this.generation++
+    this.entries.clear()
+  }
 
   /**
    * Throws a ResolutionError. With no partition the mount is served once and never kept, nor are its blocks.
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
-   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`).
+   * that `remount` names, nor one that says it holds a newer version (`MountedSite.hasNewer`). `choice` is the person's own for
+   * this site: its row is tried first, and the mount is kept apart from the same site mounted under another choice.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined)
-    const key = `${partition} ${host}`
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed)
+    const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
-    if (fresh && current?.good !== undefined && (current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
+    if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
       this.entries.delete(key)
       current = undefined
     }
@@ -110,7 +173,9 @@ export class Sites {
 
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       this.use(key, current)
-      return await current.settled
+      const record = await current.settled
+      if (fresh) this.tellRow(host, record)
+      return record
     }
 
     // Past the fresh window (or gone/never mounted). A name that has
@@ -119,11 +184,26 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(current, host, partition)
+      this.revalidate(current, host, partition, choice, fixed)
+      if (fresh) this.tellRow(host, current.good)
       return current.good
     }
 
-    const entry: Entry = { settled: this.mount(host, partition), expires: now + SITE_TTL_MS, failed: false, good: current?.good, revalidating: undefined, retryAt: undefined }
+    const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
+    // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
+    // bytes, is refused and remembered as `moved`, never swapped in.
+    const open = fresh ? undefined : current?.good === undefined ? undefined : current
+    if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
+    const mounted = this.mount(host, partition, choice, fixed)
+    const settled = open?.good === undefined ? mounted : mounted.then((found) => {
+      if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
+      open.moved = found
+      open.expires = 0
+      open.retryAt = this.now() + SITE_TTL_MS
+      this.entries.set(key, open)
+      throw moved()
+    })
+    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -135,27 +215,53 @@ export class Sites {
     return await entry.settled
   }
 
-  /** Starts a background re-prove, unless one is already running or a
-   * previous failure's retry delay has not yet passed. */
-  private revalidate (entry: Entry, host: string, partition: string): void {
-    if (entry.revalidating !== undefined) return
-    if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
-    // The caller has its answer already; a failure reads as `retryAt`.
-    this.reprove(entry, host, partition).catch(() => {})
+  /**
+   * Tells the observer which row loads `host`. A page load served from a mount made earlier under another choice tells it too: the same
+   * site can be on another network now, and the address shows where the page is from.
+   */
+  private tellRow (host: string, row: string | SiteRecord): void {
+    const source = typeof row === 'string' ? row : row.site.servedFrom?.source
+    if (source === undefined) return
+    try {
+      this.onRow(host, source)
+    } catch (error) {
+      console.error('[verifier] reporting a row failed:', error)
+    }
   }
 
-  /** The re-prove running, or a new one. On success, `good` and `settled`
-   * both move to the fresh record and the TTL resets; on failure, `good` is
-   * untouched and a short retry delay is set so a burst of stale requests
-   * paces to one re-prove, not one each. */
-  private async reprove (entry: Entry, host: string, partition: string): Promise<SiteRecord> {
-    entry.revalidating ??= this.mount(host, partition).then(
+  private keyOf (partition: string, host: string, choice: LoadChoice): string {
+    return `${partition} ${host} ${choiceKey(choice)} g${String(this.generation)}`
+  }
+
+  /** Starts a background re-prove, unless one is already running or a
+   * previous failure's retry delay has not yet passed. */
+  private revalidate (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): void {
+    if (entry.revalidating !== undefined) return
+    if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
+    this.reprove(entry, host, partition, choice, fixed).catch(() => {}) // the caller has its answer; a failure reads as `retryAt`
+  }
+
+  /** The re-prove running, or a new one. On success, `good` and `settled` move to the fresh record and the TTL resets, when it is the
+   * same bytes (root, row, checks); a re-prove that landed elsewhere is kept as `moved`, and the next page load the person starts takes
+   * it. On failure, `good` is untouched and a short retry delay paces a burst of stale requests to one re-prove, not one each. */
+  private async reprove (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
+    entry.revalidating ??= this.mount(host, partition, choice, fixed).then(
       (record) => {
-        entry.good = record
-        entry.settled = Promise.resolve(record)
+        if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
+          // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
+          entry.moved = record
+          entry.expires = 0
+          entry.retryAt = this.now() + SITE_TTL_MS
+          return record
+        }
+        // The same bytes: what the cross-check has found so far about them stays with the site.
+        const kept = entry.good?.crossCheck === undefined ? record : { ...record, crossCheck: entry.good.crossCheck }
+        entry.good = kept
+        entry.moved = undefined
+        entry.settled = Promise.resolve(kept)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
-        return record
+        return kept
       },
       (error: unknown) => {
         entry.retryAt = this.now() + FAILURE_TTL_MS
@@ -166,37 +272,81 @@ export class Sites {
   }
 
   /**
-   * The name as it reads now, for a caller asking whether it moved: a kept record cannot answer that, however fresh it is. What this proves
-   * is kept, so the requests that follow read the same root. Throws a ResolutionError and leaves what was kept alone; a mount already running
-   * is joined, and a name that has just failed is not asked again until its retry delay has passed.
+   * The name as it reads now, for a caller asking whether it moved: a kept record cannot answer that, however fresh it is, so this proves
+   * the name again under `choice` (an update check is held to the record the app came from), joining a mount already running. Other bytes
+   * than the open document came from are kept as `moved` and answered, as `latest` does. Throws a ResolutionError; a name that has just
+   * failed is not asked again until its retry delay has passed.
    */
-  async latest (host: string, partition: string): Promise<SiteRecord> {
+  async proveNow (host: string, partition: string, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
     return await this.asking.run(async () => {
-      const key = `${partition} ${host}`
+      const key = this.keyOf(partition, host, choice)
       const current = this.entries.get(key)
-      if (current?.good === undefined || this.now() - current.good.mountedAt > STALE_SERVE_MS) return await this.get(host, partition)
-      if (current.revalidating === undefined && current.retryAt !== undefined && current.retryAt > this.now()) {
-        throw new ResolutionError('unavailable', `${host} could not be verified a moment ago`)
-      }
+      if (current?.good === undefined || this.now() - current.good.mountedAt > STALE_SERVE_MS) return await this.latest(host, partition, false, choice)
+      const paced = current.revalidating === undefined && current.moved === undefined && current.retryAt !== undefined && current.retryAt > this.now() // a `moved` entry's `retryAt` is TTL pacing, no failure
+      if (paced) throw new ResolutionError('unavailable', `${host} could not be verified a moment ago`)
       this.use(key, current)
-      return await this.reprove(current, host, partition)
+      return await this.reprove(current, host, partition, choice, undefined)
     })
+  }
+
+  /** The load of records the caller fixed (`FixedLoad`), kept in `partition` under `label` as a name's mount is under its host. */
+  async getRecords (label: string, load: FixedLoad, partition: string): Promise<SiteRecord> {
+    return await this.get(label, partition, false, false, NO_CHOICE, load)
+  }
+
+  /**
+   * Where the name points now, for a reader that asks where the name is and not what the open document runs (the check that an app
+   * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
+   * evidence stay with `get` and `current`.
+   */
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    if (partition === undefined) return await this.get(host, partition, retry, false, choice)
+    let record: SiteRecord
+    try {
+      record = await this.get(host, partition, retry, false, choice)
+    } catch (error) {
+      const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
+      if (moved === undefined) throw error
+      return moved
+    }
+    return this.entries.get(this.keyOf(partition, host, choice))?.moved ?? record
   }
 
   /** The site currently mounted for `host` in `partition`, without
    * resolving anything. Serves a stale `good` the same way `get` does, and
    * nothing `get` would refuse to serve. */
-  async current (host: string, partition: string): Promise<SiteRecord | undefined> {
-    const entry = this.entries.get(`${partition} ${host}`)
-    if (entry === undefined) return undefined
-    const servable = (record: SiteRecord | undefined): SiteRecord | undefined =>
+  async current (host: string, partition: string, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
+    const entry = this.entries.get(this.keyOf(partition, host, choice))
+    return entry === undefined ? undefined : await this.servable(entry)
+  }
+
+  /** What `entry` answers with now: its last good record, or the one it is still mounting, and nothing `get` would refuse to serve. */
+  private async servable (entry: Entry): Promise<SiteRecord | undefined> {
+    const fresh = (record: SiteRecord | undefined): SiteRecord | undefined =>
       record !== undefined && this.now() - record.mountedAt <= STALE_SERVE_MS ? record : undefined
-    if (servable(entry.good) !== undefined) return entry.good
+    if (fresh(entry.good) !== undefined) return entry.good
     try {
-      return servable(await entry.settled)
+      return fresh(await entry.settled)
     } catch {
       return undefined
     }
+  }
+
+  /**
+   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root`, under no other condition than
+   * that: a request that names a root is for the release an update check read (its last proof, `moved` when it landed on other bytes), which
+   * the name's walk without the hold may not lead to. Only the shell's own requests make such a mount, so a request cannot reach another's.
+   */
+  async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
+    const names = (record: SiteRecord | undefined): record is SiteRecord =>
+      record?.site.root !== undefined && rootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
+    for (const entry of this.entries.values()) {
+      if (entry.held?.host !== host || entry.held.partition !== partition) continue
+      if (names(entry.moved)) return entry.moved
+      const record = await this.servable(entry)
+      if (names(record)) return record
+    }
+    return undefined
   }
 
   /** Moves `key` to the newest end, and drops expired failures and the oldest names past the cap. */
@@ -218,28 +368,64 @@ export class Sites {
     this.entries.clear()
   }
 
-  private async mount (host: string, partition: string | undefined): Promise<SiteRecord> {
+  /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
+  private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
+    const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
+    const hold = { ...(held.holdUnchecked !== undefined && { holdUnchecked: held.holdUnchecked }), ...(held.holdsSiteData === true && { holdsSiteData: true }) }
+    const source = second === undefined ? undefined : { row: second.row, mount: async (signal: AbortSignal) => await this.registry.mountCandidate(name, second, records, { signal, partition, ...hold }) }
+    return new CrossCheck(source, () => typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs, this.now)
+  }
+
+  /** Runs `task` after the earlier mounts of `partition` when each partition has a share, and at once otherwise. */
+  private async inTurn<T> (partition: string | undefined, task: () => Promise<T>): Promise<T> {
+    if (partition === undefined || this.mountsPerPartition === undefined) return await task()
+    let own = this.turns.get(partition)
+    if (own === undefined) {
+      own = { slots: new Slots(this.mountsPerPartition), users: 0 }
+      this.turns.set(partition, own)
+    }
+    own.users++
+    try {
+      return await own.slots.run(task)
+    } finally {
+      own.users--
+      if (own.users === 0 && this.turns.get(partition) === own) this.turns.delete(partition)
+    }
+  }
+
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
+    // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
+    const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
+    const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
-    const work = this.mounting.run(async () => {
+    const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
-      const resolved = await this.registry.resolve(host, controller.signal)
-      const site = await this.registry.mount(resolved.name, resolved.records, controller.signal, partition, (gatherer) => {
-        if (controller.signal.aborted) return
-        try {
-          this.onGatherer(host, gatherer)
-        } catch (error) {
-          console.error('[verifier] reporting a gatherer failed:', error)
+      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal)
+      const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
+        order,
+        signal: controller.signal,
+        deadlineAt,
+        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
+        ...(choice.from !== undefined && { prefer: choice.from }),
+        ...(choice.only !== undefined && { only: choice.only }),
+        ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),
+        ...(choice.holdsSiteData === true && { holdsSiteData: true }),
+        ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
+        loading: (row) => {
+          if (!controller.signal.aborted) this.tellRow(host, row)
         }
       })
-      return { site, resolver: resolved.resolver, mountedAt: this.now() }
-    })
+      // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
+      const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
+      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }) }
+    }))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         controller.abort()
-        // A gatherer that gives the person a way on when its time runs out (an offer of gateways) says so in the instant the abort reaches it.
-        work.then(() => {}, (error: unknown) => { if (error instanceof GatewaysOffered) reject(error) })
+        // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
+        work.then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
         setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${String(timeoutMs / 1000)} s`)) }, ABORT_GRACE_MS).unref()
       }, timeoutMs)
     })
@@ -253,7 +439,19 @@ export class Sites {
 
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean) => Promise<SiteRecord>
+  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
+  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
+}
+
+/** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
+export interface FixedSites {
+  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
+}
+
+/** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
+export interface ServedSites extends SiteSource {
+  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
 }
 
 /**
@@ -261,7 +459,7 @@ export interface SiteSource {
  * never the record a direct website is served from, nor one the other tunnel's websites are served from. A tunnel's `Sites` is
  * made at the first request that names it.
  */
-export class RoutedSites implements SiteSource {
+export class RoutedSites implements ServedSites, FixedSites {
   private readonly tunnels = new Map<TunnelRoute, Sites>()
 
   constructor (private readonly direct: Sites, private readonly tunnel: (route: TunnelRoute) => Sites) {}
@@ -276,15 +474,27 @@ export class RoutedSites implements SiteSource {
     return sites
   }
 
-  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false): Promise<SiteRecord> {
-    return await this.for(route).get(host, partition, retry, fresh)
+  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).get(host, partition, retry, fresh, choice)
   }
 
-  async latest (host: string, partition: string, route?: FetchRoute): Promise<SiteRecord> {
-    return await this.for(route).latest(host, partition)
+  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).latest(host, partition, retry, choice)
   }
 
-  async current (host: string, partition: string, route?: FetchRoute): Promise<SiteRecord | undefined> {
-    return await this.for(route).current(host, partition)
+  async proveNow (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).proveNow(host, partition, choice)
+  }
+
+  async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute): Promise<SiteRecord> {
+    return await this.for(route).getRecords(label, load, partition)
+  }
+
+  async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
+    return await this.for(route).current(host, partition, choice)
+  }
+
+  async held (host: string, partition: string, route: FetchRoute | undefined, root: string): Promise<SiteRecord | undefined> {
+    return await this.for(route).held(host, partition, root)
   }
 }

@@ -5,17 +5,24 @@ page: `defineProtocol` ([`protocol.ts`](protocol.ts)), the one function every pr
 through; [`address.ts`](address.ts), between the address a person reads (`ipfs://<cid>/x`) and the
 URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); each
-protocol ([`ens/`](ens/), [`ipfs/`](ipfs/), [`swarm/`](swarm/)), with the gateway scheduling the
+protocol ([`ens/`](ens/), [`ipfs/`](ipfs/), [`swarm/`](swarm/)), [`esplora/`](esplora/), the client of the Esplora explorers behind the Bitcoin node, with the gateway scheduling the
 content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) and
 [`ipfs-node/`](ipfs-node/), the Swarm light node and the IPFS node that run in it; and [`nym-tunnel/`](nym-tunnel/), the
-process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server.
+process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
 
-**Durable**, except `verifier-host/`, `local-node/` and `nym-tunnel/`, which are tied to Electron.
+Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains no protocol
+or integration may claim (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
+[`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
+name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
+which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `learnNamespaces` takes the descriptor once, at launch.
 
-**What it depends on.** The top-level files (`route-pace.ts`, the wait every step of the load path derives from its route, among them) depend only on [`resolution/`](resolution/) and on
-each built-in protocol's `descriptor.ts`. Each folder's own `README.md` says what it depends on.
+**Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
+
+**What it depends on.** The top-level files (`route-pace.ts`, the wait every step of the load path derives from its route, among them) depend only on [`resolution/`](resolution/), on
+each built-in protocol's `descriptor.ts` and, for `registry.ts`'s check of what a source reports it loaded, on
+[`../standards/record-identity.ts`](../standards/record-identity.ts). Each folder's own `README.md` says what it depends on.
 
 **What it must never import.** The top-level files and every `descriptor.ts`: `electron`,
 `node:*`, any package, and any protocol's code. The main process, the loader and the renderer
@@ -30,11 +37,11 @@ over its message protocol.
 
 1. **A folder**, `src/protocols/<id>/`, with a `NameResolver` for each namespace it answers (a
    top-level domain, `.eth`, or an address scheme, `ipfs:`), and a `DataGatherer` if its records
-   need a new way to load content. An address scheme's resolver defines `canonicalName` and
+   need a new way to load content (its rows, below). An address scheme's resolver defines `canonicalName` and
    refuses in `resolve` any other spelling: two spellings would be two origins for one site.
 2. **Its descriptor**, `<id>/descriptor.ts`: `describeProtocol({ id, schemes, topLevelDomains })`,
    data only. A name under a top-level domain has no scheme of its own: it is shown under the scheme of the
-   protocol whose gatherer the verifier host chose for its records (`bzz` for Swarm), learned through
+   protocol whose row the verifier host chose for its records (`bzz` for the `swarm-node` row), learned through
    `ProtocolAddresses.learnSchemes`, and as its plain origin (`https://<name>.eth`) until then, so it is never
    shown under a network it may not live on. The origin stays unchanged. A descriptor may
    also give `loadingScreen` (a `title` and an optional `detail`): the words of the screen the shell
@@ -46,6 +53,15 @@ over its message protocol.
    check and the resolver rules.
 4. **Its providers in [`verifier-host/protocols.ts`](verifier-host/protocols.ts)**, through
    `defineProtocol`, with the one way each may reach the network (`verifier-host/egress.ts`).
+5. **Its rows**, which are how a protocol loads anything at all: `defineProtocol`'s
+   `sources` pairs a row id with the gatherer that loads the records of that row's type. A row is a
+   (record type, source) pair, so a protocol that loads a type some other already loads adds a row
+   beside it, and the person drags it where they want it. `ProtocolRegistry.walk` tries the rows in
+   that order, one record at a time, each with a share of the load's time, and stops at a row set to
+   ask. `mountCandidate` mounts one (row, record) pair of a walk by itself, for a caller that compares a
+   second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
+   [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
+   the walk tries only those rows.
 
 ## Design notes
 

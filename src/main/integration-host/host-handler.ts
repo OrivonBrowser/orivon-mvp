@@ -1,0 +1,47 @@
+// What a sealed host's session answers, in plain TypeScript: its own pinned bundle and nothing else, and which requests the
+// session lets leave its handler at all. No Electron import, so both run under plain vitest.
+import { originFromUrl } from '../../broker/policy/origin.js'
+import type { LoaderStorage } from '../../loader/index.js'
+import { createAppRequestHandler, resolveVerifiedBundle } from '../../loader/serve/serve.js'
+import type { AppRequestHandler } from '../../loader/serve/serve.js'
+import { createComponentHandler } from './component-handler.js'
+import type { ComponentSource } from './component-handler.js'
+
+/** Where a host reads the integration's files, and the bundle it must find there. */
+export interface HostSource {
+  readonly storage: LoaderStorage
+  /** The hash the verified pin must carry. A pin with another hash is a bundle nobody accepted for this host, and is refused whole. */
+  readonly bundleHash: string
+  /** Set for a host that runs a component: it then serves that component's checked files and its own document, not the bundle's pages. */
+  readonly component?: ComponentSource
+}
+
+const refusal = (reason: string): Response =>
+  new Response(`Orivon: ${reason}`, { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+
+/**
+ * The handler of one host start. The pin is resolved and verified once, here, and handed to the loader's own handler, so the
+ * tree that was hashed is the tree that is served; a session outlives an uninstall, a reinstall and an update, so a host
+ * builds a fresh handler every time it starts and never reuses one. The handler is given no reach, no grant and no header of
+ * its own: a request for any other origin is refused, and the page's policy is the loader's baseline for a bundle that holds
+ * nothing. A service worker's script is refused, because a worker can answer the entry from its cache, and the document a
+ * worker serves never reaches this handler.
+ */
+export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
+  if (source.component !== undefined) return await createComponentHandler(source, origin, source.component)
+  const resolved = await resolveVerifiedBundle(source.storage, origin)
+  if (!resolved.ok) return async () => refusal(resolved.reason)
+  if (resolved.pin.bundleHash !== source.bundleHash) return async () => refusal('the files held for this integration are not the ones that were accepted')
+  const serve = await createAppRequestHandler(source.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, resolved)
+  return async (request) => request.headers.get('service-worker') === 'script' ? refusal('an integration page runs no service worker') : await serve(request)
+}
+
+/**
+ * Whether the seal lets a request through the session. Only the integration's own origin passes, `data:` and `blob:` (bytes the
+ * page already holds), and nothing else: not a WebSocket of any host, not another origin, and not plain http unless the
+ * integration's own origin is plain http, which the same handler answers.
+ */
+export function sealVerdict (url: string, ownOrigin: string): 'allow' | 'cancel' {
+  if (url.startsWith('data:') || url.startsWith('blob:')) return 'allow'
+  return originFromUrl(url) === ownOrigin ? 'allow' : 'cancel'
+}

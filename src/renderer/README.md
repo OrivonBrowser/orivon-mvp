@@ -8,8 +8,9 @@ entirely.
 | (top level) | The chrome view: `main.ts` starts the modules in [`chrome/`](chrome/) (tab strip, navigation, site badges, the toolbar cluster, the bookmarks bar; each a `ChromeModule`), and the tab drag helpers here (`tab-drag.ts`, the pointer-capture drag, and `native-tab-drag.ts`, the browser's own drag and drop that a native Wayland session uses), in its own `WebContentsView` above the active tab |
 | [`chrome/`](chrome/) | The chrome view's features, one file each, and the three toolbar slots a feature puts a button in |
 | [`newtab/`](newtab/) | The new-tab dashboard: ordinary content in a fresh tab's own view (`src/main/shell/tabs.ts`'s `createTab()`), not part of the chrome |
+| [`wallet-popover/`](wallet-popover/) | The wallet popover under the toolbar's Wallet button: the account, its addresses with a copy button each, what they hold and the last things it signed. Draws the view main sends and decides nothing |
 | [`networks/`](networks/) | The Available networks popup: a card for each node Orivon runs on this computer, with its status, its switch and its figures |
-| [`site-info/`](site-info/) | The per-site popup: connection row, this site's switches and permission selects, its Web3 Score and site data pages, and the tunnels page the address bar's tunnel button opens |
+| [`site-info/`](site-info/) | The per-site popup: connection row, the Loaded from block (which source loaded the page, the sources that failed first, and what comparing its files with a second source found), this site's switches and permission selects, its Web3 Score and site data pages, the Load from page (the one site's source and its second-source check, reached from that block), the Uses page (a switch for each standard code group the site holds, and the browser's choices for it with a Change link, reached from the main page's Uses row), and the tunnels page the address bar's tunnel button or the Uses page's Change opens, which lists the tunnel integration the person made active as a third tunnel beside Nym and the proxy, named with the site it came from |
 | [`intro/`](intro/) | The welcome screen, a full-window view over the shell (`src/main/shell/intro-view.ts`) |
 | [`overlay/`](overlay/) | The one page every overlay shows: the main menu, and a page per feature that shows Orivon HTML above the page (`src/main/overlays/`) |
 | [`drop-catcher/`](drop-catcher/) | The empty transparent page of the view laid over a window's page while a tab is dragged (`src/main/shell/drop-catcher.ts`); its preload does the listening |
@@ -21,9 +22,12 @@ entirely.
 `src/preload/newtab.ts`'s, degrading to plain markup outside a fresh tab. `pages/` depends on
 `src/preload/internal.ts`'s one `request` and `onEvent` and holds no capability of its own: it is
 served with a CSP that allows no network. `intro/` has no preload: it reports "Enter Orivon"
-through its URL hash, which `intro-view.ts` watches. `pages/settings/apps-view.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
-for pure string work (showing `ipfs://<cid>` as an address). `site-info/` imports
-[`src/trust/domain-binding.ts`](../trust/domain-binding.ts) for the same, naming the home an app declares.
+through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
+for pure string work (showing `ipfs://<cid>` as an address), and `pages/shared/load-order-view.ts` imports
+[`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order, and [`record-type-words.ts`](../protocols/resolution/record-type-words.ts) to name a record type. `site-info/` imports
+[`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts), and [`score-provider.ts`](../trust/score-provider.ts)'s `evaluationListsNames`, pure, to tell an evaluation that lists names it cannot read,
+for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address, and the same
+`load-order.ts` for the words of a row and of what its check proves, so its Load from page points to the table by `LOAD_ORDER_PLACE` and names no place of its own. `site-info/`, `web3-shield.ts` and `overlay/question/rows.ts` import [`src/trust/warning-words.ts`](../trust/warning-words.ts), pure, for the words of a provider's warning and of the Security level, and for telling the red line a question leads its facts with.
 `pages/settings/controls/endpoint-list-model.ts` imports two pure files of the verifier host,
 [`light-client/server-address.ts`](../protocols/verifier-host/light-client/server-address.ts) and
 [`light-client/endpoint-mask.ts`](../protocols/verifier-host/light-client/endpoint-mask.ts), so the page checks and shows an
@@ -73,9 +77,19 @@ matching `orivon-browser-v2` ported from lucide (ISC), credited in `icons.ts`. T
 re-exports them for the rest of this directory -- under `pages/` rather than here so a page's own
 dev-mode request for them stays inside the one prefix route.ts serves an `orivon://` page's module
 graph from. `pages/shared/icons.ts` builds the shell's own pages' icons (Settings' nav, History's
-marks) on the same primitives, drawn for those pages rather than ported. A control with no
+marks) on the same primitives, drawn for those pages rather than ported, except `gripIcon()`, lucide's `grip-vertical` (ISC). A control with no
 behaviour yet ships `disabled` with an honest `title`, never omitted or silently clickable
 (A32).
+
+**One drag engine serves every vertical list on the shell's pages.** `pages/shared/drag-list.ts`
+(`installListDrag`) owns the gesture: pointer events past a 5 px threshold, edge auto-scroll, the drop
+line, a count badge, `body.dragging`, Escape, blur and `pointercancel` leaving everything in place, and the
+click after a drop swallowed. The page owns what a row is, what moves and what a drop does, through the host
+it passes: `rows`, `idOf`, `grab`, `drop`, and optionally a `handle` selector (a grip, `gripIcon()` with
+`.drag-grip`; without it any press on a row outside a button, input or link starts a drag), `folder` and
+`canEnter` for rows that take a drop inside, and `over` for targets outside the rows (the bookmarks page's
+folder tree). `pages/shared/drop-target.ts` is the pure part: where the pointer lands (`dropAt`) and where
+Alt+Up or Alt+Down sends the chosen rows (`nudgeIndex`). The bookmarks page is built on it.
 
 **The zoom chip sits at the right of the address pill, and is absent at the default level.** `main.ts` shows
 `state.zoomPercent` when main sends one (`src/main/shell/window.ts`), and clicking it asks main to run the

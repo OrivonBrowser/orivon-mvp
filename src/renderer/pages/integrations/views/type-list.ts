@@ -1,0 +1,116 @@
+// The generic list of a type: its name and one line, then the rows of each group under the heading of their key, in
+// the person's order. An ordered group's rows are moved by their grip or by Alt+Up / Alt+Down; a group that can go
+// back to what the browser ships says so under its rows. Another view for a type replaces this one (`TYPE_VIEWS`).
+import { h, replaceChildren } from '../../shared/dom.js'
+import { installListDrag } from '../../shared/drag-list.js'
+import { dropIndex, groupsOf, movedWords, nudgedIndex, rowsOf } from '../model.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, TypeInfo, TypeView } from '../types.js'
+import { command } from './command.js'
+import { integrationRow } from './row.js'
+import { isArmed, press } from './two-press.js'
+
+/** The drags installed by the last draw; a draw ends them before it replaces their rows. */
+let drags: Array<() => void> = []
+
+function endDrags (): void {
+  for (const end of drags) end()
+  drags = []
+}
+
+const backKey = (group: IntegrationGroup): string => `back:${group.type}\n${group.key}`
+
+function backButton (group: IntegrationGroup, ctx: PageContext): HTMLElement {
+  const armed = isArmed(backKey(group))
+  const asks = group.backWords === 'Ask each time'
+  const button = h('button', {
+    className: armed ? 'link-btn back-to armed' : 'link-btn back-to',
+    type: 'button',
+    textContent: armed ? (asks ? 'Press again to ask each time' : 'Press again to go back to the built-in') : group.backWords,
+    onclick: () => { press(backKey(group), () => { command(ctx, 'backToBuiltIn', { kind: group.type, key: group.key }) }) }
+  })
+  button.dataset['focus'] = `${backKey(group)}:button`
+  return button
+}
+
+function emptyKey (group: IntegrationGroup, ctx: PageContext): HTMLElement {
+  const find = ctx.canFindOne
+    ? h('button', {
+      className: 'btn small',
+      type: 'button',
+      textContent: 'Find one',
+      onclick: () => { command(ctx, 'findOne', { code: group.key }) }
+    })
+    : null
+  find?.setAttribute('aria-label', `Find one for ${group.key}`)
+  if (find !== null) find.dataset['focus'] = `find:${group.key}`
+  return h('div', { className: 'empty-key' }, h('span', { textContent: 'Nobody provides this yet' }), find)
+}
+
+/** Makes an ordered group's rows draggable by their grip and movable from the keyboard. */
+function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: PageContext): void {
+  const byKey = new Map(rows.map((row) => [`${row.id}\n${row.key}`, row]))
+  // One move at a time: the registry answers and the page draws again, which replaces this list and its closure.
+  let busy = false
+  const rowAt = (element: HTMLElement): IntegrationRow | undefined => byKey.get(element.closest<HTMLElement>('.irow')?.dataset['rowKey'] ?? '')
+  const moveTo = (row: IntegrationRow, toIndex: number): void => {
+    if (busy) return
+    busy = true
+    command(ctx, 'move', { id: row.id, key: row.key, toIndex }, (reply) => {
+      if (reply.ok) ctx.announce(movedWords(row.name, toIndex, rows.length))
+    })
+  }
+  list.addEventListener('keydown', (event) => {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+    const target = event.target as HTMLElement
+    if (target.closest('.drag-grip') === null) return
+    const row = rowAt(target)
+    if (row === undefined) return
+    event.preventDefault()
+    const to = nudgedIndex(rows, row.id, event.key === 'ArrowUp' ? -1 : 1)
+    if (to === null) ctx.announce(`${row.name} is already ${event.key === 'ArrowUp' ? 'first' : 'last'}`)
+    else moveTo(row, to)
+  })
+  let release: (() => void) | null = null
+  drags.push(installListDrag({
+    pane: list,
+    // The drop line is a child of the list too, so the rows are asked for by their class.
+    rows: () => [...list.querySelectorAll<HTMLElement>(':scope > .irow')],
+    idOf: (element) => element.dataset['rowKey'] ?? '',
+    handle: '.drag-grip',
+    enabled: () => true,
+    grab: (id) => [id],
+    badge: false,
+    onStart: () => { release = ctx.holdRedraws() },
+    onEnd: () => { release?.(); release = null },
+    drop: ([id], target) => {
+      const row = id === undefined ? undefined : byKey.get(id)
+      if (row === undefined || target.kind !== 'between') return
+      moveTo(row, dropIndex(rows, row.id, target.index))
+    }
+  }))
+}
+
+function groupSection (group: IntegrationGroup, ctx: PageContext): HTMLElement {
+  const rows = rowsOf(ctx.snapshot, group)
+  const list = h('ul', { className: 'rows', role: 'list' }, ...rows.map((row) => integrationRow(row, group, rows, ctx)))
+  list.setAttribute('aria-label', group.heading ?? 'Integrations')
+  if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
+  return h('section', { className: 'group' },
+    group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
+    rows.length === 0 ? (group.answeredBy === undefined ? emptyKey(group, ctx) : h('div', { className: 'empty-key answered-by', textContent: `Answered by ${group.answeredBy}` })) : list,
+    group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
+}
+
+export const typeListView: TypeView = {
+  render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
+    endDrags()
+    const groups = groupsOf(ctx.snapshot, info.type)
+    replaceChildren(root,
+      h('h2', { className: 'type-title', textContent: info.label }),
+      h('p', { className: 'type-blurb', textContent: info.blurb }),
+      groups.length === 0
+        ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' }))
+        : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx))))
+  },
+  leave: endDrags
+}

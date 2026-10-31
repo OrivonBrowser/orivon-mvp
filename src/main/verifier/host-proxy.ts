@@ -3,7 +3,7 @@
 // the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
 import type { RouteService } from '../route/route-service.js'
-import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN } from '../route/route-hub.js'
+import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
@@ -33,6 +33,17 @@ export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
 }
 
 /**
+ * Whether no proxy applies to plain `http://` either, which the check above does not say: a system can proxy `http:` alone (macOS's
+ * Web Proxy (HTTP), a PAC file), and the `http` record row must then go through it. Fails closed and is `false` under the test seam,
+ * as `ccipDirectFor` is.
+ */
+export async function recordHttpDirectFor (seamActive: boolean): Promise<boolean> {
+  if (seamActive) return false
+  const unproxied = await unproxiedGateways(['http://example.com/'], async (url) => await app.resolveProxy(url))
+  return unproxied.length > 0
+}
+
+/**
  * The tunnel's front the host fetches through while the whole browser is on the tunnel, once the requests made with no session
  * have been pointed at it (`app.setProxy`, which the host's checks of whether a proxy applies read); undefined otherwise.
  */
@@ -56,7 +67,7 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
 export async function tunnelProfileFronts (routes: RouteService | undefined): Promise<NonNullable<HostConfig['profileFronts']>> {
   const fronts: Partial<Record<TunnelRoute, { port: number, username: string, password: string }>> = {}
   if (routes === undefined) return fronts
-  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN]] as const) {
+  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN], ['integration', THIRD_PARTY_PROFILE_ORIGIN]] as const) {
     try {
       const front = await routes.hub.front(origin)
       fronts[tunnel] = { port: front.port, username: front.username, password: front.secret }

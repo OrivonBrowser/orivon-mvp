@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../fetch/content-root.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -43,6 +43,9 @@ export interface UpstreamResponse {
 }
 
 export type FetchUpstream = (url: string, init: { readonly method: string, readonly headers: Record<string, string>, readonly signal: AbortSignal }) => Promise<UpstreamResponse>
+
+/** What a held page keeps of the verifier's answer: its type, the policy that stops it running anything, and that nothing keeps it. */
+const HELD_PAGE_HEADERS = ['content-type', 'content-security-policy', 'cache-control', 'x-content-type-options'] as const
 
 /** How many bytes of files held whole, for a leaf to be computed over them, one handler has in flight at once; the oldest file may go one file past it. */
 const HELD_BYTES = 96 * 1024 * 1024
@@ -74,6 +77,12 @@ export interface LiveServeDeps extends LiveVersion {
   readonly adopt?: ((version: LiveVersion) => Promise<void>) | undefined
   /** The first file was delivered: the app is in use. Called once. */
   readonly onServed?: (() => void) | undefined
+  /**
+   * True once for a request that is the load of a page the person opened (a navigation of a tab's main frame, which the
+   * shell saw start). Only such a request is marked for the verifier as a page load: the headers of a request say nothing
+   * a page cannot set itself. Unset, no request is marked.
+   */
+  readonly takePageLoad?: ((url: string) => boolean) | undefined
   readonly grantedConnectPatterns?: GrantedConnectPatterns | undefined
   readonly grantedSecurePatterns?: GrantedSecurePatterns | undefined
   readonly grantedMediaSources?: GrantedMediaSources | undefined
@@ -185,6 +194,17 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return Response.error()
   }
 
+  /** The verifier's own page saying the person is being asked before the site loads from its server, passed on as it came: a failed load would show a person nothing of why. */
+  const heldPage = (upstream: UpstreamResponse, head: boolean): Response => {
+    deps.recordCoverage?.('denied')
+    const headers: Record<string, string> = {}
+    for (const name of HELD_PAGE_HEADERS) {
+      const value = upstream.headers?.get(name) ?? null
+      if (value !== null) headers[name] = value
+    }
+    return new Response(head ? null : upstream.body, { status: upstream.status, headers })
+  }
+
   const refused = (path: string, upstream: UpstreamResponse): Response => {
     void upstream.body?.cancel().catch(() => {})
     deps.recordCoverage?.('denied')
@@ -281,6 +301,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (verifier) {
       const failure = upstream.headers?.get(FAILURE_HEADER) ?? null
       if (failure === DDOC_MISMATCH) { void upstream.body?.cancel().catch(() => {}); return block({ differing: [path] }) }
+      if (failure === HELD_FAILURE) return heldPage(upstream, head)
       if (failure === 'unverifiable') { void upstream.body?.cancel().catch(() => {}); return block({ differing: [], invalid: `${path} is not what its address names` }) }
       if (upstream.status === 409) {
         // The name leads to another root than the one this version was read from: the app's next version, if it can be read.
@@ -303,7 +324,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return new Response(head ? null : upstream.body, { status: upstream.status, headers: out })
   }
 
-  async function serve (request: Request, again: boolean): Promise<Response> {
+  async function serve (request: Request, again: boolean, page?: boolean): Promise<Response> {
     const started = version
     const { entryPath, leaves, files } = state
     const resolved = resolveRequestPath(entryPath, files, request.url, isNavigationRequest(request))
@@ -328,7 +349,10 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
     if (expected !== undefined) headers[EXPECT_LEAF_HEADER] = expected
-    return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true))
+    // Taken only here, where the verifier is asked, and kept for the retry: the load is claimed once.
+    const asked = page ?? deps.takePageLoad?.(request.url) === true
+    if (asked) headers[NAVIGATION_HEADER] = NAVIGATION_SECRET
+    return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true, asked))
   }
 
   return async (request) => {

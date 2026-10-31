@@ -39,7 +39,8 @@ function setup (): {
     history: { setFavicon },
     zoom: { onChange: subscribe, percentFor: () => 100, defaultPercent: () => 100 },
     profiles: { onChange: subscribe, look: () => ({ name: 'p', color: '#000', isPrivate: false, shown: false }) },
-    settings: { onChange: subscribe }
+    settings: { onChange: subscribe },
+    searchEngines: { onChange: subscribe }
   }
   const state = createWindowState({
     win: { isDestroyed: () => false } as never,
@@ -233,7 +234,7 @@ describe('createWindowState', () => {
 
     stop()
 
-    // The bookmarks, zoom, profile and settings listeners, and the settings listeners of the address bar and home state parts.
-    expect(unsubscribed).toHaveBeenCalledTimes(6)
+    // The bookmarks, zoom, profile and settings listeners, the settings and engine listeners of the address bar state part and the settings listener of the home one.
+    expect(unsubscribed).toHaveBeenCalledTimes(7)
   })
 })
