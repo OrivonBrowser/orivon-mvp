@@ -1,7 +1,7 @@
 // The extensions a Web3site carries. Their declaration names a `.crx` in the site's bundle and pins it by hash; the file is read
 // from the bundle the loader fetched and verified, so no new network reach exists. What installs and updates the extension is the
 // extension subsystem's (`../extensions/install-site-runner.ts`), reached through `SiteExtensions`, and what it asks is the
-// extension install question, not the integration one. An extension has no row of its own in the registry of integrations, so
+// extension install question, not the integration one. An extension has no row, record or bundle pin of its own under `<origin>#<id>` (only its `chrome-extension://` row), so
 // this file is also where a site's extension is told from one the browser already holds, and where it is looked at again.
 import { MAX_ASSET_BYTES } from '../../broker/policy/bundle-hash.js'
 import type { Publisher } from '../../integrations/publisher.js'
@@ -44,6 +44,8 @@ export interface HeldCarried {
   readonly hash: string
   /** A version the person declined, which is not asked about again. */
   readonly declinedHash?: string
+  /** A file that was refused, which is not fetched again. */
+  readonly refusedHash?: string
   /** Who published the site when the extension was added. */
   readonly publisher?: Publisher
 }
@@ -53,7 +55,7 @@ export type CarriedInstall =
   | { readonly installed: false, readonly declined: boolean, readonly reason: string }
 
 export type CarriedUpdate =
-  | { readonly kind: 'absent' | 'current' | 'kept' }
+  | { readonly kind: 'absent' | 'current' | 'kept' | 'dismissed' }
   | { readonly kind: 'updated', readonly name: string, readonly from: string, readonly to: string, readonly asked: boolean }
   | { readonly kind: 'declined', readonly version: string }
   | { readonly kind: 'refused', readonly reason: string }
@@ -64,11 +66,12 @@ export interface SiteExtensions {
   readonly install: (file: CarriedFile, caller?: DialogCaller) => Promise<CarriedInstall>
   readonly update: (file: CarriedFile, caller?: DialogCaller) => Promise<CarriedUpdate>
   /** Notes that the site was looked at, and what the look found when there was something to say. */
-  readonly checked: (id: string, result?: string) => Promise<void>
+  readonly checked: (id: string, result?: string, outcome?: { readonly refusedHash?: string, readonly current?: true }) => Promise<void>
 }
 
 export type CarriedResult =
-  | { readonly outcome: 'installed', readonly ids: readonly string[] }
+  /** `notAdded`: why a further extension of the request was refused, for the person to be told. */
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly notAdded?: string }
   | { readonly outcome: 'cancelled' }
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -119,7 +122,7 @@ export async function installCarried (deps: CarriedInstallDeps, plan: InstallPla
   try {
     const publisher = await publisherOf(deps, plan.origin, request.signal)
     const ids: string[] = []
-    const ended = (more: CarriedResult): CarriedResult => ids.length > 0 ? { outcome: 'installed', ids } : more
+    const ended = (more: CarriedResult): CarriedResult => ids.length > 0 ? { outcome: 'installed', ids, ...(more.outcome === 'refused' ? { notAdded: more.refusals.map((refusal) => refusal.words).join(' ') } : {}) } : more
     for (const item of fresh) {
       const read = await fileOf(deps, plan, item, staged)
       if ('refusal' in read) return ended({ outcome: 'refused', refusals: [read.refusal] })
@@ -177,8 +180,9 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
     const kept: HeldCarried[] = []
     for (const each of held) {
       const verdict = judgePublisher(each.publisher, read)
-      if (verdict === 'same' || verdict === 'unread') kept.push(each)
-      else await deps.siteExtensions.checked(each.id, verdict === 'changed' ? `${origin} has a new publisher, so new versions of it are not taken. Remove it and add it again to follow the new publisher.` : HELD_BACK)
+      // A look that could not read the owner moves nothing and records nothing: the next look reads it again.
+      if (verdict === 'same') kept.push(each)
+      else if (verdict !== 'unread') await deps.siteExtensions.checked(each.id, verdict === 'changed' ? `${origin} has a new publisher, so new versions of it are not taken. Remove it and add it again to follow the new publisher.` : HELD_BACK)
     }
     return kept
   }
@@ -200,8 +204,8 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
           console.warn(`[integrations] ${origin} offers a version of ${held.name} that is not offered to the person: ${item.refusals.map((refusal) => refusal.words).join(' ')}`)
           continue
         }
-        if (item.declaration.hash === held.hash) await deps.siteExtensions.checked(held.id)
-        else if (item.declaration.hash !== held.declinedHash) due.push({ held, item })
+        if (item.declaration.hash === held.hash) await deps.siteExtensions.checked(held.id, 'up to date', { current: true })
+        else if (item.declaration.hash !== held.declinedHash && item.declaration.hash !== held.refusedHash) due.push({ held, item })
       }
       return due.length === 0 ? { outcome: 'none' } : await move(plan, due, origin, caller, signal)
     } finally {
@@ -221,6 +225,7 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
         const read = await fileOf(deps, plan, item, staged)
         if ('refusal' in read) {
           words.push(read.refusal.words)
+          await deps.siteExtensions.checked(held.id, read.refusal.words, { refusedHash: item.declaration.hash })
           continue
         }
         const result = await deps.siteExtensions.update({ ...read.file, ...(held.publisher === undefined ? {} : { publisher: held.publisher }) }, caller)
@@ -232,6 +237,7 @@ export function createCarriedUpdates (deps: CarriedUpdateDeps): CarriedUpdates {
         } else if (result.kind === 'refused') {
           console.warn(`[integrations] ${held.name} was not updated from ${origin}: ${result.reason}`)
           words.push(result.reason)
+          await deps.siteExtensions.checked(held.id, result.reason, { refusedHash: item.declaration.hash })
         }
       }
       if (updated.length > 0) return { outcome: 'updated', ids: updated, bundleHash: undefined }

@@ -120,12 +120,17 @@ export async function patchStoreUpdater (
 export async function patchSiteUpdater (
   userDataPath: string,
   id: string,
-  patch: { readonly lastCheckedAt?: number, readonly lastResult?: string, readonly declinedHash?: string }
+  patch: { readonly lastCheckedAt?: number, readonly lastResult?: string, readonly declinedHash?: string | null, readonly refusedHash?: string | null }
 ): Promise<void> {
   await withRegistryLock(userDataPath, (registry) => {
     const entry = registry.find((candidate) => candidate.id === id)
     if (entry === undefined || entry.updater.kind !== 'site') return
-    const updater: InstalledExtension['updater'] = { ...entry.updater, ...patch, kind: 'site' }
+    const { declinedHash, refusedHash, ...rest } = patch
+    const kept = { ...entry.updater, ...rest, kind: 'site' as const }
+    // null clears a hash; absent leaves it.
+    const hashes = { declinedHash: declinedHash === undefined ? kept.declinedHash : declinedHash ?? undefined, refusedHash: refusedHash === undefined ? kept.refusedHash : refusedHash ?? undefined }
+    const { declinedHash: _d, refusedHash: _r, ...base } = kept
+    const updater: InstalledExtension['updater'] = { ...base, ...(hashes.declinedHash === undefined ? {} : { declinedHash: hashes.declinedHash }), ...(hashes.refusedHash === undefined ? {} : { refusedHash: hashes.refusedHash }) }
     writeRegistry(userDataPath, registry.map((candidate) => candidate.id === id ? { ...candidate, updater } : candidate))
   })
 }

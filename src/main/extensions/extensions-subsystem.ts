@@ -18,6 +18,7 @@ import { seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
+import type { SiteCheckOutcome } from './install-site-runner.js'
 import type { SiteCrx, SiteInstallOutcome, SiteUpdateOutcome } from './install-site-runner.js'
 import { createExtensionInstallPrompt } from './extension-install-prompt.js'
 import { clearChromeStorage } from './extension-storage-clear.js'
@@ -73,7 +74,7 @@ export interface ExtensionsApi {
   /** Moves the extension a site's declaration installed to the file the declaration pins now (install-site-runner.ts's `updateFromSite`). */
   readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
   /** Notes on a site-carried extension that its site was looked at. */
-  readonly recordSiteCheck: (id: string, result?: string) => Promise<void>
+  readonly recordSiteCheck: (id: string, result?: string, outcome?: SiteCheckOutcome) => Promise<void>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -220,7 +221,7 @@ export const extensionsSubsystem: Subsystem = {
       updateFromStore: store.updateFromStore,
       installFromSite: async (site, where) => await installFromSite(install, site, where),
       updateFromSite: async (site, where) => await updateFromSite(install, site, where),
-      recordSiteCheck: async (id, result) => { await recordSiteCheck(install, id, result) },
+      recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
       prefs,
       commandKeys,
       applyManifest: manifests.applyManifest

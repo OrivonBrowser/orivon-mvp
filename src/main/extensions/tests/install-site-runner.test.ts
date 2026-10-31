@@ -6,7 +6,7 @@ import AdmZip from 'adm-zip'
 import type { ExtensionInstallDescription } from '../../../broker/policy/extension-install-description.js'
 import { buildCrx, buildManifestCrx, makeRsaKeyPair } from '../../../../test/extensions/store-crx-support.ts'
 import type { KeyPair } from '../../../../test/extensions/store-crx-support.ts'
-import { DECLINED_REASON, installFromFile } from '../install-runner.js'
+import { DECLINED_REASON, DISMISSED_REASON, installFromFile } from '../install-runner.js'
 import type { InstallContext } from '../install-runner.js'
 import { installFromSite, updateFromSite } from '../install-site-runner.js'
 import type { SiteCrx } from '../install-site-runner.js'
@@ -86,6 +86,32 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const outcome = await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }, { origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(bytes), bytes })
       expect(outcome.installed).toBe(false)
       expect(outcome.installed ? '' : outcome.reason).toMatch(/^install refused: blocker\.crx /)
+    })
+  })
+
+  it('is no refusal and no decline when the question ends with no press', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const outcome = await installFromSite({ userDataPath, session, prompt: async () => 'dismissed' }, declared(carriedCrx(MANIFEST, makeRsaKeyPair())))
+      expect(outcome).toEqual({ installed: false, declined: true, reason: DISMISSED_REASON })
+      expect(loaded.size).toBe(0)
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('words the question with the name and description in the package\'s own catalogue when the manifest holds references', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const archive = new AdmZip()
+      archive.addFile('manifest.json', Buffer.from(JSON.stringify({ ...MANIFEST, name: '__MSG_extName__', description: '__MSG_extDesc__', default_locale: 'en' })))
+      archive.addFile('_locales/en/messages.json', Buffer.from(JSON.stringify({ extName: { message: 'Localized Blocker' }, extDesc: { message: 'Blocks things.' } })))
+      const crx = buildCrx(archive.toBuffer(), dev)
+      const question = asking(false)
+      await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: question.prompt }, declared(crx))
+      expect(question.asked[0]?.title).toBe('Add “Localized Blocker” to Orivon?')
+      expect(question.asked[0]?.message).toBe('Blocks things.')
     })
   })
 
@@ -218,6 +244,35 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       const again = await updateFromSite({ ...ctx, prompt: question.prompt }, declared(wider))
       expect(again).toEqual({ kind: 'kept' })
       expect(question.asked).toHaveLength(1)
+    })
+  })
+
+  it('records nothing when the question ends with no press, and asks again at the next look', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx } = await installed(root, dev)
+      const wider = carriedCrx({ ...MANIFEST, version: '1.1.0', host_permissions: ['<all_urls>'] }, dev)
+      const closed = await updateFromSite({ ...ctx, prompt: async () => 'dismissed' }, declared(wider))
+      expect(closed).toEqual({ kind: 'dismissed' })
+      const [entry] = readRegistry(ctx.userDataPath)
+      expect(entry?.version).toBe('1.0.0')
+      expect((entry?.updater as { declinedHash?: string }).declinedHash).toBeUndefined()
+      const again = asking(true)
+      expect(await updateFromSite({ ...ctx, prompt: again.prompt }, declared(wider))).toMatchObject({ kind: 'updated', to: '1.1.0' })
+      expect(again.asked).toHaveLength(1)
+    })
+  })
+
+  it('forgets a declined version when the site goes back to the installed file', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx, first } = await installed(root, dev)
+      const wider = carriedCrx({ ...MANIFEST, version: '1.1.0', host_permissions: ['<all_urls>'] }, dev)
+      await updateFromSite({ ...ctx, prompt: ALWAYS_DENY }, declared(wider))
+      expect(await updateFromSite(ctx, declared(first))).toEqual({ kind: 'current' })
+      const [entry] = readRegistry(ctx.userDataPath)
+      expect((entry?.updater as { declinedHash?: string, lastResult?: string }).declinedHash).toBeUndefined()
+      expect((entry?.updater as { lastResult?: string }).lastResult).toBe('up to date')
     })
   })
 

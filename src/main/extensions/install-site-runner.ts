@@ -13,12 +13,12 @@ import type { VerifiedCrx3 } from './crx.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { PRIVATE_INSTALL_REASON, refusePrivateInstall } from './install-private.js'
-import { DECLINED_REASON, finishInstall, scoreForFile } from './install-runner.js'
+import { DECLINED_REASON, DISMISSED_REASON, finishInstall, scoreForFile } from './install-runner.js'
 import type { InstallContext, InstallWhere, PendingInstall } from './install-runner.js'
 import { describeWhatIsNew } from './install-store-runner.js'
 import { patchSiteUpdater, readRegistry } from './registry-runner.js'
 import type { InstalledExtension } from './registry.js'
-import { peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+import { isMessageReference, peekManifest, peekMessage, unpackZip, writeManifestOver } from './unpack-runner.js'
 
 /** The file a site's declaration names, as read from the site's verified bundle. */
 export interface SiteCrx {
@@ -39,7 +39,7 @@ export interface SiteCrx {
 
 export type SiteInstallOutcome =
   | { readonly installed: true, readonly entry: InstalledExtension }
-  /** `declined`: the person pressed Cancel, which is no refusal. */
+  /** `declined`: the person pressed Cancel, or the question was closed unanswered; neither is a refusal. */
   | { readonly installed: false, readonly reason: string, readonly declined: boolean }
 
 export type SiteUpdateOutcome =
@@ -53,6 +53,8 @@ export type SiteUpdateOutcome =
   | { readonly kind: 'updated', readonly entry: InstalledExtension, readonly name: string, readonly from: string, readonly to: string, readonly asked: boolean }
   /** The person pressed Cancel on the question this version asked. */
   | { readonly kind: 'declined', readonly version: string }
+  /** The question ended with no press (its tab closed): nothing is recorded, and the next look asks again. */
+  | { readonly kind: 'dismissed' }
   | { readonly kind: 'refused', readonly reason: string }
 
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
@@ -79,7 +81,14 @@ const carriedFrom = (site: SiteCrx) => (entry: InstalledExtension): boolean =>
 
 function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string, publisher: Publisher | undefined): PendingInstall {
   const score = scoreForFile(site.score === undefined ? undefined : { ...site.score, fileSha256: site.hash }, site.bytes)
+  const name = typeof read.rawManifest['name'] === 'string' ? read.rawManifest['name'] : ''
+  const description = typeof read.rawManifest['description'] === 'string' ? read.rawManifest['description'] : ''
+  const words = {
+    ...(isMessageReference(name) ? { name: peekMessage(read.crx.archive, read.rawManifest, name) } : {}),
+    ...(isMessageReference(description) ? { description: peekMessage(read.crx.archive, read.rawManifest, description) } : {})
+  }
   return {
+    words,
     rawManifest: read.rawManifest,
     source: { kind: 'site', origin: site.origin, declarationId: site.declarationId, crxPath: site.crxPath, hash: site.hash },
     updater: { kind: 'site', lastCheckedAt: Date.now(), lastResult: result, ...(publisher === undefined ? {} : { publisher }) },
@@ -108,13 +117,27 @@ export async function installFromSite (ctx: InstallContext, site: SiteCrx, where
     return refused(`install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.`)
   }
   const outcome = await finishInstall(ctx, pendingOf(site, read, false, 'installed', site.publisher), where)
-  return outcome.installed ? outcome : { installed: false, reason: outcome.reason, declined: outcome.reason === DECLINED_REASON }
+  return outcome.installed ? outcome : { installed: false, reason: outcome.reason, declined: outcome.reason === DECLINED_REASON || outcome.reason === DISMISSED_REASON }
 }
 
 /** Notes that the site was looked at, with what the look found when it found something to say. */
-export async function recordSiteCheck (ctx: Pick<InstallContext, 'userDataPath'>, id: string, result?: string): Promise<void> {
-  await patchSiteUpdater(ctx.userDataPath, id, { lastCheckedAt: Date.now(), ...(result === undefined ? {} : { lastResult: result }) })
+export async function recordSiteCheck (ctx: Pick<InstallContext, 'userDataPath'>, id: string, result?: string, outcome: SiteCheckOutcome = {}): Promise<void> {
+  await patchSiteUpdater(ctx.userDataPath, id, {
+    lastCheckedAt: Date.now(),
+    ...(result === undefined ? {} : { lastResult: result }),
+    ...(outcome.refusedHash === undefined ? {} : { refusedHash: outcome.refusedHash }),
+    // The site is back at the installed file: what was held against a different one no longer applies.
+    ...(outcome.current === true ? { declinedHash: null, refusedHash: null } : {})
+  })
 }
+
+export interface SiteCheckOutcome {
+  /** The hash of a file that was refused, so the next look does not fetch it again. */
+  readonly refusedHash?: string
+  /** The site pins the file that is installed. */
+  readonly current?: true
+}
+
 
 /**
  * Moves the extension a declaration installed to the file the declaration pins now. A version that asks for no more than the
@@ -127,7 +150,7 @@ export async function updateFromSite (ctx: InstallContext, site: SiteCrx, where?
   const entry = readRegistry(ctx.userDataPath).find(carriedFrom(site))
   if (entry === undefined || entry.source.kind !== 'site') return { kind: 'absent' }
   if (entry.source.hash === site.hash) {
-    await recordSiteCheck(ctx, entry.id)
+    await recordSiteCheck(ctx, entry.id, 'up to date', { current: true })
     return { kind: 'current' }
   }
   if (entry.updater.kind === 'site' && entry.updater.declinedHash === site.hash) return { kind: 'kept' }
@@ -145,6 +168,7 @@ export async function updateFromSite (ctx: InstallContext, site: SiteCrx, where?
     const { resolvedName } = await readExtensionFacts(outcome.entry)
     return { kind: 'updated', entry: outcome.entry, name: resolvedName === '' ? outcome.entry.name : resolvedName, from: entry.version, to: next.facts.version, asked: widens }
   }
+  if (outcome.reason === DISMISSED_REASON) return { kind: 'dismissed' }
   if (outcome.reason !== DECLINED_REASON) return { kind: 'refused', reason: outcome.reason }
   const added = approved?.ok === true ? describeWhatIsNew(approved.facts, next.facts, ctx) : 'more access'
   await patchSiteUpdater(ctx.userDataPath, entry.id, { lastCheckedAt: Date.now(), lastResult: `version ${next.facts.version} needs your approval: ${added}`, declinedHash: site.hash })

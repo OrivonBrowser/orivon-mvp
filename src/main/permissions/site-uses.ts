@@ -135,8 +135,8 @@ export function chosenRowsFor (tunnel: TunnelChoice | undefined, held: boolean):
 }
 
 /**
- * The registry ids (`<origin>#<id>`) of the declarations of `origin` that an installed extension came from. An extension has no row
- * among the integrations, so a declaration of one is told from the extension registry, and is not offered again once it is added.
+ * The registry ids (`<origin>#<id>`) of the declarations of `origin` that an installed extension came from. An extension has no row under
+ * `<origin>#<id>` among the integrations, so a declaration of one is told from the extension registry, and is not offered again once it is added.
  */
 export function carriedIds (origin: string, sources: readonly ExtensionSource[]): readonly string[] {
   return sources.flatMap((source) => source.kind === 'site' && source.origin === origin ? [`${origin}#${source.declarationId}`] : [])

@@ -60,7 +60,7 @@ describe('the look at the extensions a site carries', () => {
     const extensions = fakeExtensions([held({ hash: sha256(SECOND) })])
     const { updates } = rigWith([declaration(SECOND)], extensions)
     expect(await updates.check(ORIGIN)).toEqual({ outcome: 'none' })
-    expect(extensions.checked).toHaveBeenCalledWith('abc')
+    expect(extensions.checked).toHaveBeenCalledWith('abc', 'up to date', { current: true })
     expect(extensions.updated).toEqual([])
   })
 
@@ -99,10 +99,23 @@ describe('the look at the extensions a site carries', () => {
     expect(extensions.checked).toHaveBeenCalledWith('abc', expect.stringContaining('could not record who publishes'))
   })
 
-  it('goes on when the publisher could not be read, which says nothing either way', async () => {
+  it('moves nothing when the publisher could not be read, records nothing, and looks again next time', async () => {
     const extensions = fakeExtensions([held()])
     const { updates } = rigWith([declaration(SECOND)], extensions, { read: { ok: false, reason: 'no proven block' } })
-    expect((await updates.check(ORIGIN)).outcome).toBe('updated')
+    expect(await updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(extensions.updated).toEqual([])
+    expect(extensions.checked).not.toHaveBeenCalled()
+  })
+
+  it('fetches a file the extension subsystem refused once, not at every look', async () => {
+    const extensions = fakeExtensions([held()])
+    extensions.answer = { kind: 'refused', reason: 'install refused: blocker.crx is an older version than the 1.0.0 installed' }
+    const { updates } = rigWith([declaration(SECOND)], extensions)
+    await updates.check(ORIGIN)
+    expect(extensions.checked).toHaveBeenCalledWith('abc', extensions.answer.kind === 'refused' ? extensions.answer.reason : '', { refusedHash: sha256(SECOND) })
+    extensions.rows = [held({ refusedHash: sha256(SECOND) })]
+    expect(await updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(extensions.updated).toHaveLength(1)
   })
 
   it('does not take a version the person declined, nor ask about it again', async () => {

@@ -21,7 +21,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
 }
 
 /**
- * The standing look at a site also covers the extensions it carries, which have no row among the integrations: the site's origin is
+ * The standing look at a site also covers the extensions it carries, which have no row under `<origin>#<id>` among the integrations: the site's origin is
  * watched while either holds something from it, and the integrations' outcome stands when it is not 'none'.
  */
 function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: UpdateExtras): IntegrationUpdates {

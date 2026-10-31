@@ -19,7 +19,7 @@ export function siteExtensionsOf (extensions: Api): SiteExtensions {
       if (entry.source.kind !== 'site') return []
       const { origin, declarationId, hash } = entry.source
       const updater = entry.updater.kind === 'site' ? entry.updater : undefined
-      return [{ id: entry.id, name: entry.name, origin, declarationId, hash, ...(updater?.declinedHash === undefined ? {} : { declinedHash: updater.declinedHash }), ...(updater?.publisher === undefined ? {} : { publisher: updater.publisher }) }]
+      return [{ id: entry.id, name: entry.name, origin, declarationId, hash, ...(updater?.declinedHash === undefined ? {} : { declinedHash: updater.declinedHash }), ...(updater?.refusedHash === undefined ? {} : { refusedHash: updater.refusedHash }), ...(updater?.publisher === undefined ? {} : { publisher: updater.publisher }) }]
     }),
     install: async (file, caller) => {
       const outcome = await extensions.installFromSite(file, whereOf(caller))
@@ -29,6 +29,6 @@ export function siteExtensionsOf (extensions: Api): SiteExtensions {
       const outcome = await extensions.updateFromSite(file, whereOf(caller))
       return outcome.kind === 'updated' ? { kind: 'updated', name: outcome.name, from: outcome.from, to: outcome.to, asked: outcome.asked } : outcome
     },
-    checked: async (id, result) => { await extensions.recordSiteCheck(id, result) }
+    checked: async (id, result, outcome) => { await extensions.recordSiteCheck(id, result, outcome) }
   }
 }

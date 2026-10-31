@@ -71,7 +71,7 @@ export interface InstallRunRequest extends InstallPlanRequest {
 }
 
 export type InstallRunResult =
-  /** Every integration asked about is added. `bundleHash` is set when the site's files were pinned for them. */
+  /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
   | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
   /** The person did not press 'Add to browser'. Nothing was written. */
   | { readonly outcome: 'cancelled' }
@@ -246,6 +246,8 @@ interface Done {
   readonly items: readonly PlanItem[]
   /** The name resolvers an update that ran first gave a new namespace: the restart is offered for them with the items, once the turn is released. */
   readonly updated: readonly PlanItem[]
+  /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
+  readonly notAdded?: string
 }
 
 async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
@@ -256,19 +258,30 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   if (blocked.length > 0) return { result: refused(...blocked), items: [], updated: [] }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan)
-  // An extension is installed by the extension subsystem under its own question; the rest of the request goes first, the usual way.
+  // An extension is installed by the extension subsystem under its own question. What asks nothing waits for its yes, so a no leaves
+  // nothing behind; what asks its own question goes first, the usual way.
   const rest = { ...plan, items: plan.items.filter((item) => !isCarried(item)) }
+  const quiet = rest.items.length > 0 && rest.items.every((item) => item.asksNothing)
+  if (quiet) {
+    const extensions = await installCarried(deps, plan, carried, request)
+    if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
+    const first = await installPlanned(deps, request, rest)
+    if (first.result.outcome !== 'installed') return first
+    return { ...first, result: { ...first.result, ids: [...extensions.ids, ...first.result.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+  }
   const first = rest.items.length === 0 ? undefined : await installPlanned(deps, request, rest)
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
-  if (first === undefined) return { result: extensions.outcome === 'installed' ? { outcome: 'installed', ids: extensions.ids, bundleHash: undefined } : extensions, items: [], updated: [] }
+  if (first === undefined) {
+    if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
+    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+  }
   const base = first.result
   if (base.outcome !== 'installed') return first
   if (extensions.outcome !== 'installed') {
-    console.warn(`[integrations] the extension a site carries was not added with the rest: ${extensions.outcome === 'refused' ? extensions.refusals.map((refusal) => refusal.words).join(' ') : 'it was declined'}`)
-    return first
+    return extensions.outcome === 'refused' ? { ...first, notAdded: extensions.refusals.map((refusal) => refusal.words).join(' ') } : first
   }
-  return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] } }
+  return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
 }
 
 /** The install of the plan's items that the integrations host runs: the question, the checks and the writes. */
@@ -351,6 +364,7 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
   return {
     install: async (request) => {
       const finished = await turns(async () => await installOnce(deps, request))
+      if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
       if (finished.result.outcome === 'installed') return await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
       if (finished.updated.length > 0 && deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
       return finished.result

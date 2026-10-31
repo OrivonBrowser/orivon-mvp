@@ -90,7 +90,7 @@ export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
         accept: 'Remove'
       }
       const confirmed = await ctx.prompt(description)
-      if (!confirmed) return
+      if (confirmed !== true) return
       await uninstall(ctx, id)
     }
   }
@@ -141,7 +141,7 @@ export async function startWebStore (ctx: InstallContext, preloadPath: string): 
         ...(isMessageReference(parsed.facts.name) && localizedName !== '' ? { name: localizedName } : {})
       })
       const allowed = await ctx.prompt(description, { contents: webContents.fromFrame(frame) })
-      return { action: allowed ? 'allow' : 'deny' }
+      return { action: allowed === true ? 'allow' : 'deny' }
     },
     onUpdateCheck,
     host

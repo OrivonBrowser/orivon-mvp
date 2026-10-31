@@ -123,6 +123,33 @@ describe('adding an extension a site carries', () => {
     expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#score`)).toBe(true)
   })
 
+  it('tells the person when an extension that came with the rest was refused', async () => {
+    const extensions = fakeExtensions()
+    extensions.answer = { installed: false, declined: false, reason: 'install refused: blocker.crx is not the file https://app.example.com pinned: its hash is different' }
+    const { made, install } = rigWith([scoreDeclaration(), extensionDeclaration()], extensions)
+    const result = await install({ hintedUrl: `${ORIGIN}/` })
+    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#score`] })
+    const notice = made.asked.find((spec) => spec.title === 'Not added')
+    expect(notice?.message).toContain('is not the file https://app.example.com pinned')
+  })
+
+  it('adds a library, which asks nothing, only once the extension beside it is in: a no leaves no row behind', async () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
+    const library = { type: 'library', id: 'add', name: 'Shared adder', library: 'lib.add@1.0.0', module: 'lib/add.wasm', hash: sha256(wasm) } as Integration
+    for (const declined of [true, false]) {
+      const extensions = fakeExtensions()
+      extensions.answer = { installed: false, declined, reason: declined ? 'declined by the person' : 'install refused: the hash is different' }
+      const keep = vi.fn(async () => ({ ok: true as const, stored: true }))
+      const made = createRig({ site: { integrations: [library, extensionDeclaration()], files: { 'blocker.crx': CRX, 'lib/add.wasm': wasm } }, libraries: { keep } })
+      rigs.push(made)
+      const runner = createInstallRunner({ ...made.deps, publisher: async () => ({ ok: true, publisher: { kind: 'unobservable' } }), siteExtensions: extensions })
+      const result = await runner.install({ hintedUrl: `${ORIGIN}/` })
+      expect(result.outcome).toBe(declined ? 'cancelled' : 'refused')
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+      expect(keep).not.toHaveBeenCalled()
+    }
+  })
+
   it('adds nothing of the site when the person cancels the integrations\' question first, and never asks about the extension', async () => {
     const extensions = fakeExtensions()
     const { made, install } = rigWith([scoreDeclaration(), extensionDeclaration()], extensions)

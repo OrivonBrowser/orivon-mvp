@@ -42,6 +42,7 @@ injected by `../shell/window.ts`, never imported here.
 types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 [`../../trust/`](../../trust/) (types), [`../consent/`](../consent/) (`grant-*`,
 `request-grant.ts`, the `SofteningFor` type of `score-softening.ts`), [`../browsing/site-trust.ts`](../browsing/site-trust.ts),
+[`../extensions/registry.ts`](../extensions/registry.ts) (the `ExtensionSource` type, read by `carriedIds` in `site-uses.ts`),
 [`../integrations/`](../integrations/) (`cycle-check.ts`'s `registryIdOf` and `install-refusals.ts`'s `typeWords` in `site-uses.ts`; the `AddOneReply` type in `site-info-controller.ts`),
 [`../verifier/`](../verifier/) (`name-evidence.ts`, `verifier-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s

@@ -45,6 +45,8 @@ export type ExtensionUpdater =
     readonly lastResult?: string
     /** The hash of a version the person declined, which is not asked about again; a different hash is. */
     readonly declinedHash?: string
+    /** The hash of a file that was refused (wrong bytes, an older version, another extension), which is not fetched again; a different hash is. */
+    readonly refusedHash?: string
     /** Who published the site when the extension was added: new versions are taken only while the site has the same publisher. */
     readonly publisher?: Publisher
   }
@@ -159,12 +161,14 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
     const lastCheckedAt = ownProperty(raw, 'lastCheckedAt', isFiniteNumber)
     const lastResult = ownProperty(raw, 'lastResult', isString)
     const declinedHash = ownProperty(raw, 'declinedHash', isString)
+    const refusedHash = ownProperty(raw, 'refusedHash', isString)
     const publisher = ownProperty(raw, 'publisher', isPublisher)
     return {
       kind,
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
       ...(declinedHash === undefined ? {} : { declinedHash }),
+      ...(refusedHash === undefined ? {} : { refusedHash }),
       ...(publisher === undefined ? {} : { publisher })
     }
   }

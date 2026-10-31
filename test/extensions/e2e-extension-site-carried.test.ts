@@ -11,7 +11,9 @@ import type { ElectronApplication } from 'playwright'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { findChrome } from '../support/smoke-helpers.mjs'
+import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -101,11 +103,18 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      // Version 1: one install question for the copy, with the site as its source and the publisher recorded.
+      // Version 1: the site info lists the extension among what the site brings; Add to browser asks one install question for the copy, with the site as its source and the publisher recorded.
       app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
-      await call(app, 'install', `${ORIGIN}/`, ['blocker'])
+      const chrome = findChrome(app)
+      await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
+      const popup = await openSiteInfo(app, chrome)
+      await popup.click('#uses-summary')
+      await popup.waitForSelector('#brings-list .brings-add')
+      const offered = await popup.locator('#brings-list .brings-row').evaluateAll((list) => list.map((each) => `${each.querySelector('.brings-name')?.textContent ?? ''}|${each.querySelector('.brings-type')?.textContent ?? ''}`))
+      check(`the site info lists the extension among what the site brings (${JSON.stringify(offered)})`, offered.length === 1 && offered[0]?.startsWith(`${NAME}|`) === true)
+      await popup.click('#brings-list .brings-add')
       const page = await waitQuestion(app, 120_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
@@ -113,12 +122,13 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       check(`it names the one site it reaches, and no double press (${JSON.stringify(asked.choices)})`, asked.choices.length === 1 && asked.choices[0]?.includes('a.example') === true && !asked.warning && asked.doubleNote === '')
       check(`and the copy is not judged (${JSON.stringify(asked.facts)})`, asked.facts.join() === 'Web3 Score: not judged')
       await answerQuestion(app, ADD)
-      const added = await last(app, 'outcomes', 1)
-      check(`the extension is added (${JSON.stringify(added)})`, added.outcome === 'installed')
+      check('the extension is added', await waitFor(async () => carried(userData).length === 1, 120_000))
       const [first] = carried(userData)
       check(`the registry names the site, the declaration and the file (${JSON.stringify(first?.source)})`, carried(userData).length === 1 && first?.source.kind === 'site' && first.source.origin === ORIGIN && first.source.declarationId === 'blocker' && first.source.hash === sha256Of(V1))
       check(`it follows the site, and the publisher the person accepted is recorded (${JSON.stringify(first?.updater)})`, first?.updater.kind === 'site' && first.updater.lastResult === 'installed' && first.updater.publisher?.kind === 'ens')
       check(`and it runs (${JSON.stringify(await loadedExtensions(app!))})`, await waitFor(async () => (await loadedExtensions(app!)).includes(`${NAME}@1.0.0`)))
+      check('and the row is gone from what the site brings', await waitFor(async () => await popup.locator('#brings-list .brings-add').count() === 0, 30_000))
+      await closeSiteInfo(app, popup)
       const installedAt = first?.updater.kind === 'site' ? first.updater.lastCheckedAt ?? 0 : 0
       await call(app, 'update', ORIGIN)
       const same = await last(app, 'updated', 1)

@@ -11,13 +11,13 @@ A Web3site declares a browser extension as an integration of type `extension`: t
 SHA-256 of that package. Adding it from the site is the extension's own install question, the one a Web Store install draws, with
 its rows in the colours of how far the extension reaches and the Web3 Score of the copy. The browser installs the package only
 when the bytes it read from the files the person was shown hash to the declared value and carry the developer's proof. The
-extension is registered in the extensions' own registry with the site, the declaration and the hash as its source, and no row
-is written among the integrations.
+extension is registered in the extensions' own registry with the site, the declaration and the hash as its source; no row, record or bundle pin
+is written under `<origin>#<id>` among the integrations, and the extension keeps only its own `chrome-extension://` row.
 
 The extension follows the site. When the standing look at the site finds that the declaration pins another hash, the new package
 must be the same extension (the same developer key) and not an older version. A version that asks for no more than the installed
 one (the hosts, the standard codes and the permissions that carry a warning, as an update of any extension is compared) is
-installed and the person is told. A version that asks for more draws the install question again, over the rows that are new;
+installed and the person is told. A version that asks for more draws the full install question again;
 Cancel keeps the version that runs and records the hash that was declined, so the same file is never asked about twice, and a
 later file is asked about afresh.
 
