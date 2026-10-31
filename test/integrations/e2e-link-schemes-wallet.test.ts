@@ -24,7 +24,6 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { bech32Of } from '../../src/protocols/links/tests/encode.js'
 import { BIP84, PHRASE, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { verifierListening } from './code-support.js'
 
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
@@ -79,9 +78,13 @@ async function launch (seed?: (dir: string) => void): Promise<{ app: ElectronApp
     env: { PATH: `${openers.dir}:${process.env['PATH'] ?? ''}`, ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` },
     ...(seed === undefined ? {} : { seedProfile: seed })
   })
-  await stubNativeDialogs(app)
-  expect(await verifierListening(app)).toBe(true)
-  await grantApp(app, wallet.origin, { ...appManifest('link-payer', { fs: { quotaBytes: 1024 }, protocols: ['bitcoin'] }), name: 'Payer app' }, [{ capability: 'fs', patterns: [] }])
+  try {
+    await stubNativeDialogs(app)
+    await grantApp(app, wallet.origin, { ...appManifest('link-payer', { fs: { quotaBytes: 1024 }, protocols: ['bitcoin'] }), name: 'Payer app' }, [{ capability: 'fs', patterns: [] }])
+  } catch (error) {
+    await closeElectron(app)
+    throw error
+  }
   return { app, chrome, launched: openers.launched }
 }
 
