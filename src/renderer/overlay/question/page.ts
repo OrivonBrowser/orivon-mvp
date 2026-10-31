@@ -211,6 +211,7 @@ export const questionPage: OverlayPage = {
         view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
         factLines(view.facts),
         choiceRows(view),
+        options !== undefined && view.optionsLabel !== undefined && h('p', { className: 'q-options-label' }, view.optionsLabel),
         options?.element,
         view.detail !== undefined && h('p', { className: 'q-detail', id: 'q-detail' }, view.detail),
         text,

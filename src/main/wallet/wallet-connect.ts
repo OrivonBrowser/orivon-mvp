@@ -1,6 +1,7 @@
 // What the wallet adds to the question `orivon.use` asks for a wallet code, and what it keeps when the question is answered. It
 // decides one thing before the question is drawn: whether the question is drawn at all (`connectDecision`). Everything else here is
 // computed in main from the triage and the Account's public keys, so the page that asked learns none of it.
+import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
 import { CODE_TITLES, shortAddress, viewFor } from './address-views.js'
@@ -22,6 +23,16 @@ export interface ListOffer {
   readonly address: string | null
 }
 
+/** What the person answered: the codes allowed, whether the site is to have an address of its own, the list picked, and the answer's decision with the groups it left on. */
+export interface ConnectAnswer {
+  readonly codes: readonly string[]
+  readonly separate: boolean
+  readonly listId?: string
+  /** Only a `remembered` answer ends the switch-off of the groups it left on; this time only, and an answer that names none, end nothing. */
+  readonly decision?: CodeGrantAnswer['decision']
+  readonly groups?: CodeGrantAnswer['groups']
+}
+
 export interface ConnectOffer {
   /** The question is answered without being drawn: the site rates Level 4 and every row is a wallet code. */
   readonly silent: boolean
@@ -32,7 +43,7 @@ export interface ConnectOffer {
   /** The code whose list the person may choose, when exactly one wallet code is asked and more than one list is on for it. */
   readonly lists?: { readonly code: string, readonly offers: readonly ListOffer[], readonly selected: string }
   /** Records the answer: the codes the person allowed, whether they asked for an address of its own, and the list they picked. Throws when the choice could not be kept. */
-  readonly settle: (how: ConnectionHow, answer: { readonly codes: readonly string[], readonly separate: boolean, readonly listId?: string }) => Promise<void>
+  readonly settle: (how: ConnectionHow, answer: ConnectAnswer) => Promise<void>
 }
 
 export interface WalletConnect {
@@ -63,7 +74,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         if (view === undefined) return undefined
         views.push(view)
       }
-      const switchedOff = codes.some((code) => deps.connections.get(principal, code)?.switchedOff === true)
+      const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
       const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff } }) === 'silent'
       const [only] = views
       const lists = views.length === 1 && only !== undefined && only.lists.length > 1
@@ -84,6 +95,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
           const wanted = answer.separate || [...picks.values()].some((pick) => pick.listId !== undefined)
           if (wanted && await applyChoices(deps, principal, picks, groupLabel(display)) === 'refused') throw new Error('the address choice could not be kept')
           deps.connections.connected(principal, allowed, how)
+          if (answer.decision === 'remembered') for (const entry of answer.groups ?? []) if (allowed.includes(entry.code)) for (const group of entry.groups) deps.connections.switchOn(principal, entry.code, group)
         }
       }
     }

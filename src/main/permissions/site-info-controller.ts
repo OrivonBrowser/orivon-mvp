@@ -224,7 +224,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const nym = routedKind === 'nym' ? ctx.routes?.nym.state() : undefined
     const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
     const uses = usesFor(info.origin)
-    const wallet = await walletRowsFor(info.origin, uses)
+    const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
     return { ...info, uses, ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
@@ -420,13 +420,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       try {
         if (!on) {
           broker.use.revoke(origin, code, group)
-          walletSwitched(broker, origin, code, false)
+          walletSwitched(origin, code, group, false)
           return 'ok'
         }
         const plan = broker.use.plan(origin, [code], [group])
         if (plan.codes[0]?.groups.some((candidate) => candidate.id === group) !== true) return 'refused'
         broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group] }] })
-        walletSwitched(broker, origin, code, true)
+        walletSwitched(origin, code, group, true)
         return 'ok'
       } catch (error) {
         console.error('[site-info] a code grant could not be switched:', error)

@@ -12,6 +12,8 @@ import type { ConnectionHow } from './connections.js'
 export interface WalletUseRow {
   readonly code: string
   readonly title: string
+  /** The site as the popover names it, for the title of the page that changes its address. */
+  readonly display: string
   readonly address: string
   readonly full: string
   /** Whose Account holds the key. */
@@ -27,16 +29,16 @@ export interface WalletUseRow {
 
 export interface WalletSite {
   /** A row for each wallet code among `codes` that an Account can answer for. */
-  readonly rows: (origin: string, codes: readonly string[]) => Promise<readonly WalletUseRow[]>
+  readonly rows: (origin: string, display: string, codes: readonly string[]) => Promise<readonly WalletUseRow[]>
   /** Moves the origin's address for `code`: refused for a code that is not a wallet code and a list that is not on for it. */
   readonly choose: (origin: string, display: string, code: string, pick: AddressPick) => Promise<'ok' | 'refused'>
-  /** The person switched `code` off for the origin, or put it back on. */
-  readonly switched: (origin: string, code: string, on: boolean) => void
+  /** The person took `group` of `code` back from the origin, or put it back on. */
+  readonly switched: (origin: string, code: string, group: string, on: boolean) => void
 }
 
 export function createWalletSite (deps: WalletConnectDeps): WalletSite {
   return {
-    async rows (origin, codes) {
+    async rows (origin, display, codes) {
       const rows: WalletUseRow[] = []
       for (const code of [...new Set(codes)].filter(isWalletConnectCode)) {
         const view = await viewFor(deps, origin, code)
@@ -45,6 +47,7 @@ export function createWalletSite (deps: WalletConnectDeps): WalletSite {
         rows.push({
           code,
           title: view.title,
+          display,
           address: shortAddress(view.text),
           full: view.text,
           account: view.accountLabel,
@@ -61,10 +64,10 @@ export function createWalletSite (deps: WalletConnectDeps): WalletSite {
     async choose (origin, display, code, pick) {
       return await applyChoices(deps, origin, new Map([[code, pick]]), groupLabel(display))
     },
-    switched (origin, code, on) {
+    switched (origin, code, group, on) {
       if (!isWalletConnectCode(code)) return
-      if (on) deps.connections.switchOn(origin, code)
-      else deps.connections.switchOff(origin, code)
+      if (on) deps.connections.switchOn(origin, code, group)
+      else deps.connections.switchOff(origin, code, group)
     }
   }
 }
