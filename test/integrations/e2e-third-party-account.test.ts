@@ -143,8 +143,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
   // The panel is a page of its own and loads after the sheet is drawn.
-  const urls = async (): Promise<string[]> => await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().flatMap((win) => win.contentView.children.map((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL() ?? '')))
-  expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000), JSON.stringify(await urls())).toBe(true)
+  expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000)).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)
   expect(views.panel, 'the Account\'s panel is a view of the window').not.toBeNull()
   expect(views.panel?.visible).toBe(true)
