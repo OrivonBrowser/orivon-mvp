@@ -113,6 +113,23 @@ export async function patchStoreUpdater (
   })
 }
 
+/**
+ * Merges `patch` into `id`'s own `updater` field, for an extension a site carries only: a no-op for any other entry. The
+ * counterpart of `patchStoreUpdater`, recording what a look at the site found and, when the person declined a version, which one.
+ */
+export async function patchSiteUpdater (
+  userDataPath: string,
+  id: string,
+  patch: { readonly lastCheckedAt?: number, readonly lastResult?: string, readonly declinedHash?: string }
+): Promise<void> {
+  await withRegistryLock(userDataPath, (registry) => {
+    const entry = registry.find((candidate) => candidate.id === id)
+    if (entry === undefined || entry.updater.kind !== 'site') return
+    const updater: InstalledExtension['updater'] = { ...entry.updater, ...patch, kind: 'site' }
+    writeRegistry(userDataPath, registry.map((candidate) => candidate.id === id ? { ...candidate, updater } : candidate))
+  })
+}
+
 /** The slot (the first path segment under `<userDataPath>/extensions/`) of
  * the existing `source.kind === 'file'` entry whose id is `id` --
  * `undefined` if none matches. An entry's own `path` is

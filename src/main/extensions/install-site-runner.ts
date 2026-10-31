@@ -1,0 +1,138 @@
+// Installs and updates an extension a Web3site carries: the `.crx` the site's declaration names, read from the site's verified
+// bundle by the caller, so nothing here touches a network. The declaration pins the file by SHA-256; the file is held to it
+// before it is read as a package, and a new file arrives only under a new pinned hash. The rest is the install every other
+// source ends in (`finishInstall`), with the developer's proof alone required, as for a local file.
+import { createHash } from 'node:crypto'
+import { dirname } from 'node:path'
+import { compareVersions } from '../../broker/policy/update.js'
+import { readExtensionManifest, updateRequiresConsent } from '../../broker/policy/extension-manifest.js'
+import type { ExtensionInstallScore } from '../../broker/policy/extension-install-description.js'
+import { verifyCrx3 } from './crx.js'
+import type { VerifiedCrx3 } from './crx.js'
+import { readBaseManifestText } from './effective-manifest-runner.js'
+import { PRIVATE_INSTALL_REASON, refusePrivateInstall } from './install-private.js'
+import { DECLINED_REASON, finishInstall, scoreForFile } from './install-runner.js'
+import type { InstallContext, InstallOutcome, InstallWhere, PendingInstall } from './install-runner.js'
+import { describeWhatIsNew } from './install-store-runner.js'
+import { patchSiteUpdater, readRegistry } from './registry-runner.js'
+import type { InstalledExtension } from './registry.js'
+import { peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+
+/** The file a site's declaration names, as read from the site's verified bundle. */
+export interface SiteCrx {
+  /** The canonical origin of the site that carries it. */
+  readonly origin: string
+  /** The declaration's id, which names the extension within the site. */
+  readonly declarationId: string
+  /** The path the declaration names in the site's bundle. */
+  readonly crxPath: string
+  /** The SHA-256 (lower-case hex) the declaration pins. */
+  readonly hash: string
+  readonly bytes: Uint8Array
+  /** The carrier's judgement, shown with the question for these bytes only. */
+  readonly score?: ExtensionInstallScore
+}
+
+export type SiteUpdateOutcome =
+  /** No extension installed came from this declaration. */
+  | { readonly kind: 'absent' }
+  /** The declared hash is the one installed. */
+  | { readonly kind: 'current' }
+  /** The version is the person's to decide and they declined it earlier. */
+  | { readonly kind: 'kept' }
+  | { readonly kind: 'updated', readonly entry: InstalledExtension, readonly from: string, readonly to: string, readonly asked: boolean }
+  /** The person pressed Cancel on the question this version asked. */
+  | { readonly kind: 'declined', readonly version: string }
+  | { readonly kind: 'refused', readonly reason: string }
+
+const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+const refusal = (reason: string): { readonly ok: false, readonly reason: string } => ({ ok: false, reason: `install refused: ${reason}` })
+
+type Read =
+  | { readonly ok: true, readonly crx: VerifiedCrx3, readonly rawManifest: Record<string, unknown> }
+  | { readonly ok: false, readonly reason: string }
+
+/** The package inside `site.bytes`, once the bytes are the file the declaration pins and carry the developer's proof. */
+function readCarried (site: SiteCrx): Read {
+  if (sha256Of(site.bytes) !== site.hash) return refusal(`${site.crxPath} is not the file ${site.origin} pinned: its hash is different`)
+  try {
+    const crx = verifyCrx3(Buffer.from(site.bytes), { requirePublisherProof: false })
+    return { ok: true, crx, rawManifest: peekManifest(crx.archive) }
+  } catch (error) {
+    return refusal(`${site.crxPath} is not a package Orivon can read: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+const carriedFrom = (site: SiteCrx) => (entry: InstalledExtension): boolean =>
+  entry.source.kind === 'site' && entry.source.origin === site.origin && entry.source.declarationId === site.declarationId
+
+function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string): PendingInstall {
+  const score = scoreForFile(site.score === undefined ? undefined : { ...site.score, fileSha256: site.hash }, site.bytes)
+  return {
+    rawManifest: read.rawManifest,
+    source: { kind: 'site', origin: site.origin, declarationId: site.declarationId, crxPath: site.crxPath, hash: site.hash },
+    updater: { kind: 'site', lastCheckedAt: Date.now(), lastResult: result },
+    slot: read.crx.id,
+    developerPublicKey: read.crx.developerPublicKey,
+    preApproved,
+    ...(score === undefined ? {} : { score }),
+    write: (targetDir, manifestJson) => {
+      unpackZip(read.crx.archive, targetDir)
+      writeManifestOver(targetDir, manifestJson)
+    }
+  }
+}
+
+/**
+ * Adds the extension a site carries, asking the person the install question first. The bytes must be the file the declaration
+ * pins, and an extension already installed (from anywhere) is never replaced: its updates stay with whoever delivers them.
+ */
+export async function installFromSite (ctx: InstallContext, site: SiteCrx, where?: InstallWhere): Promise<InstallOutcome> {
+  const privateRefusal = refusePrivateInstall(ctx)
+  if (privateRefusal !== undefined) return privateRefusal
+  const read = readCarried(site)
+  if (!read.ok) return { installed: false, reason: read.reason }
+  const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === read.crx.id)
+  if (held !== undefined) {
+    return { installed: false, reason: `install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.` }
+  }
+  return await finishInstall(ctx, pendingOf(site, read, false, 'installed'), where)
+}
+
+/** Notes that the site was looked at and declared the file already installed. */
+export async function recordSiteCheck (ctx: Pick<InstallContext, 'userDataPath'>, id: string): Promise<void> {
+  await patchSiteUpdater(ctx.userDataPath, id, { lastCheckedAt: Date.now() })
+}
+
+/**
+ * Moves the extension a declaration installed to the file the declaration pins now. A version that asks for no more than the
+ * installed one does is installed with no question; one that widens what it may do (`updateRequiresConsent`) asks the install
+ * question again, and a no keeps the old version and is not asked about that hash again. The file must be the pinned bytes,
+ * the same developer's, and not older than what is installed.
+ */
+export async function updateFromSite (ctx: InstallContext, site: SiteCrx, where?: InstallWhere): Promise<SiteUpdateOutcome> {
+  if (refusePrivateInstall(ctx) !== undefined) return { kind: 'refused', reason: PRIVATE_INSTALL_REASON }
+  const entry = readRegistry(ctx.userDataPath).find(carriedFrom(site))
+  if (entry === undefined || entry.source.kind !== 'site') return { kind: 'absent' }
+  if (entry.source.hash === site.hash) {
+    await recordSiteCheck(ctx, entry.id)
+    return { kind: 'current' }
+  }
+  if (entry.updater.kind === 'site' && entry.updater.declinedHash === site.hash) return { kind: 'kept' }
+  const read = readCarried(site)
+  if (!read.ok) return { kind: 'refused', reason: read.reason }
+  if (read.crx.id !== entry.id) return { kind: 'refused', reason: `install refused: ${site.crxPath} is another extension than ${entry.name}, so it is not an update of it` }
+  const next = readExtensionManifest(read.rawManifest)
+  if (!next.ok) return { kind: 'refused', reason: `manifest refused: ${next.reason}` }
+  if (compareVersions(next.facts.version, entry.version) === -1) return { kind: 'refused', reason: `install refused: ${site.crxPath} is an older version than the ${entry.version} installed` }
+  const baseText = readBaseManifestText(dirname(entry.path))
+  const approved = baseText === undefined ? undefined : readExtensionManifest(JSON.parse(baseText))
+  const widens = approved === undefined || !approved.ok || updateRequiresConsent(approved.facts, next.facts)
+  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`), where)
+  if (outcome.installed) return { kind: 'updated', entry: outcome.entry, from: entry.version, to: next.facts.version, asked: widens }
+  if (outcome.reason !== DECLINED_REASON) return { kind: 'refused', reason: outcome.reason }
+  const added = approved?.ok === true ? describeWhatIsNew(approved.facts, next.facts, ctx) : 'more access'
+  await patchSiteUpdater(ctx.userDataPath, entry.id, { lastCheckedAt: Date.now(), lastResult: `version ${next.facts.version} needs your approval: ${added}`, declinedHash: site.hash })
+  return { kind: 'declined', version: next.facts.version }
+}

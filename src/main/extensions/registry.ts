@@ -12,6 +12,8 @@ export type ExtensionSource =
   | { readonly kind: 'unpacked', readonly from: string }
   | { readonly kind: 'file', readonly fileName: string }
   | { readonly kind: 'store', readonly storeId: string }
+  /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
+  | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
@@ -33,6 +35,14 @@ export type ExtensionUpdater =
      * this field; a later check that finds no update does not clear it on
      * its own (install-store-runner.ts's own doc on `updateFromStore`). */
     readonly pendingUpdate?: { readonly url: string, readonly version: string }
+  }
+  /** The site that carries it updates it: a new file arrives when the site declares one with a new hash. */
+  | {
+    readonly kind: 'site'
+    readonly lastCheckedAt?: number
+    readonly lastResult?: string
+    /** The hash of a version the person declined, which is not asked about again; a different hash is. */
+    readonly declinedHash?: string
   }
 
 export interface InstalledExtension {
@@ -72,6 +82,20 @@ export function describeUpdater (entry: InstalledExtension): string {
     }
     return parts.join(' ')
   }
+  if (entry.updater.kind === 'site') {
+    const parts = [
+      `Updated with ${entry.source.kind === 'site' ? entry.source.origin : 'the site that carries it'}. ` +
+      'A new version is taken only when the site declares its file with a new hash, and is checked against that hash and the developer\'s signature; ' +
+      'one that asks for more access asks again.'
+    ]
+    if (entry.updater.lastCheckedAt !== undefined) {
+      parts.push(`Last checked ${new Date(entry.updater.lastCheckedAt).toISOString()}.`)
+    }
+    if (entry.updater.lastResult !== undefined) {
+      parts.push(entry.updater.lastResult.endsWith('.') ? entry.updater.lastResult : `${entry.updater.lastResult}.`)
+    }
+    return parts.join(' ')
+  }
   if (entry.source.kind === 'unpacked') {
     return `No automatic updates. Reload it from ${entry.source.from} to pick up changes.`
   }
@@ -99,6 +123,13 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
     const storeId = ownProperty(raw, 'storeId', isString)
     return storeId === undefined ? undefined : { kind, storeId }
   }
+  if (kind === 'site') {
+    const origin = ownProperty(raw, 'origin', isString)
+    const declarationId = ownProperty(raw, 'declarationId', isString)
+    const crxPath = ownProperty(raw, 'crxPath', isString)
+    const hash = ownProperty(raw, 'hash', isString)
+    return origin === undefined || declarationId === undefined || crxPath === undefined || hash === undefined ? undefined : { kind, origin, declarationId, crxPath, hash }
+  }
   return undefined
 }
 
@@ -118,6 +149,17 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
       ...(lastResult === undefined ? {} : { lastResult }),
       ...(pendingUpdate === undefined ? {} : { pendingUpdate })
+    }
+  }
+  if (kind === 'site') {
+    const lastCheckedAt = ownProperty(raw, 'lastCheckedAt', isFiniteNumber)
+    const lastResult = ownProperty(raw, 'lastResult', isString)
+    const declinedHash = ownProperty(raw, 'declinedHash', isString)
+    return {
+      kind,
+      ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
+      ...(lastResult === undefined ? {} : { lastResult }),
+      ...(declinedHash === undefined ? {} : { declinedHash })
     }
   }
   return undefined

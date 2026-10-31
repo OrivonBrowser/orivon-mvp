@@ -45,6 +45,26 @@ describe('describeUpdater', () => {
   })
 })
 
+describe('describeUpdater for an extension a site carries', () => {
+  const carried: InstalledExtension = {
+    ...BASE,
+    source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) },
+    updater: { kind: 'site', lastCheckedAt: 1000 }
+  }
+
+  it('says the site updates it, checked against the hash the site declares, and that more access asks again', () => {
+    const description = describeUpdater(carried)
+    expect(description).toContain('https://bisq.eth')
+    expect(description).toContain('hash')
+    expect(description).toContain('asks again')
+    expect(description).toContain('Last checked 1970-01-01T00:00:01.000Z.')
+  })
+
+  it('says why a version was held back, as a sentence', () => {
+    expect(describeUpdater({ ...carried, updater: { kind: 'site', lastResult: 'needs your approval: more access' } })).toContain('needs your approval: more access.')
+  })
+})
+
 describe('parseRegistry / serializeRegistry round-trip', () => {
   it('round-trips an empty registry', () => {
     expect(parseRegistry(serializeRegistry([]))).toEqual({ entries: [], corrupt: false })
@@ -60,6 +80,12 @@ describe('parseRegistry / serializeRegistry round-trip', () => {
         source: { kind: 'store', storeId: 'c' },
         updater: { kind: 'store', lastCheckedAt: 5, lastResult: 'up to date' },
         stripped: { permissions: ['webRequest'], optionalPermissions: ['nativeMessaging'], declarativeNetRequest: { rule_resources: [] } }
+      },
+      {
+        ...BASE,
+        id: 'd',
+        source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'b'.repeat(64) },
+        updater: { kind: 'site', lastCheckedAt: 7, lastResult: 'installed', declinedHash: 'c'.repeat(64) }
       }
     ]
     const result = parseRegistry(serializeRegistry(entries))
@@ -78,6 +104,10 @@ describe('parseRegistry: corrupt input fails closed to empty, never throws', () 
     {
       label: 'an entry with an unrecognised source kind',
       raw: JSON.stringify({ extensions: [{ ...BASE, source: { kind: 'ftp', from: 'x' } }] })
+    },
+    {
+      label: 'a site source missing its hash',
+      raw: JSON.stringify({ extensions: [{ ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx' } }] })
     },
     {
       label: 'one good entry alongside one malformed entry -- the whole file fails closed',

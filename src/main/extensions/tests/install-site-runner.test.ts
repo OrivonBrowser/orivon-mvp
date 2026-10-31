@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import AdmZip from 'adm-zip'
+import type { ExtensionInstallDescription } from '../../../broker/policy/extension-install-description.js'
+import { buildCrx, buildManifestCrx, makeRsaKeyPair } from '../../../../test/extensions/store-crx-support.js'
+import type { KeyPair } from '../../../../test/extensions/store-crx-support.js'
+import { DECLINED_REASON, installFromFile } from '../install-runner.js'
+import type { InstallContext } from '../install-runner.js'
+import { installFromSite, updateFromSite } from '../install-site-runner.js'
+import type { SiteCrx } from '../install-site-runner.js'
+import { readRegistry } from '../registry-runner.js'
+import { ALWAYS_ALLOW, ALWAYS_DENY, fakeSession, withTempDir } from './install-runner-fixtures.js'
+
+const ORIGIN = 'https://bisq.eth'
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+const MANIFEST = { manifest_version: 3, name: 'Carried Blocker', version: '1.0.0', permissions: ['storage'], host_permissions: ['https://a.example/*'] }
+
+interface Carried { readonly bytes: Buffer, readonly id: string }
+
+function carriedCrx (manifest: Record<string, unknown>, dev: KeyPair): Carried {
+  return buildManifestCrx(manifest, dev)
+}
+
+function declared (crx: Carried, extra: Partial<SiteCrx> = {}): SiteCrx {
+  return { origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(crx.bytes), bytes: crx.bytes, ...extra }
+}
+
+/** The questions asked, in order, and the answer given to each. */
+function asking (answer: boolean): { readonly prompt: InstallContext['prompt'], readonly asked: ExtensionInstallDescription[] } {
+  const asked: ExtensionInstallDescription[] = []
+  return { asked, prompt: async (description) => { asked.push(description); return answer } }
+}
+
+describe('installFromSite: a copy a site carries, held to the hash its declaration pins', () => {
+  it('installs the file when its bytes are the pinned ones, asks once with the add wording, and records the site as its source and updater', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const question = asking(true)
+      const outcome = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx))
+      if (!outcome.installed) throw new Error(outcome.reason)
+      expect(outcome.entry.id).toBe(crx.id)
+      expect(question.asked.map((description) => description.title)).toEqual(['Add “Carried Blocker” to Orivon?'])
+      expect(loaded.has(crx.id)).toBe(true)
+      const [entry] = readRegistry(userDataPath)
+      expect(entry?.source).toEqual({ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(crx.bytes) })
+      expect(entry?.updater).toMatchObject({ kind: 'site', lastResult: 'installed' })
+    })
+  })
+
+  it('needs the developer\'s signature and nothing else: a copy the store did not countersign installs', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const archive = new AdmZip()
+      archive.addFile('manifest.json', Buffer.from(JSON.stringify(MANIFEST)))
+      const crx = buildCrx(archive.toBuffer(), dev)
+      const outcome = await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }, declared(crx))
+      expect(outcome.installed).toBe(true)
+    })
+  })
+
+  it('refuses bytes that are not the pinned ones, before any question and with nothing written', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const swapped = carriedCrx({ ...MANIFEST, host_permissions: ['<all_urls>'] }, makeRsaKeyPair())
+      const question = asking(true)
+      const outcome = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx, { bytes: swapped.bytes }))
+      expect(outcome).toEqual({ installed: false, reason: 'install refused: blocker.crx is not the file https://bisq.eth pinned: its hash is different' })
+      expect(question.asked).toEqual([])
+      expect(loaded.size).toBe(0)
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('refuses a pinned file that is not a signed extension package, in words', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const bytes = Buffer.from('not an extension at all')
+      const outcome = await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }, { origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(bytes), bytes })
+      expect(outcome.installed).toBe(false)
+      expect(outcome.installed ? '' : outcome.reason).toMatch(/^install refused: blocker\.crx /)
+    })
+  })
+
+  it('writes nothing when the person declines, and says it was declined', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const outcome = await installFromSite({ userDataPath, session, prompt: ALWAYS_DENY }, declared(carriedCrx(MANIFEST, makeRsaKeyPair())))
+      expect(outcome).toEqual({ installed: false, reason: DECLINED_REASON })
+      expect(loaded.size).toBe(0)
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('refuses in a private window before reading the file', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const question = asking(true)
+      const outcome = await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: question.prompt, privateSession: true }, declared(carriedCrx(MANIFEST, makeRsaKeyPair())))
+      expect(outcome.installed).toBe(false)
+      expect(question.asked).toEqual([])
+    })
+  })
+
+  it('shows the carrier\'s judgement of the copy, and not-judged when none was given', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const lines: string[] = []
+      for (const score of [{ level: 3, by: 'Attila', carrier: 'bisq.eth' } as const, undefined]) {
+        const { session } = fakeSession()
+        await installFromSite({ userDataPath: join(root, `userData-${String(lines.length)}`), session, prompt: async (description) => { lines.push(description.rows?.score ?? ''); return false } }, declared(crx, score === undefined ? {} : { score }))
+      }
+      expect(lines).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries', 'Web3 Score: not judged'])
+    })
+  })
+
+  it('does not take over an extension that is installed another way', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const crx = carriedCrx(MANIFEST, dev)
+      const file = join(root, 'blocker.crx')
+      writeFileSync(file, crx.bytes)
+      const first = await installFromFile({ userDataPath, session, prompt: ALWAYS_ALLOW }, file)
+      expect(first.installed).toBe(true)
+      const question = asking(true)
+      const again = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx))
+      expect(again.installed).toBe(false)
+      expect(question.asked).toEqual([])
+      expect(readRegistry(userDataPath)[0]?.source.kind).toBe('file')
+    })
+  })
+})
+
+describe('updateFromSite: a new version arrives only under a new pinned hash, and asks again when it widens access', () => {
+  async function installed (root: string, dev: KeyPair, manifest: Record<string, unknown> = MANIFEST): Promise<{ readonly ctx: InstallContext, readonly first: Carried }> {
+    const { session } = fakeSession()
+    const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
+    const first = carriedCrx(manifest, dev)
+    const outcome = await installFromSite(ctx, declared(first))
+    if (!outcome.installed) throw new Error(outcome.reason)
+    return { ctx, first }
+  }
+
+  it('does nothing when the declared hash is the one installed, and records the look', async () => {
+    await withTempDir(async (root) => {
+      const { ctx, first } = await installed(root, makeRsaKeyPair())
+      const outcome = await updateFromSite({ ...ctx, prompt: ALWAYS_DENY }, declared(first))
+      expect(outcome).toEqual({ kind: 'current' })
+      expect(readRegistry(ctx.userDataPath)[0]?.updater).toMatchObject({ kind: 'site' })
+      expect((readRegistry(ctx.userDataPath)[0]?.updater as { lastCheckedAt?: number }).lastCheckedAt).toBeGreaterThan(0)
+    })
+  })
+
+  it('installs a version that asks for nothing more without a question, and the entry follows the new pin', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx } = await installed(root, dev)
+      const next = carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev)
+      const question = asking(false)
+      const outcome = await updateFromSite({ ...ctx, prompt: question.prompt }, declared(next))
+      expect(outcome).toMatchObject({ kind: 'updated', asked: false, from: '1.0.0', to: '1.1.0' })
+      expect(question.asked).toEqual([])
+      const [entry] = readRegistry(ctx.userDataPath)
+      expect(entry?.version).toBe('1.1.0')
+      expect(entry?.source).toMatchObject({ kind: 'site', hash: sha256(next.bytes) })
+    })
+  })
+
+  it('asks again when the new version widens access, and installs it on a yes', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx } = await installed(root, dev)
+      const wider = carriedCrx({ ...MANIFEST, version: '1.1.0', host_permissions: ['<all_urls>'] }, dev)
+      const question = asking(true)
+      const outcome = await updateFromSite({ ...ctx, prompt: question.prompt }, declared(wider))
+      expect(outcome).toMatchObject({ kind: 'updated', asked: true, to: '1.1.0' })
+      expect(question.asked).toHaveLength(1)
+      expect(question.asked[0]?.rows?.host).toBe('Read and change all your data on all websites')
+    })
+  })
+
+  it('keeps the old version when the person declines, says why, and does not ask about that hash again', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx, first } = await installed(root, dev)
+      const wider = carriedCrx({ ...MANIFEST, version: '1.1.0', host_permissions: ['<all_urls>'] }, dev)
+      const question = asking(false)
+      const outcome = await updateFromSite({ ...ctx, prompt: question.prompt }, declared(wider))
+      expect(outcome).toMatchObject({ kind: 'declined', version: '1.1.0' })
+      const [entry] = readRegistry(ctx.userDataPath)
+      expect(entry?.version).toBe('1.0.0')
+      expect(entry?.source).toMatchObject({ hash: sha256(first.bytes) })
+      expect(entry?.updater).toMatchObject({ declinedHash: sha256(wider.bytes) })
+      expect((entry?.updater as { lastResult?: string }).lastResult).toMatch(/^version 1\.1\.0 needs your approval: /)
+      const again = await updateFromSite({ ...ctx, prompt: question.prompt }, declared(wider))
+      expect(again).toEqual({ kind: 'kept' })
+      expect(question.asked).toHaveLength(1)
+    })
+  })
+
+  it('asks about a further version after one was declined', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx } = await installed(root, dev)
+      const second = asking(false)
+      await updateFromSite({ ...ctx, prompt: second.prompt }, declared(carriedCrx({ ...MANIFEST, version: '1.1.0', host_permissions: ['<all_urls>'] }, dev)))
+      const third = asking(true)
+      const outcome = await updateFromSite({ ...ctx, prompt: third.prompt }, declared(carriedCrx({ ...MANIFEST, version: '1.2.0', host_permissions: ['<all_urls>'] }, dev)))
+      expect(outcome).toMatchObject({ kind: 'updated', asked: true, to: '1.2.0' })
+      expect(third.asked).toHaveLength(1)
+    })
+  })
+
+  it('refuses bytes that are not the new pinned hash, a package of another developer, and an older version', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { ctx } = await installed(root, dev)
+      const next = carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev)
+      const mismatched = await updateFromSite(ctx, declared(next, { bytes: carriedCrx({ ...MANIFEST, version: '1.1.1' }, dev).bytes }))
+      expect(mismatched).toMatchObject({ kind: 'refused' })
+      const stranger = carriedCrx({ ...MANIFEST, version: '1.1.0' }, makeRsaKeyPair())
+      expect(await updateFromSite(ctx, declared(stranger))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('another extension') })
+      const older = carriedCrx({ ...MANIFEST, version: '0.9.0' }, dev)
+      expect(await updateFromSite(ctx, declared(older))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('older') })
+      expect(readRegistry(ctx.userDataPath)[0]?.version).toBe('1.0.0')
+    })
+  })
+
+  it('finds nothing to update for a declaration no installed extension came from', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      expect(await updateFromSite({ userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }, declared(crx))).toEqual({ kind: 'absent' })
+    })
+  })
+})
