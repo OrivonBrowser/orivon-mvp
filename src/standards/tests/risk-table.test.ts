@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, integrationGrantRow, integrationGrantRisk, isBroadRisk } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -214,5 +214,19 @@ describe('integrationGrantRow', () => {
   it('says in words that a network node connects on its own, and that running in the background is a grant of its own', () => {
     expect(integrationGrantRow('network-node').words).toBe('Connects to the network on its own')
     expect(BACKGROUND_EXECUTION).toEqual({ risk: 6, words: 'Runs while the browser runs' })
+  })
+})
+
+describe('hidAccessRow', () => {
+  it('is a broad grant whatever the filters say, and names the vendors a person can look up', () => {
+    expect(hidAccessRow([{ vendorId: 0x2c97 }])).toEqual({ risk: BROAD_RISK, words: 'Use USB devices that match: Ledger (vendor 2c97)' })
+    expect(hidAccessRow([{ vendorId: 0x2c97, productId: 0x4011 }, { vendorId: 0x2c97 }]).words).toBe('Use USB devices that match: Ledger (vendor 2c97)')
+    expect(hidAccessRow([{ vendorId: 0x1209 }, { vendorId: 0x2c97 }]).words).toBe('Use USB devices that match: vendor 1209, Ledger (vendor 2c97)')
+  })
+
+  it('says how many more vendors there are than it names, and does not name an empty list', () => {
+    const many = Array.from({ length: 9 }, (_, index) => ({ vendorId: 0x1200 + index }))
+    expect(hidAccessRow(many).words).toMatch(/ and \d+ more$/)
+    expect(hidAccessRow([]).words).toBe('Use USB devices')
   })
 })

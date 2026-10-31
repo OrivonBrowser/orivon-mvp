@@ -4,7 +4,8 @@
 import type { ChooserSpec } from '../auth/chooser-store.js'
 import { chooserSpecFor, pickedDevice } from './hid-chooser.js'
 import type { HidGate } from './hid-gate.js'
-import { hidInfoOf, type HidDeviceInfo } from './hid-policy.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { deviceKey, hidInfoOf, type HidDeviceInfo } from './hid-policy.js'
 
 export interface HidSelectDeps<Frame> {
   readonly gate: HidGate
@@ -19,6 +20,20 @@ interface Details<Frame> {
   readonly frame: Frame | null
 }
 
+/** The devices Electron listed, cut down to what the policy reads, each with the id Chromium needs to be told which was picked. */
+export function listedDevices (deviceList: readonly unknown[]): { readonly listed: HidDeviceInfo[], readonly deviceIds: Map<HidDeviceInfo, string> } {
+  const deviceIds = new Map<HidDeviceInfo, string>()
+  const listed: HidDeviceInfo[] = []
+  for (const entry of deviceList) {
+    const info = hidInfoOf(entry)
+    const deviceId = info === null ? undefined : (entry as { deviceId?: unknown }).deviceId
+    if (info === null || typeof deviceId !== 'string') continue
+    deviceIds.set(info, deviceId)
+    listed.push(info)
+  }
+  return { listed, deviceIds }
+}
+
 export function handleSelectHidDevice<Frame> (
   deps: HidSelectDeps<Frame>,
   event: { preventDefault: () => void },
@@ -29,15 +44,7 @@ export function handleSelectHidDevice<Frame> (
   event.preventDefault()
   const target = deps.target(details.frame)
   if (target === null) { callback(''); return }
-  const deviceIds = new Map<HidDeviceInfo, string>()
-  const listed: HidDeviceInfo[] = []
-  for (const entry of details.deviceList) {
-    const info = hidInfoOf(entry)
-    const deviceId = info === null ? undefined : (entry as { deviceId?: unknown }).deviceId
-    if (info === null || typeof deviceId !== 'string') continue
-    deviceIds.set(info, deviceId)
-    listed.push(info)
-  }
+  const { listed, deviceIds } = listedDevices(details.deviceList)
   const offered = deps.gate.chooserDevices(target.origin, listed)
   if (offered === null) { callback(''); return }
   const answer = async (): Promise<void> => {
@@ -51,4 +58,15 @@ export function handleSelectHidDevice<Frame> (
     console.error('[hid] the device chooser failed:', error)
     callback('')
   })
+}
+
+/**
+ * `HIDDevice.forget()` in an ordinary page: the page gives the device back, so the person's approval for that origin goes with it. A
+ * session an integration runs in is never one: its page's origin is the site's, and the site's own approval is not its to give back.
+ */
+export function forgetRevokedDevice (approvals: { readonly forget: (origin: string, key: string) => boolean }, integrationSession: boolean, details: { readonly device: unknown, readonly origin?: string }): void {
+  if (integrationSession) return
+  const device = hidInfoOf(details.device)
+  const origin = originFromUrl(details.origin ?? '')
+  if (device !== null && origin !== null) approvals.forget(origin, deviceKey(device))
 }

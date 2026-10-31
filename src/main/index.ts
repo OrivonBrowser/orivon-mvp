@@ -255,13 +255,13 @@ export function boot (runtime: Runtime): void {
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
     const wallet = walletServices()
-    if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
+    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell)
+    installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen
@@ -351,7 +351,7 @@ export function boot (runtime: Runtime): void {
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, () => ctx.dashboard)
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, () => ctx.dashboard, () => ctx.newTabWidgets)
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()

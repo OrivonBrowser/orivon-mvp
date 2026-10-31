@@ -194,7 +194,7 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'
 const TORRENT_APP: AppLinkOption = { origin: 'https://torrent.example', name: 'Torrents' }
 const OTHER_APP: AppLinkOption = { origin: 'https://other.example', name: 'Other' }
 
-function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer } = {}): {
+function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean } = {}): {
   request: ReturnType<typeof createExternalLinks<typeof WINDOW>>
   routing: { [K in keyof LinkRouting<typeof WINDOW>]: ReturnType<typeof vi.fn> }
   confirm: ReturnType<typeof vi.fn>
@@ -204,12 +204,52 @@ function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, 
     defaultAmong: vi.fn((): string | undefined => options.fallback),
     choose: vi.fn(async (): Promise<LinkAnswer> => options.answer ?? { kind: 'cancel' }),
     remember: vi.fn(),
-    open: vi.fn()
+    open: vi.fn(),
+    builtIn: vi.fn((): boolean => options.builtIn === true)
   }
   const confirm = vi.fn(async () => true)
   const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW> })
   return { request, routing, confirm }
 }
+
+describe('createExternalLinks with a built-in that holds the scheme', () => {
+  const BITCOIN = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
+
+  it('hands the link and the page it came from to the built-in, and asks neither an app nor the system', async () => {
+    const { request, routing, confirm } = routed({ builtIn: true, apps: [TORRENT_APP] })
+    const tab = fakeTab()
+    expect(await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })).toBe(false)
+    expect(routing.builtIn).toHaveBeenCalledWith('bitcoin', BITCOIN, { tab, origin: 'https://shop.example' })
+    expect(routing.appsFor).not.toHaveBeenCalled()
+    expect(routing.choose).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('goes on to the apps and the system when no built-in holds the scheme', async () => {
+    const { request, routing, confirm } = routed({ builtIn: false, apps: [] })
+    expect(await request(fakeTab(), { externalURL: BITCOIN, requestingUrl: PAGE })).toBe(true)
+    expect(routing.builtIn).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a link only after the person has acted in the page since the last one, as the question does', async () => {
+    const { request, routing } = routed({ builtIn: true })
+    const tab = fakeTab()
+    await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
+    await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
+    expect(routing.builtIn).toHaveBeenCalledTimes(1)
+    tab.touch('mouseDown')
+    await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
+    expect(routing.builtIn).toHaveBeenCalledTimes(2)
+  })
+
+  it('never offers the built-in a link that is malformed, or from a page with no origin', async () => {
+    const { request, routing } = routed({ builtIn: true })
+    expect(await request(fakeTab(), { externalURL: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5?amount=0.001', requestingUrl: PAGE })).toBe(false)
+    expect(await request(fakeTab(), { externalURL: BITCOIN, requestingUrl: 'about:blank' })).toBe(false)
+    expect(routing.builtIn).not.toHaveBeenCalled()
+  })
+})
 
 describe('isHandableScheme', () => {
   it('is the scheme half of askableScheme: nothing the browser serves, nothing that runs code', () => {

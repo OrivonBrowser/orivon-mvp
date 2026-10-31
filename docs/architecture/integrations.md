@@ -127,13 +127,15 @@ site declared it when the person added it. It has no declaration, no principal a
 that site, so adding one asks a single low-risk question ('Show Weather from https://weather.eth on your new tab?') and grants nothing. The
 group is additive and its own, so a widget never becomes the active dashboard. A dashboard learns of the widgets through
 `WIDGETS_0_1`, which the browser answers itself, and places them in its own page: each is a view of the window laid over the
-dashboard's tab, kept inside the area the tab fills and below the browser's own panels. A private window shows only a widget the
+dashboard's tab, kept inside the area the tab fills and below the browser's own panels. Orivon's own new tab shows them in a Widgets
+row under Featured, two to a row, each cell headed with the widget's name and site and a menu that moves it one place down or up
+and removes it; the new tab asks the browser for the same views through its own channel. A private window shows only a widget the
 person let in there.
 
-A link scheme is keyed by the scheme, and its built-in row is 'Ask each time', active while no app is chosen: a link then
-asks which app should open it. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
+A link scheme is keyed by the scheme, and its first built-in row is active while no app is chosen: for most schemes that
+is 'Ask each time', where a link asks which app should open it, and for `bitcoin:` it is the payment sheet. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
 made only to remember such a choice goes when the choice is taken back, and an integration the person installed stays,
-idle. For every scheme, an integration added never becomes the active row by arriving: a scheme
+idle; taking a choice back activates the scheme's first built-in. For every scheme, an integration added never becomes the active row by arriving: a scheme
 that has no built-in row gets 'Ask each time' when the first app declaring it is added.
 
 Every built-in is an integration like any other and can be replaced, reordered and switched. It can

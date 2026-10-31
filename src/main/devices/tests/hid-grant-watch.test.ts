@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HidApprovals } from '../hid-approvals.js'
-import { forgetDevicesWhenGrantEnds } from '../hid-grant-watch.js'
+import { HidApprovals, INTEGRATION_SUBJECTS } from '../hid-approvals.js'
+import { forgetDevicesWhenGrantEnds, forgetIntegrationDevicesWhenGrantEnds } from '../hid-grant-watch.js'
 
 const APP = 'https://wallet.example'
 const SITE = 'https://shop.example'
@@ -78,5 +78,53 @@ describe('forgetDevicesWhenGrantEnds', () => {
     status.persisted = false
     fire(SITE)
     expect(approvals.list(SITE)).toHaveLength(1)
+  })
+})
+
+describe('forgetIntegrationDevicesWhenGrantEnds', () => {
+  const LEDGER = 'integration:https://site.example#ledger'
+  const SECOND = { vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', name: 'Nano X' }
+  const account = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [], hid: [{ vendorId: 0x2c97 }] }
+
+  function rig (options: { entries: unknown[], hidOn?: boolean | undefined }) {
+    const rows = { current: options.entries }
+    const record = { current: options.hidOn === undefined ? undefined : { grants: [{ id: 'hid', on: options.hidOn }] } }
+    const listeners: Array<() => void> = []
+    const integrations = {
+      entries: () => rows.current,
+      grants: { get: () => record.current, onChange: (listener: () => void) => { listeners.push(listener); return () => {} } },
+      onChange: (listener: () => void) => { listeners.push(listener); return () => {} }
+    }
+    const approvals = new HidApprovals(null, () => 1, INTEGRATION_SUBJECTS)
+    approvals.approve(LEDGER, SECOND)
+    forgetIntegrationDevicesWhenGrantEnds(integrations as never, approvals)
+    return { approvals, rows, record, change: () => { for (const listener of listeners) listener() } }
+  }
+
+  it('keeps the devices while the row is on, and while the whole Account is only switched off', () => {
+    const on = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
+    on.change()
+    expect(on.approvals.list(LEDGER)).toHaveLength(1)
+    on.rows.current = [{ builtIn: false, principal: LEDGER, declaration: account, state: 'off' }]
+    on.change()
+    expect(on.approvals.list(LEDGER)).toHaveLength(1)
+  })
+
+  it('forgets them when the row is switched off', () => {
+    const run = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
+    run.record.current = { grants: [{ id: 'hid', on: false }] }
+    run.change()
+    expect(run.approvals.list(LEDGER)).toEqual([])
+  })
+
+  it('forgets them when the Account is removed, or no longer lists device filters', () => {
+    const removed = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
+    removed.rows.current = []
+    removed.change()
+    expect(removed.approvals.list(LEDGER)).toEqual([])
+    const narrowed = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
+    narrowed.rows.current = [{ builtIn: false, principal: LEDGER, declaration: { ...account, hid: undefined }, state: 'on' }]
+    narrowed.change()
+    expect(narrowed.approvals.list(LEDGER)).toEqual([])
   })
 })

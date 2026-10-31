@@ -36,6 +36,7 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
   const reject = vi.fn()
   const leave = vi.fn()
   const gone = vi.fn()
+  const chooseDevice = vi.fn(async (_id: string, _spec: unknown): Promise<string | null> => '0')
   const placement = createPanelPlacement({
     parent: {} as never,
     viewBounds: () => sheet,
@@ -44,9 +45,10 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
     leave,
     reject,
     gone,
+    chooseDevice,
     source: () => options.source === null ? null : source
   })
-  return { placement, sheet, opened, rearm, reject, leave, gone, gate, room }
+  return { placement, sheet, opened, rearm, reject, leave, gone, gate, room, chooseDevice }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -159,6 +161,20 @@ describe('the panel in the sheet', () => {
     placement.end()
     opened[0]?.opening.hooks.leave()
     expect(leave).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the panel\'s question about a USB device to the sheet under the id of the confirmation it is in, and to nobody once that sheet is over', async () => {
+    const { placement, opened, chooseDevice } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    const spec = { name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB 2c97:4011' }] }
+    expect(await opened[0]?.opening.hooks.chooseDevice(spec)).toBe('0')
+    expect(chooseDevice).toHaveBeenCalledWith('a', spec)
+    placement.end()
+    chooseDevice.mockClear()
+    expect(await opened[0]?.opening.hooks.chooseDevice(spec)).toBeNull()
+    expect(chooseDevice).not.toHaveBeenCalled()
   })
 
   it('ends with the sheet, and a panel that finishes opening after it ended is closed at once', async () => {

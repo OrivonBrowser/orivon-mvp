@@ -30,7 +30,6 @@ const SECOND = magnet('b')
 const THIRD = magnet('c')
 const FOURTH = magnet('d')
 const MALFORMED = 'magnet:?xt=urn:btih:not-a-hash'
-const BITCOIN = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop'
 const BITCOIN_BAD_CHECKSUM = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5?amount=0.001'
 const BITCOIN_REQUIRED = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?req-pop=1'
 const BITCOIN_DECIMALS = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.123456789'
@@ -60,7 +59,6 @@ const SITE_PAGE = `<!doctype html><title>links</title><body>
 <a id="third" href="${THIRD}">third</a>
 <a id="fourth" href="${FOURTH}">fourth</a>
 <a id="malformed" href="${MALFORMED}">malformed</a>
-<a id="btc" href="${BITCOIN}">pay</a>
 <a id="btc-bad" href="${BITCOIN_BAD_CHECKSUM}">bad</a>
 <a id="btc-req" href="${BITCOIN_REQUIRED}">req</a>
 <a id="btc-dec" href="${BITCOIN_DECIMALS}">dec</a>
@@ -189,7 +187,7 @@ it('[app:scheme-link-always-skips-the-question] [app:scheme-link-malformed-is-re
         await delay(ABSENCE_SETTLE_MS)
         check(`[app:scheme-link-malformed-is-refused] the altered link #${id} raises no question and opens nothing`, await questionGone(app) && appView(app, chrome) === undefined && launched() === '')
       }
-      for (const [id, link] of [['btc', BITCOIN], ['npub', NPUB]] as const) {
+      for (const [id, link] of [['npub', NPUB]] as const) {
         await siteView.click(`#${id}`)
         const asked = await readQuestion(await waitQuestion(app))
         check(`[app:scheme-link-malformed-is-refused] the well-formed link #${id} raises the question with the whole link`, asked.detail.includes(link), JSON.stringify(asked))
