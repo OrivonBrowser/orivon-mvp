@@ -280,6 +280,13 @@ describe('parsePersistedCodeGrants', () => {
     expect(rows?.map((row) => row.code)).toEqual(['WEB3_SCORE_0_1', 'BTC_0_1'])
   })
 
+  it('keeps the transport an unchecked page was loaded over, and reads a plain unchecked, from before it was recorded, as HTTPS', () => {
+    const rows = parsePersistedCodeGrants([
+      { ...ROW, givenUnder: 'unchecked-http' }, { ...ROW, group: 'a', givenUnder: 'unchecked-https' }, { ...ROW, group: 'b', givenUnder: 'unchecked' }, { ...ROW, group: 'c', givenUnder: 'checked' }
+    ])
+    expect(rows?.map((row) => row.givenUnder)).toEqual(['unchecked-http', 'unchecked-https', 'unchecked-https', 'checked'])
+  })
+
   it('drops a row with a wrong field type or an unknown givenUnder', () => {
     const rows = parsePersistedCodeGrants([
       { ...ROW, grantedAt: '5' }, { ...ROW, askedAtInstall: 1 }, { ...ROW, givenUnder: 'maybe' }, 'x', null, [], { ...ROW, group: 'verdict' }

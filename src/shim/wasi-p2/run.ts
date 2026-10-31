@@ -4,9 +4,9 @@
 // export (a reactor, which stays instantiated and is called more than once).
 
 import { ComponentExit } from './basics.js'
-import { ASYNC_EXPORTS, BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports } from './jco-output.js'
+import { ASYNC_EXPORTS, BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, libraryImportsOf, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports } from './jco-output.js'
 
-export { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports }
+export { BACKGROUND_EXPORT, REACTOR_EXPORT, REACTOR_IMPORT, isJcoOutput, libraryImportsOf, reactorTranspileCommand, transpileCommand, unmarkedAsyncImports }
 
 export type GetCoreModule = (name: string) => Promise<WebAssembly.Module>
 export type Instantiate = (getCoreModule: GetCoreModule, imports: Record<string, unknown>) => Promise<Record<string, unknown>>
@@ -54,6 +54,22 @@ function exportedInterface (exports: Record<string, unknown>, iface: string): Re
  */
 export async function instantiateReactor (instantiate: Instantiate, getCoreModule: GetCoreModule, imports: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await instantiate(getCoreModule, imports)
+}
+
+/**
+ * The functions of the interface a library exports, bound to it, for a component to import under the same name. A library answers
+ * where it is called and suspends nowhere (it holds nothing to wait on), so a function that would answer later is refused by name.
+ */
+export function libraryMembers (exports: Record<string, unknown>, iface: string): Record<string, unknown> {
+  const members = exportedInterface(exports, iface)
+  if (members === undefined) throw new TypeError(`the library does not export ${iface}`)
+  const bound: Record<string, unknown> = {}
+  for (const [name, member] of Object.entries(members)) {
+    if (typeof member !== 'function') continue
+    if (member.constructor.name === 'AsyncFunction') throw new TypeError(`its ${iface}#${name} export is asynchronous: a library answers where it is called, so transpile it with no asynchronous export`)
+    bound[name] = member.bind(members)
+  }
+  return bound
 }
 
 /**

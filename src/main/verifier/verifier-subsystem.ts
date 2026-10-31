@@ -94,6 +94,9 @@ const hostAsks = createHostAsks({
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
+/** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
+export const nameResolversChanged = hostAsks.nameResolvers.changed
+
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
 /** No host process runs and nothing failed: it has not been needed yet, or it slept after going unused. */
@@ -296,6 +299,7 @@ const hostConfigInputs: HostConfigInputs = {
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
+  nameResolvers: () => hostAsks.nameResolvers.entries(),
   renewal,
   ethServers,
   store: verifierStore,
@@ -307,7 +311,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
 export { siteProvenance, verifierNameEvidence }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
+const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -320,7 +324,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
+export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
@@ -367,6 +371,7 @@ export const verifierSubsystem: Subsystem = {
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
+    hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)

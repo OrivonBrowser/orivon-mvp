@@ -33,6 +33,11 @@ export function isDashboardUrl (url: string, dashboardUrl: string): boolean {
   return withoutQuery(url) === withoutQuery(dashboardUrl)
 }
 
+/** The address a dashboard tab shows while it still is the dashboard: its integration's page, or Orivon's own new tab. */
+export function dashboardUrlOf (record: Pick<TabRecord, 'dashboardUrl' | 'host'>): string {
+  return record.dashboardUrl ?? record.host.dashboardUrl
+}
+
 /** What the view holds when no sheet is over it: the dashboard's colour while it shows the dashboard, an internal
  * page's surface, or the default. Read from the URL the view shows, so a tab that came back to the dashboard
  * has it again; a page can only choose between that colour and the default this way. Also what the window
@@ -42,7 +47,7 @@ export function restingColor (record: TabRecord): string {
   const wc: WebContents | undefined = record.view.webContents
   const address = wc === undefined || wc.isDestroyed() ? null : wc.getURL()
   // A dashboard tab is shown before its load starts and has no address yet: it already holds the dashboard's colour.
-  if (address !== null && (isDashboardUrl(address, record.host.dashboardUrl) || (address === '' && record.isDashboardTab))) return resolveThemeColor(DASHBOARD_BACKGROUND)
+  if (address !== null && record.dashboardUrl === undefined && (isDashboardUrl(address, dashboardUrlOf(record)) || (address === '' && record.isDashboardTab))) return resolveThemeColor(DASHBOARD_BACKGROUND)
   return record.internalPage !== null ? sheetColor() : DEFAULT_BACKGROUND
 }
 

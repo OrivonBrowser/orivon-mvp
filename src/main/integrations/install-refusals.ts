@@ -61,6 +61,9 @@ const subject = (type: IntegrationType): string => `${article(TYPE_WORDS[type])}
 
 export const typeWords = (type: IntegrationType): string => TYPE_WORDS[type]
 
+/** What a person reads for a widget, which is a row of the dashboard type. */
+export const WIDGET_WORDS = 'Widget'
+
 export const privateWindow = (): Refusal =>
   refusal('private-window', 'Integrations cannot be added in a private window. Add them in a normal window.')
 
@@ -84,6 +87,9 @@ export const noPage = (name: string): Refusal =>
 
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
+
+export const noDashboardPage = (): Refusal =>
+  refusal('not-runnable', 'This dashboard names no page to show, so a new tab would have nothing to open.')
 
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)

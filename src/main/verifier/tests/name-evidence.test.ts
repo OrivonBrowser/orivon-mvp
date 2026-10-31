@@ -513,3 +513,18 @@ describe('liveNameEvidence, what comparing the site with a second source found',
     expect(rows.indexOf('Cross-check')).toBeLessThan(rows.indexOf('Checked'))
   })
 })
+
+describe('liveNameEvidence, for a name an installed resolver said', () => {
+  const said = provenance({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+
+  it('words the name row as the resolver said it, not proven, and the line says the name is not verified', () => {
+    const evidence = liveNameEvidence(said, NOW)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Fixture names said, not proven')
+    expect(evidence.line).toMatch(/^Name not verified: Fixture names said so, and cannot prove its answers/)
+    expect(evidence.nameProven).toBe(false)
+  })
+
+  it('names the resolver as the party that did not prove the name, so the level falls as it does for a node', () => {
+    expect(liveNameEvidence(said, NOW).content).toEqual({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'Fixture names' })
+  })
+})

@@ -16,6 +16,7 @@ import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { readCachedRevocations, revocationsInForce, writeCachedRevocations } from '../../integrations/revocation-store.js'
 import { chooseHandler } from '../../integrations/link-scheme-rows.js'
+import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
@@ -90,6 +91,16 @@ describe('the integrations a private session starts with', () => {
     expect(readdirSync(into)).toEqual(['integrations'])
     expect(readdirSync(join(into, 'integrations'))).toEqual(['installed.json'])
     expect(open(into, true).entries()).toEqual([])
+  })
+
+  it('carry an allowed widget as the row it is, and leave a widget the person did not let in', () => {
+    const service = open(from)
+    const clock = widgetRow({ id: 'clock', name: 'Clock', entry: 'clock.html' })
+    expect(service.change((entries) => ({ ok: true, entries: [...entries, widgetRow(), { ...clock, privateWindows: true }] })).ok).toBe(true)
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([clock.id])
+    expect(open(into, true).entries().map((entry) => entry.id)).toEqual([clock.id])
+    expect(open(into, true).entries()[0]?.widget).toEqual(clock.widget)
+    expect(messages).toEqual([])
   })
 
   it('leave out a row that is off and keep the integration\'s others', () => {

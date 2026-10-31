@@ -142,3 +142,31 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
     expect(posted.some((message) => message.type === 'code-cancel')).toBe(false)
   })
 })
+
+describe('the same asker, for a call to an installed name resolver', () => {
+  const resolve = { code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens', deadlineMs: 5_000 } as const
+
+  it('posts the call for the names code, and numbers it among the calls to a node', async () => {
+    const { asker, calls } = setup()
+    const node = asker.ask(ask)
+    const name = asker.ask(resolve)
+    expect(calls()).toEqual([
+      expect.objectContaining({ id: 1, code: 'ETH_NET_0_1_READONLY' }),
+      { type: 'code-call', id: 2, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'r1' }
+    ])
+    asker.reply({ type: 'code-reply', id: 2, ok: true, value: { ownerDefault: null, records: [] } })
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 'block' })
+    await expect(name).resolves.toEqual({ ownerDefault: null, records: [] })
+    await expect(node).resolves.toBe('block')
+  })
+
+  it('counts a reply that comes after the deadline as a timeout, even within the grace', async () => {
+    const { asker } = setup()
+    const late = asker.ask({ ...resolve, deadlineMs: 1_000 })
+    const seen = expect(late).rejects.toMatchObject({ code: 'timeout' })
+    await vi.advanceTimersByTimeAsync(1_500)
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: { ownerDefault: null, records: [] } })
+    await seen
+    await expect(late).rejects.toBeInstanceOf(NodeCallFailed)
+  })
+})

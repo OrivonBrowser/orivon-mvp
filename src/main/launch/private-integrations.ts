@@ -9,7 +9,7 @@ import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
-import { GROUP_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
@@ -76,7 +76,7 @@ function copyRevocations (from: string, into: string, copy: (from: string, to: s
 
 /** The exclusive groups whose active installed row is not in the copy, with those the source already names (a private session's own copies carry them on). */
 function groupsLeftOut (source: InstalledFile, kept: ReadonlyMap<string, { readonly rows: readonly IntegrationEntry[] }>): GroupRef[] {
-  const left = source.entries.filter((entry) => entry.state === 'on' && GROUP_BY_TYPE[entry.type] === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
+  const left = source.entries.filter((entry) => entry.state === 'on' && groupOf(entry.type, entry.key) === 'exclusive' && kept.get(entry.id)?.rows.includes(entry) !== true)
   return [...new Map([...source.handBack, ...left].map((group) => [`${group.type}\n${group.key}`, { type: group.type, key: group.key }])).values()]
 }
 
@@ -94,8 +94,10 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
     copyRevocations(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     const installed = readInstalledFile(from, log)
+    // A widget row has no principal, grants or bundle: it is a page of its site, so it is carried as the row it is (a private window shows it only when the person let it in).
+    const widgets = installed.entries.filter((entry) => entry.widget !== undefined && entry.state !== 'off' && allowedInPrivateWindows(entry))
     for (const entry of installed.entries) {
-      if (!allowedInPrivateWindows(entry) || entry.state === 'off' || entry.principal === undefined) continue
+      if (entry.widget !== undefined || !allowedInPrivateWindows(entry) || entry.state === 'off' || entry.principal === undefined) continue
       const held = kept.get(entry.id) ?? { principal: entry.principal, rows: [] }
       held.rows.push(entry)
       kept.set(entry.id, held)
@@ -139,19 +141,19 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       }
     }
     const handBack = groupsLeftOut(installed, kept)
-    if (kept.size === 0 && handBack.length === 0) return []
+    if (kept.size === 0 && widgets.length === 0 && handBack.length === 0) return []
     const principals = new Set([...kept.values()].map((held) => held.principal))
     const records = stored.filter((grant) => principals.has(grant.principal))
     try {
       mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true, mode: 0o700 })
       if (records.length > 0) writeFileAtomic(join(into, INTEGRATIONS_DIR, GRANTS_FILE), serializeGrants(records))
-      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...kept.values()].flatMap((held) => held.rows), handBack))
+      writeFileAtomic(join(into, INTEGRATIONS_DIR, INSTALLED_FILE), serializeInstalled([...[...kept.values()].flatMap((held) => held.rows), ...widgets], handBack))
     } catch (error) {
       for (const path of [...copiedCodes, ...copiedBundles, join(into, INTEGRATIONS_DIR, GRANTS_FILE)]) rmSync(path, { recursive: true, force: true })
       log(`[private] the integrations could not be listed for this private window, so none runs in it: ${String(error)}`)
       return []
     }
-    return [...kept.keys()]
+    return [...kept.keys(), ...widgets.map((widget) => widget.id)]
   } catch (error) {
     log(`[private] the integrations could not be copied: ${String(error)}`)
     return []

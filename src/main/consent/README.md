@@ -6,9 +6,9 @@
 `install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
 (`ask-caller.ts` is what they share). `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per code and
-group, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
+group, the riskiest first by the table's level so the broadest row is never below the fold of the list, `code-grant-prompt.ts` the question, `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
 turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; a question from an app's forked child is drawn in the site's own tab (`hidden-page-caller.ts`, wired by `hidden-page-wiring.ts`); `code-grant-facts.ts`
-reads the module, provider and connection level each row names from the standards, and `connectionsRefresherOf` asks the score providers about those providers first, so every question that draws the connection line (this one, the first visit's, and the restore of an archive's code grants in `../web3site-data/import-site.ts`) draws a settled level; the Uses page of the site-info popover names a provider and draws no level. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `missing-provider-sheet.ts` is what follows an Allow
+reads the module, provider and connection level each row names from the standards, and `connectionsRefresherOf` asks the score providers about those providers: the first visit's question and the restore of an archive's code grants (`../web3site-data/import-site.ts`) wait for it and draw a settled level, while this question starts it and never waits, so the time it takes to open says nothing about the providers installed, and a rating that settles after it is drawn is drawn by the next question; the Uses page of the site-info popover names a provider and draws no level. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `missing-provider-sheet.ts` is what follows an Allow
 for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
 (Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer; `missing-provider-wiring.ts` builds that sheet over the facts of the running browser, for `code-grant-subsystem.ts` and for a card's 'Find one'. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
 shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
@@ -229,9 +229,12 @@ named by a digest, so the name a store keeps stays short.
 
 **[`unchecked-source-prompt.ts`](unchecked-source-prompt.ts) asks once for all the broad grants, one switch each, every one on.** The
 caller decides when to ask and puts the answer to use. `askAboutUncheckedSource` answers `load: false` for Not now and every way out (Escape, a closed tab, a navigation, an abort), with
-no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed,
-and never names a key the question did not offer. Not now is the cancel button and the one focused, so a key meant for the
-page lands on the safe answer. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
+no grant changed; it answers `load: true` with the keys left on (`kept`) and off (`dropped`) when Load from the server is pressed
+and the tab is still on the origin the question is about, and never names a key the question did not offer. The tab is held where it
+is while the question is open, and the question is withdrawn, as Not now, when the tab shows a page of another origin or goes
+(`watchCaller` given the origin, which ignores a new page of the same origin: the load being held commits under it). Not now is the cancel button and the one focused, so a key meant for the
+page lands on the safe answer. Load from the server always takes two presses, whichever rows are on: every row is broad by construction, a camera or a
+microphone included, though the table shows those as medium. Where the answer is kept is [`../verifier/load-choices.ts`](../verifier/load-choices.ts)'s
 `confirmGrants`.
 
 The question may carry a second list, `others`: the groups of standard codes at a broad risk that the site was given while its files were checked
@@ -248,7 +251,7 @@ for each group of each code the site asked for and has not been answered about, 
 sees what would answer them while the page, which gets `null` after the answer for a code nobody provides, never does. A row is named by
 its position (`r0`, `r1`), never by its code, because a code may be 96 characters and a question cuts an id at 60. `code-grant-prompt.ts`
 answers only for a pressed button: Escape, a closed tab, an abort and the toolbar wait all end the question as `closed`, and nothing is
-recorded for them, so only a pressed Not now ends all asking for the visit. `code-grant-request.ts` re-reads the plan when a question's
+recorded for them, so only a pressed Not now ends all asking for the visit. A group the question offered and an Allow or Only this time left switched off is declined for the visit too (the broker's `record`, for an answer recorded with `declineLeftOff`), and `code-grant-words.ts` draws no row for it, so the page's next `orivon.use` is not a second question about what the person just refused. `code-grant-request.ts` re-reads the plan when a question's
 turn comes, because an Allow or a Not now in another tab of the site may have answered it, and shows nothing when nothing is left; it
 settles at once when its page leaves or stops waiting, also while it waits for the turns ahead, because the frame's place for a question is
 held until it does. The broker, not this directory, records the answer (`../../broker/transport/dispatch/use.ts`).

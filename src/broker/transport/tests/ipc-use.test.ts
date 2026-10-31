@@ -336,7 +336,7 @@ describe('use.request and the page that asked', () => {
 })
 
 describe('use.request, for the source a page was loaded from', () => {
-  it.each(['checked', 'unchecked'] as const)('records a grant the asker marked given under a %s source', async (under) => {
+  it.each(['checked', 'unchecked-https', 'unchecked-http'] as const)('records a grant the asker marked given under a %s source', async (under) => {
     const w = world()
     const ctx = ctxWith({ askCodeGrant: async () => ({ ...allow(NET, ['read']), givenUnder: under }), standards: { hasProvider: () => true, call: async () => 1 } })
     await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)

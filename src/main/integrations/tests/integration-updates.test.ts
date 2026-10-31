@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { ALICE, BOB, ens, updatesRig } from './updates-rig.js'
+import { ALICE, BOB, dnslink, ens, updatesRig } from './updates-rig.js'
 import type { UpdatesRig } from './updates-rig.js'
 
 const rigs: Rig[] = []
@@ -355,5 +355,85 @@ describe('who publishes the site', () => {
     const up = updatesRig(made)
     await up.runner.install({ hintedUrl: ORIGIN })
     expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'unknown' })
+  })
+})
+
+describe('who publishes a site that a DNS name leads to', () => {
+  const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
+  const OTHER = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+
+  it('records the key its DNSLink named when the integrations are added', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(dnslink(KEY))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'dnslink', key: KEY })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+  })
+
+  it('looks at nothing while the key is the same, even when the content behind it moves', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(dnslink(KEY))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+  })
+
+  it('stops an integration whose DNSLink names another key, as it stops a name that changed hands, and asks nothing else', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(dnslink(KEY))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    made.asked.length = 0
+    up.publishes(dnslink(OTHER))
+    made.serve({ integrations: [searchDeclaration({ background: true })] })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toMatchObject({ reason: 'new-publisher', seen: { kind: 'dnslink', key: OTHER } })
+    expect(rowOf(made, 'search')?.state).toBe('off')
+    expect(up.sleep).toHaveBeenCalledWith(principalOf('search'))
+    expect(made.asked).toHaveLength(0)
+  })
+
+  it('stops an integration whose DNSLink began to name a key, or stopped naming one', async () => {
+    const began = start({ site: { integrations: [searchDeclaration()] } })
+    const beganUp = updatesRig(began)
+    await beganUp.runner.install({ hintedUrl: ORIGIN })
+    beganUp.publishes(dnslink(KEY))
+    expect(await beganUp.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+    const ended = start({ site: { integrations: [searchDeclaration()] } })
+    const endedUp = updatesRig(ended)
+    endedUp.publishes(dnslink(KEY))
+    await endedUp.runner.install({ hintedUrl: ORIGIN })
+    endedUp.publishes({ ok: true, publisher: { kind: 'unobservable' } })
+    expect(await endedUp.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
+  })
+
+  it('changes nothing when DNS cannot be read at a later look', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(dnslink(KEY))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes({ ok: false, reason: 'no resolver answered' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+  })
+
+  it('shows the person the key that was recorded and the one DNS names now, and never says either was proven', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(dnslink(KEY))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(dnslink(OTHER))
+    await up.updates.check(ORIGIN)
+    made.asked.length = 0
+    expect(await up.updates.review(`${ORIGIN}#search`)).toEqual({ outcome: 'accepted' })
+    const question = made.asked[0]
+    expect(question?.facts?.[0]).toMatch(/^Was: the key k51qzi5u…y834 that its DNS record names/)
+    expect(question?.facts?.[0]).toContain('DNS does not prove')
+    expect(question?.facts?.[1]).toContain('Now: the key k51qzi5u')
+    expect(question?.facts?.[1]).toContain('DNS does not prove')
+    expect(JSON.stringify(question)).not.toMatch(/proven|verified/i)
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'dnslink', key: OTHER })
   })
 })

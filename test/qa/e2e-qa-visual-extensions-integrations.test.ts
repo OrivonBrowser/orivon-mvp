@@ -1,10 +1,12 @@
-// Visual QA of the "Site access" card on the details page of an extension at orivon://extensions/details: the choice with the
-// extension reaching all sites, and with it limited to the sites in a list, in light and in dark, audited, compared with a
-// machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The
-// extension is the content-marker fixture, seeded the way a saved registry replays at start.
+// Visual QA of an extension in Orivon, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them): the "Site access" card on the details page of an
+// extension at orivon://extensions/details, with the extension reaching all sites and with it limited to the sites in a list (the
+// content-marker fixture, seeded the way a saved registry replays at start), and the question that installing an extension asks,
+// for an extension that reaches all sites and for one that reaches a list of sites.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -12,6 +14,8 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
 
 /** The address field's text: it names the extension by an id that changes on every run, and it is centred, so the whole field is left out. */
@@ -89,6 +93,57 @@ for (const scheme of SCHEMES) {
           action: 'Chose Only these sites, added example.com and *.news.example.org, then typed a text that is no site and pressed Add a site.',
           ignore: [ADDRESS]
         })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+/** Starts the install of a fixture folder the way "Load extension" does; the question is the person's to answer. */
+function startInstall (app: ElectronApplication, fixture: string): Promise<{ installed: boolean }> {
+  return app.evaluate(async (_electron, dir: string) => {
+    const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean }> } }).__orivonDevExtensionsInstall
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    return await hook.installFromFolder(dir)
+  }, join(FIXTURES_DIR, fixture))
+}
+
+for (const scheme of SCHEMES) {
+  it(`the question an extension install asks draws a red row and a double press for all sites, and an amber row and one press for a list of sites (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme, sandbox: true })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the extension install question', async (check) => {
+        const allSites = startInstall(app, 'all-sites')
+        const red = await waitQuestion(app)
+        await red.waitForSelector('.q:not(.arming)')
+        const redSaid = await readQuestion(red)
+        check('the host row is high and red, the standard it uses is listed, and the copy is not judged', redSaid.risks[0] === 'High' && redSaid.choices[0] === 'Read and change all your data on all websites' && redSaid.choices[1]?.startsWith('Uses from your browser: ') === true && redSaid.facts.join('|') === 'Web3 Score: not judged', JSON.stringify(redSaid))
+        check('the button that adds the extension says it needs two presses', redSaid.doubleNote.startsWith('Press Add extension twice'), redSaid.doubleNote)
+        const redFit = await panelFits(red)
+        check('the card sits inside its view, uncut and unscrolled', redFit.fits, redFit.detail)
+        await state(check, app, `extension-install-all-sites-${scheme}`, {
+          expected: 'A question panel floats under the address pill, its top edge crossing into the toolbar, in the warning style. Its title is "Load \u201cOrivon E2E All Sites\u201d?", under it the description "Reads and changes every site, and uses one standard." in bold orange-red, and the small line "Web3 Score: not judged". Then two rows without switches, both showing without a scrollbar. The first row has a round icon, the words "Read and change all your data on all websites" and, at its right end, a rounded chip "High" in red text on pale red. The second row has a round icon, the words "Uses from your browser: Ethereum network (read)", a small grey code "ETH_NET_0_1_READONLY" under them and a dim line that begins "Answered by" and names who answers it; its chip is grey "Low". Under the rows a dim paragraph beginning "It also runs on sites opened from a Web3 name or network". A bold red line just above the buttons reads "Press Add extension twice: a high-risk row is on." with the buttons Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chips and dim text are readable in this colour scheme.',
+          action: 'Started the install of the all-sites fixture, which asks for all sites and one standard, and waited out the guard.',
+          ignore: [ADDRESS]
+        })
+        await answerQuestion(app, 'Cancel')
+        expect((await allSites).installed).toBe(false)
+
+        const siteList = startInstall(app, 'site-list')
+        const amber = await waitQuestion(app)
+        await amber.waitForSelector('.q:not(.arming)')
+        const amberSaid = await readQuestion(amber)
+        check('the host row is medium and amber, names the three sites, and needs no double press', amberSaid.risks[0] === 'Medium' && amberSaid.choices.join('|') === 'Read and change your data on 3 sites: a.example, b.example, c.example' && amberSaid.doubleNote === '' && amberSaid.facts.join('|') === 'Web3 Score: not judged', JSON.stringify(amberSaid))
+        await state(check, app, `extension-install-site-list-${scheme}`, {
+          expected: 'The same panel, now not in the warning style. Its title is "Load \u201cOrivon E2E Site List\u201d?" with the description "Reads and changes three named sites." in bold dark text and the small line "Web3 Score: not judged" under it, then one row: a round icon, the words "Read and change your data on 3 sites: a.example, b.example, c.example" and, at its right end, a rounded chip "Medium" in dark text on amber. Under the row the dim paragraph beginning "It also runs on sites opened from a Web3 name or network". There is no line about pressing twice. The buttons are Cancel as plain text and Add extension filled. Nothing overlaps or is cut, and the chip and dim text are readable in this colour scheme.',
+          action: 'Cancelled the first question, started the install of the site-list fixture, which asks for three named sites and no standard, and waited out the guard.',
+          ignore: [ADDRESS]
+        })
+        await answerQuestion(app, 'Cancel')
+        expect((await siteList).installed).toBe(false)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0, JSON.stringify(await noNativeDialogs(app)))
       })
     } finally {
       await closeElectron(app)

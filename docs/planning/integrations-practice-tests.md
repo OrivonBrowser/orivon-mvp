@@ -503,21 +503,6 @@ PT-P2-11b-1  A second source takes over when the first cannot serve at all
   Status:    open
 ````
 
-### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
-
-````
-PT-P2-12-1  Drag feel in Integrations > Loading
-  Added:     2026-10-26, P2-12, branch wip/int-P2-12
-  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
-  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
-  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
-  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
-  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
-  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
-  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
-  Status:    open
-````
-
 ### P2-13 Serve https and http records under the name
 
 ````
@@ -2266,6 +2251,19 @@ PT-S4-13a-2  A hand-edited installed file cannot unmap a host or claim a delegat
 
 ### S4-13b Verifier resolves installed namespaces through NAMES_0_1 via S4-13a's fixture resolver
 
+````
+PT-S4-13b-1  A real name resolver integration for another namespace loads a known site
+  Added:     2026-10-29, S4-13b, branch wip/int-S4-13b
+  Check:     A real SNS or HNS name resolver integration, installed from its published address, opens a site whose name in that namespace is known to point at content, and the site info says the resolver said so and that it is not proven
+  Why here:  The unit and end-to-end tests use a fixture resolver that answers from a table. Only a real resolver shows that the answers of a program written by someone else, reading the name system it was built for, pass the parsers, the address fence and the words
+  Setup:     A real build (npm run build) on a machine with internet, an ordinary profile, the resolver integration of a name system other than ENS installed from Integrations (its row on, the browser restarted once as the install asks), and a site that name system is known to serve over IPFS
+  Steps:     1. Type the known name in the address bar. 2. Open the site info and read the line about the name. 3. Open the same name in a private window, then in a second window on another site that embeds it. 4. Turn the resolver off in Integrations and open the name again
+  Expected:  The site opens. The site info says the resolver's name said it and that it is not proven, and the level is lower than for the same content opened by an ENS name. The private window and the embedding page each ask the resolver again. With the resolver off, the name does not open and the page says no resolver is on for it
+  Failure:   A site that does not open: the resolver's answer was refused by a parser or by the address fence; read the reason on the page. A line that says the name was verified or proven: the provenance is wrong. A name opening with the resolver off: a cached answer outlived the change
+  Evidence:  Screenshots of the site info before and after turning the resolver off, the resolver's name as Integrations shows it, and the page's reason text
+  Status:    open
+````
+
 ### S4-14 Component-hosted egress: wasi:sockets bound to broker sockets under the integration
 
 ````
@@ -2718,13 +2716,30 @@ PT-S7-01-1  A real MV3 extension's popup calls ETH_NET_0_1_READONLY and a web pa
   Why here:  The e2e spec answers from a fixture chain behind a fixture endpoint with a fixture extension; whether an extension built outside this repository reads the person's real light client from its toolbar popup, and what the install question reads like to a person, needs a real extension and the real network
   Setup:     A build on each system with the Ethereum light client running; a small MV3 extension (or a real wallet-style extension) with the manifest key above, its popup calling `await orivon.use('ETH_NET_0_1_READONLY')` and then `chainId()` and `getBalance` of a known address, and a content script that runs on every page; a Web3site that holds the same code
   Steps:     1. Add the extension from a folder and read the question before pressing Add extension. 2. Press the extension's toolbar button and read what the popup shows. 3. Open the Web3site and read what the extension's content script reports for `window.orivon`. 4. Remove the extension on the extensions page and add it again
-  Expected:  Step 1 lists "Read the Ethereum blockchain: balances, transactions and contract data" under what the extension uses from Orivon, in words a person understands, and no code name. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
+  Expected:  Step 1 lists a row "Uses from your browser" for the Ethereum network (read), with the code and who answers it under its words and a risk chip beside them, in words a person understands. Step 2 shows the chain id and the balance, and no question opens at any point. Step 3 reports no `window.orivon` for the isolated content script and a refusal for a script in the main world, while the Web3site's own page reads the chain. Step 4 asks the same question again, because removing the extension removed what it held
   Failure:   A question on the popup in step 2: the extension was not granted at install. A balance in step 3 from a content script: it borrowed the extension's grant. No question in step 4: the removal left the grant behind
   Evidence:  The text of the install question, the popup's text, the content script's report on the Web3site, and the question of the second install
   Status:    open
 ````
 
 ### S7-02 Extension install as an integration: four risk colours, double press for all sites
+
+````
+PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
+  Added:     2026-10-30, S7-02, branch wip/int-S7-02
+  Check:     Installing uBO Lite from the Chrome Web Store asks one question whose first row reads "Read and change all your data on all websites" in a red "High" chip, whose Web3 Score line reads "Web3 Score: not judged", and whose "Add extension" button needs two presses; the extension then has a row among the integrations.
+  Why here:  The e2e specs install fixture extensions through the store test hook and the vendored store page's install call; whether the real Web Store listing of a real extension reaches the same question, with a title that names the extension as the store does and a manifest read from the real download, needs the real store and the network.
+  Setup:     A fresh profile with a working network, `node scripts/run-headless.mjs` only, and uBlock Origin switched off or removed first so its built-in row does not stand in for the new one.
+  Steps:     1. Open the Chrome Web Store listing of uBO Lite and press the store's own add button.
+             2. Read the question that opens in the tab: its title, its first row and the chip beside it, the Web3 Score line under the message, and the line above the buttons.
+             3. Press Add extension once and read the button.
+             4. Press Cancel and look for the extension on the extensions page.
+             5. Press the store's add button again, press Add extension twice, and open the integrations page.
+  Expected:  Step 2: the title reads Add "uBO Lite" to Orivon? (the name the store lists, in typographic quotes); the first row reads "Read and change all your data on all websites" with a red "High" chip; the next rows name any other permission it holds, and a "Uses from your browser" row appears only if the extension asks for a standard code; the line under the message, above the rows, reads "Web3 Score: not judged"; a bold line above the buttons says Add extension needs two presses. Step 3: the button reads "Press again" and nothing is installed. Step 4: the extension is not listed. Step 5: the extension installs on the second press and has a row among the integrations, switched on, that follows its switch on the extensions page.
+  Failure:   A title that shows a "__MSG_" reference means the store's localized name was not used. An amber chip, or an Add extension that installs on the first press, means the row did not take its risk from the one table. A different question from the one a local file or folder asks means the store path builds its own words.
+  Evidence:  A screenshot of the question before the first press and one after it, the extensions page after step 4, and the integrations page after step 5.
+  Status:    open
+````
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
 
@@ -2763,6 +2778,19 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 ### S8-04 Uniswap on-chain facilitator: QuoterV2 via Helios, Universal Router, facts decoder
 
 ### S8-05a THORNode client, THORNODE_NET_0_1 JSON module and the built-in THORNode node beside the
+
+````
+PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
+  Added:     2026-10-30, S8-05a, branch wip/int-S8-05a
+  Check:     The built-in THORChain node, asked for a quote of BTC.BTC to ETH.ETH, returns the amount, fees, vault and expiry that THORChain's own explorer shows for the same swap at the same moment, and what it sent THORNode is the pair and the amount alone
+  Why here:  The unit tests and the end-to-end spec read a mock that speaks the documented routes; only the real THORNode shows whether the fields the client treats as optional are the ones it leaves out, whether a real answer fits inside the size cap and the time limit, and whether the amounts agree with what the person would see elsewhere
+  Setup:     A test build (scripts/build-e2e.mjs) without ORIVON_TEST_THORNODE_URL, so the node asks thornode.ninerealms.com, on a computer with a network, and the seam that calls a code below the router (the spec test/integrations/e2e-thornode-net.test.ts shows how). The THORChain explorer open in an ordinary browser. To read what the node sent, have the spec's seam log the URL the node's fetch was given, in a throwaway patch
+  Steps:     1. Call quote for BTC.BTC to ETH.ETH with the amount "100000" (0.001 BTC in THORChain's eight decimals). 2. In the explorer enter the same swap and note the expected output, the total fee, the inbound address and the confirmation time. 3. Call quote again with a destination and a refund address of your own and read the memo. 4. Call inboundAddresses and compare the BTC and ETH vaults with the explorer's. 5. Call depositStatus with the hash of an old swap listed in the explorer
+  Expected:  Step 1 answers inside the function's deadline, and its expected output, total fee in basis points and vault agree with the explorer within what a block of movement explains. The logged URL carries from_asset, to_asset and amount and nothing else. Step 3 returns a memo that begins "=:ETH.ETH:" and carries the destination, and the logged URL then carries destination and refund_address. Step 4 lists the vaults the explorer shows, with the halts it shows. Step 5 shows the swap finished with the outbound transaction the explorer names (a hash THORNode has not seen may answer 200 with no stage completed instead of 404)
+  Failure:   A quote that fails as unavailable while the explorer prices it: a field the client requires is one THORNode omits. A URL with a destination in step 1: ranking would tell THORNode who pays. A vault that differs from the explorer's: the node read a stale answer. A call that takes longer than its deadline: the first connection needs a longer allowance
+  Evidence:  The two answers of steps 1 and 3, the logged URLs, and a screenshot of the explorer for step 2
+  Status:    open
+````
 
 ### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
 
@@ -2804,6 +2832,30 @@ PT-S9-01-1  Load time of a pinned Web3site is the same whether the shared copy o
 ````
 
 ### S9-02 Library linking in the socketless component runner
+
+````
+PT-S9-02-1  A call that hands a large buffer to a linked library costs time in proportion to its size, on Windows and macOS, and the Worker's memory stays level over many calls
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     A component that links a library answers a call that passes up to a megabyte through the library in a time that grows with the size and no faster, and a thousand such calls leave the memory of the integration host where they found it
+  Why here:  The unit tests and the end-to-end spec call a library that hashes 256 KiB at most, in a fast headless run; a call copies its bytes into the library's memory and the answer out, and what that costs, and whether the library's memory is given back, only shows with the sizes a real library gets (a prover, a codec) on a real computer with the browser's other work running
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, the test/apps/integrations/libraries site (component-site.mjs) served as library-component.eth by ORIVON_TEST_ETH_FIXTURES, and its standard, library and integration installed through the test build's hosting seam (install ['libhash-standard'], then ['hash', 'digest']). The seam's callProvided from the browser's developer console of the main process, and the task manager or Activity Monitor
+  Steps:     1. Start the host with the seam and call hex with 4 KiB, 64 KiB, 512 KiB and 1 MiB of bytes, twenty times each, noting the time of each series. 2. Note the memory of the integration host's process (the renderer named after library-component.eth) after the first call. 3. Make a thousand calls of hex with 64 KiB and note the memory again. 4. End the host with the seam and start it again, and repeat step 2
+  Expected:  The median time of a series grows about as fast as the size (a 1 MiB call under a second), every answer is the SHA-256 the platform gives for the same bytes, the memory after a thousand calls is within a few megabytes of the memory after the first, and a restarted host starts from the memory of the first call
+  Failure:   A time that grows faster than the size: the copy across the library's boundary does something worse than a copy. Memory that grows with the number of calls: a buffer is kept for each call, in the Worker or in the library's allocator. A restarted host with more memory than the first: the Worker was not ended
+  Evidence:  The four series of times with their medians, the three memory readings
+  Status:    open
+
+PT-S9-02-2  Removing the shared copy of a linked library from Libraries leaves the component that links it working
+  Added:     2026-10-30, S9-02, branch wip/int-S9-02
+  Check:     After the person presses Remove twice on the library a component links, in orivon://integrations, Libraries, the component still answers its calls, because it runs from the files its site was accepted with and not from the shared copy
+  Why here:  The unit tests give the host handler a pin and never a Libraries page, and the end-to-end spec never opens that page; only the two together show that what the person sees as a removal of a library does not reach the files a running component is held to
+  Setup:     As PT-S9-02-1, with the library installed (a row in Libraries that reads hash 0.1.0 and is used by 1 Web3site) and the host started once so that a call has been answered
+  Steps:     1. Open orivon://integrations, Libraries, and press Remove on the row that reads hash 0.1.0, then press it again to confirm. 2. Call hex through the seam with the bytes of "abc". 3. End the host with the seam and call hex again, so that it starts afresh. 4. Open Libraries again
+  Expected:  Both calls answer ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad. After step 3 the row is still absent, since nothing of a component's run puts a copy back, and no call failed
+  Failure:   A call fails unavailable after the removal: the host read the shared copy, or the removal reached the site's pinned files. A row that comes back: a run of the component kept a copy, which only a page of a site that declares the library does
+  Evidence:  A screenshot of the Libraries page before and after, and the two answers
+  Status:    open
+````
 
 ### S9-03 sqlite3.wasm as the first shared library
 
@@ -3424,6 +3476,49 @@ PT-FX-38-1  A page of a site calls a code that a component of its own site provi
   Status:    open
 ````
 
+### S10-01 The new tab is the built-in dashboard, and an integration dashboard can replace it
+
+````
+PT-S10-01-1  An integration dashboard survives session restore, on Windows and macOS, and a window that is restored opens Orivon's new tab when the dashboard cannot be shown
+  Added:     2026-10-29, S10-01, branch wip/int-S10-01
+  Check:     A dashboard the person chose is the page the first tab and each new tab open after the browser quits and starts again, with the list of installed integrations drawn from the browser; and when its files are missing at that start, the tab shows Orivon's new tab with the reason
+  Why here:  The end-to-end spec restarts on Linux; whether the sealed session of the dashboard is ready before the first tab of a restored window asks for its page, and what a window restored from the previous session shows, differs by system and by how long the system takes to start the process
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The site test/apps/integrations/dashboard-fixture/ served as a fixture .eth name (the spec test/integrations/e2e-dashboard-replace.test.ts shows how), added with the test build's install seam
+  Steps:     1. Open orivon://integrations/type/dashboard, pick the fixture dashboard, press Use and press the second button twice in the question. 2. Open a new tab and read the page's JSON. 3. Quit Orivon with the dashboard tab open and start it again on the same profile; look at the first tab and open a new one. 4. Quit, delete the pinned home.html under integrations/bundles/<sha256 of the origin>/, start again and open a new tab
+  Expected:  Step 2 shows orivon as object, newTab as undefined and a list with Orivon's new tab and the fixture dashboard. Step 3 shows the fixture page in the first tab (or Orivon's new tab there, then the page in the new one) and never an empty tab. Step 4 shows Orivon's new tab with "Your dashboard (<site>) could not load. Showing Orivon's new tab." and the two buttons
+  Failure:   A blank first tab at step 3: the session was not ready when the tab asked, and nothing replaced the view when it was. A banner at step 3 with the files present: a load failure was kept across the start. No banner at step 4: the missing page was shown as a document
+  Evidence:  The page's JSON at step 2, a screenshot of the first tab at step 3 and of the banner at step 4
+  Status:    open
+````
+
+### S10-02 Widgets: pages of other Web3sites placed by the dashboard
+
+````
+PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
+  Added:     2026-10-30, S10-02, branch wip/int-S10-02
+  Check:     A widget placed inside a long page moves with the page while it scrolls by wheel, trackpad and scrollbar drag, stays cut at the top and bottom of the page's area, never draws over the address bar or the tab strip, and stays below the question panel when one opens
+  Why here:  The end-to-end spec scrolls with a script under a virtual display and reads the views' bounds; it cannot see a trailing or flickering widget, how the compositor orders a view that sits over a page that is repainting, or how a smooth scroll of a trackpad looks, and these differ by system
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by two loopback servers (the spec test/integrations/e2e-widget-host.test.ts shows how), the widget site's two widgets added with the test build's widget hook, and the page long.html opened from the second server after its WIDGETS_0_1 question was answered with Allow on this site
+  Steps:     1. Wait for a box with a border and the title Weather inside it, 300 by 200 below the heading. 2. Scroll the page slowly with the wheel by a little more than 400 pixels, then quickly to the bottom, then back to the top. 3. Do the same with the scrollbar dragged and, on a computer with a trackpad, with a two-finger scroll. 4. With the box half scrolled out under the top edge, open the site info popover from the key button. 5. Resize the window narrower than the box's right edge
+  Expected:  The widget sits in the box at step 1. At steps 2 and 3 it follows the box, a frame behind at most, with no flicker; half of it shows at the top edge and none of it shows once the box has gone, and it is back in the box at the top. At step 4 the popover is drawn over the widget. At step 5 the widget is cut at the right edge of the page and never outside it
+  Failure:   A widget that stays where it was while the page scrolls: the page's scroll report did not reach the browser, or the host's check did not run. A widget drawn over the address bar: the cut was taken from the wrong area. A popover drawn under the widget: the widget was put above it
+  Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
+  Status:    open
+````
+### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
+
+````
+PT-P2-12-1  Drag feel in Integrations > Loading
+  Added:     2026-10-26, P2-12, branch wip/int-P2-12
+  Check:     Moving the rows of the load order by the grip feels right with a mouse and a touchpad, and a keyboard move is spoken.
+  Why here:  Feel (the threshold, where the drop line lands against the pointer, a touchpad) and a screen reader cannot be judged by a spec that only asserts where rows end up.
+  Setup:     Run by a person on a real display, with a screen reader on for step 6. A profile with the load order at its default, Integrations open under Loading.
+  Steps:     1. Press the grip of the HTTPS row and move less than 5 px: nothing starts. Move further: the row lifts with a shadow and the cursor shows a grab. 2. Move up over the list: a line shows the gap the row would land in, on the edge nearest the pointer. Release over the gap above Swarm: the row lands there and the order is saved at once. 3. Start another drag and press Escape: the row sets down where it was and nothing is saved. 4. Start a drag, then change a setting from another window (the Swarm switch in Settings, under Web3, in a second tab) and finish the drag: it is not broken by the change, and the page shows the change afterwards. 5. Repeat steps 1 and 2 with a touchpad. 6. Focus a grip and press Alt+Up and Alt+Down.
+  Expected:  Every step behaves as written, with no jump when a drag starts. The grip keeps the keyboard after each Alt move, and a screen reader says, for example, "IPFS Public gateways moved to 3 of 6".
+  Failure:   A line that lands a row away from the pointer, a row left lifted after Escape or a drop, a page that redraws under the pointer and drops the drag, a grip that loses focus after Alt+Up, or a move nobody hears means the table fails people who move it.
+  Evidence:  A short screen capture of steps 2 to 4, and the screen reader's output for step 6.
+  Status:    open
+````
 ### FX-42 A network node packaged as a component passes its tests at install, then runs
 
 ````
@@ -3592,6 +3687,33 @@ PT-FX-43-1  The place a person gives a record type nobody gathers survives a res
   Evidence:  A screenshot of the table after steps 1, 3 and 5
   Status:    open
 ````
+
+### FX-59 The question put before a site loads from its server is held to the page, and only a load the tab started marks a page load
+
+````
+PT-FX-59-1  The question asked before a site loads from its server stays with the site's tab, on Windows and macOS
+  Added:     2026-10-30, FX-59, branch wip/int-FX-59
+  Check:     With the question "<name> now loads from its server" open, the tab does not leave the site on its own and a page it showed cannot start another, the question goes when the person takes the tab to another site, and a press of Load from the server after that changes no permission
+  Why here:  The unit tests feed the tab's navigation events by hand and the end-to-end specs run on Linux; whether the same events fire for a typed address, a back or forward step and a link on the holding page in the real window of each system, and whether the hold drops the page's own, is the system's
+  Setup:     A test build of this branch on a Windows and a macOS computer with a fresh profile, run through the headless launcher; a name whose site is served over HTTPS from a server nothing can check, the site given a broad network permission while its files were checked, and the Orivon load order set so its HTTPS server is tried
+  Steps:     1. Open the name; the holding page and the question appear. 2. Press Try again on the holding page and wait five seconds. 3. Type another site's address and press Enter. 4. Read the tab and the question. 5. Go back to the name and open the question again, then press Load from the server twice
+  Expected:  Step 2: the question is still open and the page did not reload. Step 3: the tab shows the other site and the question is gone, with no permission of the first site changed (read in Settings > Web3sites). Step 5: the site loads and the permissions left on are kept
+  Failure:   The question still drawn over the other site in step 4: it is not withdrawn. A reload in step 2: the hold does not reach this system's navigation. A permission of the first site changed after step 3
+  Evidence:  A screenshot after steps 2, 4 and 5 and the site's permissions before and after step 3
+  Status:    open
+
+PT-FX-59-2  A page load is marked from what the tab started, and a page cannot mark one, on Windows and macOS
+  Added:     2026-10-30, FX-59, branch wip/int-FX-59
+  Check:     Pressing Not now on the question for a site that loads from its server ends the asking until the person opens the site again, and neither a request the running page makes with a page's headers nor a frame of the site inside the page asks again; a reload, and an address typed for the site, ask again, also for a site whose entry is in a subdirectory
+  Why here:  The mark is claimed from the tab's start-of-navigation and redirect events; the unit tests feed those events by hand and the end-to-end specs run on Linux, so only a real window shows that each system fires them before the request and for the redirect to a subdirectory entry
+  Setup:     The same build, profile and site as the first test, plus a copy of the site whose manifest entry is in a subdirectory; the dev console of the running page for the forged requests
+  Steps:     1. Open the name and press Not now. 2. In the page's console run `fetch('/', { headers: { 'Upgrade-Insecure-Requests': '1', Accept: 'text/html' } })` and add a frame of the site to the page with `document.body.append(Object.assign(document.createElement('iframe'), { src: '/' }))`, then `location.href = '/'; window.stop(); fetch('/')` and `location.reload()` with a hold-style `beforeunload` that prevents it, each followed by a `fetch('/')`. 3. Read the tab. 4. Reload the tab. 5. Repeat steps 1 and 4 with the subdirectory copy
+  Expected:  Step 3: no question is drawn. Step 4: the question is drawn. Step 5: the question is drawn on the reload, and on the first open
+  Failure:   A question after step 2: a page can still mark its own request. No question after step 4 or 5: the tab's events did not reach the request (the redirect to the subdirectory entry is the likeliest)
+  Evidence:  A screenshot after steps 3, 4 and 5 and the line the holding page logs in the main log for each load
+  Status:    open
+````
+
 
 ### FX-55 An update cannot widen a site's grants on one press, a refusal stays refused, and a pressed Deny is remembered
 

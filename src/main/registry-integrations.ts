@@ -1,6 +1,7 @@
-// The integrations' published services: the seven fields of `SubsystemContext` that the integrations, standards and catalogue subsystems fill. Split from registry.ts, which lists the rest. Tied to Electron through the context it extends; imports nothing from electron at runtime.
+// The integrations' published services: the nine fields of `SubsystemContext` that the integrations, standards and catalogue subsystems fill. Split from registry.ts, which lists the rest. Tied to Electron through the context it extends; imports nothing from electron at runtime.
 import type { SubsystemContext } from './registry.js'
 import type { StandardsService } from './standards/standards-service.js'
+import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { BuiltinHealth } from './integrations/builtin-health.js'
 import type { IntegrationHost } from './integration-host/integration-host-subsystem.js'
 import type { CatalogueService } from './integrations/catalogue-service.js'
@@ -40,6 +41,8 @@ export interface IntegrationsContext {
    * as a row with nothing to report.
    */
   readonly integrationHealth: BuiltinHealth | undefined
+  /** What a fresh tab opens: Orivon's new tab or the dashboard the person chose (`./dashboard/`). Published by `dashboardSubsystem`; a reader treats `undefined` as Orivon's new tab. */
+  readonly dashboard: DashboardService | undefined
   /**
    * The integrations a site runs for itself alone, with no install (`./integrations/on-the-fly.ts`): what the sheet offers, what the person chose,
    * the hosts that run while the site has a page, and what Delete and Clear data forget. Published by `onTheFlySubsystem`; a reader treats `undefined` as none.
@@ -54,6 +57,7 @@ export const integrationInstallSlot = createPublishedSlot<IntegrationInstall>('i
 export const integrationHostSlot = createPublishedSlot<IntegrationHost>('integrationHost', 'a second one would run a second set of hosts, so the cap on live hosts and the end of a host before its integration is removed would each cover only part of them')
 export const catalogueSlot = createPublishedSlot<CatalogueService>('catalogue', 'a second one would read the feeds again and offer entries the first never matched')
 export const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
+export const dashboardSlot = createPublishedSlot<DashboardService>('dashboard', 'a second one would choose another page for a new tab, so the tab and the page that explains why it fell back would disagree')
 export const onTheFlySlot = createPublishedSlot<OnTheFly>('onTheFly', 'a second one would remember a second set of choices and run a second set of hosts, so a site\'s integration could answer from one while Delete forgot the other')
 export const librariesSlot = createPublishedSlot<LibraryStore>('libraries', 'a second one would keep a second index of the shared copies, and a copy removed from one would still be served by the other')
 export const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
@@ -91,6 +95,11 @@ export function publishOnTheFly (ctx: SubsystemContext, onTheFly: OnTheFly): voi
 /** The one sanctioned way to set `ctx.integrationHealth` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishIntegrationHealth (ctx: SubsystemContext, health: BuiltinHealth): void {
   integrationHealthSlot.publish(ctx, health)
+}
+
+/** The one sanctioned way to set `ctx.dashboard` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishDashboard (ctx: SubsystemContext, dashboard: DashboardService): void {
+  dashboardSlot.publish(ctx, dashboard)
 }
 
 /** The one sanctioned way to set `ctx.libraries` -- see `publishBroker`'s own doc; same guarantee, same reason. */

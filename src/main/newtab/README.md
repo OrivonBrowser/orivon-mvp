@@ -15,6 +15,8 @@ page, in [`../../renderer/newtab/featured/featured.json`](../../renderer/newtab/
 
 **Owner stream.** `shell`.
 
+This is the page of Orivon's own new tab. Which page a new tab opens, and the dashboard an integration can offer in its place, is [`../dashboard/`](../dashboard/).
+
 **Electron dependence.** None: plain JSON and one file under the profile folder, and it would outlive a change of the engine. The file picker is opened by `../pages/start-internal-pages.ts`.
 
 ## Design notes

@@ -51,7 +51,7 @@ export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgro
   installHostApi(runtime.bridge, held)
   const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown }
   const use = surface.use as OrivonUse
-  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
+  const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, ...(launch.libraries === undefined ? {} : { libraries: launch.libraries }) }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
     const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))

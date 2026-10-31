@@ -4,14 +4,15 @@
 route), the two halves of a facilitator (`facilitator.ts`: `quote` for ranking and every render of the sheet, `prepare` for the
 moment after Pay), the check on every answer a quoter gives (`check-quote.ts`), the composition of legs into routes
 (`compose.ts`), the weakest-leg score (`weakest-leg.ts`), the rules a person sets per payment type (`rules.ts`), the ranking
-(`rank.ts`) and the decimal-to-base-unit arithmetic they share (`units.ts`). The design is in
+(`rank.ts`), the decimal-to-base-unit arithmetic they share (`units.ts`) and the clients of the services a facilitator's
+network node asks (`clients/`: `thornode.ts`, the THORNode API of THORChain). The design is in
 [`ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists`](../../docs/decisions/ADR-TBD-a-payment-route-is-as-trustworthy-as-its-weakest-leg-and-rules-are-allow-and-deny-lists.md).
 
 **What it depends on.** The pure modules of `src/wallet/`: the pinned token table (`src/wallet/eth/tokens.ts`, the only source of
 a token and its decimals) and the encoders it needs from `src/wallet/eth`, the one place that may use `viem`. Nothing else.
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/loader/`, or anything that performs I/O. A
-quoter, a clock and a price source are handed in. `src/wallet/` never imports this directory; the direction is one way.
+quoter, a clock, a price source and the `fetch` of a client are handed in. `src/wallet/` never imports this directory; the direction is one way.
 
 **Tied to Electron?** No: pure data and decisions.
 
@@ -36,3 +37,8 @@ of its first leg's source, never of the accept, so a page cannot choose which ru
 
 **The ranking is a total order.** `not-rated` is a value of its own in the comparator, a NaN or a missing number is read as the
 worst value, and ties end on the route id, so the same routes in any input order rank the same.
+
+**A client reads, it does not judge.** `clients/thornode.ts` turns what the service answers into typed values, with every amount a
+`bigint` of the service's own units, or refuses it as malformed under a size cap and a time limit. What those values mean for a
+payment is decided by the facilitator that asks through the network node, against what it asked and what the person holds. A
+request that names a pair and an amount sends only those two: an address goes into the request when the caller names one.

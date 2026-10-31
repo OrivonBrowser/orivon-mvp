@@ -11,10 +11,11 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Session } from 'electron'
+import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import {
-  describeExtensionInstall, loadableManifest, readExtensionManifest,
-  type ExtensionInstallDescription, type ExtensionInstallSource
-} from '../../broker/policy/extension-manifest.js'
+  describeExtensionInstall,
+  type ExtensionInstallDescription, type ExtensionInstallScore, type ExtensionInstallSource
+} from '../../broker/policy/extension-install-description.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { verifyCrx3 } from './crx.js'
 import { peekManifest, readManifestObject, unpackZip, writeFolderCopy, writeManifestOver } from './unpack-runner.js'
@@ -30,6 +31,8 @@ import type { ExtensionPrefsStore } from './extension-prefs.js'
 import { readBaseManifestText, restoreBaseManifest, writeBaseManifest } from './effective-manifest-runner.js'
 import { refusePrivateInstall } from './install-private.js'
 import type { ExtensionCodeGrants } from './extension-code-grants.js'
+import type { ExtensionEntries } from './extension-entries.js'
+import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
 
@@ -61,6 +64,8 @@ export interface InstallContext {
   readonly closeSidePanels?: (id: string) => Promise<void>
   /** The standards the extension asks for in `orivon.codes`: worded in the install question, granted with it, forgotten with the extension. Unset, none is granted. */
   readonly codeGrants?: ExtensionCodeGrants
+  /** The row each installed extension has in the registry of integrations: added with the install, switched with the extension, removed with it. Unset, none is kept. */
+  readonly entries?: ExtensionEntries
 }
 
 export type InstallOutcome =
@@ -119,6 +124,8 @@ export interface PendingInstall {
   readonly preApproved?: boolean
   /** Pins (or not) a fresh install, in place of the `pinInstalled` setting: the choice of the one who bundled it. */
   readonly pin?: boolean
+  /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
+  readonly score?: ExtensionInstallScore
   /** Writes the loaded copy at `targetDir`, with `manifestJson` (already
    * carrying its resolved `key`) in place of `manifest.json` -- everything
    * install-runner.ts's caller-specific step (folder copy, or the
@@ -152,7 +159,10 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource, ctx.codeGrants?.wordsFor(facts.requestedCodes))
+  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource, {
+    uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
+    ...(pending.score === undefined ? {} : { score: pending.score })
+  })
   const allowed = pending.preApproved === true || await ctx.prompt(description, where)
   if (!allowed) return { installed: false, reason: 'declined by the person' }
 
@@ -347,6 +357,11 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
 
   // What the question named is what the extension now holds; a version that asks for fewer codes holds fewer.
   ctx.codeGrants?.record(id, facts.requestedCodes, { asked: pending.preApproved !== true || previousInSlot.length === 0 })
+  if (ctx.entries !== undefined) {
+    const { resolvedName } = await readExtensionFacts(entry)
+    ctx.entries.record({ id, name: resolvedName === '' ? facts.name : resolvedName, installedAt: entry.installedAt, codes: facts.requestedCodes })
+    if (!enabled) ctx.entries.setEnabled(id, false)
+  }
   return { installed: true, entry }
 }
 
@@ -371,8 +386,19 @@ export async function installFromFolder (ctx: InstallContext, dir: string, where
  * (crx.ts's own doc) is required. A `.zip` carries no signature at all: its
  * slot is derived from the file's own bytes, never from a claimed identity.
  */
-export async function installFromFile (ctx: InstallContext, filePath: string, where?: InstallWhere): Promise<InstallOutcome> {
-  return await installPackedFile(ctx, filePath, where, {})
+export async function installFromFile (ctx: InstallContext, filePath: string, where?: InstallWhere, options: { readonly score?: CarriedScore } = {}): Promise<InstallOutcome> {
+  return await installPackedFile(ctx, filePath, where, {}, options.score)
+}
+
+/** The judgement a site carries for its extension, for the one file whose SHA-256 (lowercase hex) is `fileSha256`. */
+export interface CarriedScore extends ExtensionInstallScore {
+  readonly fileSha256: string
+}
+
+/** The judgement as the question words it, only when it was given for these bytes: the score of one copy is never shown over another. */
+function scoreForFile (carried: CarriedScore | undefined, bytes: Buffer): ExtensionInstallScore | undefined {
+  if (carried === undefined || carried.fileSha256 !== createHash('sha256').update(bytes).digest('hex')) return undefined
+  return { level: carried.level, by: carried.by, carrier: carried.carrier }
 }
 
 /** Installs a packed extension that ships with Orivon, with no question: the person chose Orivon, not this extension,
@@ -381,7 +407,7 @@ export async function installBundled (ctx: InstallContext, filePath: string, opt
   return await installPackedFile(ctx, filePath, undefined, { preApproved: true, pin: options.pinned })
 }
 
-async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>): Promise<InstallOutcome> {
+async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>, carried?: CarriedScore): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
   const bytes = Buffer.from(readFileSync(filePath))
@@ -399,12 +425,14 @@ async function installPackedFile (ctx: InstallContext, filePath: string, where: 
   // so two different key-less `.zip`s never collide.
   const slot = crx?.id ?? slotForZipUpdate(ctx.userDataPath, rawManifest) ?? slotHash(bytes)
 
+  const score = scoreForFile(carried, bytes)
   return await finishInstall(ctx, {
     rawManifest,
     source: { kind: 'file', fileName: filePath },
     updater: { kind: 'none', reason: 'installed from a local file' },
     slot,
     ...extra,
+    ...(score === undefined ? {} : { score }),
     ...(crx === undefined ? {} : { developerPublicKey: crx.developerPublicKey }),
     write: (targetDir, manifestJson) => {
       unpackZip(archive, targetDir)

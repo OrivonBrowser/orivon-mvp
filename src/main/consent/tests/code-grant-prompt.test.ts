@@ -45,7 +45,7 @@ describe('createCodeGrantPrompt: the question', () => {
       doublePressWhenRisky: [1, 2],
       focus: 'dialog'
     })
-    expect(specOf().choices?.map((choice) => [choice.id, choice.on, choice.risk])).toEqual([['r0', true, 'low'], ['r1', true, 'medium']])
+    expect(specOf().choices?.map((choice) => [choice.id, choice.on, choice.risk])).toEqual([['r0', true, 'medium'], ['r1', true, 'low']])
   })
 
   it('draws the asker\'s score beside the origin, and nothing while it is pending', async () => {
@@ -126,10 +126,10 @@ describe('createCodeGrantPrompt: the answer', () => {
   })
 
   it('is this-time for Only this time and remembered for Allow on this site, with the groups left on', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(1, ['r0']))
+    askQuestion.mockResolvedValueOnce(pressed(1, ['r1']))
     expect(await createCodeGrantPrompt({ factsOf })(ORIGIN, two, caller(), signal())).toEqual({ decision: 'this-time', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }] })
     askQuestion.mockResolvedValueOnce(pressed(2, ['r0', 'r1']))
-    expect(await createCodeGrantPrompt({ factsOf })(ORIGIN, two, caller(), signal())).toEqual({ decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }] })
+    expect(await createCodeGrantPrompt({ factsOf })(ORIGIN, two, caller(), signal())).toEqual({ decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['broadcast', 'read'] }] })
   })
 
   it('names no group for a row switched off, and none for a generic row', async () => {
@@ -141,7 +141,7 @@ describe('createCodeGrantPrompt: the answer', () => {
   })
 
   it('ignores an id that is no row of the question', async () => {
-    askQuestion.mockResolvedValueOnce(pressed(2, ['r0', 'r9', 'ETH_NET_0_1:read']))
+    askQuestion.mockResolvedValueOnce(pressed(2, ['r1', 'r9', 'ETH_NET_0_1:read']))
     expect(await createCodeGrantPrompt({ factsOf })(ORIGIN, two, caller(), signal())).toEqual({ decision: 'remembered', groups: [{ code: 'ETH_NET_0_1', groups: ['read'] }] })
   })
 
@@ -163,21 +163,39 @@ describe('createCodeGrantPrompt: the answer', () => {
 })
 
 describe('createCodeGrantPrompt: connection levels', () => {
-  it('waits for the connection of the first provider to be rated before it reads the facts', async () => {
+  it('asks the score providers about the connections but draws the question without waiting for them, so the time to draw says nothing about the providers', async () => {
     askQuestion.mockResolvedValueOnce(pressed(0))
-    let rated = false
-    const refreshConnections = vi.fn(async () => { rated = true })
-    const seen: boolean[] = []
-    const facts: FactsOf = () => { seen.push(rated); return NET }
+    const refreshConnections = vi.fn(async () => await new Promise<void>(() => {}))
+    const facts = vi.fn<FactsOf>(() => NET)
     await createCodeGrantPrompt({ factsOf: facts, refreshConnections })(ORIGIN, plan([['read', 2]]), caller(), signal())
     expect(refreshConnections).toHaveBeenCalledWith(['ETH_NET_0_1'])
-    expect(seen.length).toBeGreaterThan(0)
-    expect(seen.every(Boolean)).toBe(true)
+    expect(askQuestion).toHaveBeenCalledTimes(1)
+    expect(facts).toHaveBeenCalled()
   })
 
-  it('still asks when the refresh fails', async () => {
+  it('draws the level a refresh settled before the question, and the next question the one a slow refresh settled after', async () => {
+    askQuestion.mockResolvedValue(pressed(0))
+    let rated = false
+    let settle: () => void = () => {}
+    const refreshConnections = async (): Promise<void> => { await new Promise<void>((resolve) => { settle = () => { rated = true; resolve() } }) }
+    const seen: boolean[] = []
+    const facts: FactsOf = () => { seen.push(rated); return NET }
+    const ask = createCodeGrantPrompt({ factsOf: facts, refreshConnections })
+    await ask(ORIGIN, plan([['read', 2]]), caller(), signal())
+    settle()
+    await ask(ORIGIN, plan([['read', 2]]), caller(), signal())
+    expect(seen).toEqual([false, true])
+  })
+
+  it('still asks when the refresh fails, and nothing it throws reaches the page', async () => {
     askQuestion.mockResolvedValueOnce(pressed(0))
     await createCodeGrantPrompt({ factsOf, refreshConnections: async () => { throw new Error('down') } })(ORIGIN, plan([['read', 2]]), caller(), signal())
+    expect(askQuestion).toHaveBeenCalledTimes(1)
+  })
+
+  it('still asks when the refresh throws before it returns a promise', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf, refreshConnections: () => { throw new Error('down') } })(ORIGIN, plan([['read', 2]]), caller(), signal())
     expect(askQuestion).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PERMISSION_WORDS, friendlyHost, hostWords, isAllSitesPattern } from '../extension-permission-words.js'
-import { describeExtensionInstall, readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts } from '../extension-manifest.js'
+import { readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts } from '../extension-manifest.js'
+import { describeExtensionInstall } from '../extension-install-description.js'
 
 function facts (permissions: string[], hosts: string[] = []): ExtensionManifestFacts {
   const result = readExtensionManifest({ manifest_version: 3, name: 'X', version: '1.0.0', permissions, host_permissions: hosts })
@@ -69,7 +70,7 @@ describe('the helpers describeHostAccess shares', () => {
 
 describe('describeExtensionInstall reads PERMISSION_WORDS', () => {
   it('adds a line for each new API permission, once, and keeps the older lines unchanged', () => {
-    const detail = describeExtensionInstall(facts(['history', 'topSites', 'downloads', 'downloads.open', 'sidePanel', 'activeTab', 'management', 'privacy']), 'store').detail.split('\n')
+    const detail = describeExtensionInstall(facts(['history', 'topSites', 'downloads', 'downloads.open', 'sidePanel', 'activeTab', 'management', 'privacy']), 'store').rows?.permissions ?? []
     expect(detail).toContain('Read and change your browsing history')
     expect(detail).toContain('Read a list of your most visited websites')
     expect(detail).toContain('Open downloaded files')
@@ -80,7 +81,7 @@ describe('describeExtensionInstall reads PERMISSION_WORDS', () => {
   })
 
   it('shows nothing for an extension asking for no warned permission', () => {
-    expect(describeExtensionInstall(facts(['storage', 'alarms', 'sidePanel']), 'file').detail).toBe('')
+    expect(describeExtensionInstall(facts(['storage', 'alarms', 'sidePanel']), 'file').rows?.permissions).toEqual([])
   })
 })
 

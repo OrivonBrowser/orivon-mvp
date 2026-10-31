@@ -7,6 +7,7 @@ import type { Broker } from '../../../broker/broker-contracts.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import type { CodeFacts } from '../../consent/code-grant-words.js'
 import { createExtensionCodeGrants } from '../extension-code-grants.js'
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop'
@@ -22,17 +23,50 @@ function build () {
     canonical: (origin) => { if (!origin.startsWith('https://')) throw fail('internal', 'not an origin'); return origin }
   })
   const logged: string[] = []
-  const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, (line) => { logged.push(line) })
+  const facts: CodeFacts = {
+    title: 'Bitcoin network',
+    icon: 'code-network',
+    learns: {},
+    answeredBy: { read: { name: 'Helios', where: 'verified', connection: 'not rated' } }
+  }
+  const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, () => (code) => code === NET ? facts : undefined, (line) => { logged.push(line) })
   return { ledger, grants, logged, use }
 }
 
 describe('what an extension asks for at install', () => {
-  it('words each group of a code a page may use, and says so for a code this browser does not define', () => {
+  it('words each group of a code a page may use as a row, and says so for a code this browser does not define', () => {
     const { grants } = build()
-    const lines = grants.wordsFor([NET, 'XMR_0_1'])
-    expect(lines.length).toBeGreaterThanOrEqual(2)
-    expect(lines.at(-1)).toBe('XMR_0_1: this browser has nothing for it')
-    expect(grants.wordsFor([])).toEqual([])
+    const rows = grants.rowsFor([NET, 'XMR_0_1'])
+    expect(rows.length).toBeGreaterThanOrEqual(2)
+    const first = rows[0]
+    expect(first).toMatchObject({ code: NET })
+    expect(first?.words).toMatch(/^Bitcoin network \(\w+\)$/)
+    expect(first?.detail).toContain('Answered by')
+    expect(rows.at(-1)).toEqual({ code: 'XMR_0_1', words: 'XMR_0_1, a standard this browser does not describe', detail: 'Nothing in this browser describes it yet.', risk: 5 })
+    expect(grants.rowsFor([])).toEqual([])
+  })
+
+  it('takes each row\'s risk from the group, its module\'s risk raised to its section\'s floor', () => {
+    const { grants, use } = build()
+    const groups = use.plan(`chrome-extension://${'a'.repeat(32)}`, [NET]).codes[0]?.groups ?? []
+    const rows = grants.rowsFor([NET]).filter((row) => row.code === NET)
+    expect(rows.map((row) => row.risk)).toEqual(groups.map((group) => group.risk))
+  })
+
+  it('names who answers a group now, and says when nothing does', () => {
+    const { grants, use } = build()
+    const ids = (use.plan(`chrome-extension://${'a'.repeat(32)}`, [NET]).codes[0]?.groups ?? []).map((group) => group.id)
+    const details = grants.rowsFor([NET]).map((row) => row.detail)
+    expect(details.filter((detail) => detail === 'Answered by Helios (verified) · Connection not rated').length).toBe(ids.filter((id) => id === 'read').length)
+    expect(details.filter((detail) => detail === 'No provider yet. You can choose one after allowing.').length).toBe(ids.filter((id) => id !== 'read').length)
+  })
+
+  it('words a group by what it lets the extension do when the browser\'s standards are not up yet', () => {
+    const { use } = build()
+    const early = createExtensionCodeGrants(() => ({ use }) as unknown as Broker)
+    const rows = early.rowsFor([NET])
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.words !== '' && !row.words.startsWith('Bitcoin network'))).toBe(true)
   })
 
   it('records every group the question showed, marked as asked at install, and nothing for an unknown code', () => {
@@ -78,7 +112,7 @@ describe('what an extension asks for at install', () => {
   it('never throws, and logs, when the broker is not there or the id is not an extension\'s', () => {
     const { grants, logged } = build()
     const none = createExtensionCodeGrants(() => undefined)
-    expect(none.wordsFor([NET])).toEqual([])
+    expect(none.rowsFor([NET])).toEqual([])
     none.record(ID, [NET])
     none.forget(ID)
     grants.record('not an id', [NET])
@@ -92,7 +126,7 @@ describe('what an extension kept in the IPFS node', () => {
 
   it('is forgotten for the extension\'s principal alone', async () => {
     const forgetFiles = vi.fn(async () => {})
-    const grants = createExtensionCodeGrants(() => undefined, undefined, forgetFiles)
+    const grants = createExtensionCodeGrants(() => undefined, undefined, undefined, forgetFiles)
     await grants.forgetKept(ID)
     expect(forgetFiles).toHaveBeenCalledExactlyOnceWith(PRINCIPAL)
     expect(forgetFiles).not.toHaveBeenCalledWith(extensionPrincipal(OTHER_ID))
@@ -101,7 +135,7 @@ describe('what an extension kept in the IPFS node', () => {
   it('never rejects: a node that could not be asked is logged, and an id that is not an extension\'s asks nothing', async () => {
     const logged: string[] = []
     const forgetFiles = vi.fn(async () => { throw new Error('the IPFS node is off') })
-    const grants = createExtensionCodeGrants(() => undefined, (line) => { logged.push(line) }, forgetFiles)
+    const grants = createExtensionCodeGrants(() => undefined, undefined, (line) => { logged.push(line) }, forgetFiles)
     await expect(grants.forgetKept(ID)).resolves.toBeUndefined()
     expect(logged).toHaveLength(1)
     expect(logged[0]).toContain('the IPFS node is off')

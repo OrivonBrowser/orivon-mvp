@@ -10,7 +10,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec, libraryLinks } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -136,6 +136,18 @@ describe('checkedHostSpec', () => {
   })
 })
 
+describe('checkedHostSpec for the test of an update', () => {
+  it('has a principal and a declaration id of its own, within the 64 characters an id may have', () => {
+    const own = checkedHostSpec(ORIGIN, node, BUNDLES, HASH, undefined, undefined, true)
+    const installed = checkedHostSpec(ORIGIN, node, BUNDLES, HASH)
+    expect(own?.principal).not.toBe(installed?.principal)
+    expect(own?.declarationId).toBe('node.under-test')
+    const long = checkedHostSpec(ORIGIN, { ...node, id: 'a'.repeat(64) }, BUNDLES, HASH, undefined, undefined, true)
+    expect(long?.declarationId).toHaveLength(64)
+    expect(long?.principal).not.toBeNull()
+  })
+})
+
 describe('checkedHostSpec for a data source that runs as a page', () => {
   const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
   const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
@@ -238,6 +250,13 @@ describe('checkedHostSpec for a component', () => {
   const CODE = 'CALC_0_1@site.example'
   const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CODE], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
   const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+
+  it('links the libraries it is given, as the component will once it is added', () => {
+    const library: Integration = { type: 'library', id: 'lib', name: 'Hash', library: 'lib.hash@0.1.0', module: 'lib/hash.wasm', hash: HASH }
+    const spec = checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions, libraryLinks(ORIGIN, [wasm, library]))
+    expect(spec?.component?.libraries).toEqual({ 'lib.hash@0.1.0': { glue: `${ORIGIN}/lib/hash.p2/hash.js`, base: `${ORIGIN}/lib/hash.p2/` } })
+    expect(spec?.source.component?.libraries).toEqual([{ declared: 'lib.hash@0.1.0', module: 'lib/hash.wasm', hash: HASH }])
+  })
 
   it('is the host document of its own over the bundle just pinned, with no network granted and none asked for, its sockets refused', () => {
     expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({

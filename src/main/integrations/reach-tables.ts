@@ -76,6 +76,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_NET_0_1.getProof': 'free',
   'ETH_NET_0_1.sendRawTransaction': 'writes',
   'ETH_PRICE_0_1.price': 'free',
+  'INTEGRATION_LIST_0_1.list': 'free',
   'IPFS_0_1.get': 'sends',
   'IPFS_0_1.stat': 'sends',
   'IPFS_0_1.add': 'writes',
@@ -93,7 +94,14 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.save': 'writes',
   'PASSWORD_0_1.remove': 'writes',
   'SWARM_0_1.get': 'sends',
-  'WEB3_SCORE_0_1.websiteScore': 'free'
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
+  'WEB3_SCORE_0_1.websiteScore': 'free',
+  'WIDGETS_0_1.list': 'free',
+  'WIDGETS_0_1.place': 'free',
+  'WIDGETS_0_1.move': 'free',
+  'WIDGETS_0_1.remove': 'free'
 }
 
 /** What the install prompt says of a group that can carry data out, by `CODE.group`. */

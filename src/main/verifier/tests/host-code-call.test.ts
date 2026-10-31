@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isAnsweredBy, isFromHost } from '../host-messages.js'
+import { MAX_NAMES_CALL_MS } from '../../../protocols/verifier-host/protocol.js'
 
 const call = { type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'a1b2c3' }
 
@@ -40,6 +41,37 @@ describe('isFromHost code-call', () => {
   it('accepts the cancel of a call, and refuses one without an id', () => {
     expect(isFromHost({ type: 'code-cancel', id: 4 })).toBe(true)
     expect(isFromHost({ type: 'code-cancel' })).toBe(false)
+  })
+})
+
+describe('isFromHost code-call to an installed name resolver', () => {
+  const asked = { type: 'code-call', id: 4, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 20_000, onBehalfOf: 'load of site.fixturens', provider: 'r1a2b3c' }
+
+  it('accepts a call of resolve for one name by the handle of a resolver, within the longest a resolver may be waited on', () => {
+    expect(isFromHost(asked)).toBe(true)
+    expect(isFromHost({ ...asked, deadlineMs: MAX_NAMES_CALL_MS })).toBe(true)
+  })
+
+  it.each([
+    ['a deadline past the longest a resolver may be waited on', { deadlineMs: MAX_NAMES_CALL_MS + 1 }],
+    ['a deadline of nothing', { deadlineMs: 0 }],
+    ['a deadline that is not whole', { deadlineMs: 1500.5 }],
+    ['a deadline that is not a number', { deadlineMs: '5000' }],
+    ['a function other than resolve', { fn: 'ownerOf' }],
+    ['no name', { args: [] }],
+    ['more than a name', { args: ['site.fixturens', 'other.fixturens'] }],
+    ['a name that is not a string', { args: [5] }],
+    ['a name outside the punycode spelling', { args: ['Site.fixturens'] }],
+    ['an empty name', { args: [''] }],
+    ['a name past the longest a host name may be', { args: ['a'.repeat(254)] }],
+    ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a load of a name with a bidi override', { onBehalfOf: 'load of a\u202eb.fixturens' }],
+    ['a handle with a capital', { provider: 'R1' }],
+    ['a handle that is an id of a principal', { provider: 'integration:abc' }],
+    ['no handle', { provider: undefined }],
+    ['an id that is not a count', { id: -1 }]
+  ])('refuses %s', (_what, change) => {
+    expect(isFromHost({ ...asked, ...change })).toBe(false)
   })
 })
 
