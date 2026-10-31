@@ -32,7 +32,7 @@ export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel
     entry: 'index.html',
     ...(panel === null ? {} : { panel }),
     descriptors: [{
-      algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.scheme, capabilities: ['sign'] },
+      algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.scheme, capabilities: ['sign', 'nip44-v2'] },
       key: { keyList: TEST_ACCOUNT.keyList, held: keyHeld, ...(transport === undefined ? {} : { transport }) },
       context: { maxPayloadSize: 4096 }
     }],
@@ -42,7 +42,7 @@ export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel
 
 /** The network node that sits beside the Account in a site that offers both: it probes for what the Account's host wrote. */
 export function testNode ({ id = 'node' } = {}) {
-  return { type: 'network-node', id, name: 'Fixture node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html' }
+  return { type: 'network-node', id, name: 'Fixture node', codes: ['BTC_NET_0_1_READONLY'], entry: 'node.html' }
 }
 
 /**

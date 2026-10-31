@@ -13,6 +13,7 @@ import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import type { ConfirmBody, ConfirmFacts, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
@@ -67,11 +68,12 @@ type Sheet = Confirmation | AnchoredConfirmation
 /** A place the person can be asked at. */
 type AskPlace = Exclude<Place, { readonly kind: 'none' }>
 
-/** The panel of the Account that will answer, when its row declared one; every other participant has the shell's own body. */
-function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
+/** The panel of the Account that will answer, when its row declared one, at the path the host serves it from; every other participant has the shell's own body. */
+export function bodyOf (entry: IntegrationEntry | undefined): ConfirmBody {
   const declaration = entry?.declaration
   const panel = declaration !== undefined && 'panel' in declaration ? declaration.panel : undefined
-  return entry?.type === 'account' && entry.origin !== undefined && panel !== undefined ? { kind: 'integration', origin: entry.origin, path: panel } : { kind: 'shell' }
+  const path = entry?.type === 'account' && entry.origin !== undefined && panel !== undefined ? entryCanonicalPath(entry.origin, panel) : null
+  return entry?.origin !== undefined && path !== null ? { kind: 'integration', origin: entry.origin, path } : { kind: 'shell' }
 }
 
 const refusalWords = (reason: AccountRefusal): string =>

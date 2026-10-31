@@ -1,24 +1,18 @@
-// The hidden host of a network node that sits beside the fixture Account in one site. It answers the Ethereum read standard with
+// The hidden host of a network node that sits beside the fixture Account in one site. It answers the Bitcoin read standard with
 // nothing, and `window.nodeProbe()` looks for everything the Account's host wrote (`account.js`): its storage, its caches, its
 // databases, its workers and a message on the channel the Account listens on.
 const unknown = () => null
-window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
-  chainId: () => 1,
-  blockNumber: () => 19_000_000,
-  getBalance: () => '0x0',
-  getTransactionCount: () => 0,
-  gasPrice: () => '0x3b9aca00',
-  getCode: unknown,
-  getStorageAt: unknown,
-  call: unknown,
-  estimateGas: unknown,
-  maxPriorityFeePerGas: unknown,
-  feeHistory: unknown,
-  getBlock: unknown,
+const ADDRESS = /^[A-Za-z0-9]{14,100}$/
+window.orivonIntegration.provide('BTC_NET_0_1_READONLY', {
+  getUTXOs: (_context, address) => {
+    if (typeof address !== 'string' || !ADDRESS.test(address)) throw Object.assign(new Error('not an address'), { code: 'invalid' })
+    return []
+  },
+  getBlockHeight: () => 800_000,
   getTransaction: unknown,
-  getTransactionReceipt: unknown,
-  getLogs: unknown,
-  getProof: unknown
+  getAddressHistory: () => [],
+  estimateFees: unknown,
+  addressActivity: unknown
 })
 
 window.nodeProbe = async () => {

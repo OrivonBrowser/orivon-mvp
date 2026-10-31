@@ -109,7 +109,8 @@ it('answers in a private window only with its switch on, with the key it has in 
   expect(keyOf(answered)).toBe(home.key)
   const signing = runCode(server, on.view, 'NOSTR_0_1', [{ fn: 'signEvent', args: [event] }], { groups: GROUPS })
   const sheet = await waitConfirm(on.app)
-  expect(`${(await readConfirm(sheet)).headline}`).toContain('signed in a private window')
+  const shown = await readConfirm(sheet)
+  expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed in a private window')
   await pressConfirm(sheet)
   expect(await waitFor(async () => await confirmGone(on.app), 20_000)).toBe(true)
   const signed = (await signing).steps[0] as { ok: boolean, value: { pubkey: string, id: string, sig: string } }

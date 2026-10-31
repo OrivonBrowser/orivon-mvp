@@ -1,5 +1,6 @@
 // A small secp256k1 with BIP-340 Schnorr signatures on BigInt, for a fixture Account that keeps its keys in its own page. It is
 // slow and not constant-time; a fixture holding a key that guards nothing needs neither. Nothing here is imported from the browser.
+(() => {
 const P = 2n ** 256n - 2n ** 32n - 977n
 const N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n
 const G = [0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n, 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n]
@@ -70,3 +71,4 @@ async function secretFor (seed, path) {
 }
 
 window.fixtureCurve = { schnorrPublicKey, schnorrSign, secretFor, sha256 }
+})()

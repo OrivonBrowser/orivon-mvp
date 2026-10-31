@@ -88,6 +88,7 @@ async function connectAs (site: Site, at?: number): Promise<{ said: Said, run: P
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
   const said = await readPicker(panel)
+  expect(said.options.length, await panel.locator('body').innerText()).toBeGreaterThan(0)
   if (at !== undefined) await panel.locator('.q .q-option').nth(at).click()
   await answerQuestion(app, 'Allow on this site')
   return { said, run: pending }
@@ -104,6 +105,8 @@ it('refuses an Account that keeps its keys here and asks for a code, and install
 
   const installed = await installFrom(app, KEYS_ORIGIN, ['keys'])
   expect(installed.outcome).toBe('installed')
+  // The host is running before the first site asks, as it is in a browser that has been open a while: a cold one may answer after the wallet stopped waiting.
+  await accountState(app, KEYS_PRINCIPAL)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -139,6 +142,9 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
+  // The panel is a page of its own and loads after the sheet is drawn.
+  const urls = async (): Promise<string[]> => await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().flatMap((win) => win.contentView.children.map((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL() ?? '')))
+  expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000), JSON.stringify(await urls())).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)
   expect(views.panel, 'the Account\'s panel is a view of the window').not.toBeNull()
   expect(views.panel?.visible).toBe(true)
@@ -171,7 +177,9 @@ it('ends the call when the Account answers a signature that does not match its k
 
 it('keeps an Account and a network node of one origin apart: no storage, database, cache, worker or channel message is shared', async () => {
   const installed = await installFrom(app, PAIR_ORIGIN, ['keys', 'node'])
-  expect(installed.outcome).toBe('installed')
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The host writes to each store as it starts, and each write answers on its own time.
+  expect(await waitFor(async () => (await accountState(app, PAIR_ACCOUNT)).stored['indexedDB'] !== undefined, 15_000)).toBe(true)
   const written = await accountState(app, PAIR_ACCOUNT)
   expect(written.stored['indexedDB']).toBe('yes')
   const started = await seam<{ ok: boolean }>(app, 'start', PAIR_NODE)
