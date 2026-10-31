@@ -1,4 +1,4 @@
-# `src/main/wallet/`: the built-in Account's keystore, its first start, and what it says of itself
+# `src/main/wallet/`: the built-in Account's keystore, its first start, what it says of itself, and the wallet codes it answers
 
 **What lives here.** The built-in wallet as the main process starts it. `keystore.ts` keeps the recovery phrases of this
 profile in `<userData>/wallet/keystore.json`, each sealed with the OS keyring through `safeStorage`'s asynchronous calls.
@@ -8,6 +8,9 @@ the Health view and the Available networks popup show (`Needs setup: no OS keyri
 the registry (`builtin:orivon-mnemonic`, `Main account (this computer)`), appended to
 [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts). `wallet-subsystem.ts` starts all of it after the
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
+`install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
+providers of `code-providers.ts` sit on the router while an Account is ready, ask the person on the tab that asked
+(`sign-flow.ts`), and sign only on Confirm.
 
 | File | Job |
 |---|---|
@@ -21,9 +24,23 @@ app is ready, below the broker, and `test-wallet-seam.ts` is the test build's wa
 | `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; memory only in a private session |
 | `wallet-subsystem.ts` | starts the keystore, the first start, the signer and the Account, wires the health; `walletKeystore()` and `walletServices()` give later packages the keystore, the Account and the log |
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
+| `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
+| `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
+| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm |
+| `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead |
+| `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
+| `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
+| `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); memory only in a private session |
+| `net-reads.ts` | `createNetReads`: the Crypto's chain and transaction reads under `internal:wallet`, bound to the read-only codes and capped per site |
+| `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
+| `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
+| `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
+| `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips |
+| `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, and adds or removes each provider as an Account appears or goes |
+| `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
 
-**Tied to Electron.** `wallet-subsystem.ts` and `signer-launch.ts` only (`safeStorage`, the subsystem context,
-`utilityProcess`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
+**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem
+context, `utilityProcess`, `webContents`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
 folder and a fake keyring.
 
 **What it depends on.** [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike`, `hasRealKeyring`),
@@ -31,8 +48,8 @@ folder and a fake keyring.
 (the phrase's one canonical form and a new phrase), [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts) (the row's type),
 [`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context.
 
-**What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy, or anything that opens a
-connection. `keystore.ts` and `first-launch-account.ts` stay `electron`-free. A phrase leaves `keystore.ts` only through
+**What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name, or anything that opens a
+connection. A wallet read of the network goes through the router, never a socket of its own. `keystore.ts` and `first-launch-account.ts` stay `electron`-free. A phrase leaves `keystore.ts` only through
 `phraseOf`, and only a package that signs or shows it to the person may call that.
 
 **Owner stream.** `broker`, with the rest of the wallet.
@@ -76,6 +93,20 @@ the payload type, the size and the context itself before asking, and logs a refu
 
 **An import with no keyring lives in memory.** The phrase is kept as a string until the process ends and is never written.
 `persisted: false` tells the caller, so a page can say the account will be gone after a restart.
+
+**A signature is asked on the tab that asked.** The router hands only the browser's own providers the caller's frame. From
+it `asking-place.ts` finds the tab that holds the page, and the sheet opens there only while that page is still on the origin
+that asked, checked again after Confirm. A call nested under a site asks on that site's tab; a tab that is gone ends the call
+cancelled and the sheet is never moved. Only a chain with no site at its root, an integration's own, is anchored. An internal
+caller is refused.
+
+**Nothing is signed for a call nobody waits for.** After Confirm `sign-flow.ts` checks the call's signal and the tab again, and
+that the Account still holds the key the sheet showed, before the key is used; a deadline, a cancel or a page that left signs
+nothing and writes nothing to the signing log.
+
+**Without an Account the codes answer null.** The three providers are added to the router while an Account is ready and removed
+when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos and the
+address lists are registered in a private window; the built-in Account is not.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.

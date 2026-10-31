@@ -14,6 +14,7 @@ draw the body between them. Nothing here is signed; the caller asks and acts on 
 | `input-block.ts` | The second layer of the wash: a tab's `before-input-event` and `before-mouse-event` are dropped while it shows |
 | `ask-confirmation.ts` | `askConfirmation(window, tabId, spec)` answers `confirm`, `reject` or `cancelled`: one sheet at a time per tab, one wash held for all of a tab's sheets, fullscreen left first, every sheet cancelled by the tab's first cross-document navigation or by the wash ending |
 | `confirm-anchor.ts` | `askConfirmationAnchored`: a confirmation with no tab, asked over `orivon://wallet/activity`; `unavailable` in a private session, one waiting ask per integration |
+| `confirm-for-contents.ts` | `openConfirmationForContents(contents, spec)`: the same sheet for the tab that holds a given page, for a caller that knows its page's `webContents` and no tab id; a page that is no tab answers `cancelled` |
 | `dev-confirm-hook.ts`, `install-confirmations.ts` | The e2e build's test hook (`__orivonDevAskConfirmation`) and the installer that wires it |
 
 **Tied to Electron.** `confirm-cover-overlay.ts`, `confirm-sheet-overlay.ts`, `ask-confirmation.ts` and `input-block.ts` (overlay views, `webContents` events). `confirm-spec.ts` and `confirm-gate.ts` are durable.
