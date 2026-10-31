@@ -10,8 +10,7 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -22,8 +21,8 @@ import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { captureState, checkState, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, systemTempFolder, visit, type FixtureServer } from '../support/qa-helpers.js'
+import { captureState, checkState, linkBubbleShown, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { fuseFilePath, readFileProtocolFuse } from '../../src/main/local-files/file-fuse.js'
 
@@ -528,7 +527,7 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS)
 
   it.skipIf(!localFilesServed)(`a local file's question and its mark look right (${scheme})`, async () => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'orivon-visual-local-')))
+    const folder = systemTempFolder('orivon-visual-local-')
     writeFileSync(join(folder, 'orivon.json'), MANIFEST)
     writeFileSync(join(folder, 'app.html'), '<!doctype html><meta charset="utf-8"><title>Local fixture</title><link rel="orivon-manifest" href="orivon.json"><body style="font:16px sans-serif;margin:32px"><h1>Local fixture</h1><p>A file on this computer.</p>')
     const { app, chrome } = await launchShell({ scheme })
@@ -707,7 +706,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         const links = await visit(app, chrome, `${server.origin}/links`)
         await prepareWindow(app)
         await links.hover('#next')
-        expect(await waitFor(async () => await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]?.contentView.children ?? []).some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().includes('overlay=link-status') === true && child.getVisible() && child.getBounds().width > 0)))).toBe(true)
+        expect(await waitFor(async () => await linkBubbleShown(app))).toBe(true)
         expect(await popupSized(app, 'overlay=link-status')).toBe(true)
         await state(check, app, `link-bubble-${scheme}`, {
           expected: 'A page headed "Links page" with one link under it fills the page area. In its bottom-left corner, flush against the window\'s left and bottom edges, is a one-line bubble in the panel colour with a thin border along its top and right edges, a rounded top-right corner and square other corners, which reads the link\'s address (http://127.0.0.1:<port>/next-page) in secondary-colour text, whole and unclipped. The bubble is no wider than its text and covers no control.',
