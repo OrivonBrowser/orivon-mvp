@@ -2734,6 +2734,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
 
+````
+PT-S6-01-1  A real Nano X that re-enumerates with another product id stays approved for the Account
+  Added:     2026-10-31, S6-01, branch wip/int-S6-01
+  Check:     A Ledger Nano X approved for an Account through the strip in the sheet is still listed by the Account's host after the device changes from its dashboard to an app and back, which re-enumerates it with another product id and the same serial number, and no new question is drawn
+  Why here:  The e2e spec re-plugs a virtual device with a product id whose low byte changed; whether a real Nano X keeps its serial number and changes only the low byte of its product id, and whether the host sees connect and disconnect for it, needs the device and the vendor's firmware
+  Setup:     The e2e build, a Nano X on a USB cable, the fixture Account of test/apps/integrations/hid-fixture/ installed from a local site with its filters set to the Ledger vendor (2c97), and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names the Account's panel
+  Steps:     1. Unlock the Nano X on its dashboard. 2. Ask the sheet, wait for the panel, press Connect device in the panel, and press Connect in the strip when it wakes. 3. Through the e2e seam, call the host's hostDevices and note the product id. 4. Open the Ethereum app on the device, which re-enumerates it, and call hostDevices again. 5. Leave the app and call it a third time. 6. Switch the Account's USB row off on its page and call hostDevices after the host starts again
+  Expected:  Step 2 draws one line, '<Account> wants to connect to a USB device: Nano X', with Connect and Cancel and no row (the USB ids and serial number come from hostDevices and the main log). Steps 3 to 5 list the one device each time, with a product id whose high byte is the same, and the Account's host hears a disconnect and a connect in between and is asked nothing. Step 6 lists nothing and the Account's page no longer shows the device as approved
+  Failure:   A second strip, or an empty list after step 4: the key includes the low byte of the product id, or the device reports a different serial number when it re-enumerates, and the key needs another field (ADR-TBD-an-integration-holding-the-hid-grant-may-use-its-approved-devices-in-its-host-and-panel). A device listed after step 6: the approval outlives the grant
+  Evidence:  The three hostDevices results with their product ids, the strip's screenshot, and the main process log between steps 4 and 5
+  Status:    open
+````
+
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only
@@ -3652,6 +3665,21 @@ PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
   Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
   Status:    open
 ````
+### S10-03 Widgets in Orivon's own new tab
+
+````
+PT-S10-03-1  Widgets follow the new tab when it scrolls, is zoomed and is resized, and its menu stays readable, on Windows and macOS
+  Added:     2026-10-31, S10-03, branch wip/int-S10-03
+  Check:     Widgets in the Widgets row of Orivon's new tab stay in their cells while the page scrolls by wheel, trackpad and scrollbar, when the page is zoomed with the browser's zoom keys and when the window is resized, never draw over the address bar or the tab strip, and the cell's menu opens along the header without being hidden behind a widget
+  Why here:  The end-to-end spec reads the views' bounds under a virtual display at one zoom and one size; it cannot see a widget that trails or flickers while a page scrolls, how a view lines up with a cell at a zoom of a system's own scale (a display scaled to 125 percent or 200 percent), or how the compositor draws the menu over the header beside views
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by a loopback server (the spec test/integrations/e2e-dashboard-widgets.test.ts shows how), its two widgets added with the test build's widget hook, a window about 1280 by 600 so the new tab scrolls, and a display scaled to more than 100 percent
+  Steps:     1. Open a new tab and read the Widgets row under Featured. 2. Scroll the page by the wheel, by the scrollbar and, where there is a trackpad, with two fingers; watch the cells' edges. 3. Press the zoom-in key twice, scroll, then reset the zoom. 4. Make the window narrow, below 600 pixels wide, then wide again. 5. Press the three dots of the first cell, press Move down, press the three dots of the cell that is now second, then press Remove
+  Expected:  Step 1 shows two cells with the widget pages filling the part under their headers. At step 2 each page stays inside its cell, a frame behind at most, is cut at the top edge of the page area and never covers the tab strip or the address bar. At step 3 the pages grow with their cells and stay in them. At step 4 the cells become one column and the pages follow. At step 5 the menu lies along the header with the page under it untouched, Move down swaps the two cells and their pages, and Remove closes the page and the cell
+  Failure:   A page that stays still while the cell scrolls: the new tab's position report did not reach the browser. A page offset from its cell at a scaled display or a zoom: the zoom or the display scale was applied twice or not at all. A menu hidden behind a page: it opened over the place instead of along the header
+  Evidence:  A screen recording of steps 2 and 3, and screenshots of steps 4 and 5
+  Status:    open
+````
+
 ### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````

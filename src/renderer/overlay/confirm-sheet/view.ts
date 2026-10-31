@@ -68,3 +68,28 @@ export function confirmButtonText (view: Pick<ConfirmView, 'confirmLabel' | 'dou
 export function againButtonText (view: Pick<ConfirmView, 'confirmLabel'>): string {
   return `Press again to ${view.confirmLabel.toLowerCase()}`
 }
+
+/** A question about a USB device, as main sends it: whose panel asks, and the rows to pick from. */
+export interface StripView {
+  readonly id: string
+  readonly name: string
+  readonly items: ReadonlyArray<{ readonly id: string, readonly title: string, readonly sub: string }>
+}
+
+const MAX_STRIP_ITEMS = 5
+
+/** The strip main sends, checked once at the edge; anything else draws nothing. */
+export function asStrip (event: unknown): StripView | undefined {
+  if (!isRecord(event) || event['type'] !== 'strip' || typeof event['id'] !== 'string' || typeof event['name'] !== 'string') return undefined
+  const { items } = event
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_STRIP_ITEMS) return undefined
+  if (!items.every((item) => isRecord(item) && typeof item['id'] === 'string' && typeof item['title'] === 'string' && typeof item['sub'] === 'string')) return undefined
+  return { id: event['id'], name: event['name'], items: items as StripView['items'] }
+}
+
+/** The words over the devices: with one device it is named in the line, with several the person is told to pick. */
+export function stripLine (strip: Pick<StripView, 'name' | 'items'>): string {
+  const [only] = strip.items
+  const asks = `${strip.name} wants to connect to a USB device`
+  return strip.items.length === 1 && only !== undefined ? `${asks}: ${only.title}` : `${asks}. Pick one:`
+}

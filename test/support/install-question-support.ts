@@ -1,0 +1,52 @@
+// The questions the visual specs put to the question panel for an install, built by the function the browser asks with so what is drawn
+// is what an install draws.
+import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
+import { describeInstall } from '../../src/main/integrations/install-prompt.js'
+import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
+import { hidAccessRow, integrationGrantRow } from '../../src/standards/risk-table.js'
+
+/** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
+export function installQuestion (): QuestionSpec {
+  const item: PromptItem = {
+    id: 'https://score.example#score',
+    name: 'Attila Score',
+    type: 'web3-score',
+    grants: [
+      { id: 'web3-score', risk: 6, words: 'Judges every site you visit', optional: false },
+      { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
+    ],
+    uses: [{
+      code: 'ETH_NET_0_1_READONLY',
+      optional: false,
+      why: 'To read the contracts a site is built on.',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read your Ethereum balances and contract state', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: [{ id: 'builtin:helios', name: 'Helios', where: 'this computer' }]
+    }],
+    titles: { ETH_NET_0_1_READONLY: 'Ethereum network' },
+    conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
+  }
+  return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}
+
+/** The question an install of a hardware wallet's Account draws: its own grant and, in the broad grants' red, the row for the USB devices it asks for. */
+export function hidInstallQuestion (): QuestionSpec {
+  const own = integrationGrantRow('account')
+  const devices = hidAccessRow([{ vendorId: 0x2c97 }])
+  const item: PromptItem = {
+    id: 'https://ledger.example#ledger',
+    name: 'Ledger Account',
+    type: 'account',
+    grants: [
+      { id: 'account', risk: own.risk, words: own.words, optional: false },
+      { id: 'hid', risk: devices.risk, words: devices.words, optional: true }
+    ],
+    uses: [],
+    titles: {},
+    conformance: undefined
+  }
+  return describeInstall({ origin: 'https://ledger.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
+}

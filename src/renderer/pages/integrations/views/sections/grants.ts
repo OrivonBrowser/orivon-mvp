@@ -26,7 +26,8 @@ export const grantsSection: EntrySection = {
       const control = grant.optional && switchable
         ? h('label', { className: 'switch' }, grantInput(grant), h('span', { className: 'track' }))
         : h('span', { className: 'badge', textContent: grant.optional ? (grant.on ? 'On' : 'Off') : 'Required' })
-      return h('li', { className: 'entry-grant' }, h('span', { className: 'entry-grant-words', textContent: grant.words }), control)
+      const words = h('span', { className: 'entry-grant-words' }, grant.words, grant.detail === undefined ? null : h('span', { className: 'entry-grant-detail', textContent: grant.detail }))
+      return h('li', { className: 'entry-grant' }, words, control)
     }
     return frame('grants', 'What it may do', h('ul', { className: 'entry-list' }, ...entry.grants.map(row)))
   }

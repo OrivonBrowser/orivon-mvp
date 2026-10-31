@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Integration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
@@ -215,6 +215,19 @@ describe('its grants', () => {
       { id: 'network-node', words: 'Connects to the network on its own', risk: 5, optional: false, on: true },
       { id: 'background', words: 'Runs while the browser runs', risk: 6, optional: true, on: false }
     ])
+  })
+
+  it('words the USB grant by the vendors it names, with the devices the person approved under it', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    const all = seeded(installed(ledger, 'account'))
+    const grant = grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'hid', risk: 8, optional: true, on: true }] })
+    const principal = grant.principal
+    const asked: string[] = []
+    const hid = detailOf(all, `${ORIGIN}#ledger`, grant, { approvedDevices: (who) => { asked.push(who); return ['Nano X', 'Nano S'] } }).grants.find((item) => item.id === 'hid')
+    expect(hid).toEqual({ id: 'hid', words: 'Use USB devices that match: Ledger (vendor 2c97)', detail: 'Nano X, Nano S (approved)', risk: 8, optional: true, on: true })
+    expect(asked).toEqual([principal])
+    expect(detailOf(all, `${ORIGIN}#ledger`, grant).grants.find((item) => item.id === 'hid')?.detail).toBeUndefined()
   })
 
   it('has none for a built-in, and none for an integration whose record is gone', () => {

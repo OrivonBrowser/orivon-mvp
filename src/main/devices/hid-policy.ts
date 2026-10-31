@@ -20,6 +20,15 @@ export function deviceKey (device: HidDeviceInfo): string {
   return JSON.stringify([device.vendorId, device.productId, device.serialNumber ?? '', device.name ?? ''])
 }
 
+/**
+ * The key an integration's approval is stored under: vendor, the model (the product id's high byte) and serial number, never the
+ * product name. A hardware wallet re-enumerates with another product id and name when the app on it opens, so `deviceKey` would
+ * lose the approval mid-signing; the integration's declared filters still bound which devices can match at all (provisional).
+ */
+export function integrationDeviceKey (device: HidDeviceInfo): string {
+  return JSON.stringify([device.vendorId, device.productId >> 8, device.serialNumber ?? ''])
+}
+
 export function filtersFromPatterns (patterns: readonly Pattern[]): HidDeviceFilter[] {
   const filters: HidDeviceFilter[] = []
   for (const pattern of patterns) {
@@ -49,6 +58,8 @@ export type HidParty =
   | { readonly kind: 'app', readonly patterns: readonly Pattern[] | undefined }
   /** An ordinary website; `blocked` is the person's Block for "USB and HID devices". */
   | { readonly kind: 'website', readonly blocked: boolean }
+  /** An installed Account, by its principal; `patterns` are the filters it declares while its device grant is on, or undefined while it is off. */
+  | { readonly kind: 'integration', readonly principal: string, readonly patterns: readonly Pattern[] | undefined }
 
 export interface HidDecisionInput {
   readonly party: HidParty
@@ -62,11 +73,13 @@ export interface HidDecisionInput {
 /**
  * An app: usable only when its grant's filters match and the person approved the device; a matching device not yet
  * decided is `ask`. A website: usable only when approved through the chooser and the setting is not Block, and never
- * `ask`, because only the chooser asks a website.
+ * `ask`, because only the chooser asks a website. An integration: usable only when its declared filters match and the
+ * person approved the device in the sheet's strip, and never `ask`: no hidden page can raise a question.
  */
 export function decideHid (input: HidDecisionInput): HidDecision {
   const { party, device } = input
   if (party.kind === 'website') return !party.blocked && input.approved ? 'allow' : 'deny'
+  if (party.kind === 'integration') return party.patterns !== undefined && matchesAny(device, filtersFromPatterns(party.patterns)) && input.approved ? 'allow' : 'deny'
   if (party.patterns === undefined || !matchesAny(device, filtersFromPatterns(party.patterns))) return 'deny'
   if (input.approved) return 'allow'
   return input.declined ? 'deny' : 'ask'

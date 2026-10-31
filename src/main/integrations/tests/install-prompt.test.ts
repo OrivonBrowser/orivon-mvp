@@ -104,6 +104,34 @@ describe('the question for one integration', () => {
   })
 })
 
+describe('the row for the USB devices of an Account', () => {
+  const ledger: PromptItem = {
+    id: 'https://ledger.example#ledger',
+    name: 'Ledger Account',
+    type: 'account',
+    grants: [
+      { id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false },
+      { id: 'hid', risk: 8, words: 'Use USB devices that match: Ledger (vendor 2c97)', optional: true }
+    ],
+    uses: [],
+    titles: {},
+    conformance: undefined
+  }
+
+  it('is its own sentence with the USB icon, a switch that starts on, and what a device is asked', () => {
+    const { question } = describeInstall(model([ledger]))
+    const row = question.choices?.[1]
+    expect(row).toMatchObject({ icon: 'devices.hid', message: 'Use USB devices that match: Ledger (vendor 2c97)', on: true })
+    expect(row?.detail).toContain('Each device is asked about')
+  })
+
+  it('is kept in the answer as a grant that is off when the person leaves its switch off, and the Account is still added', () => {
+    const content = describeInstall(model([ledger]))
+    const answer = readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))
+    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'hid', on: false }] }] })
+  })
+})
+
 describe('the connection of a network node', () => {
   const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
 

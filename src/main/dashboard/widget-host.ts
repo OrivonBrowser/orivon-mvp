@@ -159,12 +159,13 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     if (watched.has(owner)) return
     const state: Watched = { window: undefined, stopWindow: undefined, unwatch: [], pending: undefined }
     watched.set(owner, state)
-    // A new page in the tab ends what the old one placed; a move inside the page does not.
-    const left = (details: { readonly isMainFrame: boolean, readonly isSameDocument: boolean }): void => { if (details.isMainFrame && !details.isSameDocument) end(owner) }
+    // A new page in the tab ends what the old one placed once it commits: a navigation that never commits (a download, a 204, Stop)
+    // leaves the old page on screen, and its widgets with it. A move inside the page does not fire this event.
+    const left = (): void => { end(owner) }
     const gone = (): void => { end(owner) }
-    owner.on('did-start-navigation', left)
+    owner.on('did-navigate', left)
     owner.once('destroyed', gone)
-    state.unwatch.push(() => { owner.off('did-start-navigation', left); owner.off('destroyed', gone) })
+    state.unwatch.push(() => { owner.off('did-navigate', left); owner.off('destroyed', gone) })
     backstop ??= setInterval(() => { for (const each of watched.keys()) sync(each) }, BACKSTOP_MS)
     backstop.unref()
   }

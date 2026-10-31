@@ -20,6 +20,8 @@ export interface DetailFactsSources {
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
+  readonly approvedDevices?: DetailFacts['approvedDevices']
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
@@ -56,6 +58,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
       return broker.app.registeredOriginsSync().flatMap((origin): SiteCodeGrant[] =>
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
-    restarts: sources.restarts
+    restarts: sources.restarts,
+    ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices })
   }
 }
