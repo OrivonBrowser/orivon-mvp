@@ -384,6 +384,16 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
   })
 
+  it('holders lists the sites that hold exactly the code, stored ones included, and never an integration', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(SITE, 'ETH_NET_0_1', ['read'], { duration: 'remembered' })
+    expect(ledgerWith(storage).holders(SCORE)).toEqual([SITE])
+    expect(ledgerWith(storage).holders('NOSTR_0_1')).toEqual([])
+  })
+
   it('forgetCode takes the code from every principal, stored ones included, and keeps other codes', () => {
     const storage = memoryStorage()
     const ledger = ledgerWith(storage)

@@ -218,7 +218,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

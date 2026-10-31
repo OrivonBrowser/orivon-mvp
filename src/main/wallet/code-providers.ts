@@ -20,7 +20,7 @@ import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists'>
-  readonly reads: NetReads
+  readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
 }
 

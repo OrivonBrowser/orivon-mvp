@@ -13,7 +13,11 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { LIGHTNING_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
+import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
+import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -70,15 +74,34 @@ const SEVERE: ConfirmSpec = {
   body: { kind: 'shell' }
 }
 
+/** What the built-in wallet puts to a person who clicked a bitcoin: link, as the wallet's own call builds it: the amount and the address the link states, what comes back, and the link's words in the request's own box. */
+const BITCOIN_LINK: ConfirmSpec = {
+  asker: { kind: 'site', origin: 'https://shop.example', scoreLevel: 3, provider: 'Attila' },
+  verb: 'send 0.001 BTC',
+  code: 'BTC_0_1',
+  facts: {
+    headline: 'Send 0.001 BTC to bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.',
+    rows: [
+      { label: 'Details', value: '0.00099718 BTC comes back to you. Fee 282 sats (2 sat/vB, 0.3% of the amount). Can be replaced by a higher fee.' },
+      { label: 'The link says', value: 'Order: 1042', payload: true }
+    ],
+    chips: []
+  },
+  operationScore: 'not rated',
+  risk: 'high',
+  body: { kind: 'shell' },
+  confirmLabel: 'Send'
+}
+
 for (const scheme of SCHEMES) {
-  it(`the confirmation sheet looks right calm, at high risk and at severe risk, over the dimmed page (${scheme})`, async () => {
+  it(`the confirmation sheet looks right calm, at high risk and at severe risk, and for a bitcoin: link, over the dimmed page (${scheme})`, async () => {
     const server = await startServer((_request, response) => { html(response, PAGE) })
     servers.push(server)
     const { app, chrome } = await launchShell({ scheme })
     try {
       await visit(app, chrome, `${server.origin}/`)
       await runPhase('visual states of the confirmation sheet', async (check) => {
-        const shapes: Array<{ name: string, spec: ConfirmSpec, expected: string }> = [
+        const shapes: Array<{ name: string, spec: ConfirmSpec, expected: string, action?: string }> = [
           {
             name: `confirm-sheet-neutral-${scheme}`,
             spec: NEUTRAL,
@@ -93,6 +116,12 @@ for (const scheme of SCHEMES) {
             name: `confirm-sheet-severe-${scheme}`,
             spec: SEVERE,
             expected: 'The page dimmed the same way, with a sheet whose stripe is red and whose pill "Severe" carries a small circled mark. The header reads "https://claim-airdrop.example", a grey shield badge "Not rated", "asks you to let it spend all your USDC" and, at the right, "Operation L1". The bold headline reads "Let 0x9f..21 spend all your USDC, with no limit", then a plain row "Spender  0x9f4c...a321", a dashed box "From the request" with the monospace rows "Token  USDC" and "Allowance  Unlimited", then two red chips, "Unlimited allowance" and "Address never seen before", each with a small circled mark. The accepting button reads "Sign (press twice)". The whole sheet fits in the tab area without a scrollbar and nothing overlaps.'
+          },
+          {
+            name: `bitcoin-link-sheet-${scheme}`,
+            spec: BITCOIN_LINK,
+            action: 'Opened a page and put to it the confirmation a clicked bitcoin: link raises (a payment of 0.001 BTC, with the words of the link in the request\'s own box), then waited out the sheet\'s guard.',
+            expected: 'The page "Bisq exchange" dimmed the same way, with a sheet whose facts strip has a red stripe on its left edge and a red pill "High risk" at the right of its bold headline "Send 0.001 BTC to bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4." (the long address may wrap onto a second line inside the strip). The header reads "https://shop.example", a shield badge "L3 · Attila", "asks you to send 0.001 BTC" and, at the right, "Operation not rated". Under the headline a dashed box captioned "From the request" holds two monospace rows: "Details" whose sentence says 0.00099718 BTC comes back to you and gives the fee of 282 sats, and "The link says  Order: 1042"; the link\'s words are never in the header or the headline. No chip. The accepting button reads "Send (press twice)" in the accent colour and "Reject" is outlined. Nothing overlaps or is cut off.'
           }
         ]
         for (const shape of shapes) {
@@ -102,7 +131,7 @@ for (const scheme of SCHEMES) {
           await prepareWindow(app)
           checkState(check, await captureState(app, shape.name, {
             expected: shape.expected,
-            action: `Opened a page and put a ${shape.name.split('-')[2] ?? ''} confirmation to it, then waited out the sheet's guard.`,
+            action: shape.action ?? `Opened a page and put a ${shape.name.split('-')[2] ?? ''} confirmation to it, then waited out the sheet's guard.`,
             audit: { pages: [sheet], verticalScroll: 'forbid' },
             ignore: [FIXTURE_ADDRESS]
           }))
@@ -147,6 +176,78 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await run.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+for (const scheme of SCHEMES) {
+  it(`a bitcoin: link the wallet cannot pay says so in a notice that names the page and closes with one button (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await visit(app, chrome, `${server.origin}/`)
+      await runPhase('visual state of the notice for a Lightning-only bitcoin: link', async (check) => {
+        await askDevQuestion(app, noticeQuestion('https://shop.example', { title: LINK_NOTICE_TITLE, message: LIGHTNING_WORDS }))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the heading, the sentence and the page asking are shown, with a Close and nothing else to press', said.title === 'Bitcoin payment link' && said.message === LIGHTNING_WORDS && said.origin.includes('shop.example') && said.buttons.join('|') === 'Close' && !said.warning, JSON.stringify(said))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await prepareWindow(app)
+        checkState(check, await captureState(app, `bitcoin-link-lightning-only-${scheme}`, {
+          expected: 'A question panel under the address pill, its header naming "shop.example". Under the origin the heading reads "Bitcoin payment link" and under it, in bold, the sentence "This link asks for a Lightning payment. Orivon cannot pay over Lightning yet." One button, "Close", at the right of the card, outlined with the focus ring because it holds the keyboard focus. No list, no switch, no ticked box, and nothing in the warning style. The sentence wraps inside the card without being cut off.',
+          action: 'Asked the panel the notice the wallet shows for a bitcoin: link that has only a Lightning instruction, through the test hook.',
+          audit: { pages: [panel], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await answerQuestion(app, 'Close')
+        check('Close answers the notice', await waitFor(async () => (await devQuestionResults(app)).length === 1))
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+const hidAvailability = await virtualHidAvailable()
+if (hidAvailability !== true) console.warn(`[e2e-qa-visual-confirm-sheet] the USB strip is not drawn: ${hidAvailability}`)
+
+const WITH_STRIP: Record<'light' | 'dark', string> = {
+  light: 'The same tall sheet as with the Account\'s panel, with a framed strip between the small-capitals line "SHOWN BY FIXTURE USB KEY (HTTPS://USBSITE.ETH)" and the panel\'s box. The strip reads, in bold, "Fixture USB Key wants to connect to a USB device: Test Key", with two buttons at its right on a row of their own, a plain outlined "Cancel" and an accent-coloured "Connect", neither looking asleep. The panel\'s box under it is shorter than it is without the strip, on a white ground with a scrollbar at its right, and shows the Account\'s own page ("Connect your device", the line "No device yet." and the top of the wide button "Connect device", cut by the box, never by the footer). The footer keeps "Only Reject and Confirm here answer", an outlined "Reject" and the accent "Sign (press twice)", both past their guard. Nothing overlaps.',
+  dark: 'The same sheet and strip in the dark scheme: the strip in a dark framed box with "Fixture USB Key wants to connect to a USB device: Test Key", an outlined "Cancel" and the accent "Connect"; the shorter box under it with the Account\'s own page on a near-black ground with light text and a grey "Connect device" button, cut by the box; and the footer with "Reject" and "Sign (press twice)". Nothing overlaps.'
+}
+
+for (const scheme of SCHEMES) {
+  it.skipIf(hidAvailability !== true)(`the confirmation sheet draws the question about a USB device above the Account\'s panel (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const key = await plugKey(0x0001, 'SN-VISUAL')
+    const run = await launchHidSite({ scheme }).catch(async (error: unknown) => { await key.stop().catch(() => {}); throw error })
+    try {
+      await visit(run.app, run.chrome, `${server.origin}/`)
+      await prepareWindow(run.app)
+      await runPhase('visual state of the confirmation sheet with the question about a USB device', async (check) => {
+        const { sheet, panel, n } = await openHidPanelSheet(run.app)
+        const line = await askFromPanel(sheet, panel)
+        check('the strip names the Account and the device', line === 'Fixture USB Key wants to connect to a USB device: Test Key', line)
+        check('the panel is still inside the sheet, over a shorter box', (await windowViews(run.app, HID_PANEL_URL)).panel?.visible === true)
+        checkState(check, await captureState(run.app, 'confirm-sheet-panel-hid-chooser-' + scheme, {
+          expected: WITH_STRIP[scheme],
+          action: 'Opened a page, installed the fixture Account that asks for USB devices, put a high-risk send whose body is its panel, pressed Connect device in the panel and waited out the strip\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
+        await finishConfirm(run.app, n)
+        check('the sheet, its panel and its wash are gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && !(await popoverShown(run.app, 'overlay=confirm-cover')) && (await windowViews(run.app, HID_PANEL_URL)).panel === null))
+      })
+    } finally {
+      await run.close()
+      await key.stop().catch(() => {})
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 }

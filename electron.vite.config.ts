@@ -378,6 +378,7 @@ export default defineConfig({
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),
           'page-tasks': resolve(root, 'src/renderer/pages/tasks/index.html'),
           'page-report': resolve(root, 'src/renderer/pages/report/index.html'),
+          'page-wallet': resolve(root, 'src/renderer/pages/wallet/index.html'),
           'site-info': resolve(root, 'src/renderer/site-info/index.html'),
           overlay: resolve(root, 'src/renderer/overlay/index.html'),
           'split-frame': resolve(root, 'src/renderer/split-frame/index.html'),

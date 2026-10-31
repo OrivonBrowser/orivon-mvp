@@ -1,12 +1,13 @@
 // Visual QA of choosing the dashboard a new tab opens: the Dashboard type page with the radios that say which is in use and the
-// Use button, and the banner on Orivon's new tab when the dashboard the person chose could not be shown, with Try again and Change.
+// Use button, the banner on Orivon's new tab when the dashboard the person chose could not be shown, with Try again and Change,
+// and the Widgets row of Orivon's own new tab with two widgets added, with and without the menu of one open.
 // Each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
 // for a reader (npm run qa:report lists them). The profile is seeded with the installed dashboard, and for the banner with a
 // record of files that are not on disk, which is the way a chosen dashboard fails to load.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { replaceActive } from '../../src/integrations/registry-edit.js'
@@ -14,9 +15,11 @@ import { createIntegrationsService } from '../../src/main/integrations/integrati
 import { runCommand } from '../support/auth-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { ALL_BUILT_INS, SITE, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { registerBareSite, startAppServer } from '../integrations/use-support.js'
+import { CLOCK, WEATHER, addWidget, inContents, stackOf, widgetSiteRoutes } from '../integrations/widget-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -87,6 +90,44 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`Orivon's new tab draws the Widgets row with two added widgets laid over their cells, and the menu of one (${scheme})`, async () => {
+    const site = await startAppServer(widgetSiteRoutes())
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      // A row of a loopback site is never written to the profile, so the widgets are added to the running browser, as the person's Add would.
+      await registerBareSite(app, site.origin, 'app.orivon.widgets.site')
+      expect(await addWidget(app, site.origin, WEATHER)).toBe(true)
+      expect(await addWidget(app, site.origin, CLOCK)).toBe(true)
+      await runPhase('visual state of the Widgets row of the new tab', async (check) => {
+        const prefix = `${site.origin}/widgets/`
+        const shown = (): Promise<Page | undefined> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.evaluate(() => document.visibilityState === 'visible' && document.documentElement.dataset['settled'] === '1' && document.querySelectorAll('#widgets-grid .widget').length === 2).catch(() => false) ? window : undefined)).then((each) => each.find((window) => window !== undefined))
+        let page: Page | undefined
+        check('the new tab draws both widgets', await waitFor(async () => { page = await shown(); return page !== undefined }, 30_000))
+        const tabAt = await (page as Page).evaluate(() => location.href)
+        check('both widget pages are over the tab and ran', await waitFor(async () => (await stackOf(app, tabAt, prefix)).widgets.length === 2 && await inContents(app, prefix, 'document.body.dataset.orivon') === 'object', 30_000))
+        const tab = (await stackOf(app, tabAt, prefix)).tab as Rect
+        // The address of the loopback site names a port that differs on every run: its text is not compared.
+        const origins = await (page as Page).evaluate(() => [...document.querySelectorAll('.widget-origin')].map((each) => { const r = each.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height } }))
+        const ignore = origins.map((each) => ({ x: Math.floor(tab.x + each.x) - 1, y: Math.floor(tab.y + each.y) - 1, width: Math.ceil(each.width) + 2, height: Math.ceil(each.height) + 2 }))
+        await state(check, app, `newtab-widgets-${scheme}`, {
+          expected: 'Orivon\'s own new tab in the window: wallpaper, the Orivon mark and name, the search box and the "Orivon Featured" row as on any start. Under the row a small heading "Widgets" and two boxed cells side by side in the page\'s own surface colour with rounded corners. Each cell has a one-line header: the widget name at the left in bold ("Weather" in the left cell, "Clock" in the right), the address of its site beside it in dimmer text, and at the right end a small button with three dots. Under each header the widget\'s own page fills the rest of the cell inside a small margin: a light blue-grey page with the widget name as a large heading ("Weather", "Clock"). The widget pages do not cover the headers, are cut at no side and stay inside their cells. The "Report a bug" pill is in the bottom right corner. Nothing is lit as if the pointer were on it and the dim text is readable in this colour scheme.',
+          action: 'Added two widgets of a loopback site to the running browser and waited for both widget pages to run over the new tab.',
+          ignore
+        })
+        await (page as Page).locator('#widgets-grid .widget').first().locator('.widget-menu-button').click()
+        await (page as Page).locator('#widgets-grid .widget').first().locator('.widget-menu:not([hidden])').waitFor()
+        await state(check, app, `newtab-widgets-menu-${scheme}`, {
+          expected: 'The same new tab with the menu of the first widget open: the header of the "Weather" cell is covered, in the cell\'s own surface colour, by a row of three plain text buttons at its right, "Move up" dimmed because the cell is first, then "Move down" and "Remove", with the three-dots button at the far right. The menu stays inside the header: the widget page under it is not covered and the second cell is unchanged. Nothing overlaps or is cut and the text is readable in this colour scheme.',
+          action: 'Pressed the three-dots button of the first widget.',
+          ignore
+        })
+      })
+    } finally {
+      await closeElectron(app)
+      await site.close()
     }
   }, QA_TEST_TIMEOUT_MS)
 }

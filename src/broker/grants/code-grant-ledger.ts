@@ -141,6 +141,16 @@ export class CodeGrantLedger {
     return changed
   }
 
+  /** The sites that hold a row on exactly `code` now, stored or not. A disk that cannot be listed leaves out the stored ones. */
+  holders (code: string): readonly Principal[] {
+    const found: Principal[] = []
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])) {
+      if (parsePrincipal(principal)?.kind !== 'site') continue
+      if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => row.code === code)) found.push(principal)
+    }
+    return found
+  }
+
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
   }

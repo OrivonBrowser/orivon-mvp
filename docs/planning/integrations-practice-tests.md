@@ -2724,6 +2724,19 @@ PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record w
 
 ### S5-21 bitcoin: links open the built-in payment sheet
 
+````
+PT-S5-21-1  A real merchant BIP-321 QR link with lightning= opens correctly
+  Added:     2026-10-31, S5-21, branch wip/int-S5-21
+  Check:     That a payment link a real merchant shows as a QR code, which carries an on-chain address, an amount and a lightning= invoice in one bitcoin: link, opens the payment sheet with the on-chain payment, shows the amount and the address the merchant's page states, and sends nothing until Confirm; and that a link that carries only a Lightning invoice says Orivon cannot pay it
+  Why here:  The automated specs click links that the tests wrote; the links real merchants produce differ in their order of parameters, their upper-case QR form, the length of their invoices and the words in their labels, and only a person comparing the sheet with the merchant's own page can judge that the amount and the address on the sheet are the ones the merchant meant
+  Setup:     The branch's build on a profile with the built-in Account holding a small amount on the main network, or on the test network with a faucet coin; a merchant page or a payment processor that offers a unified BIP-321 link (an on-chain address and a lightning= invoice) and a second that offers a Lightning-only link; no app chosen for bitcoin: links in Integrations, under Link schemes
+  Steps:     1. Open the merchant's checkout and choose Bitcoin. 2. Read the link the page shows (copy its text from the page, or the QR code's text with a scanner). 3. Click the link in the page. 4. Read the sheet: the page named, the amount, the address, the Fee row and the The link says row; compare each with the merchant's page. 5. Press Reject and confirm nothing was sent. 6. Click the link again and press Confirm twice; read the notice. 7. Open the Lightning-only link and read what the browser says. 8. Choose an app for bitcoin: links and click the first link again
+  Expected:  Step 3 opens the sheet at once, with no question about which app. Step 4: the asker is the merchant's page; the amount and the address are the merchant's; the words the merchant wrote appear only in a dashed box headed From the request. Step 5: no transaction in the history. Step 6: one transaction to the merchant's address for the stated amount, and a notice that names the page. Step 7: the notice says the browser cannot pay over Lightning yet, and no sheet opens. Step 8: the link goes to the app chosen and no sheet opens
+  Failure:   A sheet that shows an amount or an address other than the merchant's: the link was read wrongly, which is a loss of money. A question about apps before the sheet: the payment sheet is not the active row. The merchant's words in the header or among the facts: the sheet draws them as its own. A link with an address and an invoice that the browser calls Lightning-only: the on-chain instruction was not taken
+  Evidence:  The link's text, a screenshot of the sheet beside the merchant's page, the transaction id the notice gave and the node's view of it
+  Status:    open
+````
+
 ### S5-22 Step 5 close-out: merge gate, live docs, practice-test re-read, ledger, merge to main
 
 ### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
@@ -2744,6 +2757,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 ````
 
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
+
+````
+PT-S6-01-1  A real Nano X that re-enumerates with another product id stays approved for the Account
+  Added:     2026-10-31, S6-01, branch wip/int-S6-01
+  Check:     A Ledger Nano X approved for an Account through the strip in the sheet is still listed by the Account's host after the device changes from its dashboard to an app and back, which re-enumerates it with another product id and the same serial number, and no new question is drawn
+  Why here:  The e2e spec re-plugs a virtual device with a product id whose low byte changed; whether a real Nano X keeps its serial number and changes only the low byte of its product id, and whether the host sees connect and disconnect for it, needs the device and the vendor's firmware
+  Setup:     The e2e build, a Nano X on a USB cable, the fixture Account of test/apps/integrations/hid-fixture/ installed from a local site with its filters set to the Ledger vendor (2c97), and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names the Account's panel
+  Steps:     1. Unlock the Nano X on its dashboard. 2. Ask the sheet, wait for the panel, press Connect device in the panel, and press Connect in the strip when it wakes. 3. Through the e2e seam, call the host's hostDevices and note the product id. 4. Open the Ethereum app on the device, which re-enumerates it, and call hostDevices again. 5. Leave the app and call it a third time. 6. Switch the Account's USB row off on its page and call hostDevices after the host starts again
+  Expected:  Step 2 draws one line, '<Account> wants to connect to a USB device: Nano X', with Connect and Cancel and no row (the USB ids and serial number come from hostDevices and the main log). Steps 3 to 5 list the one device each time, with a product id whose high byte is the same, and the Account's host hears a disconnect and a connect in between and is asked nothing. Step 6 lists nothing and the Account's page no longer shows the device as approved
+  Failure:   A second strip, or an empty list after step 4: the key includes the low byte of the product id, or the device reports a different serial number when it re-enumerates, and the key needs another field (ADR-TBD-an-integration-holding-the-hid-grant-may-use-its-approved-devices-in-its-host-and-panel). A device listed after step 6: the approval outlives the grant
+  Evidence:  The three hostDevices results with their product ids, the strip's screenshot, and the main process log between steps 4 and 5
+  Status:    open
+````
 
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
 
@@ -3676,6 +3702,21 @@ PT-S10-02-1  Scroll sync on a long dashboard, on Windows and macOS
   Evidence:  A screen recording of steps 2 and 3, and a screenshot of steps 4 and 5
   Status:    open
 ````
+### S10-03 Widgets in Orivon's own new tab
+
+````
+PT-S10-03-1  Widgets follow the new tab when it scrolls, is zoomed and is resized, and its menu stays readable, on Windows and macOS
+  Added:     2026-10-31, S10-03, branch wip/int-S10-03
+  Check:     Widgets in the Widgets row of Orivon's new tab stay in their cells while the page scrolls by wheel, trackpad and scrollbar, when the page is zoomed with the browser's zoom keys and when the window is resized, never draw over the address bar or the tab strip, and the cell's menu opens along the header without being hidden behind a widget
+  Why here:  The end-to-end spec reads the views' bounds under a virtual display at one zoom and one size; it cannot see a widget that trails or flickers while a page scrolls, how a view lines up with a cell at a zoom of a system's own scale (a display scaled to 125 percent or 200 percent), or how the compositor draws the menu over the header beside views
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, run through the headless launcher. The files of test/apps/integrations/widget-fixture/ served by a loopback server (the spec test/integrations/e2e-dashboard-widgets.test.ts shows how), its two widgets added with the test build's widget hook, a window about 1280 by 600 so the new tab scrolls, and a display scaled to more than 100 percent
+  Steps:     1. Open a new tab and read the Widgets row under Featured. 2. Scroll the page by the wheel, by the scrollbar and, where there is a trackpad, with two fingers; watch the cells' edges. 3. Press the zoom-in key twice, scroll, then reset the zoom. 4. Make the window narrow, below 600 pixels wide, then wide again. 5. Press the three dots of the first cell, press Move down, press the three dots of the cell that is now second, then press Remove
+  Expected:  Step 1 shows two cells with the widget pages filling the part under their headers. At step 2 each page stays inside its cell, a frame behind at most, is cut at the top edge of the page area and never covers the tab strip or the address bar. At step 3 the pages grow with their cells and stay in them. At step 4 the cells become one column and the pages follow. At step 5 the menu lies along the header with the page under it untouched, Move down swaps the two cells and their pages, and Remove closes the page and the cell
+  Failure:   A page that stays still while the cell scrolls: the new tab's position report did not reach the browser. A page offset from its cell at a scaled display or a zoom: the zoom or the display scale was applied twice or not at all. A menu hidden behind a page: it opened over the place instead of along the header
+  Evidence:  A screen recording of steps 2 and 3, and screenshots of steps 4 and 5
+  Status:    open
+````
+
 ### P2-12 The 'Load sites from' drag table (Integrations, under Loading)
 
 ````
@@ -4031,5 +4072,20 @@ PT-S5-12-1  Signing from two tabs at once queues sheets per tab, never mixes fac
   Expected:  Step 2 and 3: each sheet names its own site and shows its own message, and neither tab was brought forward by the other's sheet. Step 4: the first page's call fails as denied and the second page receives a signature that recovers to the address given to the second site. Step 5: a reload or a closed tab ends that tab's sheet and the call fails closed, and no signature is made for it
   Failure:   A sheet that names the other site or shows the other message: the sheet was opened on a guessed tab. A signature on a page whose sheet was rejected, reloaded or closed: the answer was not checked again after Confirm
   Evidence:  A screenshot of each sheet, the two pages' logs of what their calls came to, and the signing log lines of the run
+  Status:    open
+````
+
+### S5-17a A recovery phrase is shown only after a double press, and the copy leaves the clipboard
+
+````
+PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
+  Added:     2026-10-31, S5-17a, branch wip/int-S5-17a
+  Check:     That on a profile sealed by the operating system's own keyring, orivon://wallet shows an account's twelve words only after the question has been answered with two presses, that the copy puts the same words on the clipboard and takes them off again after thirty seconds, and that the words are on screen nowhere else afterwards: not in the address, not after Hide, not in a second window
+  Why here:  The end-to-end specs use a stand-in keyring and read the clipboard through the test hook; only the real keyring shows whether the seal opens for the reveal, and only a person reading a real screen and a real clipboard manager judges that the words are readable, that the double press is not pressed by accident, and that nothing keeps them
+  Setup:     A normal window on a profile with a working system keyring and the built-in Main account; a text editor open beside the browser; a clipboard manager that lists its history, if the system has one
+  Steps:     1. Open orivon://wallet and read the Main account card. 2. Press Show recovery phrase on a card and read the question; press its button once, wait, then press it again. 3. Read the twelve words against the ones Back up shows for the same account. 4. Press Copy, paste into the editor and compare. 5. Wait thirty seconds and paste again, and look in the clipboard manager. 6. Press Show again, then Hide; look at the address bar and open orivon://wallet in a second tab. 7. Show again and leave the page by pressing back
+  Expected:  Step 2: the first press only arms the button; the second reveals twelve numbered words under the card. Step 4: the editor holds the same twelve words. Step 5: the second paste is empty or holds something else, and the manager's history has no entry with the words. Step 6: the address bar still reads orivon://wallet, and the second tab shows the cards with no words. Step 7: coming back shows no words
+  Failure:   Words that are still on the page after Hide or after leaving it: the page keeps them past the panel. Words in the clipboard manager after thirty seconds: the clipboard was not cleared, or the manager took it before. A reveal on the first press: the question's double press is not enforced
+  Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
   Status:    open
 ````

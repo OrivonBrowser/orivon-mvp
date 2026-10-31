@@ -7,7 +7,8 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { againButtonText, askerScoreText, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText } from './view.js'
+import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine } from './view.js'
+import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
 const NOTE = 'Only Reject and Confirm here answer'
@@ -46,10 +47,13 @@ function factsStrip (view: ConfirmView): HTMLElement {
 
 const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
 
-/** The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place, narrowed to the room between the fixed bands. */
-function panelBody (view: ConfirmView, slot: HTMLElement): HTMLElement {
+/**
+ * The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place,
+ * narrowed to the room between the fixed bands. `strips` is where a question about a USB device goes, above the box, which shrinks while it is there.
+ */
+function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): HTMLElement {
   slot.dataset['origin'] = view.body.kind === 'integration' ? view.body.origin : ''
-  return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, slot)
+  return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, strips, slot)
 }
 
 function body (view: ConfirmView): HTMLElement {
@@ -73,7 +77,7 @@ export const confirmSheetPage: OverlayPage = {
     root.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab' || showing?.panel === undefined) return
       event.preventDefault()
-      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled])')]
+      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')]
       if (controls.length === 0) return
       const at = controls.indexOf(document.activeElement as HTMLElement)
       const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at < 0 || at === controls.length - 1 ? 0 : at + 1)
@@ -84,6 +88,9 @@ export const confirmSheetPage: OverlayPage = {
     let drawing = 0
     let showing: ConfirmView | undefined
     let slot: HTMLElement | undefined
+    let stripHost: HTMLElement | undefined
+    let stripEl: HTMLElement | undefined
+    let stripTimer: ReturnType<typeof setTimeout> | undefined
     let slotObserver: ResizeObserver | undefined
 
     /** The buttons look not ready for the guard's length from now; main holds the real guard and counts from its own clock. */
@@ -91,6 +98,50 @@ export const confirmSheetPage: OverlayPage = {
       clearTimeout(armTimer)
       root.classList.add('arming')
       armTimer = setTimeout(() => { root.classList.remove('arming') }, showing?.guardMs ?? 0)
+      armStrip()
+    }
+
+    /** The strip's buttons look not ready for the same length of time; main holds the real guard. */
+    function armStrip (): void {
+      clearTimeout(stripTimer)
+      if (stripEl === undefined) return
+      const armed = stripEl
+      armed.classList.add('arming')
+      stripTimer = setTimeout(() => { armed.classList.remove('arming') }, showing?.guardMs ?? 0)
+    }
+
+    function clearStrip (): void {
+      clearTimeout(stripTimer)
+      stripEl = undefined
+      if (stripHost !== undefined) replaceChildren(stripHost)
+    }
+
+    /** The question main sends when the panel's integration asks to connect to a USB device: the devices, and Connect and Cancel. */
+    function drawStrip (strip: StripView): void {
+      if (stripHost === undefined || showing === undefined || strip.id !== showing.id) return
+      let picked = strip.items.length === 1 ? strip.items[0]?.id : undefined
+      const connect = h('button', { type: 'button', className: 'btn primary cs-strip-connect', disabled: picked === undefined, onclick: () => { answerStrip('connect') } }, 'Connect')
+      const cancel = h('button', { type: 'button', className: 'btn cs-strip-cancel', onclick: () => { answerStrip('cancel') } }, 'Cancel')
+      const rows = strip.items.length === 1
+        ? null
+        : h('ul', { className: 'cs-strip-rows' }, ...strip.items.map((item) => h('li', null, h('label', { className: 'cs-strip-row' },
+            h('input', { type: 'radio', name: 'cs-strip', value: item.id, onchange: () => { picked = item.id; connect.disabled = false } }),
+            h('span', { className: 'cs-strip-title' }, item.title), h('span', { className: 'cs-strip-sub' }, item.sub)))))
+      function answerStrip (button: 'connect' | 'cancel'): void {
+        if (stripEl?.classList.contains('arming') === true || showing === undefined) return
+        if (button === 'connect' && picked === undefined) return
+        void overlay.request(button === 'connect' ? { type: 'strip-pick', id: showing.id, button, choice: picked } : { type: 'strip-pick', id: showing.id, button })
+      }
+      const element = h('div', { className: 'cs-strip arming', role: 'group' },
+        h('p', { className: 'cs-strip-line' }, stripLine(strip)),
+        rows,
+        h('div', { className: 'btn-row' }, cancel, connect))
+      element.setAttribute('aria-label', 'Connect a USB device')
+      stripEl = element
+      replaceChildren(stripHost, element)
+      const mine = showing.id
+      const drawn = (): void => { if (showing?.id === mine && stripEl === element) armStrip() }
+      void overlay.request({ type: 'strip-drawn', id: mine }).then(drawn, drawn)
     }
 
     /** Every draw reports, so main knows the sheet is on screen; its guard counts from taking this report. */
@@ -143,6 +194,8 @@ export const confirmSheetPage: OverlayPage = {
       slotObserver?.disconnect()
       slotObserver = undefined
       slot = undefined
+      stripHost = undefined
+      clearStrip()
       root.className = 'cs'
       root.dataset['phase'] = view.phase
       delete root.dataset['panel']
@@ -164,10 +217,11 @@ export const confirmSheetPage: OverlayPage = {
         const label = shownByText(panel.name, view.body.origin)
         const parts = shownByParts(panel.name, view.body.origin)
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
+        stripHost = h('div', { className: 'cs-strip-host' })
         replaceChildren(root,
           h('div', { className: 'cs-top' }, head, factsStrip(view)),
           h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
-          panelBody(view, slot),
+          panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
         slotObserver = new ResizeObserver(reportFrame)
         slotObserver.observe(slot)
@@ -198,6 +252,12 @@ export const confirmSheetPage: OverlayPage = {
           const { panel: _gone, ...rest } = showing
           draw({ ...rest, body: { kind: 'shell' } })
         }
+      }
+      const strip = asStrip(event)
+      if (strip !== undefined) drawStrip(strip)
+      if (type === 'strip-end') {
+        const { id } = event as { id?: unknown }
+        if (id === showing.id) clearStrip()
       }
       if (type === 'phase') {
         const { phase, failure } = event as { phase?: unknown, failure?: unknown }
