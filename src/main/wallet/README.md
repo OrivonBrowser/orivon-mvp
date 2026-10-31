@@ -38,7 +38,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, and adds or removes each provider as an Account appears or goes |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
-| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network |
+| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network; with `tokens` set it also reads each pinned token of the network in one batched call to Multicall3, for a payment's holdings |
 | `balances-source.ts` | `balancesOverStandards`: wires the reader to the router, the built-in light client's proven read, the connection levels and the call tracker |
 | `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service and the reader the popover reads once the wallet has started |
 | `wallet-addresses.ts` | `createDeriver`, `codesServedBy`: the address an Account's key has at an index of a code, spelled by the code's Crypto |
