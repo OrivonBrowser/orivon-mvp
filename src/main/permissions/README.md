@@ -17,7 +17,8 @@
 reports the update a moved name offers the installed app and takes the person's choice to apply it
 (`ADR-0056`). Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
 off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`
-(`ADR-0085`); what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
+(`ADR-0085`), and `SiteInfo.notLetInCodes`, the codes its manifest declared, as the visit that was dismissed or refused this run read
+them; what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
 `site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
 (`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). The controller's `useSwitch` takes a group back with its switch,
