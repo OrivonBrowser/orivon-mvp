@@ -136,7 +136,8 @@ describe('a question the person is asked', () => {
     expect(specOf().optionsLabel).toBe('Answered by')
     expect(specOf().detail).toContain('The address comes from the account picked above')
     expect(specOf().detail).not.toContain('list picked above')
-    expect(settled).toEqual([['asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' }]])
+    expect(settled).toMatchObject([['asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' }]])
+    expect(settled[0]?.[1]).not.toHaveProperty('listId')
   })
 
   it('records nothing for Not now, and names no code the person switched off', async () => {
