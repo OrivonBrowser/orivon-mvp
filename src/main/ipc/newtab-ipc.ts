@@ -22,7 +22,9 @@ import type { FeaturedState } from '../newtab/featured-state.js'
 import type { FeaturedStore } from '../newtab/featured-store.js'
 import type { DashboardNotice } from '../dashboard/dashboard-choice.js'
 import type { DashboardService } from '../dashboard/dashboard-service.js'
+import type { NewTabWidgetAnswer, NewTabWidgetCommand, NewTabWidgets } from '../dashboard/newtab-widgets.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { createWidgetWatch } from './newtab-widget-watch.js'
 
 /** The dashboard's grid holds no more than this many tiles. */
 const DASHBOARD_TILES = 24
@@ -41,6 +43,7 @@ export type NewTabCommand =
   | { type: 'getDashboardNotice' }
   | { type: 'tryDashboardAgain' }
   | { type: 'changeDashboard' }
+  | NewTabWidgetCommand
 
 function prefsOf (featured: FeaturedStore): FeaturedPrefs {
   const { newcomerPin, newcomerName, unpinned, hidden } = featured.get()
@@ -61,7 +64,9 @@ export function registerNewTabIpc (
   featured: FeaturedStore,
   background: BackgroundStore,
   /** Read at each call: the dashboard's choice is published after this runs. Absent, the page is never told its dashboard fell back. */
-  dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain' | 'settled'> | undefined = () => undefined
+  dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain' | 'settled'> | undefined = () => undefined,
+  /** Read at each call: the widgets are published after the shell's installers have run. Absent, the page lists none. */
+  widgets: () => NewTabWidgets | undefined = () => undefined
 ): void {
   // The dashboards that asked for the picture, to be told when it changes. A page that has left the dashboard is dropped.
   const following = new Set<WebContents>()
@@ -77,9 +82,10 @@ export function registerNewTabIpc (
       }
     }
   })
+  const widgetWatch = createWidgetWatch(dashboardUrl, widgets)
   ipcMain.handle(
     NEWTAB_COMMAND_CHANNEL,
-    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | null | undefined> => {
+    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | NewTabWidgetAnswer | undefined> => {
       if (!isFromDashboard(event, dashboardUrl)) {
         // Not the dashboard's own frame -- refuse silently, same
         // non-committal response ipc.ts's isFromChrome() gives, rather
@@ -126,6 +132,16 @@ export function registerNewTabIpc (
           if (found !== null) found.window.tabs.openInternal('integrations', '/type/dashboard')
           return undefined
         }
+        case 'getWidgets':
+          widgetWatch.watch(event.sender)
+          return await widgets()?.answer(command, event.sender) ?? { widgets: [], editable: false }
+        case 'placeWidget':
+        case 'moveWidget':
+        case 'unplaceWidget':
+        case 'shiftWidget':
+        case 'removeWidget':
+          // The tab that asked is the owner of what is placed, resolved from the event and never named by the page.
+          return await widgets()?.answer(command, event.sender)
         case 'navigate': {
           // Resolved from the event's OWN sender, in whichever window holds
           // it, never a tab id the page could simply claim -- a dashboard

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { add, addExtension, addWidget, backToBuiltIn, makeDefault, move, moveInList, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
+import { add, addExtension, addWidget, backToBuiltIn, makeDefault, move, moveInList, moveWidget, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
 import { activeFor, defaultFor, entriesOf, entriesOfType, findEntry } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { HASH, ORIGIN, accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, orElse, seeded } from './fixtures.js'
@@ -474,6 +474,53 @@ describe('a widget row', () => {
     const entries = withWidget(seeded(home), { ...WIDGET, id: 'home' })
     expect(entries.map((entry) => entry.id).sort()).toEqual([`${ORIGIN}#home`, `${ORIGIN}#widget:home`])
     expect(accepted(removeIntegration(entries, `${ORIGIN}#home`)).map((entry) => entry.id)).toEqual([`${ORIGIN}#widget:home`])
+  })
+})
+
+describe('the places of the widgets', () => {
+  const widget = (id: string) => ({ id, name: id, entry: `${id}.html` })
+  const SECOND = 'https://other.example'
+  const widgetIds = (entries: readonly IntegrationEntry[]): string[] => entries.filter((entry) => entry.widget !== undefined).map((entry) => entry.id)
+  const three = (): readonly IntegrationEntry[] => {
+    let entries = seeded(builtIn('newtab', 'dashboard', 'dashboard'))
+    for (const id of ['clock', 'weather', 'news']) entries = accepted(addWidget(entries, { origin: ORIGIN, widget: widget(id), installedAt: 3 }))
+    return entries
+  }
+
+  it('keeps the widgets of two sites that give theirs the same id', () => {
+    const first = accepted(addWidget(seeded(), { origin: ORIGIN, widget: widget('weather'), installedAt: 3 }))
+    const both = accepted(addWidget(first, { origin: SECOND, widget: widget('weather'), installedAt: 4 }))
+    expect(widgetIds(both)).toEqual([`${ORIGIN}#widget:weather`, `${SECOND}#widget:weather`])
+    expect(accepted(removeIntegration(both, `${ORIGIN}#widget:weather`)).map((entry) => entry.id)).toEqual([`${SECOND}#widget:weather`])
+  })
+
+  it('lists them in the order they were added', () => {
+    expect(widgetIds(three())).toEqual([`${ORIGIN}#widget:clock`, `${ORIGIN}#widget:weather`, `${ORIGIN}#widget:news`])
+  })
+
+  it('puts one in the place of another, whatever their keys, the ones between shifting the other way', () => {
+    const [clock, weather, news] = ['clock', 'weather', 'news'].map((id) => `${ORIGIN}#widget:${id}`) as [string, string, string]
+    expect(widgetIds(accepted(moveWidget(three(), clock, weather)))).toEqual([weather, clock, news])
+    expect(widgetIds(accepted(moveWidget(three(), clock, news)))).toEqual([weather, news, clock])
+    expect(widgetIds(accepted(moveWidget(three(), news, clock)))).toEqual([news, clock, weather])
+    expect(widgetIds(accepted(moveWidget(accepted(moveWidget(three(), clock, weather)), news, weather)))).toEqual([news, weather, clock])
+  })
+
+  it('moves nothing else, and leaves a widget where the others were', () => {
+    const before = three()
+    const after = accepted(moveWidget(before, `${ORIGIN}#widget:weather`, `${ORIGIN}#widget:clock`))
+    expect(after.map((entry) => entry.id).filter((id) => !id.includes('#widget:'))).toEqual(before.map((entry) => entry.id).filter((id) => !id.includes('#widget:')))
+    expect(after.length).toBe(before.length)
+    expect(after.find((entry) => entry.id === 'builtin:newtab')).toBe(before.find((entry) => entry.id === 'builtin:newtab'))
+    expect(after.map((entry) => entry.id !== 'builtin:newtab' && entry.widget === undefined)).toEqual(before.map((entry) => entry.id !== 'builtin:newtab' && entry.widget === undefined))
+  })
+
+  it('refuses a row that is no widget, an unknown row, and a widget put in its own place', () => {
+    const entries = three()
+    expect(moveWidget(entries, 'builtin:newtab', `${ORIGIN}#widget:clock`)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(moveWidget(entries, `${ORIGIN}#widget:clock`, 'builtin:newtab')).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(moveWidget(entries, `${ORIGIN}#widget:other`, `${ORIGIN}#widget:clock`)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(moveWidget(entries, `${ORIGIN}#widget:clock`, `${ORIGIN}#widget:clock`)).toEqual({ ok: false, reason: 'invalid-position' })
   })
 })
 

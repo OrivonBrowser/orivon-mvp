@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { add, move, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
+import { add, addWidget, move, moveWidget, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -431,5 +431,21 @@ describe('an integration that waits for the person to accept its publisher', () 
     service.onChange(() => { heard += 1 })
     service.grants.put(grantFor(DECLARED, ORIGIN, { grantedAt: 77 }))
     expect(heard).toBe(0)
+  })
+})
+
+describe('the order of the widgets', () => {
+  const widget = (id: string) => ({ id, name: id, entry: `${id}.html` })
+  const widgetIds = (service: IntegrationsService): string[] => service.entries().filter((entry) => entry.widget !== undefined).map((entry) => entry.id)
+
+  it('is kept across a restart', () => {
+    const userData = profile()
+    const service = open(userData)
+    service.seedBuiltIns([IPFS])
+    for (const [at, id] of ['clock', 'weather', 'news'].entries()) expect(service.change((entries) => addWidget(entries, { origin: ORIGIN, widget: widget(id), installedAt: at + 1 })).ok).toBe(true)
+    expect(service.change((entries) => moveWidget(entries, `${ORIGIN}#widget:clock`, `${ORIGIN}#widget:news`)).ok).toBe(true)
+    const wanted = [`${ORIGIN}#widget:weather`, `${ORIGIN}#widget:news`, `${ORIGIN}#widget:clock`]
+    expect(widgetIds(service)).toEqual(wanted)
+    expect(widgetIds(open(userData))).toEqual(wanted)
   })
 })
