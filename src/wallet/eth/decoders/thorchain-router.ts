@@ -107,7 +107,7 @@ const wordAt = (data: Uint8Array, at: number): bigint => BigInt(`0x${bytesToHex(
 const isAddress = (word: bigint): boolean => word < (1n << 160n)
 const addressOf = (word: bigint): string => toChecksumAddress(Uint8Array.from(word.toString(16).padStart(40, '0').match(/../g) ?? [], (pair) => Number.parseInt(pair, 16)))
 
-interface Deposit {
+export interface RouterDeposit {
   readonly vault: string
   readonly asset: string | null
   readonly amount: bigint
@@ -116,7 +116,7 @@ interface Deposit {
 }
 
 /** The arguments of a deposit call in canonical ABI form, or null: the head, then one string whose length and zero padding are exactly what the standard writes. */
-function readDeposit (data: Uint8Array, heads: number, withExpiry: boolean): Deposit | null {
+function readDeposit (data: Uint8Array, heads: number, withExpiry: boolean): RouterDeposit | null {
   const headBytes = WORD * heads
   if (data.length < 4 + headBytes + WORD) return null
   const body = data.subarray(4)
@@ -135,6 +135,13 @@ function readDeposit (data: Uint8Array, heads: number, withExpiry: boolean): Dep
   }
   const expiration = withExpiry ? wordAt(body, 4 * WORD) : null
   return { vault: addressOf(vault), asset: asset === 0n ? null : addressOf(asset), amount, memo, expiration }
+}
+
+/** The arguments of a call to `depositWithExpiry` or `deposit`, or null for any other call or for arguments that are not exactly what the standard writes. */
+export function readRouterDeposit (data: Uint8Array): RouterDeposit | null {
+  if (data.length < 4) return null
+  const selector = bytesToHex(data.subarray(0, 4))
+  return selector === DEPOSIT_WITH_EXPIRY ? readDeposit(data, 5, true) : selector === DEPOSIT ? readDeposit(data, 4, false) : null
 }
 
 /** What an asset notation is to a person: the symbol of a coin or a pinned token, or null when the browser does not know it. */
@@ -185,8 +192,7 @@ function headlineOf (amount: string, memo: SwapMemo, name: { symbol: string } | 
  */
 export function readThorchainRouterCall (contract: string, chainId: bigint, value: bigint, data: Uint8Array): EthReading | null {
   if (!isPinnedRouter(chainId, contract) || data.length < 4) return null
-  const selector = bytesToHex(data.subarray(0, 4))
-  const deposit = selector === DEPOSIT_WITH_EXPIRY ? readDeposit(data, 5, true) : selector === DEPOSIT ? readDeposit(data, 4, false) : null
+  const deposit = readRouterDeposit(data)
   if (deposit === null) return null
   const id = Number(chainId)
   const token = deposit.asset === null ? undefined : knownToken(chainId, deposit.asset)
