@@ -123,7 +123,7 @@ it('lists the Address lists by their paths, and the list made the default is the
     expect(await page.locator('.type-title').textContent()).toBe('Address lists')
     expect(await page.locator('.type-blurb').textContent()).toBe('Which addresses sites see for each coin.')
     const ethereum = group(page, 'ETH_0_1')
-    expect(await ethereum.locator('h3.group-head').textContent()).toBe('Ethereum account · ETH_0_1')
+    expect(await ethereum.locator('h3.group-head').textContent()).toBe('Ethereum · ETH_0_1')
     expect(await ethereum.locator('.irow .row-name').allTextContents()).toEqual(['Ethereum (MetaMask path)', 'Ledger Live path', 'Legacy path'])
     expect(await ethereum.locator('.irow .row-origin').allTextContents()).toEqual(["m/44'/60'/0'/0/i · Built in", "m/44'/60'/i'/0/0 · Built in", "m/44'/60'/0'/i · Built in"])
     expect(await row(page, 'Ethereum (MetaMask path)').locator('.default-badge').textContent()).toBe('Default')
