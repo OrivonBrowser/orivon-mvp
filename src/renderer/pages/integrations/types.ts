@@ -36,7 +36,7 @@ export interface IntegrationRow {
   readonly turnedOff?: string
   /** A widget a site offers: a row of the dashboard type that a new tab never opens. */
   readonly widget?: true
-  /** A few words after "Built in", such as the node a built-in works through. */
+  /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
   readonly note?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
@@ -90,6 +90,8 @@ export interface PageContext {
   request: <T = Reply>(type: string, body?: object) => Promise<T>
   /** A path of this page, such as `/type/network-node`. */
   navigate: (path: string) => void
+  /** Takes the person to another of the browser's pages, through main. */
+  openPage: (page: string, path: string) => void
   /** Fetches the registry again and draws; a view calls it once main has changed something. */
   refresh: () => void
   /** Draws again from what the page holds, for a change that is only the page's own (an armed button). */
@@ -108,6 +110,16 @@ export interface TypeInfo {
   readonly label: string
   /** The line under the label. */
   readonly blurb: string
+}
+
+/** What a type's own view changes in the generic list (`views/type-list.ts`, `views/row.ts`). */
+export interface RowParts {
+  /** The words ahead of "Built in" or the site on a row's second line, in place of the row's note. */
+  readonly words?: (row: IntegrationRow) => string | undefined
+  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. */
+  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext) => ReadonlyArray<HTMLElement | null>
+  /** A block under the type's line; it takes the place of "Nothing here yet" when the type has no group. */
+  readonly lead?: (ctx: PageContext) => HTMLElement | null
 }
 
 /** A type's list. A type without its own view in `TYPE_VIEWS` is drawn by the generic one. */
