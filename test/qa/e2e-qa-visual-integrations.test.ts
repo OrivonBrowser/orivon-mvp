@@ -19,8 +19,9 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
@@ -573,6 +574,49 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
+
+  it(`the key popup of an app that was never let in lists the codes it declares under its review card (${scheme})`, async () => {
+    const gateway = await startFixtureGateway({
+      refused: await withDeclaredTree({
+        'index.html': '<!doctype html><meta charset="utf-8"><title>Refused app</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>Refused app</body>',
+        '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'review.card.codes', name: 'Refused app', version: '1.0.0', entry: 'index.html', capabilities: { fs: { quotaBytes: 1_048_576 } }, standards: ['ETH_NET_0_1', 'WEB3_SCORE_0_1'] })
+      })
+    })
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the review card of an app that was never let in', async (check) => {
+        const listening = await waitFor(async () => await app.evaluate(() => {
+          const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures
+          seam?.start?.()
+          return seam?.listening === true
+        }), 30_000)
+        check('the verifier host is listening', listening)
+        const root = gateway.roots['refused']!
+        await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+        const asked = await waitQuestion(app, 60_000)
+        await asked.waitForSelector('.q:not(.arming)')
+        await answerQuestion(app, 'Close')
+        const opened = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Refused app' }, 60_000)
+        check(`the app opened as a plain website (${JSON.stringify(opened.info)})`, opened.ok)
+        const popup = await openSiteInfo(app, chrome)
+        const card = await popup.locator('.review-card .review-text').allTextContents()
+        check(`the card says the permissions are not granted and lists the declared codes (${JSON.stringify(card)})`, card[0]?.includes('They are not granted') === true && card[1] === 'It also asks to use: Ethereum network (ETH_NET_0_1), Web3 Score (WEB3_SCORE_0_1)')
+        check('Review permissions is offered under it', await popup.locator('.review-card #review-permissions').count() === 1)
+        await popup.mouse.move(1, 1)
+        await state(check, app, `site-info-review-card-codes-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its main page, a column on the left under the toolbar: the site\'s address in bold, wrapped onto two lines, then a rounded card with a warm tint (amber in light, brown in dark). The card holds two paragraphs of plain text, each wrapping onto two lines, "This Web3site asked for permissions. They are not granted, so parts of it may not work." and under it "It also asks to use: Ethereum network (ETH_NET_0_1), Web3 Score (WEB3_SCORE_0_1)", and below them a filled button "Review permissions". Under the card come the rows the popup always has: "Connection is secure", "Loaded from IPFS Public gateways · verified", "Certificate", and a Permissions heading with "Add a permission...", "Cookies and site data" and "Site settings". The key in the toolbar wears a small dot. Every word of the card is whole, wraps inside the card and is readable in this colour scheme, the button sits inside the card with room around it, and nothing in the popup is cut at its edge or scrolls sideways.',
+          action: 'Visited a published Web3site that asks for a permission and declares two codes, switched nothing on in its first-visit question and pressed Close, then opened the key.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+      await gateway.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 
   it(`the missing-provider sheet offers Explore beside a selected Not now, lists a catalogue's candidates with their shields above them, and in a private window says nothing can be added (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme })
