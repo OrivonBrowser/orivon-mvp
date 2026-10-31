@@ -4,6 +4,7 @@ import { createConnections } from '../connections.js'
 import { shortAddress } from '../address-views.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { applyChoices } from '../site-choice.js'
+import { createWalletSite } from '../site-wallet.js'
 import { ETH_ADDRESS_0, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 
 const UNLOCKED = { unlock: true, autoConnectOn: true }
@@ -31,14 +32,51 @@ describe('whether a question is answered without being drawn', () => {
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, { unlock: true, autoConnectOn: false }))?.silent).toBe(false)
   })
 
-  it('is not for a code the person switched off, until they switch it on, and not for another code of the same site only while that one stays off', async () => {
+  it('is not for a group the person switched off, until they switch it on, and not for another code or another group', async () => {
     const { connect, connections } = await connected()
-    connections.switchOff(SITE, 'ETH_0_1')
+    connections.switchOff(SITE, 'ETH_0_1', 'sign')
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
     expect((await connect.offer(OTHER_SITE, 'other.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
     expect((await connect.offer(SITE, 'shop.example', [{ code: 'BTC_0_1', group: 'addresses' }], UNLOCKED))?.silent).toBe(true)
-    connections.switchOn(SITE, 'ETH_0_1')
+    expect((await connect.offer(SITE, 'shop.example', [{ code: 'ETH_0_1', group: 'addresses' }], UNLOCKED))?.silent).toBe(true)
+    connections.switchOn(SITE, 'ETH_0_1', 'sign')
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+  })
+
+  it('is still not after Only this time, nor after Allow with the switched-off group left off, and is after Allow with it on', async () => {
+    const { connect, connections } = await connected()
+    connections.switchOff(SITE, 'ETH_0_1', 'addresses')
+    connections.switchOff(SITE, 'ETH_0_1', 'sign')
+    const silent = async () => (await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent
+    const asked = async () => await connect.offer(SITE, 'shop.example', WALLET_ROWS, { unlock: false, autoConnectOn: true })
+
+    await (await asked())?.settle('asked', { codes: ['ETH_0_1'], separate: false, decision: 'this-time', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }] })
+    expect(await silent()).toBe(false)
+    expect(connections.get(SITE, 'ETH_0_1')?.switchedOff).toEqual(['addresses', 'sign'])
+
+    await (await asked())?.settle('asked', { codes: ['ETH_0_1'], separate: false, decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['addresses'] }] })
+    expect(connections.get(SITE, 'ETH_0_1')?.switchedOff).toEqual(['sign'])
+    expect(await silent()).toBe(false)
+
+    await (await asked())?.settle('asked', { codes: ['ETH_0_1'], separate: false, decision: 'remembered', groups: [{ code: 'ETH_0_1', groups: ['sign'] }] })
+    expect(connections.get(SITE, 'ETH_0_1')?.switchedOff).toEqual([])
+    expect(await silent()).toBe(true)
+  })
+
+  it('is not after the unchecked-source question took a group back', async () => {
+    const { connect, connections, service, triage } = await connected()
+    const site = createWalletSite({ service, triage, connections })
+    const held = [{ code: 'ETH_0_1', group: 'sign', givenUnder: 'checked' }]
+    const { heldCodeGrants } = await import('../../verifier/held-code-grants.js')
+    const source = heldCodeGrants({
+      use: { granted: () => held as never, hasGrantsSync: () => true, revoke: () => true },
+      view: { describe: () => ({ code: 'ETH_0_1', title: 'ETH', definedBy: 'ETH', groups: [{ id: 'sign', words: 'sign', risk: 8 }] }) },
+      iconOf: () => 'code-network',
+      onRevoked: (origin, code, group) => { site.switched(origin, code, group, false) }
+    })
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(true)
+    await source.revoke(SITE, 'use:ETH_0_1:sign')
+    expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED))?.silent).toBe(false)
   })
 
   it('offers nothing for a question with no wallet code, or when no Account can answer one', async () => {
@@ -88,7 +126,7 @@ describe('what is kept when the question is answered', () => {
     const { connect, connections, triage } = await connected()
     const offer = await connect.offer(SITE, 'shop.example', WALLET_ROWS, UNLOCKED)
     await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false })
-    expect(connections.get(SITE, 'ETH_0_1')).toMatchObject({ how: 'asked', switchedOff: false })
+    expect(connections.get(SITE, 'ETH_0_1')).toMatchObject({ how: 'asked', switchedOff: [] })
     expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toBeUndefined()
   })
 

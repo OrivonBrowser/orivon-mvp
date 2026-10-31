@@ -1,7 +1,8 @@
-// The settled rule behind T9 (no two sites share an address): one counter per code, shared by every account and every list, never
-// lowered. This runs allocations, list switches, a change of the default list, a list taken away and put back, and a forget, then
-// checks that no two groups hold one index of a code and that no two connected origins are given one address, the main group
-// included. Written before the choice code was.
+// The rule behind T9 (no two sites share an address): one counter per code, shared by every account and every list, never lowered.
+// This runs allocations, list switches, a change of the default list, a list taken away and put back, and a forget, then checks that
+// no two groups hold one index of a code, that a site with an address of its own shares no index with any other site or with the
+// main group, and that the sites on the main group share its one index (that is what the main group is). A change of account is
+// the account views' to test; no choice here names a second account.
 import { describe, expect, it } from 'vitest'
 import { setState, makeDefault } from '../../../integrations/registry-edit.js'
 import { choiceFor, MAIN_GROUP_ID } from '../../../wallet/address-groups.js'
@@ -102,5 +103,34 @@ describe('addresses given to sites stay apart through every change of group, lis
     expect(mainIndexes.size).toBe(1)
     for (const origin of own) expect(mainIndexes.has(await indexOfSite(origin))).toBe(false)
     expect(paths(final).length).toBe(SITES.length)
+  })
+})
+
+describe('an address of its own is kept for the site while it is on the main one', () => {
+  it('returns to the same address, and spends no index, when the site asks for one of its own again', async () => {
+    const { service, triage } = await walletFixture()
+    const site = SITES[0] ?? ''
+    expect(await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'separate' }]]), 'a')).toBe('ok')
+    const own = await service.siteAddress(site, ETH)
+    const spent = triage.state().next[ETH]
+    expect(await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'main' }]]), 'a')).toBe('ok')
+    expect(choiceFor(triage.state(), site, ETH)).toMatchObject({ groupId: MAIN_GROUP_ID })
+    expect(await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'separate' }]]), 'a')).toBe('ok')
+    const again = await service.siteAddress(site, ETH)
+    expect(own.ok && again.ok && again.address.index === own.address.index).toBe(true)
+    expect(triage.state().next[ETH]).toBe(spent)
+    expect(triage.state().groups.filter((group) => group.id !== MAIN_GROUP_ID)).toHaveLength(1)
+  })
+
+  it('forgets the group with the site\'s choice, so a forgotten site is given another', async () => {
+    const { service, triage } = await walletFixture()
+    const connections = createConnections({ triage, log: () => {} })
+    const site = SITES[0] ?? ''
+    await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'separate' }]]), 'a')
+    await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'main' }]]), 'a')
+    connections.forget(site)
+    expect(choiceFor(triage.state(), site, ETH)).toBeUndefined()
+    await applyChoices({ service, triage }, site, new Map([[ETH, { mode: 'separate' }]]), 'a')
+    expect(triage.state().groups.filter((group) => group.id !== MAIN_GROUP_ID)).toHaveLength(2)
   })
 })

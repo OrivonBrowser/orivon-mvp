@@ -175,7 +175,8 @@ export interface WalletAdditions {
   readonly lists?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly address: string | null }>, readonly selected: string }
 }
 
-const LISTS_NOTE = 'Addresses from the list picked above. It can be changed later in the site info.'
+const LISTS_HEADING = 'Addresses from'
+const LISTS_NOTE = 'The address comes from the list picked above. It can be changed later in the site info.'
 
 /**
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
@@ -196,7 +197,7 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     ...(facts.length === 0 ? {} : { facts }),
     ...(softening.badge === undefined ? {} : { badge: softening.badge }),
     ...(wallet === undefined ? {} : { checkboxLabel: wallet.separateLabel }),
-    ...(wallet?.lists === undefined ? {} : { options: wallet.lists.offers.map((offer) => ({ id: offer.id, message: offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
+    ...(wallet?.lists === undefined ? {} : { optionsLabel: LISTS_HEADING, options: wallet.lists.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
     buttons: ['Not now', 'Only this time', 'Allow on this site'],
     cancelId: NOT_NOW,
     guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],

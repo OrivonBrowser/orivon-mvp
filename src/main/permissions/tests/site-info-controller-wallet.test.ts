@@ -7,6 +7,7 @@ import { createStandardsService } from '../../standards/standards-service.js'
 import { publishWallet } from '../../wallet/connect-hook.js'
 import type { WalletSite, WalletUseRow } from '../../wallet/site-wallet.js'
 import type { WalletConnect } from '../../wallet/wallet-connect.js'
+import { formatOriginForDisplay } from '../../consent/grant-prompt-origin.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
@@ -27,15 +28,15 @@ const NO_TRUST: SiteTrustSources = {
   providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 
-const ROW: WalletUseRow = { code: ETH, title: 'Ethereum address', address: '0x9858Ef…caEda94', full: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', account: 'Main account', separate: false, main: '0x9858Ef…caEda94', own: null, listId: 'builtin:eth-metamask', lists: [] }
+const ROW: WalletUseRow = { code: ETH, title: 'Ethereum address', display: 'shop.example', address: '0x9858Ef…caEda94', full: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', account: 'Main account', separate: false, main: '0x9858Ef…caEda94', own: null, listId: 'builtin:eth-metamask', lists: [] }
 
-function fakeSite (overrides: Partial<WalletSite> = {}): { site: WalletSite, switched: Array<[string, string, boolean]>, chosen: unknown[] } {
-  const switched: Array<[string, string, boolean]> = []
+function fakeSite (overrides: Partial<WalletSite> = {}): { site: WalletSite, switched: Array<[string, string, string, boolean]>, chosen: unknown[] } {
+  const switched: Array<[string, string, string, boolean]> = []
   const chosen: unknown[] = []
   const site: WalletSite = {
-    rows: vi.fn(async (_origin, codes) => codes.includes(ETH) ? [ROW] : []),
+    rows: vi.fn(async (_origin, _display, codes) => codes.includes(ETH) ? [ROW] : []),
     choose: vi.fn(async (...picked) => { chosen.push(picked); return 'ok' as const }),
-    switched: (origin, code, on) => { switched.push([origin, code, on]) },
+    switched: (origin, code, group, on) => { switched.push([origin, code, group, on]) },
     ...overrides
   }
   return { site, switched, chosen }
@@ -62,7 +63,7 @@ describe('the wallet rows of the site info', () => {
     expect((await controller.siteInfoFor(SITE)).wallet).toBeUndefined()
     allow(broker, ETH, ['addresses'])
     expect((await controller.siteInfoFor(SITE)).wallet).toEqual([ROW])
-    expect(site.rows).toHaveBeenCalledWith(SITE, [ETH])
+    expect(site.rows).toHaveBeenCalledWith(SITE, formatOriginForDisplay(SITE), [ETH])
   })
 
   it('does not ask the wallet about a code that is not a wallet code', async () => {
@@ -93,15 +94,15 @@ describe('the wallet rows of the site info', () => {
 })
 
 describe('the mark a switch leaves', () => {
-  it('marks the code switched off when its group is taken back', () => {
+  it('marks the group switched off when it is taken back', () => {
     const { site, switched } = fakeSite()
     const { broker, controller } = world(site)
     allow(broker, ETH, ['addresses', 'sign'])
     expect(controller.useSwitch(SITE, ETH, 'addresses', false)).toBe('ok')
-    expect(switched).toEqual([[SITE, ETH, false]])
+    expect(switched).toEqual([[SITE, ETH, 'addresses', false]])
   })
 
-  it('takes the mark away only once nothing of the code is left to ask', () => {
+  it('takes the mark of a group away when that group is put back, and no other', () => {
     const { site, switched } = fakeSite()
     const { broker, controller } = world(site)
     allow(broker, ETH, ['addresses', 'sign'])
@@ -109,9 +110,7 @@ describe('the mark a switch leaves', () => {
     controller.useSwitch(SITE, ETH, 'sign', false)
     switched.length = 0
     expect(controller.useSwitch(SITE, ETH, 'addresses', true)).toBe('ok')
-    expect(switched).toEqual([])
-    expect(controller.useSwitch(SITE, ETH, 'sign', true)).toBe('ok')
-    expect(switched).toEqual([[SITE, ETH, true]])
+    expect(switched).toEqual([[SITE, ETH, 'addresses', true]])
   })
 
   it('marks nothing for a code that is not a wallet code', () => {

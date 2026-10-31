@@ -37,27 +37,36 @@ describe('the record of a connection', () => {
   it('holds how each caller came to be connected, and a switch-off, per code', () => {
     const { connections } = made()
     connections.connected(SITE, [ETH, 'BTC_0_1'], 'level-4')
-    connections.switchOff(SITE, ETH)
-    expect(connections.get(SITE, ETH)).toEqual({ principal: SITE, code: ETH, connectedAt: 1_000, how: 'level-4', switchedOff: true })
-    expect(connections.get(SITE, 'BTC_0_1')).toMatchObject({ how: 'level-4', switchedOff: false })
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toEqual({ principal: SITE, code: ETH, connectedAt: 1_000, how: 'level-4', switchedOff: ['sign'] })
+    expect(connections.get(SITE, 'BTC_0_1')).toMatchObject({ how: 'level-4', switchedOff: [] })
     expect(connections.get(OTHER, ETH)).toBeUndefined()
   })
 
   it('remembers a switch-off for a caller that was never recorded, because a grant switched off leaves nothing behind', () => {
     const { connections } = made()
-    connections.switchOff(SITE, ETH)
-    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: true })
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: ['sign'] })
   })
 
-  it('ends a switch-off only when the person switches the code on or answers the question again', () => {
+  it('ends the switch-off of a group only when the person switches that group on, never when the caller is connected again', () => {
     const { connections } = made()
     connections.connected(SITE, [ETH], 'level-4')
-    connections.switchOff(SITE, ETH)
-    connections.switchOn(SITE, ETH)
-    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: false })
-    connections.switchOff(SITE, ETH)
+    connections.switchOff(SITE, ETH, 'addresses')
+    connections.switchOff(SITE, ETH, 'sign')
     connections.connected(SITE, [ETH], 'asked')
-    expect(connections.get(SITE, ETH)?.switchedOff).toBe(false)
+    expect(connections.get(SITE, ETH)?.switchedOff).toEqual(['addresses', 'sign'])
+    connections.switchOn(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: ['addresses'] })
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+  })
+
+  it('leaves an empty mark when the only group that was held is switched off and on', () => {
+    const { connections } = made()
+    connections.switchOff(SITE, ETH, 'addresses')
+    connections.switchOn(SITE, ETH, 'addresses')
+    expect(connections.get(SITE, ETH)?.switchedOff).toEqual([])
   })
 
   it('tells its listeners of each change', () => {
@@ -65,9 +74,9 @@ describe('the record of a connection', () => {
     let heard = 0
     const stop = connections.onChange(() => { heard += 1 })
     connections.connected(SITE, [ETH], 'asked')
-    connections.switchOff(SITE, ETH)
+    connections.switchOff(SITE, ETH, 'sign')
     stop()
-    connections.switchOn(SITE, ETH)
+    connections.switchOn(SITE, ETH, 'sign')
     expect(heard).toBe(2)
   })
 })
@@ -77,9 +86,9 @@ describe('what is kept on disk', () => {
     const dir = folder()
     const first = made(dir)
     first.connections.connected(SITE, [ETH], 'level-4')
-    first.connections.switchOff(SITE, ETH)
+    first.connections.switchOff(SITE, ETH, 'sign')
     const second = made(dir)
-    expect(second.connections.get(SITE, ETH)).toMatchObject({ how: 'level-4', switchedOff: true })
+    expect(second.connections.get(SITE, ETH)).toMatchObject({ how: 'level-4', switchedOff: ['sign'] })
   })
 
   it('keeps nothing of a page whose grants are not written to disk either (this computer, plain http)', () => {
@@ -113,7 +122,9 @@ describe('what is kept on disk', () => {
     expect(parseConnections({ version: 1, records: [{ ...record, principal: 'not a principal #' }] })).toBeUndefined()
     expect(parseConnections({ version: 1, records: [{ ...record, code: 'eth' }] })).toBeUndefined()
     expect(parseConnections({ version: 1, records: [{ ...record, how: 'trusted' }] })).toBeUndefined()
-    expect(parseConnections({ version: 1, records: [record] })).toEqual([{ ...record, switchedOff: false }])
+    expect(parseConnections({ version: 1, records: [record] })).toEqual([{ ...record, switchedOff: [] }])
+    expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: ['sign'] }] })).toEqual([{ ...record, switchedOff: ['sign'] }])
+    expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: true }] })).toBeUndefined()
   })
 })
 
@@ -124,7 +135,7 @@ describe('forgetting a site', () => {
     ownGroup(triage, OTHER, 'site-2')
     ownGroup(triage, INTEGRATION, 'site-3')
     connections.connected(SITE, [ETH], 'level-4')
-    connections.switchOff(SITE, ETH)
+    connections.switchOff(SITE, ETH, 'sign')
     connections.connected(OTHER, [ETH], 'asked')
     connections.connected(INTEGRATION, [ETH], 'asked')
 
@@ -152,11 +163,11 @@ describe('forgetting a site', () => {
     const { connections, triage } = made()
     ownGroup(triage, SITE, 'site-1')
     connections.connected(SITE, [ETH], 'asked')
-    connections.switchOff(SITE, ETH)
+    connections.switchOff(SITE, ETH, 'sign')
     const refusing = createConnections({ triage: { state: triage.state, edit: () => ({ ok: false, reason: 'unwritable' }) }, log: () => {} })
-    refusing.switchOff(SITE, ETH)
+    refusing.switchOff(SITE, ETH, 'sign')
     expect(() => { refusing.forget(SITE) }).toThrow(/could not be forgotten/)
-    expect(refusing.get(SITE, ETH)?.switchedOff).toBe(true)
+    expect(refusing.get(SITE, ETH)?.switchedOff).toEqual(['sign'])
   })
 })
 
@@ -167,7 +178,7 @@ describe('forgetting every site', () => {
     ownGroup(triage, OTHER, 'site-2')
     ownGroup(triage, INTEGRATION, 'site-3')
     connections.connected(SITE, [ETH], 'level-4')
-    connections.switchOff(OTHER, ETH)
+    connections.switchOff(OTHER, ETH, 'sign')
     connections.connected(INTEGRATION, [ETH], 'asked')
 
     connections.forgetAllSites()
