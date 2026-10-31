@@ -110,6 +110,18 @@ describe('a panel of an integration', () => {
     expect(webPreferences).not.toHaveProperty('offscreen')
   })
 
+  it('gets the preload and launch arguments a caller names, and its hook runs on the contents before they load anything', async () => {
+    const order: string[] = []
+    electron.loadUrl.mockImplementation(async (url: string, contents: FakeContents) => { order.push(`load ${contents.navigationLocked ? 'locked' : 'open'}`); contents.url = url })
+    electron.confined.mockImplementation(async () => { order.push('confined') })
+    const hooked: unknown[] = []
+    const { spec } = opened({ preload: { path: '/app/out/preload/panel.js', arguments: ['--a=1'], beforeLoad: (contents) => { order.push('hook'); hooked.push(contents) } } })
+    await createPanelView(spec)
+    expect(lastView().webContents.options.webPreferences).toMatchObject({ preload: '/app/out/preload/panel.js', additionalArguments: ['--a=1'], sandbox: true, contextIsolation: true, nodeIntegration: false })
+    expect(order).toEqual(['hook', 'confined', 'load locked'])
+    expect(hooked).toEqual([lastView().webContents])
+  })
+
   it('is recorded as an integration host before it loads anything, so no count of a site\'s pages holds it', async () => {
     let markedAtLoad = false
     electron.loadUrl.mockImplementation(async (url: string, contents: FakeContents) => { markedAtLoad = isIntegrationHost(contents as unknown as WebContents); contents.url = url })
@@ -242,6 +254,16 @@ describe('a panel of an integration', () => {
     const adds = window.adds
     restackPanelViews(window as unknown as BaseWindow)
     expect(window.adds).toBe(adds)
+  })
+
+  it('is left out of the window\'s restack when its owner stacks it, and still lifts when the owner asks', async () => {
+    const { spec, window } = opened({ stackedByOwner: true })
+    const panel = await createPanelView(spec)
+    window.contentView.addChildView({ other: true })
+    restackPanelViews(window as unknown as BaseWindow)
+    expect(window.children[window.children.length - 1]).not.toBe(lastView())
+    panel.restack()
+    expect(window.children[window.children.length - 1]).toBe(lastView())
   })
 
   it('does not open at all when the session is not confined: nothing is loaded and the view is gone', async () => {

@@ -113,8 +113,14 @@ export type SiteInfoCommand =
   | { type: 'setCrossCheck'; on: boolean }
   /** The "Change the order for every site" link: opens Settings at the load order. No argument: this handler is the only place that names where the table is. */
   | { type: 'openLoadOrder' }
-  /** The tunnel of a website or an installed app: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
-  | { type: 'setTunnel'; kind: 'nym' | 'socks5' | 'integration' | null }
+  /** The tunnel of a website or an installed app: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. On the popup of a tab, `shownOrigin` is the website the rows were drawn for: main acts on the one the tab shows now, and refuses a move of that website's entry when the two differ. */
+  | { type: 'setTunnel'; kind: 'nym' | 'socks5' | 'integration' | null; shownOrigin?: string }
+  /** "Always use for this site", on the popup of a tab only: keeps what the panel shows as the website's own choice, or lets it go. No origin to act on: main reads the website from the tab, and refuses when it is not `shownOrigin`, the one the panel was drawn for. */
+  | { type: 'setSiteAlways'; on: boolean; shownOrigin: string }
+  /** The tunnel of the whole browser: Nym, the person's proxy, the tunnel integration the person made active, or none (null). Answers whether it was done, with the popup's info as it is after. */
+  | { type: 'setBrowserTunnel'; kind: 'nym' | 'socks5' | 'integration' | null }
+  /** Whether the IPFS and Swarm nodes follow the tunnel too. Answers whether it was done, with the popup's info as it is after. */
+  | { type: 'setNodesTunnel'; on: boolean }
   /** The address of the person's proxy, typed in the menu: main checks it as Settings does and saves it. Refused in a window held to Nym. */
   | { type: 'setProxyAddress'; text: string }
   /** Whether a tunnel answers, as Settings' Test asks it: it names no address, main tests the one saved. Answers nothing in a window held to Nym. */
@@ -193,9 +199,9 @@ export function registerSiteInfoIpc (
 ): void {
   // Rows the person switched off here stay in the list, off, until this popup closes, so the switch can be put back; a new popup starts with none.
   const switchedOff = switchedOffUses()
-  // What the popover says of the tab it is about: a website opened through the proxy from a routed app, and the requests a block list cancelled.
+  // What the popover says of the tab it is about: a website opened through the proxy from a routed app, the requests a block list cancelled, and the tunnel of the whole browser for the Browser-wide panel.
   const withRoute = (info: SiteInfo): SiteInfo => {
-    const routed = controller.inSession(info, activeWebContents()?.session)
+    const routed = controller.withBrowserTunnel(controller.inSession(info, activeWebContents()?.session))
     const uses = switchedOff.merge(routed.uses)
     const shown = uses === routed.uses ? routed : { ...routed, uses }
     const blocked = scoreFilterBlocks.of(activeWebContents())
@@ -312,6 +318,18 @@ export function registerSiteInfoIpc (
         const before = withRoute(await controller.siteInfoFor(origin))
         const ok = before.tunnel?.fixed === undefined && await controller.setTunnel(origin, command.kind)
         return { ok, info: ok ? withRoute(await controller.siteInfoFor(origin)) : before } satisfies TunnelResult
+      }
+      case 'setSiteAlways':
+        // Only the popup of a tab has it (`./site-info-tab-ipc.ts`): a website's own popup keeps its entry with its switches.
+        return
+      case 'setBrowserTunnel': {
+        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
+        const ok = controller.setBrowserTunnel(command.kind)
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
+      }
+      case 'setNodesTunnel': {
+        const ok = typeof command.on === 'boolean' && controller.setNodesTunnel(command.on)
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies TunnelResult
       }
       case 'setProxyAddress': {
         if (typeof command.text !== 'string') return { ok: false, reason: 'invalid', info: withRoute(await controller.siteInfoFor(origin)) } satisfies ProxyAddressResult

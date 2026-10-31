@@ -5,7 +5,7 @@ import { tunnelRowWords } from '../route-part.js'
 import type { RoutePart, TunnelRowView } from '../route-part.js'
 import type { SettingsState } from '../state.js'
 
-export const EMPTY_TUNNEL_LIST = 'No site has its own tunnel setting yet. Turn one on from the tunnel button in the address bar, or for a site kept offline under Web3sites.'
+export const EMPTY_TUNNEL_LIST = 'No site has its own tunnel setting yet. Keep one for a website with Always use for this site in the tunnel button in the address bar, or for a site kept offline under Web3sites.'
 export const REMOVE_STORAGE = 'Remove its separate storage'
 
 function rowOf (row: TunnelRowView, part: RoutePart): HTMLElement {

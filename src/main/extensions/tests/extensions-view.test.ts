@@ -79,6 +79,10 @@ describe('describeSource', () => {
   it('names the store for a store install', () => {
     expect(describeSource({ kind: 'store', storeId: 'abc' })).toBe('Chrome Web Store')
   })
+
+  it('names the file and the site that carries it', () => {
+    expect(describeSource({ kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'files/blocker.crx', hash: 'a'.repeat(64) })).toBe('blocker.crx carried by https://bisq.eth')
+  })
 })
 
 describe('findExtension', () => {

@@ -17,6 +17,9 @@ import { currentDefaultProfileDir } from '../default-profile/default-profile-dir
 import { restoreBundledExtension, seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
+import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
+import type { SiteCheckOutcome } from './install-site-runner.js'
+import type { SiteCrx, SiteInstallOutcome, SiteUpdateOutcome } from './install-site-runner.js'
 import { createExtensionInstallPrompt } from './extension-install-prompt.js'
 import { clearChromeStorage } from './extension-storage-clear.js'
 import { createExtensionHost, createProfileExtensionHost, extensionPagesAroundReload, shellServices } from './extension-host.js'
@@ -66,6 +69,12 @@ export interface ExtensionsApi {
   /** Installs an update a check held back for consent (registry.ts's
    * `ExtensionUpdater.pendingUpdate`), prompting first. */
   readonly updateFromStore: (id: string) => Promise<InstallOutcome>
+  /** Adds the extension a Web3site carries, from the bytes its verified bundle holds, after the install question; the file must be the one the site's declaration pins. */
+  readonly installFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteInstallOutcome>
+  /** Moves the extension a site's declaration installed to the file the declaration pins now (install-site-runner.ts's `updateFromSite`). */
+  readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
+  /** Notes on a site-carried extension that its site was looked at. */
+  readonly recordSiteCheck: (id: string, result?: string, outcome?: SiteCheckOutcome) => Promise<void>
   /** Installs again the extension the build ships with this id, which the person removed, from the copy a new profile gets and with no question. */
   readonly restoreBundled: (id: string) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
@@ -212,6 +221,9 @@ export const extensionsSubsystem: Subsystem = {
       installFromStore: store.installFromStore,
       checkForUpdates: store.checkForUpdates,
       updateFromStore: store.updateFromStore,
+      installFromSite: async (site, where) => await installFromSite(install, site, where),
+      updateFromSite: async (site, where) => await updateFromSite(install, site, where),
+      recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
       restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,

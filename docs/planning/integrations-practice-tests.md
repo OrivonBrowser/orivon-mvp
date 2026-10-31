@@ -2624,6 +2624,32 @@ PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
 
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
+````
+PT-S5-11-1  The panel cannot paint outside its rectangle at any zoom, and Reject and Confirm stay where they are
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     With an Account's panel drawn in the confirmation, at 100%, 125% and 150% display scaling and with the window resized, the panel never covers the asker, the facts, the line saying whose page it is, Reject or Confirm, and the buttons do not move when the panel shrinks itself
+  Why here:  The e2e spec measures the rectangle in the window's pixels at the scale of the machine it runs on; a fractional display scale rounds a pixel over a button only on a real display, and whether the panel's own hostile drawing looks like the sheet needs a person's eye
+  Setup:     The e2e build. The fixture Account of test/apps/integrations/panel-fixture/ installed from a local site, and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names its panel. The machine's display scaling set to 125% and 150% in turn
+  Steps:     1. Ask the sheet and wait for the panel. 2. Look at the seams: under the facts, over Reject and Confirm, along both sides. 3. Press Continue on device in the panel, which asks for a smaller height. 4. Scroll the panel to its end. 5. Drag the window narrower and shorter, then taller. 6. Reject
+  Expected:  A few pixels of the sheet's own surface show on every side of the panel. Step 3 leaves Reject and Confirm exactly where they were and the sheet the same height, and Confirm reads asleep for half a second afterwards. In step 5 the panel stays between the facts and the buttons; in a window too short for the sheet it disappears and the box behind it reads that details appear when ready, with the buttons still on screen
+  Failure:   A panel line, a button or a facts row cut by the panel: the rectangle is not cut back to main's bands at this scale. Buttons that move in step 3: the sheet's height follows the panel. A panel left standing outside the sheet after step 5: it is not re-placed on a resize
+  Evidence:  A screenshot at each scale of the seams, the sheet before and after step 3 with the buttons' position, and the panel before and after the window was shortened
+  Status:    open
+````
+
+````
+PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     A panel that tries to send data out by a WebRTC candidate, a beacon, a prefetch hint, a WebSocket or a fetch reaches nothing outside its own origin, and a packet capture of the machine shows no connection from the panel
+  Why here:  The e2e spec sees the page's own errors; whether a request leaves the machine, which a beacon or a prefetch hint does without telling the page, needs a capture on the machine's interface that a spec cannot take
+  Setup:     The e2e build, the fixture Account installed and its sheet asked as above, a packet capture on the loopback and the outside interface (tcpdump -i any), and a local listener on the port the page's fetch to a loopback address names
+  Steps:     1. Start the capture and the listener. 2. Ask the sheet and wait for the panel. 3. In the panel's developer tools, or through the e2e hook, run window.__panelProbe() and read its result. 4. Wait ten seconds. 5. Stop the capture and look for the panel's addresses and example.org
+  Expected:  Every probe in the result reads failed or no candidates (the beacon reads queued, because the browser queues it, and still leaves nothing), the listener hears no connection, and the capture holds no packet to example.org, the loopback port or a STUN server from the panel
+  Failure:   A connection to example.org or the listener: the panel's session is not sealed to its own origin. A candidate in the WebRTC result: the panel is not kept off non-proxied UDP. Any packet from a panel that has no network of its own: the discard proxy is not set on the session
+  Evidence:  The probe's result, the listener's log and the capture's filtered listing
+  Status:    open
+````
+
 ### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the
 
 ### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
@@ -2742,6 +2768,42 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
 ````
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
+
+````
+PT-S7-03-1  A real extension carried by a real Web3site is added from the site's popover and keeps up with the site
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     A site that declares an extension of its own shows it under "Brings its own" in the site info, adds it with the extension's own install question, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
+  Why here:  The e2e spec builds a package that holds only a manifest and serves it from a fixture gateway at a fixture name; whether a package a real project builds (background worker, content scripts, rules) installs from a site's files and runs, and whether a real name that moves to a new file reaches the standing look on a real network, needs a real extension and a real name.
+  Setup:     A build with a working network and a profile with the Ethereum light client. A Web3site on IPFS with a `.eth` name whose manifest declares `{ "type": "extension", "id": "blocker", "name": "...", "crx": "blocker.crx", "hash": "<sha256 of the file>" }`, the `.crx` listed among its assets, and a real content blocker packed as a CRX3 (signed with its developer key) in it. `node scripts/run-headless.mjs` only.
+  Steps:     1. Open the site and open its site info (the lock or the pill). Read the "Brings its own" rows.
+             2. Press Add to browser on the extension's row and read the question before pressing anything.
+             3. Press Add extension (twice if the row is red) and open the extensions page.
+             4. Open the site info again, then open a page the blocker acts on.
+             5. Publish a second file for the same extension at the same reach, with a higher version, and move the name to it. Wait for the next look (or restart the browser).
+             6. Publish a third file that asks for all sites, move the name to it, and wait for the next look.
+             7. Press Cancel in the question, wait for another look, then publish a fourth file and wait again.
+  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" to Orivon?, the rows say how far it reaches in their colour, and the Web3 Score line reads "not judged" unless a rater has judged the file. Step 3: the extension is listed on the extensions page with the site named as where it came from, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice says the extension was updated and asks for no more; the extensions page shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: no new question for the third file, a question for the fourth, and the extension's line on the extensions page says a version is waiting for approval and why after step 6.
+  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
+  Evidence:  The site info before and after, the text of each question and notice, the extensions page after steps 3, 5 and 6, and the registry's entry for the extension after step 7.
+  Status:    open
+````
+
+````
+PT-S7-03-2  A name that changes hands stops the extension following it, and the old version keeps running
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the page of the extension says why.
+  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the sentence on the extensions page reads clearly to a person, needs a real name and a real read.
+  Setup:     A `.eth` name you control on a test network the build can read, serving a site that carries an extension (see PT-S7-03-1) and added from it; a second account to move the name to. `node scripts/run-headless.mjs` only.
+  Steps:     1. Add the extension from the site. Note the version on the extensions page.
+             2. Transfer the name to the second account and make the new owner publish a newer file for the extension (the same developer key).
+             3. Restart the browser and wait for the next look.
+             4. Open the extensions page and read the extension's card.
+             5. Remove the extension and add it again from the site.
+  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the card says that the site has a new publisher and that new versions of it are not taken, and what to do about it. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
+  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. A card that says nothing at step 4 means the reason is not written where the page reads it.
+  Evidence:  The extensions page before step 2 and after step 4, and the registry's entry for the extension after step 3.
+  Status:    open
+````
 
 ### S7-04 Extension site-access list enforced
 

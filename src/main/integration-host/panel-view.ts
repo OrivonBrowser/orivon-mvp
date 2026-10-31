@@ -1,6 +1,6 @@
 // The one place an integration's own page is drawn inside the browser's window: an attached view in the session of the
 // integration's sealed host, loading a page of the integration's pinned bundle. The node-runner sheet uses it, and so does
-// any later panel (the confirmation sheet's); each adds only where the panel goes. See README.md's Design notes.
+// the confirmation sheet's panel; each adds only where the panel goes, and the confirmation's adds a preload of its own. See README.md's Design notes.
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
 import { attachShown } from '../shell/attach-view.js'
@@ -21,6 +21,10 @@ export interface PanelViewSpec {
   /** The page to load, an address the session answers from the integration's own bundle. */
   readonly url: string
   readonly parent: BaseWindow
+  /** A preload for a panel that is given a narrow surface of its own, with the launch arguments it reads and a hook that runs on the panel's web contents before its page loads (where its ipc is registered). None by default: the node runner's panel has no preload. */
+  readonly preload?: { readonly path: string, readonly arguments: readonly string[], readonly beforeLoad: (contents: WebContents) => void }
+  /** True when the panel's owner stacks it itself, right over the view it belongs to, so the window's restack does not lift it above later views. */
+  readonly stackedByOwner?: boolean
   /** Where the panel goes in the window's content now, read at each `reposition`; anything that is not a rectangle inside the window hides the panel. */
   readonly placement: () => PanelRect | null
   /** Called once, when the panel ends for any reason after it opened. */
@@ -51,14 +55,17 @@ function contentSizeOf (parent: BaseWindow): { width: number, height: number } {
 }
 
 /**
- * Opens the panel: a view with nothing the host's own view has either (no preload, no way to navigate away, no popup, no
- * dialog), loaded once the session is confirmed confined, and recorded as an integration's so no count of a site's pages
+ * Opens the panel: a view with nothing the host's own view has either (no preload unless the caller names one, no way to navigate away,
+ * no popup, no dialog), loaded once the session is confirmed confined, and recorded as an integration's so no count of a site's pages
  * includes it. Throws, leaving nothing open, when the session is not confined or the page does not load at `url`.
  */
 export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> {
   const { session, parent, url } = spec
   const view = new WebContentsView({
-    webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, disableDialogs: true }
+    webPreferences: {
+      session, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, disableDialogs: true,
+      ...(spec.preload === undefined ? {} : { preload: spec.preload.path, additionalArguments: [...spec.preload.arguments] })
+    }
   })
   const { webContents } = view
   markIntegrationHost(webContents)
@@ -67,6 +74,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     webContents.setAudioMuted(true)
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     lockNavigation(webContents)
+    spec.preload?.beforeLoad(webContents)
     await assertHostConfined(session, spec.tunnelOf)
     await webContents.loadURL(url)
     if (webContents.getURL() !== new URL(url).href) throw new Error('the panel did not settle at the address it was asked for')
@@ -134,9 +142,11 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     console.error(`[orivon][integration-host panel] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
     finish('gone')
   })
-  const held = open.get(parent) ?? new Set<PanelView>()
-  held.add(panel)
-  open.set(parent, held)
+  if (spec.stackedByOwner !== true) {
+    const held = open.get(parent) ?? new Set<PanelView>()
+    held.add(panel)
+    open.set(parent, held)
+  }
   panel.reposition()
   return panel
 }
