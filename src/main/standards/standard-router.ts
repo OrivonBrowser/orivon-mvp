@@ -310,6 +310,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
           const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
           if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
+          if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
           if (kind === 'unavailable') continue
           throw fail(kind, wordsFor(kind))
         }
