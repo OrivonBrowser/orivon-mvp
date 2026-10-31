@@ -133,7 +133,7 @@ describe('installFromFolder', () => {
       const userDataPath = join(root, 'userData')
       const { session } = fakeSession()
       const events: string[] = []
-      const codeGrants = { wordsFor: () => [], record: () => {}, forget: (id: string) => { events.push(`forget ${id}`) }, forgetKept: async (id: string) => { events.push(`kept ${id}`) } }
+      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { events.push(`forget ${id}`) }, forgetKept: async (id: string) => { events.push(`kept ${id}`) } }
       const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
       const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
       if (!installed.installed) throw new Error('install failed')

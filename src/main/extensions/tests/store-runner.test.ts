@@ -191,7 +191,7 @@ describe('startWebStore: the question before a store install', () => {
   it('asks the same question as every other install: the all-sites row, the rows it uses from the browser, not judged', async () => {
     const prompt = vi.fn(async () => true)
     const rowsFor = vi.fn(() => [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }])
-    const before = await begin({ ...ctxWith(prompt), codeGrants: { rowsFor, record: vi.fn(), forget: vi.fn() } })
+    const before = await begin({ ...ctxWith(prompt), codeGrants: { rowsFor, record: vi.fn(), forget: vi.fn(), forgetKept: async () => {} } })
     const tab = {}
     await expect(before({ manifest: MANIFEST, localizedName: 'Blocker', frame: { tab } })).resolves.toEqual({ action: 'allow' })
     const [description, where] = prompt.mock.calls[0] as unknown as [{ title: string, warning: boolean, rows: { reach: string, uses: unknown[], score: string } }, { contents: object }]
