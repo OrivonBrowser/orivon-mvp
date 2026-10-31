@@ -11,7 +11,7 @@ export const integrationLinkSection: DetailSection = {
     const part = details.parts['integration'] as { rowId?: unknown } | undefined
     if (typeof part?.rowId !== 'string') return null
     const href = `/entry/${encodeURIComponent(part.rowId)}`
-    return h('div', { className: 'ext-details' }, h('div', { className: 'detail-row' },
+    return h('div', { className: 'ext-page-link' }, h('div', { className: 'detail-row' },
       h('span', { className: 'detail-label', textContent: 'Codes it uses, what uses it, updates and health' }),
       h('span', { className: 'detail-value' }, h('a', {
         className: 'link-btn',

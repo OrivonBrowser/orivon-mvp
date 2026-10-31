@@ -104,13 +104,13 @@ describe('extensionsDomain', () => {
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { row: { name: string, parts: object }, parts: object } }
     expect(reply.details.row.name).toBe('Fixture')
     expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } } })
-    expect(reply.details.parts).toEqual({ privateWindows: { enabled: false } })
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` }, privateWindows: { enabled: false } })
   })
 
   it('leaves the private-windows switch out of the details reply in a private window', async () => {
     const { deps } = buildDeps({ isPrivate: true })
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { parts: object } }
-    expect(reply.details.parts).toEqual({})
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` } })
   })
 
   it('refuses details for an id no entry has', async () => {
