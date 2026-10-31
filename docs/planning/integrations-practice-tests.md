@@ -2726,6 +2726,25 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
 
+````
+PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row turned on adds it back
+  Added:     2026-10-31, S7-05a, branch wip/int-S7-05a
+  Check:     After uBlock Origin is removed, two starts leave it removed and its row in Integrations stays listed and off; turning that row on installs the extension again, working, and the extensions page lists it.
+  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the row and the extensions page read the same to a person, needs the real filter lists and a real page with ads.
+  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only; read the rows from the Integrations page's Extensions list.
+  Steps:     1. Open orivon://integrations and find uBlock Origin in the Extensions list; note it is on and marked Built in.
+             2. Open orivon://extensions and remove uBlock Origin (press Remove twice).
+             3. Return to the Integrations list; read the uBlock Origin row.
+             4. Quit and start the browser, then quit and start it again; after each start read the extensions page and the Integrations row.
+             5. Turn the uBlock Origin row on in the Integrations list.
+             6. Open a page that loads an ad script from a host the default lists block; read the badge of the toolbar icon.
+             7. Turn the row off, then on.
+  Expected:  Step 3: the row is still listed, off, and cannot be removed (no Remove button). Step 4: the extensions page lists no uBlock Origin after either start, and the row is off both times. Step 5: no question is asked; the row turns on and uBlock Origin is listed on the extensions page and in the toolbar. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
+  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a row that snaps back to off after step 5 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row); a question in step 5 means the add-back went through the store or file path instead of the bundled copy.
+  Evidence:  Screenshots of the Integrations row in steps 3 and 5, the extensions page in step 4, and the badge in step 6.
+  Status:    open
+````
+
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
 
 ### S7-06 Step 7 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
