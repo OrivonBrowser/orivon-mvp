@@ -82,3 +82,9 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   const chips: ConfirmChip[] = [...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
+
+/** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The notes give way when the strip is full. */
+export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
+  if (notes.length === 0) return facts
+  return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
+}

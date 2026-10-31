@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { pathFor, placeFor } from '../router.js'
+import { WALLET_VIEWS, SIDEBAR } from '../registry.js'
+import { refusalWords } from '../words.js'
+
+describe('placeFor', () => {
+  it.each([['/'], [''], ['/accounts']])('reads %j as the accounts', (path) => {
+    expect(placeFor(path).place).toEqual({ view: 'accounts' })
+  })
+
+  it('leaves the address the wallet opens at, and the accounts address, as they are', () => {
+    expect(placeFor('/').canonical).toBeNull()
+    expect(placeFor('/accounts').canonical).toBeNull()
+  })
+
+  it('reads an account by its id, whatever the id holds', () => {
+    const id = 'a b/c:d'
+    expect(placeFor(`/accounts/${encodeURIComponent(id)}`)).toEqual({ place: { view: 'account', id }, canonical: null })
+  })
+
+  it('reads the import place', () => {
+    expect(placeFor('/import')).toEqual({ place: { view: 'import' }, canonical: null })
+  })
+
+  it.each([
+    ['/activity'],
+    ['/addresses'],
+    ['/connections'],
+    ['/somewhere/else'],
+    ['/accounts/%E0%A4%A'],
+    [`/accounts/${'x'.repeat(65)}`]
+  ])('shows the accounts for %s, which names no place of this page, and says the address to show', (path) => {
+    expect(placeFor(path)).toEqual({ place: { view: 'accounts' }, canonical: '/accounts' })
+  })
+
+  it('shows the accounts for the anchor address of a view that is not here yet, without reading anything of it', () => {
+    expect(placeFor('/activity', '?filter=sent', '#row-3')).toEqual({ place: { view: 'accounts' }, canonical: '/accounts' })
+  })
+
+  it('reads nothing from a query or a hash: an import address never fills a phrase in, and loses the text it carried', () => {
+    const words = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+    const withQuery = placeFor('/import', `?words=${encodeURIComponent(words)}&label=Mine`)
+    expect(withQuery).toEqual({ place: { view: 'import' }, canonical: '/import' })
+    expect(placeFor('/import', '', `#${encodeURIComponent(words)}`)).toEqual({ place: { view: 'import' }, canonical: '/import' })
+    expect(JSON.stringify(withQuery)).not.toContain('abandon')
+  })
+
+  it.each([
+    ['/reveal', '', ''],
+    ['/create', '', ''],
+    ['/remove', '', ''],
+    ['/accounts/a1/reveal', '', ''],
+    ['/accounts/a1/remove', '', ''],
+    ['/accounts/a1', '?reveal=1', ''],
+    ['/accounts/a1', '', '#backup']
+  ])('opens nothing by itself: %s%s%s names only the accounts or one account', (path, search, hash) => {
+    const { place } = placeFor(path, search, hash)
+    expect(['accounts', 'account']).toContain(place.view)
+    expect(Object.keys(place).sort()).toEqual(place.view === 'account' ? ['id', 'view'] : ['view'])
+  })
+
+  it('keeps only the first two segments of an account address', () => {
+    expect(placeFor('/accounts/a1/extra')).toEqual({ place: { view: 'account', id: 'a1' }, canonical: '/accounts/a1' })
+  })
+})
+
+describe('pathFor', () => {
+  it.each([
+    [{ view: 'accounts' } as const, '/accounts'],
+    [{ view: 'import' } as const, '/import'],
+    [{ view: 'account', id: 'a b' } as const, '/accounts/a%20b']
+  ])('writes the address of %j', (place, path) => {
+    expect(pathFor(place)).toBe(path)
+    expect(placeFor(path).place).toEqual(place)
+  })
+})
+
+describe('the registry', () => {
+  it('has a view for every place and a sidebar line that stays marked for the places under it', () => {
+    expect(Object.keys(WALLET_VIEWS).sort()).toEqual(['account', 'accounts', 'import'])
+    expect(SIDEBAR.map((item) => item.label)).toEqual(['Accounts'])
+    expect(SIDEBAR[0]?.views).toEqual(['accounts', 'account', 'import'])
+  })
+})
+
+describe('refusalWords', () => {
+  it('is null for a reply that is not a refusal', () => {
+    expect(refusalWords({ ok: true })).toBeNull()
+    expect(refusalWords(undefined)).toBeNull()
+    expect(refusalWords('no')).toBeNull()
+  })
+
+  it('says the words of the page for a reason it knows, nothing for a cancel, and a plain line for any other', () => {
+    expect(refusalWords({ ok: false, reason: 'invalid-phrase' })).toBe('Not a valid recovery phrase')
+    expect(refusalWords({ ok: false, reason: 'private' })).toBe('The Orivon wallet is not available in a private window.')
+    expect(refusalWords({ ok: false, reason: 'cancelled' })).toBe('')
+    expect(refusalWords({ ok: false, reason: 'toString' })).toBe('Something went wrong. Nothing was changed.')
+    expect(refusalWords({ ok: false })).toBe('Something went wrong. Nothing was changed.')
+  })
+})

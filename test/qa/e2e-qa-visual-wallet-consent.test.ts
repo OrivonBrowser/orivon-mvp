@@ -22,6 +22,8 @@ import { verifierListening } from '../integrations/code-support.js'
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The title of the page that changes an address names the fixture site, whose port is different on every run. */
+const FIXTURE_TITLE: Rect = { x: 252, y: 86, width: 345, height: 24 }
 const ETH_ADDRESS_0 = '0x9858Ef…aEda94'
 const LEGACY_ADDRESS = '0xB8Fd42…45FD6A'
 const BTC_ADDRESS_0 = 'bc1qcr8t…306fyu'
@@ -207,9 +209,9 @@ for (const scheme of SCHEMES) {
         const radios = await popup.locator('#address-page .radio-row').evaluateAll((rows) => rows.map((el) => `${el.querySelector('.radio-label')?.textContent ?? ''}|${el.getAttribute('aria-checked') ?? ''}`))
         check(`the main address and the first list are the ones picked (${JSON.stringify(radios)})`, radios.join('/') === 'Main|true/Separate for this site|false/Ethereum (MetaMask path)|true/Ledger Live path|false/Legacy path|false')
         await state(check, app, `site-info-wallet-change-${scheme}`, {
-          expected: 'The site info popup is on its page "Address for 127.0.0.1:PORT": the back arrow and the bold title, then the grey sentence "Ethereum address. The address this site sees. An address of its own is given to this site only." Under it a group of two radio rows: "Main" lit (filled dot, outlined, faint wash) with the dim address "0x9858Ef…aEda94" under it, and "Separate for this site" with the dim line "A new address is made when you choose this". A rule, the small grey capitals "ADDRESSES FROM" and three radio rows: "Ethereum (MetaMask path)" lit with its dim address, "Ledger Live path" and "Legacy path" each with a dim address. Nothing is cut and nothing scrolls sideways.',
+          expected: 'The site info popup is on its page "Address for http://127.0.0.1:PORT" (the port changes with every run): the back arrow and the bold title, then the grey sentence "Ethereum address. The address this site sees. An address of its own is given to this site only." Under it a group of two radio rows: "Main" lit (filled dot, outlined, faint wash) with the dim address "0x9858Ef…aEda94" under it, and "Separate for this site" with the dim line "A new address is made when you choose this". A rule, the small grey capitals "ADDRESSES FROM" and three radio rows: "Ethereum (MetaMask path)" lit with its dim address, "Ledger Live path" and "Legacy path" each with a dim address. Nothing is cut and nothing scrolls sideways.',
           action: 'Pressed Change on the wallet row of the Uses page.',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, FIXTURE_TITLE]
         })
         await closeSiteInfo(app, popup)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
