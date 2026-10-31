@@ -77,7 +77,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
 
   return async () => {
     if (last !== undefined) {
-      if (now() - last.at >= LIST_TTL_MS) void read()
+      if (now() - last.at >= LIST_TTL_MS) void read() // orivon:floating-ok -- read handles both outcomes of the list call
       return last.value
     }
     if (failedAt !== undefined && now() - failedAt < LIST_TTL_MS) return []
