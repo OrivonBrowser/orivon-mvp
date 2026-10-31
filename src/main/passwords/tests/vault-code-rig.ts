@@ -32,12 +32,12 @@ export function builtInRef (vault: PasswordVault): VaultAccountRef {
   return { entryId: VAULT_ENTRY_ID, accountId: VAULT_ACCOUNT_ID, name: VAULT_ACCOUNT_NAME, scheme: VAULT_SCHEME, provider: createVaultAccount(vault) }
 }
 
-export function vaultCodeRig (state: VaultState = 'ready', log: (message: string) => void = () => {}): VaultCodeRig {
+export function vaultCodeRig (state: VaultState = 'ready', log: (message: string) => void = () => {}, installed?: () => Promise<readonly VaultAccountRef[]>): VaultCodeRig {
   const standards = createStandardsService({ now: Date.now })
   const vault = memoryVault(state)
   const refs: VaultAccountRef[] = [builtInRef(vault)]
   const env: BuiltinEnvironment = { now: Date.now, partiesOf: (context) => standards.router.partiesOf(context), routedApp: () => false }
-  standards.providers.add(createPasswordsProvider({ env, accounts: async () => refs }))
+  standards.providers.add(createPasswordsProvider({ env, accounts: async () => refs, installed }))
   return {
     standards,
     vault,

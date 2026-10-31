@@ -11,6 +11,7 @@ import { cleanAccountLabel } from '../../wallet/account-label.js'
 import { offersCipher } from '../../wallet/descriptor.js'
 import { keyListMatches } from '../../wallet/key-list.js'
 import { hasPayloadShape, MAX_PLAINTEXT_BYTES } from '../../wallet/nostr/nip44.js'
+import { BTC_BIP322 } from '../../wallet/sign-payloads/btc.js'
 import { isPayloadType } from '../../wallet/sign-payloads/index.js'
 import { canVerify, isPublicKey, SCHNORR_SCHEME, SIGNATURE_BYTES, verifySignature } from '../../wallet/verify-signature.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
@@ -70,6 +71,9 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     return row !== undefined && row.state !== 'off'
   }
 
+  /** The answer of one call, or a rejection when the Account could not answer (the channel failed, or its deadline passed). */
+  const askOrFail = async (fn: string, args: readonly unknown[], scope: CallScope | undefined): Promise<unknown> => await deps.call(fn, args, scope)
+
   async function ask (fn: string, args: readonly unknown[], scope: CallScope | undefined): Promise<unknown> {
     try {
       return await deps.call(fn, args, scope)
@@ -124,7 +128,8 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     accountList: async (): Promise<readonly AccountSummary[]> => {
       const row = deps.entry()
       if (row === undefined || row.state === 'off' || row.origin === undefined) return []
-      const reply = await ask('accountList', [], undefined)
+      // A call that fails rejects, so the reader keeps the list it last had; an answer that is no list is an empty one.
+      const reply = await askOrFail('accountList', [], undefined)
       if (!Array.isArray(reply)) return []
       const seen = new Set<string>()
       const listed: AccountSummary[] = []
@@ -183,7 +188,8 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
         return refused('failed')
       }
       if (key === undefined) return { ok: true, signature: signature.slice() }
-      if (signature.length !== SIGNATURE_BYTES[request.scheme]) {
+      // A BIP-322 signature is a witness stack of the key's script, not a fixed-size signature: verifySignature bounds and reads it.
+      if (request.payloadType !== BTC_BIP322 && signature.length !== SIGNATURE_BYTES[request.scheme]) {
         deps.strike('answered a signature of the wrong length')
         return refused('failed')
       }

@@ -60,21 +60,77 @@ describe('the Accounts the person installed', () => {
     expect(calls.filter((call) => call.fn === 'accountList')).toHaveLength(2)
   })
 
-  it('gives up waiting for an Account that does not answer and lists what it last said, or nothing', async () => {
-    let silent = false
-    const { accounts, advance } = setup([row('a')], async () => silent ? await new Promise<never>(() => {}) : summary)
+  it('gives up waiting for an Account that does not answer, and remembers that it did not for one time to live', async () => {
+    const { accounts, calls, advance } = setup([row('a')], async () => await new Promise<never>(() => {}))
+    const provider = accounts.sources()[0]?.provider
+    const first = provider?.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
+    expect(await first).toEqual([])
+    // A second ask inside the time to live waits for nothing and calls nothing.
+    expect(await provider?.accountList()).toEqual([])
+    expect(calls.filter((call) => call.fn === 'accountList')).toHaveLength(1)
+    advance(LIST_TTL_MS + 1)
+    const again = provider?.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
+    expect(await again).toEqual([])
+  })
+
+  it('gives a list it holds at once, reads it again in the background, and keeps it when that read fails', async () => {
+    let mode: 'good' | 'silent' | 'fails' = 'good'
+    const { accounts, calls, advance } = setup([row('a')], async () => {
+      if (mode === 'fails') throw new Error('the deadline passed')
+      return mode === 'silent' ? await new Promise<never>(() => {}) : summary
+    })
     const provider = accounts.sources()[0]?.provider
     expect(await provider?.accountList()).toHaveLength(1)
-    silent = true
+    mode = 'silent'
     advance(LIST_TTL_MS + 1)
-    const waiting = provider?.accountList()
-    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
-    expect(await waiting).toHaveLength(1)
+    expect(await provider?.accountList()).toHaveLength(1)
+    expect(calls.filter((call) => call.fn === 'accountList')).toHaveLength(2)
 
-    const fresh = setup([row('z')], async () => await new Promise<never>(() => {}))
-    const none = fresh.accounts.sources()[0]?.provider.accountList()
+    const failing = setup([row('b')], async () => {
+      if (mode === 'fails') throw new Error('the deadline passed')
+      return summary
+    })
+    mode = 'good'
+    const other = failing.accounts.sources()[0]?.provider
+    expect(await other?.accountList()).toHaveLength(1)
+    mode = 'fails'
+    failing.advance(LIST_TTL_MS + 1)
+    expect(await other?.accountList()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    failing.advance(LIST_TTL_MS + 1)
+    expect(await other?.accountList()).toHaveLength(1)
+  })
+
+  it('tells the wallet when a list changes, a late first answer included, and not when it stays', async () => {
+    let release: (() => void) | undefined
+    let answer: unknown = summary
+    const { accounts, advance } = setup([row('a')], async () => { await new Promise<void>((resolve) => { release = resolve }); return answer })
+    const changed = vi.fn()
+    accounts.onChange(changed)
+    const provider = accounts.sources()[0]?.provider
+    const first = provider?.accountList()
     await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
-    expect(await none).toEqual([])
+    expect(await first).toEqual([])
+    expect(changed).not.toHaveBeenCalled()
+    release?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(await provider?.accountList()).toHaveLength(1)
+
+    advance(LIST_TTL_MS + 1)
+    await provider?.accountList()
+    release?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(changed).toHaveBeenCalledTimes(1)
+
+    answer = [{ ...summary[0], state: 'locked' }]
+    advance(LIST_TTL_MS + 1)
+    await provider?.accountList()
+    release?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(changed).toHaveBeenCalledTimes(2)
   })
 
   it('lists the accounts of an installed vault Account as references to ask, and no other kind', async () => {

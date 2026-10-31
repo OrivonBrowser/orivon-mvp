@@ -1,8 +1,8 @@
 // The Accounts the person installed, as the wallet lists them: one for each row of the registry that is an Account, switched on and not
 // turned off by Orivon, each answering through `ACCOUNT_0_1` over the channel of its own host. The list is read from the registry at each
 // use, so an install, a removal and a private window (whose registry holds only the copies the person allowed there) change it with no
-// event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its list is
-// waited for a few seconds and then the last answer stands.
+// event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its first list
+// is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider, AccountSummary } from '../../wallet/account.js'
 import type { SubsystemContext } from '../registry.js'
@@ -16,8 +16,8 @@ import type { AccountSource } from './wallet-service.js'
 
 /** An Account's list is read again after this long; a change inside it is seen at the next read. */
 export const LIST_TTL_MS = 3_000
-/** The longest the wallet waits for an Account to list its accounts. */
-export const LIST_WAIT_MS = 5_000
+/** The longest the wallet waits for an Account's first list of its accounts: less than the wallet's part of a question may take. */
+export const LIST_WAIT_MS = 1_500
 
 export interface InstalledAccountsDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -34,6 +34,8 @@ export interface InstalledAccounts {
   readonly sources: () => readonly AccountSource[]
   /** The accounts of the installed Accounts that hold saved logins, each with the operation they answer. */
   readonly vaults: () => Promise<readonly VaultAccountRef[]>
+  /** Calls `listener` when an Account's list of accounts changes, a late first answer included. Returns the removal. */
+  readonly onChange: (listener: () => void) => () => void
 }
 
 interface Kept {
@@ -41,32 +43,59 @@ interface Kept {
   readonly provider: AccountProvider
 }
 
-/** The list of `provider`, read again after `LIST_TTL_MS` and never waited for past `LIST_WAIT_MS`; the last answer stands for one that does not come. */
-function listed (provider: AccountProvider, now: () => number): AccountProvider['accountList'] {
+/** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
+const signatureOf = (list: readonly AccountSummary[]): string => list.map((summary) => `${summary.id}:${summary.state}`).join('\n')
+
+/**
+ * The list of `provider`. An answer that is held is given at once and read again in the background once it is `LIST_TTL_MS` old; a
+ * read that fails keeps it. With no answer yet the first read is waited for `LIST_WAIT_MS` at most, and a read that did not come in
+ * time or failed is remembered for `LIST_TTL_MS`, so a silent Account costs one wait and not one for every call. A late answer is
+ * still the newest one, and `changed` is told when it differs from the list before it.
+ */
+function listed (provider: AccountProvider, now: () => number, changed: () => void): AccountProvider['accountList'] {
   let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
-  let pending: Promise<readonly AccountSummary[] | undefined> | undefined
+  let failedAt: number | undefined
+  let pending: Promise<void> | undefined
+  /** What is held now, which the read in flight may have changed while a caller waited. */
+  const held = (): readonly AccountSummary[] => last?.value ?? []
+
+  const read = (): Promise<void> => {
+    pending ??= provider.accountList().then(
+      (value) => {
+        const before = last === undefined ? '' : signatureOf(last.value)
+        last = { at: now(), value }
+        failedAt = undefined
+        if (signatureOf(value) !== before) changed()
+      },
+      () => {
+        if (last === undefined) failedAt = now()
+        else last = { at: now(), value: last.value }
+      }
+    ).finally(() => { pending = undefined })
+    return pending
+  }
+
   return async () => {
-    if (last !== undefined && now() - last.at < LIST_TTL_MS) return last.value
-    if (pending === undefined) {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<undefined>((resolve) => {
-        timer = setTimeout(resolve, LIST_WAIT_MS, undefined)
-        timer.unref()
-      })
-      const asking = provider.accountList().catch((): undefined => undefined)
-      pending = Promise.race([asking, late]).finally(() => { clearTimeout(timer); pending = undefined })
-      // A late answer is still the newest one.
-      void asking.then((value) => { if (value !== undefined) last = { at: now(), value } })
+    if (last !== undefined) {
+      if (now() - last.at >= LIST_TTL_MS) void read()
+      return last.value
     }
-    const fresh = await pending
-    if (fresh !== undefined) last = { at: now(), value: fresh }
-    return last?.value ?? []
+    if (failedAt !== undefined && now() - failedAt < LIST_TTL_MS) return []
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(() => { failedAt ??= now(); resolve() }, LIST_WAIT_MS)
+      timer.unref()
+    })
+    await Promise.race([read(), late]).finally(() => { clearTimeout(timer) })
+    return held()
   }
 }
 
 export function createInstalledAccounts (deps: InstalledAccountsDeps): InstalledAccounts {
   const now = deps.now ?? Date.now
   const kept = new Map<string, Kept>()
+  const listeners = new Set<() => void>()
+  const changed = (): void => { for (const listener of [...listeners]) listener() }
 
   function rowOf (entryId: string): IntegrationEntry | undefined {
     const row = deps.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)
@@ -77,7 +106,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
     const held = kept.get(principal)
     if (held !== undefined && held.hash === row.declarationHash) return held.provider
     const made = createIntegrationAccount({ entry: () => rowOf(row.id), call: deps.callFor(principal), strike: (reason) => { deps.strike(principal, reason) } })
-    const provider: AccountProvider = { ...made, accountList: listed(made, now) }
+    const provider: AccountProvider = { ...made, accountList: listed(made, now, changed) }
     kept.set(principal, { hash: row.declarationHash, provider })
     return provider
   }
@@ -97,6 +126,10 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
 
   return {
     sources,
+    onChange: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     async vaults () {
       const refs = await Promise.all(sources().map(async ({ entryId, provider }): Promise<VaultAccountRef[]> => {
         const row = rowOf(entryId)

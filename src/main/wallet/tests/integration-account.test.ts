@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CallScope, SignRequest } from '../../../wallet/account.js'
+import { BIP84, BIP86, ownAddress, privateKeyAt as btcKeyAt } from '../../../wallet/btc/tests/psbt-fixtures.js'
+import { messagePayload } from '../../../wallet/btc/message-frame.js'
 import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { cipher as nip44, conversationKey } from '../../../wallet/nostr/nip44.js'
 import { PAYLOAD_HANDLERS } from '../../../wallet/sign-payloads/handlers.js'
@@ -27,6 +29,8 @@ const entry = (over: Partial<IntegrationEntry> = {}): IntegrationEntry =>
   ({ id: `${ORIGIN}#acct`, principal: `integration:${ORIGIN}#acct`, type: 'account', key: 'account', origin: ORIGIN, builtIn: false, name: 'Test account', scope: 'browser', state: 'on', order: 0, declaration, installedAt: 1, ...over }) as IntegrationEntry
 
 interface Behaviour {
+  /** The private key the account holds, for tests that need a key of a real address. */
+  readonly key?: Uint8Array
   /** Another private key to answer with instead of the account's own. */
   readonly signWith?: Uint8Array
   readonly keyAfterFirst?: Uint8Array
@@ -49,11 +53,11 @@ function account (behaviour: Behaviour = {}): { call: AccountCall, calls: Array<
       case 'accountList': return [{ id: 'one', type: 'test', label: 'Savings', createdAt: 5, backedUp: true, state: 'ready' }]
       case 'accountGetKey': {
         keyReads += 1
-        const key = keyReads > 1 && behaviour.keyAfterFirst !== undefined ? behaviour.keyAfterFirst : KEY
+        const key = keyReads > 1 && behaviour.keyAfterFirst !== undefined ? behaviour.keyAfterFirst : behaviour.key ?? KEY
         return { ok: true, publicKey: request.scheme === ECDSA ? compressedPublicKey(key) : xOnlyPublicKey(key) }
       }
       case 'accountOperate': {
-        const key = behaviour.signWith ?? KEY
+        const key = behaviour.signWith ?? behaviour.key ?? KEY
         const outcome = await PAYLOAD_HANDLERS.get(request.payloadType)?.(request, { fingerprint: 0, privateKeyAt: () => key.slice() })
         return outcome?.ok === true ? { ok: true, signature: outcome.signature } : { ok: false, reason: 'failed' }
       }
@@ -313,5 +317,55 @@ describe('an installed Account that holds saved logins', () => {
     const { provider, calls } = setup()
     expect(await provider.accountOperate('one', { scheme: ECDSA, path: '', payloadType: 'password-entry', payload: new Uint8Array(2), context: {} })).toEqual({ ok: false, reason: 'unsupported' })
     expect(calls).toEqual([])
+  })
+})
+
+describe('what an installed Account is told', () => {
+  it('is the id, the scheme, the path, the payload and nothing about the caller, the origin or whom the call is for', async () => {
+    const { provider, calls } = setup()
+    const scope: CallScope = { serving: {} }
+    await provider.accountTypes()
+    await provider.accountList()
+    await provider.accountGetKey('one', { scheme: ECDSA, path: PATH }, scope)
+    await provider.accountOperate('one', sign(), scope)
+    const sent = Object.fromEntries(calls.filter((call) => call.fn !== 'accountGetKey' || call.args.length > 0).map((call) => [call.fn, call.args]))
+    expect(sent['accountTypes']).toEqual([])
+    expect(sent['accountList']).toEqual([])
+    expect(sent['accountGetKey']).toEqual(['one', { scheme: ECDSA, path: PATH }])
+    expect(sent['accountOperate']).toEqual(['one', { scheme: ECDSA, path: PATH, payloadType: 'digest-ecdsa', payload: DIGEST, context: {} }])
+    for (const call of calls) expect(JSON.stringify(call.args, (_key, value: unknown) => value instanceof Uint8Array ? 'bytes' : value)).not.toMatch(/caller|origin|onBehalfOf/)
+  })
+})
+
+describe('a BIP-322 signature, which is a witness stack and not a fixed-size signature', () => {
+  const keyList = ['m/84\'/0\'/0\'/{*}', 'm/86\'/0\'/0\'/{*}']
+  const bitcoin = (scheme: string): AccountIntegration => ({
+    ...declaration,
+    descriptors: [{ algorithm: { mode: 'hd-wallet', scheme, capabilities: ['sign'] }, key: { keyList, held: 'here' }, context: { maxPayloadSize: 1024 } }]
+  })
+
+  it.each([
+    ['a native SegWit key', ECDSA, BIP84(0), 'p2wpkh' as const],
+    ['a Taproot key', SCHNORR, BIP86(0), 'p2tr' as const]
+  ])('is accepted for %s and is not counted against the Account', async (_name, scheme, path, kind) => {
+    const key = btcKeyAt(path)
+    const { provider, strike } = setup({ key }, entry({ declaration: bitcoin(scheme) }))
+    const payload = messagePayload(ownAddress(path, kind), new TextEncoder().encode('I own this'))
+    const result = await provider.accountOperate('one', { scheme, path, payloadType: 'btc-bip322', payload, context: {} })
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.signature.length).not.toBe(scheme === ECDSA ? 65 : 64)
+    expect(strike).not.toHaveBeenCalled()
+  })
+
+  it('is refused and counted when it is a signature of another message', async () => {
+    const path = BIP84(0)
+    const key = btcKeyAt(path)
+    const other = messagePayload(ownAddress(path, 'p2wpkh'), new TextEncoder().encode('something else'))
+    const outcome = await PAYLOAD_HANDLERS.get('btc-bip322')?.({ scheme: ECDSA, path, payloadType: 'btc-bip322', payload: other, context: {} }, { fingerprint: 0, privateKeyAt: () => key.slice() })
+    const signature = outcome?.ok === true ? outcome.signature : new Uint8Array()
+    const { provider, strike } = setup({ key, raw: { accountOperate: { ok: true, signature } } }, entry({ declaration: bitcoin(ECDSA) }))
+    const payload = messagePayload(ownAddress(path, 'p2wpkh'), new TextEncoder().encode('I own this'))
+    expect(await provider.accountOperate('one', { scheme: ECDSA, path, payloadType: 'btc-bip322', payload, context: {} })).toEqual({ ok: false, reason: 'bad-signature' })
+    expect(strike).toHaveBeenCalledOnce()
   })
 })

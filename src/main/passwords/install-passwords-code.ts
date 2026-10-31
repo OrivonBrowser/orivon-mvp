@@ -21,5 +21,5 @@ export function installPasswordsCode (ctx: SubsystemContext, vault: PasswordVaul
   const switchedOn = (): boolean => ctx.integrations?.entries().some((row) => row.id === VAULT_ENTRY_ID && row.state === 'on') === true
   // The built-in vault first, then the installed Accounts that hold logins, in the person's order; each is asked alone for what it holds.
   const installed = installedAccountsOf(ctx)
-  standards.providers.add(createPasswordsProvider({ env, accounts: async () => [...(switchedOn() ? [builtIn] : []), ...await installed.vaults()] }))
+  standards.providers.add(createPasswordsProvider({ env, accounts: async () => await Promise.resolve(switchedOn() ? [builtIn] : []), installed: installed.vaults }))
 }

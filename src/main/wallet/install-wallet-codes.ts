@@ -39,6 +39,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   wallet.triage.onChange(events.changed)
   wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
+  installedAccountsOf(ctx).onChange(events.changed)
 
   const service = createWalletService({
     entries: () => integrations.entries(),
