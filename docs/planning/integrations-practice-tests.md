@@ -2624,6 +2624,32 @@ PT-S5-10-3  The double press feels deliberate and a hurried one does not sign
 
 ### S5-11 Integration panel inside the confirmation sheet: S4-15's panel view placed in the sheet
 
+````
+PT-S5-11-1  The panel cannot paint outside its rectangle at any zoom, and Reject and Confirm stay where they are
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     With an Account's panel drawn in the confirmation, at 100%, 125% and 150% display scaling and with the window resized, the panel never covers the asker, the facts, the line saying whose page it is, Reject or Confirm, and the buttons do not move when the panel shrinks itself
+  Why here:  The e2e spec measures the rectangle in the window's pixels at the scale of the machine it runs on; a fractional display scale rounds a pixel over a button only on a real display, and whether the panel's own hostile drawing looks like the sheet needs a person's eye
+  Setup:     The e2e build. The fixture Account of test/apps/integrations/panel-fixture/ installed from a local site, and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names its panel. The machine's display scaling set to 125% and 150% in turn
+  Steps:     1. Ask the sheet and wait for the panel. 2. Look at the seams: under the facts, over Reject and Confirm, along both sides. 3. Press Continue on device in the panel, which asks for a smaller height. 4. Scroll the panel to its end. 5. Drag the window narrower and shorter, then taller. 6. Reject
+  Expected:  A few pixels of the sheet's own surface show on every side of the panel. Step 3 leaves Reject and Confirm exactly where they were and the sheet the same height, and Confirm reads asleep for half a second afterwards. In step 5 the panel stays between the facts and the buttons; in a window too short for the sheet it disappears and the box behind it reads that details appear when ready, with the buttons still on screen
+  Failure:   A panel line, a button or a facts row cut by the panel: the rectangle is not cut back to main's bands at this scale. Buttons that move in step 3: the sheet's height follows the panel. A panel left standing outside the sheet after step 5: it is not re-placed on a resize
+  Evidence:  A screenshot at each scale of the seams, the sheet before and after step 3 with the buttons' position, and the panel before and after the window was shortened
+  Status:    open
+````
+
+````
+PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
+  Added:     2026-10-30, S5-11, branch wip/int-S5-11
+  Check:     A panel that tries to send data out by a WebRTC candidate, a beacon, a prefetch hint, a WebSocket or a fetch reaches nothing outside its own origin, and a packet capture of the machine shows no connection from the panel
+  Why here:  The e2e spec sees the page's own errors; whether a request leaves the machine, which a beacon or a prefetch hint does without telling the page, needs a capture on the machine's interface that a spec cannot take
+  Setup:     The e2e build, the fixture Account installed and its sheet asked as above, a packet capture on the loopback and the outside interface (tcpdump -i any), and a local listener on the port the page's fetch to a loopback address names
+  Steps:     1. Start the capture and the listener. 2. Ask the sheet and wait for the panel. 3. In the panel's developer tools, or through the e2e hook, run window.__panelProbe() and read its result. 4. Wait ten seconds. 5. Stop the capture and look for the panel's addresses and example.org
+  Expected:  Every probe in the result reads failed or no candidates (the beacon reads queued, because the browser queues it, and still leaves nothing), the listener hears no connection, and the capture holds no packet to example.org, the loopback port or a STUN server from the panel
+  Failure:   A connection to example.org or the listener: the panel's session is not sealed to its own origin. A candidate in the WebRTC result: the panel is not kept off non-proxied UDP. Any packet from a panel that has no network of its own: the discard proxy is not set on the session
+  Evidence:  The probe's result, the listener's log and the capture's filtered listing
+  Status:    open
+````
+
 ### S5-12 Wallet service: built-ins registered, ETH_0_1/BTC_0_1/NOSTR_0_1 providers on the
 
 ### S5-13 Site connections: Level-4 silent connect, per-site address group and address list in
@@ -2764,6 +2790,25 @@ PT-S7-04-1  uBlock Origin limited to two sites blocks only there
 ````
 
 ### S7-05a uBlock Origin: S2-04's built-in entry converted in place; extension summary data
+
+````
+PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row turned on adds it back
+  Added:     2026-10-31, S7-05a, branch wip/int-S7-05a
+  Check:     After uBlock Origin is removed, two starts leave it removed and its row in Integrations stays listed and off; turning that row on installs the extension again, working, and the extensions page lists it.
+  Why here:  The end-to-end spec proves the registry, the install and the switch with the real package; whether the extension blocks again once it is added back, and whether the row and the extensions page read the same to a person, needs the real filter lists and a real page with ads.
+  Setup:     A fresh profile (`ORIVON_DEFAULT_PROFILE` unset) with the bundled uBlock Origin installed (`node scripts/fetch-bundled-extensions.mjs` ran). `node scripts/run-headless.mjs` only; read the rows from the Integrations page's Extensions list.
+  Steps:     1. Open orivon://integrations and find uBlock Origin in the Extensions list; note it is on and marked Built in.
+             2. Open orivon://extensions and remove uBlock Origin (press Remove twice).
+             3. Return to the Integrations list; read the uBlock Origin row.
+             4. Quit and start the browser, then quit and start it again; after each start read the extensions page and the Integrations row.
+             5. Turn the uBlock Origin row on in the Integrations list.
+             6. Open a page that loads an ad script from a host the default lists block; read the badge of the toolbar icon.
+             7. Turn the row off, then on.
+  Expected:  Step 3: the row is still listed, off, and cannot be removed (no Remove button). Step 4: the extensions page lists no uBlock Origin after either start, and the row is off both times. Step 5: no question is asked; the row turns on and uBlock Origin is listed on the extensions page and in the toolbar. Step 6: the ad script is blocked and the badge counts it. Step 7: off unloads the extension and takes its icon from the toolbar; on loads it again, with no second copy installed.
+  Failure:   A uBlock Origin that is back after step 4 means the profile was read as new (check history.db, bookmarks.json and extensions/registry.json in the profile folder); a row that snaps back to off after step 5 means the switch reached the registry and not the extension (check what the domain's setState did for the built-in row); a question in step 5 means the add-back went through the store or file path instead of the bundled copy.
+  Evidence:  Screenshots of the Integrations row in steps 3 and 5, the extensions page in step 4, and the badge in step 6.
+  Status:    open
+````
 
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
 

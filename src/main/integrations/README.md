@@ -164,8 +164,9 @@ the record the install left (every vector that ran passed and at least one expec
 shows its count without the badge, and a record without a run says 'Not checked'.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
-(`network.route.kind`) and uBlock Origin in the Extensions page, and each of
-those stays the one writer. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
+(`network.route.kind`), and that stays its one writer. The row of uBlock Origin is the extension's: its switch on the Integrations page is made
+on the extension itself (`integrations-domain.ts`, through `builtInExtensionIdOf`), the row follows the extension's events, and turning it
+on after the person removed the extension installs the extension again from the build's copy, so there is no second state to disagree. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
 Available networks switch and the migration of an earlier `web3.loadOrder` (`migrate-load-order.ts`). `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
 only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
 not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.

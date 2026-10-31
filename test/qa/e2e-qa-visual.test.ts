@@ -23,7 +23,7 @@ import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { fuseFilePath, readFileProtocolFuse } from '../../src/main/local-files/file-fuse.js'
 
@@ -60,18 +60,15 @@ const MAKE_DEFAULT = process.platform === 'win32' ? 'Open Windows Settings' : 'M
 const electronPath: string = createRequire(import.meta.url)('electron')
 const localFilesServed = await readFileProtocolFuse(fuseFilePath(electronPath)) === 'off'
 
-/** The schemes every state is captured in. */
-const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
-const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
-if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
-  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
-}
-
 type Shell = { orivonShell: { openInternal: (page: string, path?: string) => void } }
 
 let server: FixtureServer
 beforeAll(async () => {
-  server = await startServer((_req, res) => {
+  server = await startServer((req, res) => {
+    if (req.url === '/links') {
+      html(res, '<!doctype html><meta charset="utf-8"><title>Links page</title><body style="font:16px sans-serif;margin:32px"><h1>Links page</h1><p><a id="next" href="/next-page">A link to the next page</a></p>')
+      return
+    }
     html(res, '<!doctype html><meta charset="utf-8"><title>Fixture page</title><body style="font:16px sans-serif;margin:32px"><h1>Fixture page</h1><p>Plain content served from 127.0.0.1.</p>')
   })
 })
@@ -83,35 +80,6 @@ afterAll(async () => {
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, size?: { width: number, height: number }): Promise<void> {
   await prepareWindow(app, size)
   checkState(check, await captureState(app, name, spec))
-}
-
-/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
-async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
-  const m = await panel.evaluate(() => {
-    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
-    const root = document.documentElement
-    const body = document.body.getBoundingClientRect()
-    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth, unpaintedRight: window.innerWidth - body.right, unpaintedBottom: window.innerHeight - body.bottom }
-  })
-  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls && m.unpaintedRight === 0 && m.unpaintedBottom === 0, detail: JSON.stringify(m) }
-}
-
-/** Waits until the popup view whose address contains `part` has kept one size for five polls: a popup is sized after its content reports its height, in more than one step. */
-async function popupSized (app: ElectronApplication, part: string): Promise<boolean> {
-  let last = ''
-  let same = 0
-  return await waitFor(async () => {
-    const now = await app.evaluate(({ BaseWindow }, needle) => {
-      const [win] = BaseWindow.getAllWindows()
-      const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number, width: number, height: number }, webContents?: { getURL: () => string } }>
-      const view = views.find((v) => (v.webContents?.getURL() ?? '').includes(needle))
-      return view === undefined ? '' : JSON.stringify(view.getBounds())
-    }, part)
-    same = now !== '' && now === last ? same + 1 : 0
-    last = now
-    await delay(100)
-    return same >= 5
-  })
 }
 
 async function openInternal (app: ElectronApplication, chrome: Page, name: string, path?: string): Promise<Page> {
@@ -208,8 +176,15 @@ for (const scheme of SCHEMES) {
         await tabList.waitForSelector('#tunnel-switch-nym')
         expect(await popupSized(app, '/site-info/')).toBe(true)
         await state(check, app, `tunnel-list-new-tab-${scheme}`, {
-          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels" with "This tab" under it, lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off, and one sentence under them that says to pick a tunnel and every site opened in this tab goes through it; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain.',
+          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels", with a two-part control under the heading, "This tab" (selected) and "Browser-wide", and no address under the heading. The selected panel lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off, one sentence under them that says to pick a tunnel and every site opened in this tab goes through it, and an "Open Tunnels settings" link; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain.',
           action: 'Clicked the tunnel button on the new tab and waited for its list to be drawn.'
+        })
+        await tabList.click('#tunnel-tab-browser')
+        await tabList.waitForSelector('#tunnel-switch-nodes')
+        expect(await popupSized(app, '/site-info/')).toBe(true)
+        await state(check, app, `tunnel-browser-wide-${scheme}`, {
+          expected: 'The same popup on its "Browser-wide" part, now the selected one of the control under the "Tunnels" heading: the same two tunnels, "Nym" and "Your proxy", each with a switch that is off, then a row "Also use for IPFS and Swarm nodes" with the line "More private, but pages from these networks load more slowly." and a switch that is off and dimmed, because no tunnel is on for the browser; and the "Open Tunnels settings" link. No question is open. Nothing is cut off, and the popup sits inside the window.',
+          action: 'Chose the Browser-wide part of the tunnel list.'
         })
         await chrome.click('#tunnel-btn')
         expect(await waitFor(async () => !(await popoverShown(app, '/site-info/')))).toBe(true)
@@ -727,6 +702,18 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         await state(check, app, `profiles-page-${scheme}`, {
           expected: 'orivon://profiles is open: one profile card marked "This window", and a create row with a text field, colour swatches and a "Create profile" button whose label is on a single line, the button as tall as the field next to it.',
           action: 'Opened orivon://profiles on a fresh profile.'
+        })
+
+        const links = await visit(app, chrome, `${server.origin}/links`)
+        await prepareWindow(app)
+        await links.hover('#next')
+        expect(await waitFor(async () => await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]?.contentView.children ?? []).some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().includes('overlay=link-status') === true && child.getVisible() && child.getBounds().width > 0)))).toBe(true)
+        expect(await popupSized(app, 'overlay=link-status')).toBe(true)
+        await state(check, app, `link-bubble-${scheme}`, {
+          expected: 'A page headed "Links page" with one link under it fills the page area. In its bottom-left corner, flush against the window\'s left and bottom edges, is a one-line bubble in the panel colour with a thin border along its top and right edges, a rounded top-right corner and square other corners, which reads the link\'s address (http://127.0.0.1:<port>/next-page) in secondary-colour text, whole and unclipped. The bubble is no wider than its text and covers no control.',
+          action: 'Opened the links page in the front tab and pointed at its link.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS, { x: 0, y: 776, width: 420, height: 24 }]
         })
 
         await prepareWindow(app, { width: 700, height: 600 })

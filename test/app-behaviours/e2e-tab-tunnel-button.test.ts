@@ -78,11 +78,15 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function start (settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+/** `settings` are the profile's settings; `nymSites` are websites that already carry their own Nym entry, as one saved with "Always use for this site" does. */
+async function start (settings: Record<string, unknown> = {}, nymSites: readonly string[] = []): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
     env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
     args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
-    seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings })) }
+    seedProfile: async (userDataDir) => {
+      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings }))
+      if (nymSites.length > 0) writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: nymSites, via: {}, off: [], apart: [], apartProxy: [], apartDirect: [] }))
+    }
   })
 }
 
@@ -117,12 +121,13 @@ it('[app:tab-tunnel-button-first-address-leaves-through-the-chosen-tunnel] a tun
 
     const popover = await openList(app, chrome)
     expect(await popover.locator('.site-origin').textContent()).toBe('Tunnels')
-    expect(await popover.locator('.site-claim').textContent(), 'the list is about the tab, not a site').toBe('This tab')
+    expect(await popover.locator('#tunnel-tab-first').textContent(), 'the list is about the tab, not a site').toBe('This tab')
+    expect(await popover.locator('.site-claim').count(), 'a tab is its own name, with no address under the title').toBe(0)
     expect(await popover.locator('.tunnel-row').count()).toBe(2)
     expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-label')).toBe('Use Nym for this tab')
     expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('false')
     expect(await popover.locator('#tunnel-switch-socks5').getAttribute('aria-checked')).toBe('false')
-    expect(await notesOf(popover)).toContain('Pick a tunnel and every site you open in this tab goes through it')
+    expect(await notesOf(popover)).toContain('Pick a tunnel for the sites you open in this tab, until it closes.')
     await shoot(app, chrome, popover, 'tab-tunnel-button-new-tab-list')
 
     await popover.click('#tunnel-switch-nym')
@@ -130,7 +135,7 @@ it('[app:tab-tunnel-button-first-address-leaves-through-the-chosen-tunnel] a tun
     expect(await waitFor(async () => await attribute(chrome, 'data-tunnel') === 'on')).toBe(true)
     expect(await attribute(chrome, 'aria-label')).toBe('Tunnels. Sites you open in this tab go through Nym')
     expect(await waitFor(async () => (await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')) === 'true')).toBe(true)
-    expect(await notesOf(popover)).toContain('Every site you open in this tab goes through Nym, until the tab is closed.')
+    expect(await notesOf(popover)).toContain('Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.')
     expect(await stateOf(popover, 'nym')).toContain('This tab\'s traffic goes through Nym')
     await closeList(app, chrome)
     await shoot(app, chrome, chrome, 'tab-tunnel-button-new-tab-on')
@@ -166,10 +171,9 @@ it('[app:tab-tunnel-button-lists-the-tab-on-a-website-and-turns-off] on a websit
 
     // The list is the tab's, not the website's: no storage question, and it names the choice.
     popover = await openList(app, chrome)
-    expect(await popover.locator('.site-claim').textContent()).toBe('This tab')
+    expect(await popover.locator('#tunnel-tab-first').textContent()).toBe('This tab')
     expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')
-    expect(await notesOf(popover)).toContain('Every site you open in this tab goes through Nym')
-    expect(await notesOf(popover)).toContain('sign-ins in your tunnel profile')
+    expect(await notesOf(popover)).toContain('Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.')
     await shoot(app, chrome, popover, 'tab-tunnel-button-website-list')
 
     // Turning the lit switch off sends the tab direct: the page reloads outside Nym, as the decoy.
@@ -199,14 +203,17 @@ it('[app:tab-tunnel-button-direct-for-this-tab-under-a-tunnelled-browser] with t
     expect(await waitFor(async () => await attribute(chrome, 'data-tunnel') === 'on'), 'the new tab follows the browser onto the tunnel').toBe(true)
     expect(await attribute(chrome, 'aria-label')).toBe('Tunnels. Sites you open in this tab go through Nym')
     const popover = await openList(app, chrome)
+    expect(await popover.locator('#tunnel-tab-browser').getAttribute('aria-selected'), 'a tab with no choice of its own opens on the Browser-wide panel while the whole browser is on a tunnel').toBe('true')
     expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')
-    expect(await notesOf(popover)).toContain('This tab follows the tunnel you set for all your browsing')
+    await popover.click('#tunnel-tab-first')
+    expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')
+    expect(await notesOf(popover)).toContain('This tab follows your browser-wide tunnel. Turn it off here for this tab only.')
 
     await popover.click('#tunnel-switch-nym')
     expect(await waitFor(async () => await attribute(chrome, 'data-tunnel') === null)).toBe(true)
     expect(await attribute(chrome, 'aria-label')).toBe('Tunnels. Sites you open in this tab go direct')
     expect(await waitFor(async () => (await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')) === 'false')).toBe(true)
-    expect(await notesOf(popover)).toContain('Direct for this tab: the sites you open here do not use a tunnel, while the rest of your browsing does.')
+    expect(await notesOf(popover)).toContain('Sites in this tab go direct. A site saved to a tunnel keeps it.')
     await shoot(app, chrome, popover, 'tab-tunnel-button-direct-for-this-tab')
     await closeList(app, chrome)
 
@@ -248,7 +255,7 @@ it('[app:tab-tunnel-button-opens-the-moment-a-new-tab-shows] the tunnels button 
     expect(opened, 'the press opened the list').toBe(true)
     const popover = findPopup(app) as Page
     await popover.waitForSelector('#tunnel-switch-nym')
-    expect(await popover.locator('.site-claim').textContent(), 'the list is about the tab').toBe('This tab')
+    expect(await popover.locator('#tunnel-tab-first').textContent(), 'the list is about the tab').toBe('This tab')
     await closeList(app, chrome)
   } finally {
     await closeElectron(app)
@@ -320,7 +327,7 @@ async function openHeldInNewTab (app: ElectronApplication, chrome: Page, page: P
   expect(await loadingPages(app), 'a page is loading').toBeGreaterThan(0)
 }
 
-it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the tunnels button pressed on a tab opened onto a website that has not answered yet opens the list of that website, and the same list once the page has come', async () => {
+it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the tunnels button pressed on a tab opened onto a website that has not answered yet opens the list of the tab, naming that website, and the same list once the page has come', async () => {
   const { app, chrome } = await start()
   try {
     await clickAddressBarRetrying(chrome, url())
@@ -332,8 +339,9 @@ it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the tunnels butt
     // Nothing has come from the website, so the tab has no address of its own yet: the press is about the address it is opening.
     const popover = await openList(app, chrome)
     expect(await loadingPages(app), 'the list opened while the page was still loading').toBeGreaterThan(0)
-    expect(await popover.locator('.site-claim').textContent(), 'the list is the website\'s, not the tab\'s').toContain(`${NAME}:${String(held.port)}`)
-    expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-label')).toBe('Use Nym for this site')
+    expect(await popover.locator('#tunnel-tab-first').textContent(), 'the list is the tab\'s').toBe('This tab')
+    expect(await popover.locator('.site-claim').textContent(), 'and names the website it is opening').toContain(`${NAME}:${String(held.port)}`)
+    expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-label')).toBe('Use Nym for this tab')
 
     // The page comes while the list is open: the list is not closed by the page taking the keyboard.
     held.release()
@@ -365,7 +373,7 @@ it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press o
     await openHeldInNewTab(app, chrome, findViewShowing(app, chrome, url()) as Page)
 
     const list = await openList(app, chrome)
-    expect(await list.locator('.site-claim').textContent(), 'the list is the tab\'s').toBe('This tab')
+    expect(await list.locator('#tunnel-tab-first').textContent(), 'the list is the tab\'s').toBe('This tab')
     expect(await list.locator('#tunnel-switch-nym').getAttribute('aria-checked'), 'the tab it was opened from handed it its choice').toBe('true')
 
     // The page comes while the tab's list is open: it is about the tab, so the arrival does not close it.
@@ -373,7 +381,7 @@ it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press o
     expect((await waitForTab(chrome, { address: heldUrl(), title: 'held' }, 60_000)).ok).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
     expect(findPopup(app) !== undefined, 'the tab\'s list stays open when the page arrives').toBe(true)
-    expect(await list.locator('.site-claim').textContent(), 'it is still the tab\'s').toBe('This tab')
+    expect(await list.locator('#tunnel-tab-first').textContent(), 'it is still the tab\'s').toBe('This tab')
     await closeList(app, chrome)
   } finally {
     held.release()
@@ -381,20 +389,12 @@ it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press o
   }
 }, 6 * QA_TEST_TIMEOUT_MS)
 
-it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press on a tab that showed a website with a tunnel of its own, once an address has been typed in it that has not answered, opens the list of that address', async () => {
-  const { app, chrome } = await start()
+it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press on a tab that showed a website with a tunnel of its own, once an address has been typed in it that has not answered, opens the list of the tab, naming that address', async () => {
+  // The website has a tunnel of its own and the tab has no choice, so the tab shows it in the session that tunnel calls for: typing another address leaves that session.
+  const { app, chrome } = await start({}, [`http://${NAME}:${String(decoy.port)}`])
   try {
-    // The website gets a tunnel of its own, so the tab shows it in the session that tunnel calls for: typing another address leaves that session.
     await clickAddressBarRetrying(chrome, url())
-    expect((await waitForTab(chrome, { address: url(), title: 'direct' }, 60_000)).ok).toBe(true)
-    const popover = await openList(app, chrome)
-    await popover.click('#tunnel-switch-nym')
-    await popover.waitForSelector('.tunnel-notice')
-    await popover.click('#tunnel-notice-confirm')
     expect((await waitForTab(chrome, { address: url(), title: 'tunnelled' }, 60_000)).ok, 'the website came through Nym').toBe(true)
-    if (findPopup(app) !== undefined) await chrome.click('#tunnel-btn')
-    expect(await waitFor(() => findPopup(app) === undefined)).toBe(true)
-    await delay(300)
 
     // The view in that session is put away on a blank page as the new address starts to load: that page's end is not the end of the load.
     const before = held.requests()
@@ -404,8 +404,10 @@ it('[app:tab-tunnel-button-opens-before-the-first-page-commits] the same press o
     expect(await loadingPages(app), 'a page is loading').toBeGreaterThan(0)
     expect(await chrome.locator('#tunnel-btn').isVisible(), 'the tab draws the button while its page has not committed').toBe(true)
     const list = await openList(app, chrome)
-    expect(await list.locator('.site-claim').textContent(), 'the list is the one of the address being opened').toContain(`${NAME}:${String(held.port)}`)
-    expect(await list.locator('#tunnel-switch-nym').getAttribute('aria-label')).toBe('Use Nym for this site')
+    expect(await list.locator('#tunnel-tab-first').textContent(), 'the list is the tab\'s').toBe('This tab')
+    expect(await list.locator('.site-claim').textContent(), 'and names the address being opened, not the website the tab left').toContain(`${NAME}:${String(held.port)}`)
+    expect(await list.locator('#tunnel-switch-nym').getAttribute('aria-label')).toBe('Use Nym for this tab')
+    expect(await list.locator('#tunnel-switch-nym').getAttribute('aria-checked'), 'the address being opened has no tunnel of its own').toBe('false')
     held.release()
     expect((await waitForTab(chrome, { address: heldUrl(), title: 'held' }, 60_000)).ok).toBe(true)
     await closeList(app, chrome)

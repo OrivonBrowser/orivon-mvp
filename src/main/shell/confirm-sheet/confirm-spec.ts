@@ -8,6 +8,7 @@ import type { ScoreLevel } from '../../../trust/website-level.js'
 import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
+import type { PanelBands } from './panel-layout.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -50,10 +51,17 @@ export interface ConfirmSpec {
   readonly body: ConfirmBody
   /** The accepting button's word; 'Sign' when left out. */
   readonly confirmLabel?: string
+  /** The id the Account knows this operation by, which an Account's panel is told; the sheet's own id when left out. */
+  readonly operationId?: string
 }
 
 /** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
 export type ConfirmPhase = 'ask' | 'waiting' | 'failed'
+
+/** What the page draws when an Account's panel goes in the body: the words over it, and the fixed rows main computed (see panel-layout.ts). */
+export interface PanelFrame extends PanelBands {
+  readonly name: string
+}
 
 /** What the page of the sheet is told on each show. */
 export interface ConfirmView {
@@ -75,6 +83,8 @@ export interface ConfirmView {
   readonly minSecondPressMs: number
   readonly phase: ConfirmPhase
   readonly failure: string | undefined
+  /** Set only when `body` is an integration's and its panel will be placed over the body. */
+  readonly panel?: PanelFrame
 }
 
 export const MAX_ROWS = 12
@@ -90,6 +100,8 @@ const MAX_PROVIDER = 60
 const MAX_BUTTON = 20
 const MAX_PATH = 300
 const MAX_FAILURE = 200
+const MAX_OPERATION_ID = 64
+const MAX_PANEL_NAME = 60
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
 export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To', 'Amount', 'Fee', 'Spender', 'Contract'])
@@ -184,6 +196,7 @@ export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
 function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
+  const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
   return {
     asker: cleanAsker(spec.asker),
     ...(onBehalfOf === '' ? {} : { onBehalfOf }),
@@ -193,7 +206,8 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     operationScore: cleanOperationScore(spec.operationScore),
     risk: cleanRisk(spec.risk),
     body: cleanBody(spec.body),
-    ...(confirmLabel === '' ? {} : { confirmLabel })
+    ...(confirmLabel === '' ? {} : { confirmLabel }),
+    ...(operationId === '' ? {} : { operationId })
   }
 }
 
@@ -205,8 +219,11 @@ const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low risk', medium
 /** A failure reason as the sheet says it: one clean line. */
 export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_FAILURE)
 
-/** The view the page is drawn from: the spec's words plus where the sheet is in its life. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string): ConfirmView {
+/** A panel's name as the sheet says it, cleaned like any text a site chose. */
+export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
+
+/** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -224,6 +241,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     doublePressMs: DOUBLE_PRESS_MS,
     minSecondPressMs: MIN_SECOND_PRESS_MS,
     phase,
-    failure
+    failure,
+    ...(panel === undefined ? {} : { panel })
   }
 }
