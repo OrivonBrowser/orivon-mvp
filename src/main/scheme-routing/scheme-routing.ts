@@ -4,7 +4,9 @@
 // reach through the broker's control channel. No `electron` import: the shell supplies the tab and the questions.
 import { askableScheme, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type LinkAnswer, type LinkRouting } from '../sessions/external-links.js'
 import { tabPromptState, type PromptingTab, type TabPromptState } from '../sessions/tab-prompts.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AppDirectory } from './app-directory.js'
+import { activeBuiltinHandler, type BuiltinLinkHandlers } from './builtin-handlers.js'
 import type { OpenUrlQueue } from './open-url-queue.js'
 import type { SchemeChoices } from './scheme-choices.js'
 
@@ -21,6 +23,10 @@ export interface SchemeRoutingDeps<W> {
   readonly confirmDefault: (tab: PromptingTab, question: { scheme: string, origin: string, replaces?: string | undefined }) => Promise<boolean>
   /** Shows the app's tab in front, opening one when it has none. */
   readonly showApp: (origin: string, from: PromptingTab | undefined) => void
+  /** The rows of the registry of integrations, which say whether a built-in holds a scheme. Without them no built-in takes a link. */
+  readonly entries?: (() => readonly IntegrationEntry[]) | undefined
+  /** The links the browser takes itself, by the row that holds them. */
+  readonly builtIns?: BuiltinLinkHandlers | undefined
 }
 
 /** The tab that sent a control call, as far as the wait for a link reads it. */
@@ -41,6 +47,14 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
   const { apps, choices, queue } = deps
 
   const routing: LinkRouting<W> = {
+    // An app the person chose holds the active place, and the built-in beside it is idle: the link is the app's.
+    builtIn: (scheme, url, from) => {
+      if (deps.entries === undefined || deps.builtIns === undefined || choices.get(scheme) !== undefined) return false
+      const handler = activeBuiltinHandler(deps.entries(), scheme, deps.builtIns)
+      if (handler === undefined) return false
+      handler.open(url, from)
+      return true
+    },
     appsFor: async (scheme) => await apps.appsFor(scheme),
     defaultAmong: (scheme, among) => {
       const chosen = choices.get(scheme)
