@@ -18,7 +18,7 @@ describe('what a key typed in an Account\'s panel means to the browser', () => {
     expect(panelKeyRule(key('Enter'))).toEqual({ kind: 'pass' })
     expect(panelKeyRule({ type: 'keyUp', key: 'Tab' })).toEqual({ kind: 'pass' })
     for (const modifier of ['control', 'alt', 'meta']) {
-      expect(panelKeyRule(key('Tab', { [modifier]: true }))).toEqual({ kind: 'pass' })
+      expect(panelKeyRule(key('Tab', { [modifier]: true }))).toEqual({ kind: 'tab', reverse: false })
       expect(panelKeyRule(key('Escape', { [modifier]: true }))).toEqual({ kind: 'pass' })
     }
   })

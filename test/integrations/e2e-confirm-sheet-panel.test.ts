@@ -157,6 +157,30 @@ it.skipIf(!underVirtualDisplay())('keeps the keyboard with the sheet until the p
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it.skipIf(!underVirtualDisplay())('keeps a Tab typed in the sheet among the sheet\'s own buttons: it never reaches the panel before the panel is clicked', async () => {
+  const run = await launchPanelSite()
+  try {
+    const { sheet, panel } = await openPanelSheet(run.app)
+    await delay(1_000)
+    const before = await panelFacts(panel)
+    const views = await windowViews(run.app)
+    const header = await onScreen(run.app, views.sheet as Place, { x: 120, y: 30 })
+    const stops: string[] = []
+    for (let press = 0; press < 6; press += 1) {
+      pressDisplayKey(header.x, header.y, 'Tab')
+      await delay(300)
+      stops.push(await sheet.evaluate(() => document.activeElement?.className.split(' ').find((name) => name.startsWith('cs-')) ?? ''))
+    }
+    expect(stops.every((name) => name === 'cs-reject' || name === 'cs-confirm')).toBe(true)
+    const after = await panelFacts(panel)
+    expect(after.keys).toBe(before.keys)
+    expect(after.focused).toBe(before.focused)
+    expect(await confirmResults(run.app)).toEqual([])
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it.skipIf(!underVirtualDisplay())('lets a click in the panel reach the panel only: its fake Confirm answers nothing', async () => {
   const run = await launchPanelSite()
   try {

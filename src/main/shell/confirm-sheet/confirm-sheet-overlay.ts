@@ -119,6 +119,11 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
       roomFor: () => roomForPanelSheet(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
       rearm,
       leave: () => { focusView?.() },
+      gone: () => {
+        if (shownId === null) return
+        send({ type: 'no-panel', id: shownId })
+        rearm()
+      },
       reject: (id) => {
         const entry = held.get(id)
         if (entry === undefined || id !== shownId || entry.phase !== 'ask') return

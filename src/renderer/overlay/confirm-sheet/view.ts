@@ -43,8 +43,9 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     PHASES.includes(value['phase']) && optionalString(value['failure']) && (value['panel'] === undefined || isPanelFrame(value['panel']))
 }
 
-/** The line over an Account's panel, so the person knows whose words they are reading. */
-export const shownByText = (name: string, origin: string): string => `Shown by ${name} (${origin})`
+/** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
+export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })
+export const shownByText = (name: string, origin: string): string => { const parts = shownByParts(name, origin); return `${parts.name} ${parts.origin}` }
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {

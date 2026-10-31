@@ -34,6 +34,7 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
   const rearm = vi.fn()
   const reject = vi.fn()
   const leave = vi.fn()
+  const gone = vi.fn()
   const placement = createPanelPlacement({
     parent: {} as never,
     viewBounds: () => sheet,
@@ -41,9 +42,10 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
     rearm,
     leave,
     reject,
+    gone,
     source: () => options.source === null ? null : source
   })
-  return { placement, sheet, opened, rearm, reject, leave, gate }
+  return { placement, sheet, opened, rearm, reject, leave, gone, gate }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -188,6 +190,7 @@ describe('the panel in the sheet', () => {
     expect(placement.frame({ type: 'frame', id: 'a', rect }, 'b')).toBe(true)
     expect(placement.frame({ type: 'frame', id: 'a', rect }, null)).toBe(true)
     expect(placement.frame({ type: 'press', id: 'a' }, 'a')).toBe(false)
+    expect(placement.frame({ type: 'press', id: 'a', rect }, 'a')).toBe(false)
     expect(placement.frame({ type: 'frame', id: 'a', rect: { ...rect, extra: 1 } }, 'a')).toBe(false)
     expect(placement.frame({ type: 'frame', id: 'a', rect: { ...rect, width: -4 } }, 'a')).toBe(false)
     expect(placement.frame({ type: 'frame', id: 'a', rect: { ...rect, height: Number.NaN } }, 'a')).toBe(false)
@@ -210,5 +213,43 @@ describe('the panel in the sheet', () => {
     placement.frame({ type: 'frame', id: 'a', rect }, 'a')
     await settle()
     expect(failing).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a panel that is not there', () => {
+  it('tells the sheet to draw the shell\'s body when the opening is refused, and not again for that show', async () => {
+    const failing = vi.fn(async () => { throw new Error('no host') })
+    const { placement, gone } = setup({ source: { resolve: () => ({ name: 'Ledger', open: failing }) } })
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    expect(gone).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the sheet the same when the panel\'s renderer dies, but not when the sheet ended first', async () => {
+    const { placement, opened, gone } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.onGone()
+    expect(gone).toHaveBeenCalledTimes(1)
+    const ended = setup()
+    ended.placement.begin('a', SPEC_WITH_PANEL)
+    ended.placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    ended.placement.end()
+    ended.opened[0]?.opening.onGone()
+    expect(ended.gone).not.toHaveBeenCalled()
+  })
+
+  it('logs the reason a panel gave for rejecting with the operation, so a report of one can be read', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { placement, opened } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.reject('Rejected on the device.')
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('op-9: Rejected on the device.'))
+    info.mockRestore()
   })
 })

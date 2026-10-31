@@ -63,6 +63,15 @@ describe('the panel of the Account that signs', () => {
     const second = account({ id: 'second', name: 'Second' })
     expect(panelOf(rows(account(), second))).toBeNull()
   })
+
+  it('gives each of two Accounts with distinct pages its own panel', () => {
+    const second = account({ id: 'second', name: 'Second', panel: 'second.html' })
+    const both = rows(account(), second)
+    const grants = { get: (asked: string) => (asked === principal ? grantOf() : asked === integrationPrincipal(ORIGIN, 'second') ? grantOf(second) : undefined) }
+    const registry = { entries: () => both, grants } as unknown as Parameters<typeof accountPanelOf>[0]
+    expect(accountPanelOf(registry, BODY)?.declarationId).toBe('ledger')
+    expect(accountPanelOf(registry, { origin: ORIGIN, path: '/second.html' })?.declarationId).toBe('second')
+  })
 })
 
 describe('what an Account\'s origin may hold beside a panel', () => {
@@ -80,6 +89,19 @@ describe('what an Account\'s origin may hold beside a panel', () => {
     expect(originAllowsPanel(elsewhere, [elsewhere])).toBe(true)
     expect(originAllowsPanel(elsewhere, [elsewhere, { ...cryptoDeclaration('c'), uses: [{ code: 'BTC_PRICE_0_1', why: 'Price.' }] } as Integration])).toBe(false)
     expect(originAllowsPanel(elsewhere, [{ ...elsewhere, uses: [{ code: 'BTC_NET_0_1', why: 'a' }, { code: 'BTC_PRICE_0_1', why: 'b' }] }])).toBe(false)
+  })
+
+  it('for keys held elsewhere: a node of the transport itself is the one reach allowed beside it', () => {
+    const elsewhere = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1')] })
+    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1'])])).toBe(true)
+    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['ETH_NET_0_1'])])).toBe(false)
+    expect(originAllowsPanel(elsewhere, [elsewhere, nodeDeclaration('node', ['BTC_NET_0_1', 'ETH_NET_0_1'])])).toBe(false)
+    expect(originAllowsPanel(elsewhere, [elsewhere, { type: 'tunnel', id: 't', name: 'T', hosting: 'page', entry: 'h.html', kinds: ['tcp'] } as Integration])).toBe(false)
+  })
+
+  it('for keys held elsewhere: two transports across the descriptors draw no panel', () => {
+    const two = account({ descriptors: [descriptor('elsewhere', 'BTC_NET_0_1'), descriptor('elsewhere', 'ETH_NET_0_1')] })
+    expect(originAllowsPanel(two, [two])).toBe(false)
   })
 
   it('for keys held elsewhere with no transport named, or only some descriptors naming one: none', () => {

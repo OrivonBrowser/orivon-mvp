@@ -29,7 +29,7 @@ if (bridge !== undefined) {
     state.context = context
     document.getElementById('operation').textContent = `${context.facts.headline} (${context.code})`
   }).catch((error) => { state.context = { error: String(error) } })
-  bridge.onClose(() => { state.closed = true })
+  bridge.onClose(() => { state.closed = true; channel.postMessage({ type: 'closing' }) })
   document.getElementById('reject').addEventListener('click', () => { bridge.reject('Rejected on the device.').catch(() => {}) })
   document.getElementById('continue').addEventListener('click', () => {
     state.heights.push(60)

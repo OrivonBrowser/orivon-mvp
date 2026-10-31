@@ -15,8 +15,9 @@ export interface PanelInput {
 export type PanelKey = { readonly kind: 'tab', readonly reverse: boolean } | { readonly kind: 'leave' } | { readonly kind: 'pass' }
 
 export function panelKeyRule (input: PanelInput): PanelKey {
-  if (input.type !== 'keyDown' || input.control === true || input.alt === true || input.meta === true) return { kind: 'pass' }
+  if (input.type !== 'keyDown') return { kind: 'pass' }
   if (input.key === 'Tab') return { kind: 'tab', reverse: input.shift === true }
+  if (input.control === true || input.alt === true || input.meta === true) return { kind: 'pass' }
   if (input.key === 'Escape') return { kind: 'leave' }
   return { kind: 'pass' }
 }

@@ -7,7 +7,7 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { againButtonText, askerScoreText, confirmButtonText, isConfirmView, operationScoreText, shownByText } from './view.js'
+import { againButtonText, askerScoreText, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText } from './view.js'
 import './confirm-sheet.css'
 
 const NOTE = 'Only Reject and Confirm here answer'
@@ -68,6 +68,17 @@ export const confirmSheetPage: OverlayPage = {
     content.append(root)
     // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
     root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
+    // With a panel in the body the next view after this one is the panel, which Chromium would hand a Tab at the last button: Tab wraps among
+    // the sheet's own buttons instead, and the panel is reached by a click.
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || showing?.panel === undefined) return
+      event.preventDefault()
+      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled])')]
+      if (controls.length === 0) return
+      const at = controls.indexOf(document.activeElement as HTMLElement)
+      const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at < 0 || at === controls.length - 1 ? 0 : at + 1)
+      controls[next]?.focus()
+    })
     let armTimer: ReturnType<typeof setTimeout> | undefined
     let againTimer: ReturnType<typeof setTimeout> | undefined
     let drawing = 0
@@ -151,10 +162,11 @@ export const confirmSheetPage: OverlayPage = {
         root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
         root.style.setProperty('--cs-height', `${String(panel.height)}px`)
         const label = shownByText(panel.name, view.body.origin)
+        const parts = shownByParts(panel.name, view.body.origin)
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
         replaceChildren(root,
           h('div', { className: 'cs-top' }, head, factsStrip(view)),
-          h('p', { className: 'cs-shownby', title: label }, label),
+          h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
           panelBody(view, slot),
           footer(view, view.phase, view.failure))
         slotObserver = new ResizeObserver(reportFrame)
@@ -179,6 +191,13 @@ export const confirmSheetPage: OverlayPage = {
         button.textContent = againButtonText(showing)
         clearTimeout(againTimer)
         againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'no-panel') {
+        const { id } = event as { id?: unknown }
+        if (id === showing.id && showing.panel !== undefined) {
+          const { panel: _gone, ...rest } = showing
+          draw({ ...rest, body: { kind: 'shell' } })
+        }
       }
       if (type === 'phase') {
         const { phase, failure } = event as { phase?: unknown, failure?: unknown }

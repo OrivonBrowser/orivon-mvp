@@ -120,3 +120,17 @@ export async function sheetLayout (sheet: Page): Promise<{ readonly top: Place, 
     return { top: box('.cs-top'), slot: box('.cs-body-slot'), foot: box('.cs-foot'), confirm: box('.cs-confirm'), reject: box('.cs-reject'), root: box('.cs') }
   })
 }
+
+/** What the fixture Account's hidden host has heard on the channel it shares with the panel, read from main (the host is a page no driver lists). */
+export async function hostHeard (app: ElectronApplication): Promise<string[]> {
+  return await app.evaluate(async ({ webContents }) => {
+    for (const contents of webContents.getAllWebContents()) {
+      if (contents.isDestroyed()) continue
+      try {
+        const heard = await contents.executeJavaScript('typeof window.hostState === "function" ? window.hostState().heard : null') as string[] | null
+        if (heard !== null) return heard
+      } catch { /* a page that cannot run it is not the host */ }
+    }
+    return []
+  })
+}

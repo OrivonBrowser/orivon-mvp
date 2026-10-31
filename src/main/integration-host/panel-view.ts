@@ -23,6 +23,8 @@ export interface PanelViewSpec {
   readonly parent: BaseWindow
   /** A preload for a panel that is given a narrow surface of its own, with the launch arguments it reads and a hook that runs on the panel's web contents before its page loads (where its ipc is registered). None by default: the node runner's panel has no preload. */
   readonly preload?: { readonly path: string, readonly arguments: readonly string[], readonly beforeLoad: (contents: WebContents) => void }
+  /** True when the panel's owner stacks it itself, right over the view it belongs to, so the window's restack does not lift it above later views. */
+  readonly stackedByOwner?: boolean
   /** Where the panel goes in the window's content now, read at each `reposition`; anything that is not a rectangle inside the window hides the panel. */
   readonly placement: () => PanelRect | null
   /** Called once, when the panel ends for any reason after it opened. */
@@ -140,9 +142,11 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     console.error(`[orivon][integration-host panel] the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)
     finish('gone')
   })
-  const held = open.get(parent) ?? new Set<PanelView>()
-  held.add(panel)
-  open.set(parent, held)
+  if (spec.stackedByOwner !== true) {
+    const held = open.get(parent) ?? new Set<PanelView>()
+    held.add(panel)
+    open.set(parent, held)
+  }
   panel.reposition()
   return panel
 }

@@ -9,7 +9,7 @@ import { askConfirm, confirmResults, finishConfirm, pressReject, readConfirm, wa
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, sheetLayout, windowViews } from './panel-support.js'
+import { PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, windowViews } from './panel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -83,6 +83,18 @@ it('opens the panel in the host\'s own session: it hears the host and reads what
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('tells the panel the sheet is over before its view goes, so the host hears it close', async () => {
+  const run = await launchPanelSite()
+  try {
+    const { panel, n } = await openPanelSheet(run.app)
+    expect(await waitFor(async () => (await panelFacts(panel)).heard)).toBe(true)
+    await finishConfirm(run.app, n)
+    expect(await waitFor(async () => (await hostHeard(run.app)).includes('closing'), 10_000)).toBe(true)
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('reaches no network from the panel and cannot navigate or open a window', async () => {
   const run = await launchPanelSite()
   try {
@@ -140,6 +152,31 @@ it('ends the panel with the sheet when the window is closed under it', async () 
     await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.close() })
     expect(await waitFor(async () => pageAt(run.app, PANEL_URL) === undefined, 20_000)).toBe(true)
     expect(mainOutput(run.app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps Reject and Confirm in view when the window shrinks under an open panel, and keeps the origin in the line that says whose page this is', async () => {
+  const run = await launchPanelSite()
+  try {
+    const { sheet, n } = await openPanelSheet(run.app)
+    await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setContentSize(900, 560) })
+    expect(await waitFor(async () => (await windowViews(run.app)).panel?.visible !== true, 20_000)).toBe(true)
+    expect(await waitFor(async () => await sheet.evaluate(() => {
+      const box = (document.querySelector('.cs-confirm') as HTMLElement).getBoundingClientRect()
+      return box.bottom <= window.innerHeight && box.top >= 0
+    }), 20_000)).toBe(true)
+    const line = await sheet.evaluate(() => {
+      const name = document.querySelector('.cs-shownby-name') as HTMLElement
+      name.textContent = `Shown by ${'Ledger Live https://ledger.com '.repeat(2)}`
+      const box = (selector: string): { left: number, right: number } => (document.querySelector(selector) as HTMLElement).getBoundingClientRect()
+      return { line: box('.cs-shownby'), origin: box('.cs-shownby-origin'), text: (document.querySelector('.cs-shownby-origin') as HTMLElement).textContent }
+    })
+    expect(line.text).toContain('https://')
+    expect(line.origin.left).toBeGreaterThanOrEqual(line.line.left)
+    expect(line.origin.right).toBeLessThanOrEqual(line.line.right)
+    await finishConfirm(run.app, n)
   } finally {
     await run.close()
   }

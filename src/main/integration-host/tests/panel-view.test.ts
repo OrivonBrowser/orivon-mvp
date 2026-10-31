@@ -256,6 +256,16 @@ describe('a panel of an integration', () => {
     expect(window.adds).toBe(adds)
   })
 
+  it('is left out of the window\'s restack when its owner stacks it, and still lifts when the owner asks', async () => {
+    const { spec, window } = opened({ stackedByOwner: true })
+    const panel = await createPanelView(spec)
+    window.contentView.addChildView({ other: true })
+    restackPanelViews(window as unknown as BaseWindow)
+    expect(window.children[window.children.length - 1]).not.toBe(lastView())
+    panel.restack()
+    expect(window.children[window.children.length - 1]).toBe(lastView())
+  })
+
   it('does not open at all when the session is not confined: nothing is loaded and the view is gone', async () => {
     electron.confined.mockRejectedValue(new Error('a host session is not confined to the discard port'))
     const { spec, window, closed } = opened()

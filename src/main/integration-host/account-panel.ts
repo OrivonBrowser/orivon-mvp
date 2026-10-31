@@ -48,21 +48,27 @@ export function originAllowsPanel (account: AccountIntegration, declarations: re
   if (kept) return declarations.every((each) => REACH_CLASS_BY_TYPE[each.type] !== 'egress' && (each.uses ?? []).length === 0)
   const transports = transportsOf(account)
   if (transports.length === 0 || transports.length !== account.descriptors.length) return false
-  return declarations.every((each) => (each.uses ?? []).every((use) => transports.includes(use.code)))
+  const [transport] = transports
+  if (new Set(transports).size !== 1 || transport === undefined) return false
+  return declarations.every((each) => {
+    if (!(each.uses ?? []).every((use) => use.code === transport)) return false
+    if (REACH_CLASS_BY_TYPE[each.type] !== 'egress') return true
+    return each.type === 'network-node' && each.codes.every((code) => code === transport)
+  })
 }
 
 /**
  * The panel of the installed, switched-on Account at `origin` whose declared panel page is `path`, or null: no such Account, more than
- * one, its bundle not held, its origin refused by `originAllowsPanel`, or its address not one a host can be named for.
+ * one declaring that page, its bundle not held, its origin refused by `originAllowsPanel`, or its address not one a host can be named for.
  */
 export function accountPanelOf (registry: Registry, body: { readonly origin: string, readonly path: string }): AccountPanel | null {
   const entries = registry.entries()
-  const rows = entries.filter((entry) => !entry.builtIn && entry.origin === body.origin && entry.principal !== undefined && entry.declaration?.type === 'account' && entry.state !== 'off')
+  const rows = entries.filter((entry) => !entry.builtIn && entry.origin === body.origin && entry.principal !== undefined && entry.state !== 'off' &&
+    entry.declaration?.type === 'account' && entry.declaration.panel !== undefined && entryCanonicalPath(body.origin, entry.declaration.panel) === body.path)
   const principals = [...new Set(rows.flatMap((row) => row.principal === undefined ? [] : [row.principal]))]
   const [principal] = principals
   const declaration = rows[0]?.declaration
-  if (principals.length !== 1 || principal === undefined || declaration?.type !== 'account' || declaration.panel === undefined) return null
-  if (entryCanonicalPath(body.origin, declaration.panel) !== body.path) return null
+  if (principals.length !== 1 || principal === undefined || declaration?.type !== 'account') return null
   const parsed = parsePrincipal(principal)
   if (parsed?.kind !== 'integration' || parsed.declarationId !== declaration.id || parsed.origin !== body.origin) return null
   if (registry.grants.get(principal)?.bundleHash === undefined) return null

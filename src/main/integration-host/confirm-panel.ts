@@ -48,6 +48,7 @@ async function openPanel (deps: ConfirmPanelDeps, panel: AccountPanel, opening: 
       tunnelOf: deps.tunnelOf,
       url: panel.url,
       parent: opening.parent,
+      stackedByOwner: true,
       placement: opening.placement,
       preload: {
         path: join(import.meta.dirname, '../preload/integration-panel.js'),

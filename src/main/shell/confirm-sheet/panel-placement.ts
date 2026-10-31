@@ -5,7 +5,7 @@
 import type { BaseWindow } from 'electron'
 import { bandsOf, panelRectFor } from './panel-layout.js'
 import type { PanelBands } from './panel-layout.js'
-import { cleanPanelName } from './confirm-spec.js'
+import { cleanFailure, cleanPanelName } from './confirm-spec.js'
 import type { ConfirmBody, ConfirmSpec, PanelFrame } from './confirm-spec.js'
 import { confirmPanelSource } from './panel-seam.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelBox, ResolvedPanel } from './panel-seam.js'
@@ -22,6 +22,8 @@ export interface PanelPlacementDeps {
   readonly leave: () => void
   /** The panel asked to reject the confirmation shown under `id`. */
   readonly reject: (id: string) => void
+  /** The panel did not open or its renderer died: the sheet draws the shell's own body from here on. */
+  readonly gone: () => void
   /** Where the panel's source is read from; the registered one by default. */
   readonly source?: () => ConfirmPanelSource | null
 }
@@ -59,7 +61,7 @@ function frameOf (command: unknown): { id: string, rect: PanelBox } | undefined 
   if (typeof command !== 'object' || command === null) return undefined
   const record = command as Record<string, unknown>
   const { id, rect } = record
-  if (Object.keys(record).length !== 3 || typeof id !== 'string' || typeof rect !== 'object' || rect === null) return undefined
+  if (record['type'] !== 'frame' || Object.keys(record).length !== 3 || typeof id !== 'string' || typeof rect !== 'object' || rect === null) return undefined
   if (Object.keys(rect).length !== 4) return undefined
   const { x, y, width, height } = rect as Record<string, unknown>
   return finite(x) && finite(y) && finite(width) && finite(height) ? { id, rect: { x, y, width, height } } : undefined
@@ -88,6 +90,13 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
     return rect
   }
 
+  /** The panel is not there and will not be: the page is told to draw the shell's body, and the guard starts over. */
+  function lose (target: Current): void {
+    target.panel = null
+    current = null
+    deps.gone()
+  }
+
   async function open (target: Current): Promise<void> {
     target.attempted = true
     try {
@@ -98,10 +107,14 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
         hooks: {
           key: () => { if (current === target) deps.rearm() },
           leave: () => { if (current === target) deps.leave() },
-          reject: () => { if (current === target) deps.reject(target.id) },
+          reject: (reason) => {
+            if (current !== target) return
+            console.info(`[orivon][confirm-sheet] the Account's panel rejected operation ${target.spec.operationId ?? target.id}: ${cleanFailure(reason)}`)
+            deps.reject(target.id)
+          },
           height: () => { if (current === target) deps.rearm() }
         },
-        onGone: () => { if (current === target) target.panel = null }
+        onGone: () => { if (current === target) lose(target) }
       })
       if (current !== target) {
         opened.close()
@@ -111,6 +124,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       opened.reposition()
     } catch (error) {
       console.error('[orivon][confirm-sheet] the Account\'s panel did not open:', error)
+      if (current === target) lose(target)
     }
   }
 
