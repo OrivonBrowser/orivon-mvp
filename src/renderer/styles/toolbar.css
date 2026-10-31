@@ -391,7 +391,7 @@ browser-action-list::part(badge) {
 .iconbtn[aria-pressed='true']:not(:disabled):hover { background: color-mix(in srgb, var(--wfocus) 24%, transparent); }
 
 /* A narrow window (it stops at 500px, window-frame.ts's MIN_WINDOW_WIDTH): the address field is the only
-   part of the row that gives way, so the cluster's separator goes, the gaps tighten, the spare room
+   part of the row that gives way, so the cluster's separator and the Wallet button go, the gaps tighten, the spare room
    around the field inside the address pill goes (what a button the pill gains, such as the tunnel button on the
    new tab, is paid from), the navigation buttons take the cluster's 32px, and the extension buttons stop at one
    whole button. At 540px and below, while the Extensions button is shown, the pinned buttons go too and the
@@ -403,7 +403,8 @@ browser-action-list::part(badge) {
   .navbtn { width: 32px; }
   .bookmarkbtn { margin: 0 2px; }
   .toolbar-cluster { margin-left: 4px; }
-  .toolbar-cluster .sep { display: none; }
+  .toolbar-cluster .sep,
+  #identity { display: none; }
   .addressbar-pill { padding-left: 8px; }
   .addressbar-leading { margin-right: 4px; }
   .addressbar-trailing { padding-right: 4px; }
