@@ -262,3 +262,9 @@ export const INTEGRATION_HOST_EGRESS_CHANNEL = 'orivon-integration-host:egress'
 
 /** Ordinary tab -> main, request and reply (`ipcRenderer.invoke`): a dev-only WebAuthn probe's create, get and cancel, answered as one JSON string by the probe authenticator (src/main/dev/webauthn-probe-authenticator.ts). Compiled out of an ordinary build. */
 export const WEBAUTHN_PROBE_CHANNEL = 'orivon-dev:webauthn-probe'
+
+/** The one channel an Account's panel in a confirmation speaks to the browser on (src/preload/integration-panel.ts): its calls, and the browser's notice that the confirmation is ending. */
+export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
+
+/** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
+export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='

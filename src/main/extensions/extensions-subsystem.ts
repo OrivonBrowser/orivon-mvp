@@ -14,7 +14,7 @@ import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { seedBundledExtensions } from './seed-bundled.js'
+import { restoreBundledExtension, seedBundledExtensions } from './seed-bundled.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
@@ -75,6 +75,8 @@ export interface ExtensionsApi {
   readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
   /** Notes on a site-carried extension that its site was looked at. */
   readonly recordSiteCheck: (id: string, result?: string, outcome?: SiteCheckOutcome) => Promise<void>
+  /** Installs again the extension the build ships with this id, which the person removed, from the copy a new profile gets and with no question. */
+  readonly restoreBundled: (id: string) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -222,6 +224,7 @@ export const extensionsSubsystem: Subsystem = {
       installFromSite: async (site, where) => await installFromSite(install, site, where),
       updateFromSite: async (site, where) => await updateFromSite(install, site, where),
       recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
+      restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,
       applyManifest: manifests.applyManifest

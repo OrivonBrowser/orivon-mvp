@@ -12,19 +12,18 @@ import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { localPartitionFor } from '../local-files/partition.js'
 import type { DashboardService } from '../dashboard/dashboard-service.js'
 import type { IntegrationDashboard } from '../dashboard/dashboard-choice.js'
-import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
 import { INTERNAL_PARTITION } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { InternalPageRegistry } from '../pages/internal-registry.js'
 import { guardInternalView } from '../pages/internal-tab.js'
 import { gatewayRedirectFor } from './eth-gateway-rule.js'
 import type { TabRecord, TabViewHost } from './tab-types.js'
-import { appTabArgsFor, makeTabView, partitionForTab, partitionForTarget, wireView } from './tab-view.js'
+import { appTabArgsFor, makeDashboardView, makeTabView, partitionForTab, partitionForTarget, wireView } from './tab-view.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { paintBacking } from './tab-backing.js'
 import { watchPopupOpener } from './popup-with-opener.js'
-import { DASHBOARD_BACKGROUND, INTERNAL_PAGE_BACKGROUND, onThemeUpdated, resolveThemeColor } from './theme-colors.js'
+import { INTERNAL_PAGE_BACKGROUND, onThemeUpdated, resolveThemeColor } from './theme-colors.js'
 
 /** The safe fallback for a REJECTED navigation (a dangerous typed scheme,
  * a bad window.open() URL, empty input) -- never the dashboard. Keeping
@@ -55,7 +54,6 @@ export interface BuiltTab {
 
 export class TabFactory {
   private readonly appPreload = join(import.meta.dirname, '../preload/app.js')
-  private readonly newTabPreload = join(import.meta.dirname, '../preload/newtab.js')
   private readonly internalPreload = join(import.meta.dirname, '../preload/internal.js')
 
   constructor (
@@ -79,15 +77,8 @@ export class TabFactory {
    * ordinary preload every website gets, never `orivonNewTab`, and the session that serves the files it was installed with.
    */
   private dashboardView (integration: IntegrationDashboard | undefined): WebContentsView {
-    const target = integration?.url ?? this.dashboardUrl
-    const view = makeTabView(
-      integration === undefined ? this.newTabPreload : this.appPreload,
-      integration?.partition,
-      integration === undefined ? [`--orivon-newtab-url=${this.dashboardUrl}`] : appTabArgsFor(target, this.broker()),
-      { ...(integration === undefined ? { backgroundColor: resolveThemeColor(DASHBOARD_BACKGROUND) } : {}), target }
-    )
-    if (integration === undefined) markFirstDashboardLoad(view.webContents, this.dashboardUrl)
-    return view
+    if (integration === undefined) return makeDashboardView(this.dashboardUrl)
+    return makeTabView(this.appPreload, integration.partition, appTabArgsFor(integration.url, this.broker()), { target: integration.url })
   }
 
   /** When the page of an integration dashboard does not load, the built-in is shown in its place and the person is told why. */
@@ -181,12 +172,10 @@ export class TabFactory {
     // An integration dashboard has the session of its own that serves its files.
     const partition = isDashboard ? integration?.partition : partitionForTab(target, tunnelChoice)
 
-    // Only the dashboard and internal pages (below) get a pre-paint background -- an ordinary website
-    // tab is left at Electron's default (see makeTabView's own doc).
-    const view = isDashboard
-      ? this.dashboardView(integration)
-      // A non-dashboard tab gets appTabArgsFor's ADR-0017 flag, if this origin is already a registered app.
-      : makeTabView(this.appPreload, partition, appTabArgsFor(target, this.broker()), { target })
+    // An ordinary website tab gets no pre-paint background (see makeTabView's own doc): a site with no CSS background of
+    // its own renders white, as the web expects, and painting it dark first would make a transparent-background site
+    // look wrong in dark mode. It gets appTabArgsFor's ADR-0017 flag if this origin is already a registered app.
+    const view = isDashboard ? this.dashboardView(integration) : makeTabView(this.appPreload, partition, appTabArgsFor(target, this.broker()), { target })
     const id = makeTabId()
     const record = this.recordFor(view, partition, { isDashboardTab: isDashboard, ...(integration === undefined ? {} : { dashboardUrl: integration.url }), ...choiceOf(tunnelChoice) })
     wireView(id, record)

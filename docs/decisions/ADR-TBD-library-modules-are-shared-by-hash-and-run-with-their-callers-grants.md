@@ -18,10 +18,12 @@ is served that file instead of keeping its own, for a library a page loads.
   nothing to approve; the install question lists the other things a site brings and says nothing of its libraries. A library is
   accepted only from a Web3site that is kept on this computer and from an installed integration, so an online page cannot
   fill the store.
-- **The site's own file is checked before the shared copy is served.** The loader hashes the pinned file a declaration names and
-  serves the shared copy only when that file is the declared module. At a load, a site cannot declare a hash it does not carry
-  to learn whether this computer holds it, and the load does the same local reads and the same hashing whether the copy is held or not.
-- **A pinned module is the held copy, linked.** When a site is pinned, and at its next load after the store has taken its file, its pinned module is replaced by a hard
+- **The site's own file is checked before the shared copy is served, and no request waits on the shared copy.** The loader hashes the
+  pinned file a declaration names and serves the shared copy only when that file is the declared module. At a load, a site cannot
+  declare a hash it does not carry to learn whether this computer holds it. The shared copy is then looked for in the background, once
+  for each module and handler (opened and hashed, or kept from the site's own file when none is held), and every request is answered
+  from the site's own file until that has found it intact, so the first answers do the same local reads whether the copy is held or not.
+- **A pinned module is the held copy, linked.** When a site is pinned, and when its handler is built (before any response) if the store holds the copy, its pinned module is replaced by a hard
   link to the store's file once both are shown to hash to the declared hash; where a link cannot be made the site keeps its own
   file. Sites and store hold the bytes once, and nothing is ever written through a link.
 - **A site that is kept, or has been answered, is not asked for a module the store holds.** When its files are downloaded, a declared
@@ -67,8 +69,10 @@ from without letting a page probe the computer or putting a module in front of a
 ## Reasoning
 
 Keeping the file by its hash means nothing has to be trusted about where it came from: the bytes are checked once when kept, and
-a site can only be handed bytes its own pin already proved. Serving after the site's own file is hashed makes both paths
-the same work, which is what keeps the copy's presence from being observable.
+a site can only be handed bytes its own pin already proved. Serving after the site's own file is hashed, and answering from that
+file until the shared copy has been found intact in the background, makes the paths of a request the same work whether the copy
+is held or not, which is what keeps the copy's presence from being observable and bounds the hashing a page can cause to a fixed number of hashes
+for each handler, none for each fetch.
 
 ## Consequences
 
@@ -82,9 +86,15 @@ the same work, which is what keeps the copy's presence from being observable.
   section 14's sentence that a site cannot learn which libraries the person has.
 - An installed integration's bundle is fetched by a loader that is not offered the store, and its library is kept into the store after
   the pin, so in this build an integration holds its own copy as well as the store's and is asked for the file.
-- The link is never made while a response is being built from the same pinned file: a first load that has to keep the site's own
-  copy serves it as pinned, and the link waits for the next load, so no response fails because its file changed under it.
-- Every pinned load of a site with a declared library hashes that file once per handler, a cost proportional to the module size.
+- A copy held when the handler is built is linked before any response exists. A link made later, once the store has taken the site's
+  file, can replace the pinned file under a response already built from it; such a response is read from the linked file, which is
+  the same bytes hashed to the declared hash, so it does not fail.
+- Every handler of a site with a declared library hashes a fixed number of times, none for each fetch: the held search is one hash of the
+  shared copy, and the absent search is a verified write of the site's file into the store plus one hash, with the site's own file
+  hashed once besides and the link hashing both sides, a cost proportional to the module size and paid in the background. The first requests of a load are answered from the site's own file
+  even when a copy is held, so the page's first fetch of the module is a file read and the shared copy serves later ones. What a
+  page can still time is the main process's load while that search runs (a hash, and a copy into the store when none is held), once
+  for each hash a site brings, because the site's own load then keeps the copy.
 - A site removed from this computer unlinks its own names and forgets its use of each copy; a copy no other site uses is removed
   with it. A copy removed from the store leaves every site's link in place, and the store keeps it again at the site's next load.
 - A linked library is not shared between sites (*provisional*): its store copy is kept and listed but never read by a component. Sharing it needs
@@ -95,7 +105,7 @@ the same work, which is what keeps the copy's presence from being observable.
   outside Orivon that edits one of them in place would change every name of it.
 - Where a hard link cannot be made (another volume, a filesystem without links) a site keeps its own copy and a staged file is a
   copy: the saving is lost and nothing fails.
-- The hash is checked when a copy is kept, before a link is made and again before a pinned load is handed it.
+- The hash is checked when a copy is kept, before a link is made and once per handler before a pinned load is handed the copy, which is then served only while it is the file that was hashed.
 
 ## Reversibility
 

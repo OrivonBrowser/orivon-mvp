@@ -9,7 +9,7 @@ import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 
 /** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
@@ -50,6 +50,8 @@ export interface PageRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
   readonly turnedOff?: string
+  /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
+  readonly widget?: true
   /** A few words after "Built in" on a built-in's row, such as the node it works through. */
   readonly note?: string
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
@@ -191,9 +193,9 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   return {
     type,
     key,
-    kind: GROUP_BY_TYPE[type],
+    kind: kindOf(type, key),
     keepsDefault: DEFAULTED_TYPES.has(type),
-    heading: headingFor(type, key, modules),
+    heading: rows[0]?.widget === undefined ? headingFor(type, key, modules) : `Widget on a new tab · ${rows[0].name}`,
     empty: rows.length === 0 && elsewhere === undefined,
     ...(rows.length === 0 && elsewhere !== undefined ? { answeredBy: elsewhere.name } : {}),
     canGoBack,
@@ -231,6 +233,7 @@ export function pageList (
       isDefault: entry.isDefault === true,
       health: pageHealth(health),
       privateWindows: allowedInPrivateWindows(entry),
+      ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
       ...(entry.note === undefined ? {} : { note: entry.note })
     }

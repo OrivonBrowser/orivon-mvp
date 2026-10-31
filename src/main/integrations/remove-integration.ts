@@ -26,12 +26,19 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
+const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'built-in' : reason === 'private-session' ? 'private-session' : reason === 'unknown-entry' ? 'unknown' : 'not-saved'
+
 /** Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again. */
 export async function removeIntegration (deps: RemoveDeps, id: string): Promise<RemoveResult> {
   if (deps.integrations.privateSession) return refused('private-session')
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
+  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove.
+  if (first.widget !== undefined) {
+    const gone = deps.integrations.uninstall(id)
+    return gone.ok ? { ok: true, bundleReleased: false } : refused(refusalOf(gone.reason))
+  }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
   try {
@@ -58,7 +65,7 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
     }
   }
   const removed = deps.integrations.uninstall(id)
-  if (!removed.ok) return refused(removed.reason === 'built-in' ? 'built-in' : removed.reason === 'private-session' ? 'private-session' : removed.reason === 'unknown-entry' ? 'unknown' : 'not-saved')
+  if (!removed.ok) return refused(refusalOf(removed.reason))
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a

@@ -9,13 +9,14 @@ import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
+import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
@@ -51,8 +52,16 @@ export interface IntegrationsDomainDeps {
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
   /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
-  /** Switches and removes an installed extension, which the row of an extension stands for. Without it those rows cannot be changed here. */
-  readonly extensions?: { readonly setEnabled: (id: string, on: boolean) => Promise<void>, readonly uninstall: (id: string) => Promise<void> }
+  /**
+   * Switches and removes an installed extension, which the row of an extension stands for. Without it those rows cannot be changed here.
+   * `turnOnBundled` turns on an extension the build ships: it is loaded when it is installed and off, and installed again from the
+   * build's own copy when the person removed it. It answers whether the extension is on.
+   */
+  readonly extensions?: {
+    readonly setEnabled: (id: string, on: boolean) => Promise<void>
+    readonly uninstall: (id: string) => Promise<void>
+    readonly turnOnBundled?: (id: string) => Promise<boolean>
+  }
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
@@ -132,7 +141,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     const row = findEntry(service.entries(), ref)
     if (row === undefined) return reply('unknown-entry')
     if (turnedOff(row)) return TURNED_OFF
-    if (GROUP_BY_TYPE[row.type] === 'exclusive') {
+    if (groupOf(row.type, row.key) === 'exclusive') {
       return change((entries) => {
         const replaced = replaceActive(entries, ref)
         if (!replaced.ok || row.type !== 'link-scheme') return replaced
@@ -205,17 +214,24 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
-          if (state === 'on' && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
-          const extensionId = extensionIdOf(row)
+          const bundledId = builtInExtensionIdOf(row)
+          const extensionId = bundledId ?? extensionIdOf(row)
           if (extensionId !== undefined) {
             // The extension's own switch is the truth; the row follows it through the extension's entries.
             if (state === 'ask') return reply('wrong-state')
             if (service.privateSession) return reply('private-session')
-            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
+            // A built-in's extension the person removed comes back on the press of its switch.
+            const addBack = bundledId !== undefined && state === 'on'
+            if (deps.extensions === undefined || (addBack && deps.extensions.turnOnBundled === undefined)) return { ok: false, reason: 'unavailable' }
             try {
-              await deps.extensions.setEnabled(extensionId, state === 'on')
+              if (addBack) {
+                if (deps.extensions.turnOnBundled === undefined || !await deps.extensions.turnOnBundled(extensionId)) return reply('not-saved')
+              } else {
+                await deps.extensions.setEnabled(extensionId, state === 'on')
+              }
             } catch (error) {
               console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
               return reply('not-saved')
@@ -230,7 +246,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees the whole list of what is installed, so choosing one asks first.
-          if (ref !== undefined && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {
@@ -283,7 +299,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'setPrivateWindows': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
           // An extension runs in a private window by the browser's own switch for it, not by this row.
-          if (extensionIdOf(service.entries().find((row) => row.id === request.id)) !== undefined) return reply('wrong-state')
+          const target = service.entries().find((row) => row.id === request.id)
+          if ((builtInExtensionIdOf(target) ?? extensionIdOf(target)) !== undefined) return reply('wrong-state')
           const result = service.setPrivateWindows(request.id, request.allowed)
           return result.ok ? { ok: true } : reply(result.reason)
         }

@@ -23,6 +23,7 @@ execution) and when it is let go (ten idle minutes).
 | `node-hosting.ts` | `createNodeHosting`: the host an install starts to test a page or component node, or a page data source, over the bundle it just pinned, its channel expected before the host forks, and the end that stops the host and clears its storage. No Electron |
 | `panel-rect.ts`, `panel-view.ts` | Where an integration's page may be drawn in the window and the one view that draws it. `validPanelRect` (whole pixels, inside the window's content, at least 64 on a side; no Electron); `createPanelView`, an attached view in the session of the integration's host loading a page of its pinned bundle, with `restackPanelViews` for the overlay host |
 | `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `runner-sheet.ts` | The node runner of a network node. `runnerPageOf`: whether an installed node has a runner and the address of its page (none for a component with a background instance, which has the sheet's status line alone), read fresh from the registry and the record of what the person accepted; `runnerStatusWords` and `startRefusalWords`: what the sheet says of the host; `holdPanelOpen` and `panelOpen`: the pool and the lifetime manager treat a host as busy while a sheet shows it; `runnerSheetOverlay` and `openRunnerSheet`: the sheet the browser draws, with the runner page in a `createPanelView` over its body. The first three are plain TypeScript; the sheet is tied to Electron |
+| `account-panel.ts`, `panel-channel.ts`, `panel-keys.ts`, `confirm-panel.ts` | The Account's panel in the confirmation sheet. `accountPanelOf`: the installed, switched-on Account whose declared panel page a body names, and `originAllowsPanel`, the rule that its origin holds no egress entry and no code used (keys here or on a device) or one transport named, no code beyond it and no reach but a node answering it alone (keys elsewhere); read fresh from the registry (No Electron). `answerPanel`: what the panel's page may ask on its own channel, checked by frame and address (No Electron). `panelKeyRule`: which keys typed in the panel the browser takes (Tab stays inside the panel, Escape leaves it; No Electron). `createConfirmPanelSource`: starts the Account's host, opens the panel in its session with the `integration-panel` preload and gives the sheet its source (tied to Electron) |
 | `net-bridge.ts` | `createHostNet`: the browser's end of `orivonIntegration.net` for one host of an egress integration. A request on the host's own web contents is answered for the principal the pool bound to the host, from its main frame only; each socket is the broker's own, filed under that principal, and its bytes travel on a port of its own. No Electron |
 | `lifetime-manager.ts` | `createLifetimeManager`: when each host starts, sleeps and is given up on. Starts the hosts with Background execution at launch, sleeps an on-demand host after ten idle minutes, turns the pool's events and the router's outcomes into strikes, and tells the rest of the browser whether an integration is failing, starting or waiting. No Electron |
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. No Electron |
@@ -30,7 +31,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `panel-channel.ts`, `panel-keys.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `channel.ts`, `channel-hub.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -136,6 +137,20 @@ overlay host puts its own views back on top of the window with each state push, 
 `restackPanelViews` for the window; a panel that did not lift would be drawn under a sheet that was just redrawn. A caller owns the rest: the
 frame around the panel, which session it asks for (always its own declaration's, taken from the host that runs), and closing it with the
 frame.
+
+**The confirmation sheet's panel is the same view with one preload added.** `createPanelView` takes an optional `preload` (its path, the launch
+arguments it reads, and a hook that runs on the web contents before the page loads, where the panel's channel is registered); the node runner's
+panel names none. The preload stands `orivonPanel` in the panel's main frame only, at exactly the address main opened it at, and the channel
+answers only that frame at that address, so a document that replaced the page gets nothing. What it exposes can read the operation, reject,
+say a height and hear the close; it cannot confirm, and the operation it reads is the code, the facts and an id, never who asks. The Account's
+own declaration decides the session (`hostPartition(origin, declarationId)`), the host is started first so the session answers its bundle, and a
+body is resolved against the registry at the moment the sheet is shown: only the Account whose declared panel page it names, and only while its
+origin passes `originAllowsPanel`. The sheet places the view (`src/main/shell/confirm-sheet/panel-placement.ts`); this directory only opens it.
+
+**The panel's Tab never leaves the panel.** Left alone, Chromium hands a Tab typed at the last control of a view on to the next view of the window,
+which is the sheet's Reject and Confirm. `confirm-panel.ts` therefore takes every Tab before the panel's page sees it (`before-input-event`,
+`panelKeyRule`) and asks the preload to move focus to the next control of the panel (`src/preload/panel-focus.ts`), wrapping round; the page never
+observes the key. Escape is taken the same way and gives the keyboard back to the sheet's frame, so the panel is never a keyboard trap.
 
 **The preload shows the document only to the declared entry.** The main process passes the entry address as a launch argument;
 the preload exposes `window.orivonIntegration` only in the main frame of exactly that address, through closures in the isolated

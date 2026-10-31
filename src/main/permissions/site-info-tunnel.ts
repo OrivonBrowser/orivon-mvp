@@ -20,8 +20,13 @@ export function nymSwitchedOff (routes: Routes): boolean {
   return nym.state === 'unavailable' && nym.reason === NYM_SWITCHED_OFF
 }
 
-/** What goes through the person's proxy now: the sites and apps that picked it, and the whole browser when it is on the proxy. */
-export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boolean): SiteTunnel['proxy']['users'] {
+/** Why each built-in tunnel cannot be chosen for a tab or the whole browser: the proxy has no address, Nym is switched off. */
+export function builtInBlocked (routes: Routes): SiteTunnel['blocked'] {
+  return { ...(routes.targetOf('socks5') === undefined ? { socks5: 'no-proxy' as const } : {}), ...(nymSwitchedOff(routes) ? { nym: 'nym-off' as const } : {}) }
+}
+
+/** What goes through the person's proxy now: the sites and apps that picked it, `tabs` tabs whose choice it is, and the whole browser when it is on the proxy. */
+export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boolean, tabs: number): SiteTunnel['proxy']['users'] {
   let sites = 0
   let apps = 0
   for (const [origin, entry] of routes.store.entries()) {
@@ -29,7 +34,7 @@ export function proxyUsers (routes: Routes, isCachedApp: (origin: string) => boo
     if (isCachedApp(origin)) apps += 1
     else sites += 1
   }
-  return { sites, apps, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
+  return { sites, apps, tabs, everything: routes.hub.isEverywhere() && routes.defaultKind() === 'socks5' }
 }
 
 /** The tunnel integration's fall back, for an origin whose own pick it was and that no integration carries now. */
@@ -50,6 +55,8 @@ export interface TunnelSources {
   readonly isCachedApp: (origin: string) => boolean
   /** The address of the person's proxy as saved, '' when none. */
   readonly proxyAddress: () => string
+  /** How many tabs, in every window, have the person's proxy as their choice. */
+  readonly proxyTabs: () => number
 }
 
 /** The profile the website lives in now. */
@@ -58,14 +65,18 @@ export function profileOf (routes: Routes, origin: string): { readonly profile?:
   return profile === undefined ? {} : { profile }
 }
 
-/** The tunnel switches of a website or an installed app; not for a local file or this computer. */
-export function tunnelFor (sources: TunnelSources, origin: string): SiteTunnel | undefined {
+/**
+ * The tunnel switches of a website or an installed app; not for a local file or this computer. `lit` is the tunnel the storage notices
+ * are for: the one the page goes through, which a tab's choice can make another than the website's own.
+ */
+export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTunnelKind | null): SiteTunnel | undefined {
   const { routes } = sources
   const subject = sources.isCachedApp(origin) ? 'app' : 'site'
   if (subject === 'site' && !canTunnel(origin)) return undefined
   const integration = thirdPartyTunnelView(routes.activeTunnel())
   const kinds: readonly SiteTunnelKind[] = integration === undefined ? BUILT_IN : [...BUILT_IN, 'integration']
-  const via = routes.hub.kindOf(origin) ?? null
+  const own = routes.hub.kindOf(origin) ?? null
+  const via = lit === undefined ? own : lit
   const blocked: { -readonly [kind in SiteTunnelKind]?: 'no-proxy' | 'nym-off' | 'not-kept' } = {}
   const notices: { -readonly [choice in SiteTunnelKind | 'off']?: SiteTunnelProfile } = {}
   for (const kind of kinds) {
@@ -83,7 +94,7 @@ export function tunnelFor (sources: TunnelSources, origin: string): SiteTunnel |
   if (nymSwitchedOff(routes)) blocked.nym = 'nym-off'
   const removed = removedFor(routes, origin)
   return {
-    via,
+    via: own,
     following: routes.store.stateOf(origin) === undefined,
     subject,
     blocked,
@@ -94,6 +105,6 @@ export function tunnelFor (sources: TunnelSources, origin: string): SiteTunnel |
     defaultKind: routes.defaultKind(),
     ...(integration === undefined ? {} : { integration }),
     ...(removed === undefined ? {} : { removed }),
-    proxy: { address: sources.proxyAddress(), users: proxyUsers(routes, sources.isCachedApp) }
+    proxy: { address: sources.proxyAddress(), users: proxyUsers(routes, sources.isCachedApp, sources.proxyTabs()) }
   }
 }

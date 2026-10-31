@@ -1,6 +1,7 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { app, clipboard, session } from 'electron'
+import { app, session } from 'electron'
+import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -19,6 +20,7 @@ import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
+import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
@@ -94,6 +96,8 @@ import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
+import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
@@ -143,6 +147,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }
+  // The sheet that confirms a signature draws the signing Account's panel through this; it asks the registry each time, and the host is published after the pages start.
+  setConfirmPanelSource(createConfirmPanelSource(() => {
+    const host = ctx.integrationHost
+    return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
+  }))
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -175,12 +184,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       windowOf: (contents) => services.windows.findTab(contents)?.window,
       open: (window, id, disposition) => openBookmark({ window, services }, id, disposition),
       openAll: (window, id) => openAll({ window, services }, id),
-      copyText: (text) => { clipboard.writeText(text) },
+      copyAddresses: copyAddressesLogged,
       importAvailable: () => commandById('import.open')?.pending !== true,
       runImport: (window) => { services.commands.run('import.open', window) },
       exportFile: exportBookmarksToFile
     }),
-    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyText: (text) => { clipboard.writeText(text) } }),
+    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyAddress: copyAddressLogged }),
     import: importDomain(importHost(services, (phase) => { services.internalPages.publish('import.progress', phase, ['import']) })),
     downloads: downloadsDomain(services.downloads, downloadsHost(services)),
     newTabBackground: backgroundDomain(services.newTabBackground, {
@@ -228,7 +237,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         },
         noteOf: (id) => listNote(services.scoreFilters.status(id))
       },
-      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id) },
+      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id), turnOnBundled: (id) => turnOnBundledExtension(extensions, id) },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall

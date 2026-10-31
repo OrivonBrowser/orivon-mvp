@@ -41,6 +41,12 @@ says whether a type is exclusive (one row active), ordered (rows tried in the pe
 on is available), and `STATES_BY_GROUP` says which states a group may use. Adding a type is a line in each table
 and the compiler refuses the type until it has one.
 
+**A widget is a row of the dashboard type in a group of its own.** [`registry-model.ts`](registry-model.ts)'s `groupOf(type, key)` is the
+one place that answers which kind a group is: `GROUP_BY_TYPE` for every key, except that the keys `widget:<id>` of the dashboard type
+are additive. A widget row carries the widget the site declared (`widget`) and no principal, declaration or hash; its id is
+`<origin>#widget:<id>`, which no declaration id can spell, and `addWidget` is the one edit that makes one. Because the group is its
+own, a widget never takes the place of the dashboard a new tab opens.
+
 **A change answers new entries or a reason.** [`registry-edit.ts`](registry-edit.ts) never mutates, reads the clock
 or writes a file; the service in `src/main/integrations/` persists what it returns and publishes the change. A
 refusal is a reason a page can say in words.

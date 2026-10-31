@@ -78,3 +78,18 @@ body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(
 @media (prefers-reduced-motion: reduce) {
   body[data-overlay='confirm-sheet'] .cs-spinner { animation: none; }
 }
+
+/* A sheet that carries an Account's panel has a fixed height and fixed bands, all handed over by main: the asker and the facts on top
+   (scrolling inside their band when longer), a line saying whose page this is, the box the panel is laid over, and the buttons in a
+   foot that never moves. Nothing in the panel or in a payload changes where Reject and Confirm are. */
+body[data-overlay='confirm-sheet'] .cs[data-panel] { display: grid; grid-template-rows: var(--cs-top) var(--cs-label) minmax(0, 1fr) var(--cs-foot); height: var(--cs-height); max-height: none; overflow: hidden; }
+body[data-overlay='confirm-sheet'] .cs[data-panel] > * { min-height: 0; }
+body[data-overlay='confirm-sheet'] .cs-top { overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts { overflow-y: visible; margin-bottom: 8px; }
+body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 12px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-body-panel { margin: 0 18px; padding-bottom: 8px; overflow: hidden; }
+body[data-overlay='confirm-sheet'] .cs-body-panel .cs-body-slot { box-sizing: border-box; height: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+body[data-overlay='confirm-sheet'] .cs-body-wait { margin: 0; font-size: 12.5px; text-align: center; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs[data-panel] .cs-foot { box-sizing: border-box; height: var(--cs-foot); overflow-y: auto; }

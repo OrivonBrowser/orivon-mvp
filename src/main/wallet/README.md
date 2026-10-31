@@ -15,11 +15,16 @@ app is ready, below the broker, and `test-wallet-seam.ts` is the test build's wa
 | `first-launch-account.ts` | `createFirstLaunch`: decides, once per process, between private, a test account, an existing keystore, a new account and needs-setup |
 | `wallet-health.ts` | `accountHealth` (pure) and `walletHealth`, the object the registry's health reads and listens to |
 | `builtins.ts` | the Account's registry row |
-| `wallet-subsystem.ts` | starts the keystore and the first start, wires the health; `walletKeystore()` gives later packages the one keystore |
+| `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
+| `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
+| `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
+| `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; memory only in a private session |
+| `wallet-subsystem.ts` | starts the keystore, the first start, the signer and the Account, wires the health; `walletKeystore()` and `walletServices()` give later packages the keystore, the Account and the log |
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 
-**Tied to Electron.** `wallet-subsystem.ts` only (`safeStorage`, the subsystem context). The rest takes a `SafeStorageLike`
-and runs under plain vitest against a temp folder and a fake keyring.
+**Tied to Electron.** `wallet-subsystem.ts` and `signer-launch.ts` only (`safeStorage`, the subsystem context,
+`utilityProcess`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
+folder and a fake keyring.
 
 **What it depends on.** [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike`, `hasRealKeyring`),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), [`../../wallet/keys/mnemonic.ts`](../../wallet/keys/mnemonic.ts)
@@ -53,10 +58,21 @@ start), and ends in a health change.
 **A private runtime creates and imports nothing, and says so from the process, not from the keyring.** `createFirstLaunch` decides
 `private` from `ctx.privateSession` before it reads the test phrase or looks at the folder; the keystore refuses create,
 import and reveal alike, and copies no key material into the private directory. With the switch on, the private runtime signs
-from the opening profile's keystore, wired by the signer package; until then the row is listed but cannot sign, and the refusal
-of `phraseOf` stands. A private process inherits the environment of the window that opened it, so a real or fake keyring
+from the opening profile's keystore, lent read-only (below); the keystore's own refusal of create, import and reveal
+stands. A private process inherits the environment of the window that opened it, so a real or fake keyring
 and a test phrase reach it, and neither may matter. The Account's row is listed in a private window only when the person turned
 on Allow in private windows for it in a normal window (a new Account row answers no); creating or importing there stays refused.
+
+**A private runtime signs only from a keystore it is lent.** With the Account's switch off, a private session forks no
+signer and lists no account. With it on, the process that opened the session names the profile's `keystore.json` on the
+command line (`--orivon-private-keystore=`, accepted only by a private process, an absolute path), and the keystore opens
+it as `borrowed`: it reads the file and opens phrases through the keyring, and never writes, re-seals, sets aside, creates
+or imports. A lent file that cannot be read is left where it is and lists nothing.
+
+**The Account keeps no secret between calls.** `mnemonic-account.ts` asks the keystore for a phrase, turns it to entropy,
+posts that to the signer once per unlock and drops it; it remembers only which accounts the signer holds, forgets that on
+every restart of the signer, and answers a `locked` reply with one unlock and one retry. It checks the scheme, the path,
+the payload type, the size and the context itself before asking, and logs a refusal as a fixed word only.
 
 **An import with no keyring lives in memory.** The phrase is kept as a string until the process ends and is never written.
 `persisted: false` tells the caller, so a page can say the account will be gone after a restart.

@@ -32,6 +32,7 @@ function controllerHolding (rows: CodeUseRow[], outcome: 'ok' | 'refused' = 'ok'
   return {
     siteInfoFor: vi.fn(async () => ({ ...BASE, uses: [...held] })),
     inSession: vi.fn((info: SiteInfo) => info),
+    withBrowserTunnel: vi.fn((info: SiteInfo) => info),
     usesFor: vi.fn(() => [...held]),
     useSwitch: vi.fn((_origin: string, code: string, group: string, on: boolean) => {
       if (outcome === 'refused') return 'refused' as const
@@ -134,6 +135,7 @@ describe('registerSiteInfoIpc -- addIntegration', () => {
     return {
       siteInfoFor: vi.fn(async () => ({ ...BASE, brings: BRINGS })),
       inSession: vi.fn((info: SiteInfo) => info),
+      withBrowserTunnel: vi.fn((info: SiteInfo) => info),
       addIntegration: vi.fn(async () => reply)
     } as unknown as SiteInfoController
   }

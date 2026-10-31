@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { installAddress, providedBy, createInstallEntryPoints } from '../install-entry-points.js'
 import type { InstallRunResult } from '../install-runner.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { cryptoDeclaration, installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, builtIn, seeded } from './support.js'
 
 describe('installAddress', () => {
@@ -56,6 +57,16 @@ describe('providedBy', () => {
     ])
   })
 
+  it('names a widget a widget, whatever type its row is kept under', () => {
+    const base = seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1'))
+    const added = addWidget(base, { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'w.html' }, installedAt: 3 })
+    if (!added.ok) throw new Error('refused')
+    expect(providedBy({ entries: () => added.entries, privateSession: false }, ORIGIN)).toEqual([
+      { id: `${ORIGIN}#gold`, name: 'GOLD', typeWords: 'crypto' },
+      { id: `${ORIGIN}#widget:weather`, name: 'Weather', typeWords: 'Widget' }
+    ])
+  })
+
   it('lists nothing for an origin that added nothing', () => {
     expect(providedBy({ entries: () => seeded(installed(cryptoDeclaration('gold'), 'XMR_0_1')), privateSession: false }, OTHER_ORIGIN)).toEqual([])
   })
@@ -103,6 +114,26 @@ describe('the entry points of an install', () => {
     const { install, points } = build()
     expect(await points.addOne(ORIGIN, 'gold')).toEqual({ outcome: 'installed' })
     expect(install).toHaveBeenCalledWith({ hintedUrl: `${ORIGIN}/`, ids: ['gold'] })
+  })
+
+  it('addOne hands a widget\'s id to the widgets and never to the install', async () => {
+    const install = vi.fn(async (_request: unknown) => installedResult)
+    const add = vi.fn(async () => ({ outcome: 'installed' as const }))
+    const caller = { window: () => undefined, stillOn: () => true, contents: {} } as never
+    const points = createInstallEntryPoints({ install: { install }, integrations: { privateSession: false }, widgets: { add } })
+    expect(await points.addOne(ORIGIN, 'widget:weather', caller)).toEqual({ outcome: 'installed' })
+    expect(add).toHaveBeenCalledWith(ORIGIN, 'widget:weather', caller)
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('addOne of a widget in a build with no widgets refuses, and in a private window never reaches them', async () => {
+    const { install, points } = build()
+    expect(await points.addOne(ORIGIN, 'widget:weather')).toEqual({ outcome: 'refused', words: 'Orivon could not add it.' })
+    expect(install).not.toHaveBeenCalled()
+    const add = vi.fn(async () => ({ outcome: 'installed' as const }))
+    const private_ = createInstallEntryPoints({ install: { install }, integrations: { privateSession: true }, widgets: { add } })
+    expect(await private_.addOne(ORIGIN, 'widget:weather')).toMatchObject({ outcome: 'refused' })
+    expect(add).not.toHaveBeenCalled()
   })
 
   it('addOne in a private window refuses with the private words, and asks nothing', async () => {

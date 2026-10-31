@@ -9,8 +9,9 @@ step with WebCrypto. Each carries its own `README.md`. The folders under [`integ
 components the Integrations specs serve: among them [`dashboard-fixture/`](integrations/dashboard-fixture/), a site that offers a dashboard,
 [`libraries/`](integrations/libraries/), the shared `add` module and a component that links a library (a SHA-256 component and the integration that imports it),
 and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare `add`, and
-[`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine, and
-[`extension-carrier/`](integrations/extension-carrier/), a site that carries a browser extension and pins its package by hash.
+[`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine,
+[`extension-carrier/`](integrations/extension-carrier/), a site that carries a browser extension and pins its package by hash, and
+[`panel-fixture/`](integrations/panel-fixture/), an Account whose panel the confirmation sheet draws.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 

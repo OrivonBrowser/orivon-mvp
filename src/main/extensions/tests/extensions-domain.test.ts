@@ -43,6 +43,7 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
       installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
       updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
       recordSiteCheck: vi.fn(async () => {}),
+      restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
       prefs: createExtensionPrefsStore(null),
       commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)
@@ -90,7 +91,7 @@ describe('extensionsDomain', () => {
     const { deps } = buildDeps()
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { row: { name: string, parts: object }, parts: object } }
     expect(reply.details.row.name).toBe('Fixture')
-    expect(reply.details.row.parts).toEqual({})
+    expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } } })
     expect(reply.details.parts).toEqual({ privateWindows: { enabled: false } })
   })
 
@@ -213,6 +214,7 @@ describe('extensionsDomain', () => {
         installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
         updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
         recordSiteCheck: vi.fn(async () => {}),
+        restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
         prefs: createExtensionPrefsStore(null),
         commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)

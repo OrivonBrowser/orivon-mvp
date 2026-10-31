@@ -56,6 +56,11 @@ export interface RouteSwitch {
    * does with it, else it follows the default. Resolves once its sessions follow it, so nothing is told it is on while they are still direct.
    */
   choose: (origin: string, kind: TunnelKind | null) => Promise<void>
+  /**
+   * Takes a website's entry away, so it follows the default: unlike choosing none, which is an entry of its own while the whole browser is on a tunnel. Its storage stays. Nothing for an app or this computer.
+   * `tabStays` says a tab keeps running the website in the session the entry put it in, so the workers there are not unregistered under it.
+   */
+  forget: (origin: string, tabStays?: boolean) => Promise<void>
   /** Every origin with a setting of its own or storage in a profile. */
   rows: () => TunnelRow[]
   /** The last fall back from a removed tunnel integration that no active one has replaced since, for a page that opens later; undefined when there is none. */
@@ -75,6 +80,34 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
   const entryOf = (kind: TunnelKind | null): TunnelEntry | undefined => entryFor(kind ?? 'off', routes.hub.isEverywhere())
   let fellBack: TunnelFallback | undefined
   const listeners = new Set<(fallback: TunnelFallback) => void>()
+  /** Gives a website `entry` (undefined: none), keeps the record of the storage it now has, and resolves once the sessions follow. */
+  const setWebsiteEntry = async (origin: string, entry: TunnelEntry | undefined, keepWorkers = false): Promise<void> => {
+    const before = profileOf(store.stateOf(origin))
+    // Cookies the proxy's sites left in Nym's profile (a move that could not be made) are cleared before the website arrives, never reused there; a failure to clear stops the switch.
+    if (profileOf(entry) === 'nym' && store.isForeignToNym(origin) && world.removeSiteStorage !== undefined) {
+      await world.removeSiteStorage(profilePartitionFor('nym', origin), origin)
+      store.dropApart(origin, 'nym')
+    }
+    store.setEntry(origin, entry)
+    // The record that its storage is kept follows the entry: a failure to save it must not undo a switch already made.
+    const profile = profileOf(entry)
+    if (profile !== undefined) {
+      try {
+        store.keepApart(origin, profile)
+      } catch (error) {
+        console.error('[route] could not record that a website has storage in a profile:', error)
+      }
+    }
+    await routes.controller.settled()
+    // A website that moved to another session must not wake in the one it left: its workers there would run with the other session's route.
+    if (profile !== before && !keepWorkers) {
+      try {
+        await world.dropServiceWorkers?.(before === undefined ? undefined : profilePartitionFor(before, origin), origin)
+      } catch (error) {
+        console.error('[route] could not unregister a website\'s service workers in the session it left:', error)
+      }
+    }
+  }
   return {
     fallback: () => fellBack,
     onFallback: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
@@ -103,32 +136,11 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
         return
       }
       if (!canTunnel(origin)) return
-      const entry = entryOf(kind)
-      const before = profileOf(store.stateOf(origin))
-      // Cookies the proxy's sites left in Nym's profile (a move that could not be made) are cleared before the website arrives, never reused there; a failure to clear stops the switch.
-      if (profileOf(entry) === 'nym' && store.isForeignToNym(origin) && world.removeSiteStorage !== undefined) {
-        await world.removeSiteStorage(profilePartitionFor('nym', origin), origin)
-        store.dropApart(origin, 'nym')
-      }
-      store.setEntry(origin, entry)
-      // The record that its storage is kept follows the entry: a failure to save it must not undo a switch already made.
-      const profile = profileOf(entry)
-      if (profile !== undefined) {
-        try {
-          store.keepApart(origin, profile)
-        } catch (error) {
-          console.error('[route] could not record that a website has storage in a profile:', error)
-        }
-      }
-      await routes.controller.settled()
-      // A website that moved to another session must not wake in the one it left: its workers there would run with the other session's route.
-      if (profile !== before) {
-        try {
-          await world.dropServiceWorkers?.(before === undefined ? undefined : profilePartitionFor(before, origin), origin)
-        } catch (error) {
-          console.error('[route] could not unregister a website\'s service workers in the session it left:', error)
-        }
-      }
+      await setWebsiteEntry(origin, entryOf(kind))
+    },
+    forget: async (origin, tabStays = false) => {
+      if (routes.hub.isApp(origin) || !canTunnel(origin)) return
+      await setWebsiteEntry(origin, undefined, tabStays)
     },
     rows: () => {
       const entries = new Map(store.entries())

@@ -153,4 +153,27 @@ describe('bringsRows', () => {
   it('lists the rows of a private window, and marks them not addable', () => {
     expect(bringsRows(ORIGIN, [score], new Set(), false)).toEqual([{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false }])
   })
+
+  describe('widgets', () => {
+    const weather = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    const clock = { id: 'clock', name: 'Clock', entry: 'clock.html' }
+
+    it('follow the integrations, each as a Widget row under the id widget:<id>', () => {
+      expect(bringsRows(ORIGIN, [score], new Set(), true, [weather, clock])).toEqual([
+        { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true },
+        { id: 'widget:weather', name: 'Weather', typeWords: 'Widget', addable: true, widget: true },
+        { id: 'widget:clock', name: 'Clock', typeWords: 'Widget', addable: true, widget: true }
+      ])
+      expect(bringsRows(ORIGIN, undefined, new Set(), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
+    })
+
+    it('leave out the one that is added from this site, and not the one another site added', () => {
+      expect(bringsRows(ORIGIN, undefined, new Set([`${ORIGIN}#widget:weather`]), true, [weather, clock]).map((row) => row.id)).toEqual(['widget:clock'])
+      expect(bringsRows(ORIGIN, undefined, new Set(['https://other.example#widget:weather']), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
+    })
+
+    it('are listed once, and not addable in a private window', () => {
+      expect(bringsRows(ORIGIN, undefined, new Set(), false, [weather, weather])).toEqual([{ id: 'widget:weather', name: 'Weather', typeWords: 'Widget', addable: false, widget: true }])
+    })
+  })
 })

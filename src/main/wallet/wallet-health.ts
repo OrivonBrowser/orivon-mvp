@@ -18,11 +18,11 @@ const NOT_SAVED_WORDS = 'the account could not be saved'
 const LOCKED_WORDS = 'the OS keyring is locked'
 const UNREADABLE_WORDS = 'the saved accounts could not be read'
 
-/** The Account's health from the facts. A private runtime has no card: it makes no account and asks no keyring. */
+/** The Account's health from the facts. A private runtime makes no account: it works unless every account it was lent reads locked. */
 export function accountHealth (facts: WalletFacts): AccountHealth {
   const { outcome, accounts } = facts
   if (outcome === undefined) return { status: 'starting' }
-  if (outcome.kind === 'private') return { status: 'working' }
+  if (outcome.kind === 'private') return accounts.length > 0 && accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }
   if (outcome.kind === 'existing' && !outcome.keyring && accounts.some((account) => account.persisted)) return { status: 'needs-setup', reason: NO_KEYRING_WORDS }
   if (accounts.length > 0) return accounts.every((account) => account.locked) ? { status: 'needs-setup', reason: LOCKED_WORDS } : { status: 'working' }
   switch (outcome.kind) {

@@ -61,6 +61,9 @@ const subject = (type: IntegrationType): string => `${article(TYPE_WORDS[type])}
 
 export const typeWords = (type: IntegrationType): string => TYPE_WORDS[type]
 
+/** What a person reads for a widget, which is a row of the dashboard type. */
+export const WIDGET_WORDS = 'Widget'
+
 export const privateWindow = (): Refusal =>
   refusal('private-window', 'Integrations cannot be added in a private window. Add them in a normal window.')
 

@@ -1,5 +1,5 @@
 // A recovery phrase in its one canonical form, and the seed that follows from it.
-import { entropyToMnemonic, mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
+import { entropyToMnemonic, mnemonicToEntropy, mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
 import { wordlist as english } from '@scure/bip39/wordlists/english'
 
 export type Wordlist = readonly string[]
@@ -36,6 +36,12 @@ export function canonicalPhrase (text: string, wordlist: Wordlist = english): st
 export function mnemonicFromEntropy (entropy: Uint8Array, wordlist: Wordlist = english): string | null {
   if (!(entropy instanceof Uint8Array) || !ENTROPY_BYTES.includes(entropy.length)) return null
   return canonicalPhrase(entropyToMnemonic(entropy, wordlist as string[]), wordlist)
+}
+
+/** The entropy of a canonical phrase, 16 to 32 bytes the caller zeroes; null when `text` is not a phrase. `mnemonicFromEntropy` gives the phrase back. */
+export function entropyFromPhrase (text: string, wordlist: Wordlist = english): Uint8Array | null {
+  const phrase = canonicalPhrase(text, wordlist)
+  return phrase === null ? null : mnemonicToEntropy(phrase, wordlist as string[])
 }
 
 /** A new phrase from `random` (the platform's by default), whose bytes are zeroed once the words are made. */
