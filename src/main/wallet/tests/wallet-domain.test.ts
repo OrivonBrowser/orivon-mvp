@@ -3,7 +3,7 @@ import type { InternalCaller, InternalDomain } from '../../pages/internal-ipc.js
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { PHRASE_A, PHRASE_B, fakeKeyring, make } from './keystore-support.js'
 import type { Made } from './keystore-support.js'
-import { PHRASE_CLEAR_MS, REVEAL_WINDOW_MS, walletDomain } from '../wallet-domain.js'
+import { PHRASE_CLEAR_MS, REVEAL_WINDOW_MS, phraseClipboard, walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
 import type { Served } from '../account-connections.js'
 
@@ -19,6 +19,7 @@ interface Rig {
   readonly asked: QuestionSpec[]
   readonly copied: string[]
   readonly forgotten: Served[][]
+  readonly locks: { count: number }
   readonly tab: InternalCaller
   /** What the next question is answered with. */
   answer: QuestionResult
@@ -31,6 +32,7 @@ async function rig (options: { privateSession?: boolean, allowed?: boolean, vaul
   const asked: QuestionSpec[] = []
   const copied: string[] = []
   const forgotten: Served[][] = []
+  const locks = { count: 0 }
   const state = { answer: CANCELLED, clock: 1_000_000 }
   let ids = 0
   const host: WalletHost = {
@@ -42,13 +44,14 @@ async function rig (options: { privateSession?: boolean, allowed?: boolean, vaul
     ask: async (_caller, spec) => { asked.push(spec); return await Promise.resolve(state.answer) },
     serving: async () => await Promise.resolve(options.serving ?? []),
     forget: (served) => { forgotten.push([...served]) },
+    lockSigner: () => { locks.count += 1 },
     now: () => state.clock,
     newId: () => `create-${String(++ids)}`
   }
   const domain = walletDomain(host)
   const tab = caller()
   const self: Rig = {
-    made, domain, asked, copied, forgotten, tab,
+    made, domain, asked, copied, forgotten, locks, tab,
     get answer () { return state.answer },
     set answer (value: QuestionResult) { state.answer = value },
     get clock () { return state.clock },
@@ -142,7 +145,7 @@ describe('showing a recovery phrase', () => {
     let open = false
     const host: WalletHost = {
       keystore: rigged.made.keystore, privateSession: false, allowedInPrivate: () => false, vault: () => undefined,
-      clipboard: { copy: async () => await Promise.resolve(true) }, serving: async () => await Promise.resolve([]), forget: () => {},
+      clipboard: { copy: async () => await Promise.resolve(true) }, serving: async () => await Promise.resolve([]), forget: () => {}, lockSigner: () => {},
       ask: async () => await new Promise<QuestionResult>((resolve) => { open = true; release = resolve })
     }
     const domain = walletDomain(host)
@@ -230,9 +233,26 @@ describe('copying the phrase', () => {
     expect(rigged.copied).toEqual([])
   })
 
-  it('clears the clipboard sooner than a password: thirty seconds', () => {
+  it('clears the clipboard sooner than a password: thirty seconds', async () => {
+    const scheduled: number[] = []
+    const board = phraseClipboard({ write: async () => {}, read: async () => await Promise.resolve(''), clear: () => {} }, (_run, ms) => { scheduled.push(ms) })
+    expect(await board.copy('twelve words')).toBe(true)
+    expect(scheduled).toEqual([30_000])
     expect(PHRASE_CLEAR_MS).toBe(30_000)
     expect(REVEAL_WINDOW_MS).toBe(60_000)
+  })
+})
+
+describe('two presses of I wrote it down at once', () => {
+  it('keep one account, not two with the same phrase', async () => {
+    const rigged = await rig()
+    const started = await rigged.send({ type: 'createStart' })
+    const [one, two] = await Promise.all([
+      rigged.send({ type: 'createConfirm', createId: started.createId, label: 'Mine' }),
+      rigged.send({ type: 'createConfirm', createId: started.createId, label: 'Mine' })
+    ])
+    expect([one.ok, two.ok].sort()).toEqual([false, true])
+    expect(rigged.made.keystore.list().filter((account) => account.label === 'Mine')).toHaveLength(1)
   })
 })
 
@@ -372,7 +392,7 @@ describe('no recovery word reaches a log', () => {
     const host: WalletHost = {
       keystore: { ...rigged.made.keystore, list: () => { throw new Error('legal winner thank year') } } as never,
       privateSession: false, allowedInPrivate: () => false, vault: () => undefined,
-      clipboard: { copy: async () => await Promise.resolve(true) }, serving: async () => await Promise.resolve([]), forget: () => {}, ask: async () => await Promise.resolve(CANCELLED)
+      clipboard: { copy: async () => await Promise.resolve(true) }, serving: async () => await Promise.resolve([]), forget: () => {}, lockSigner: () => {}, ask: async () => await Promise.resolve(CANCELLED)
     }
     expect(await walletDomain(host).handle({ type: 'list' }, rigged.tab)).toEqual({ ok: false, reason: 'failed' })
     expect(lines.join('\n')).not.toContain('legal')
@@ -471,10 +491,11 @@ describe('removing an account', () => {
       clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve(PRESSED),
       serving: async () => { order.push('found'); return await Promise.resolve(served) },
-      forget: () => { order.push('forgotten') }
+      forget: () => { order.push('forgotten') },
+      lockSigner: () => { order.push('locked') }
     }
     expect(await walletDomain(host).handle({ type: 'remove', id }, rigged.tab)).toEqual({ ok: true })
-    expect(order).toEqual(['found', 'removed', 'forgotten'])
+    expect(order).toEqual(['found', 'removed', 'forgotten', 'locked'])
     expect(keystore.list()).toEqual([])
   })
 
@@ -485,6 +506,7 @@ describe('removing an account', () => {
     vi.spyOn(rigged.made.keystore, 'remove').mockResolvedValue({ ok: false, reason: 'not-saved' })
     expect(await rigged.send({ type: 'remove', id })).toEqual({ ok: false, reason: 'not-saved' })
     expect(rigged.forgotten).toEqual([])
+    expect(rigged.locks.count).toBe(0)
     expect(rigged.made.keystore.list()).toHaveLength(1)
   })
 

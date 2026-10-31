@@ -5,7 +5,7 @@ import { h } from '../../shared/dom.js'
 import { pathFor } from '../router.js'
 import type { AccountRow, PageContext } from '../types.js'
 import { createdOn, refusalWords } from '../words.js'
-import { hideReveal, revealPanel, startReveal } from './reveal.js'
+import { hideReveal, isRevealOpen, revealPanel, startReveal } from './reveal.js'
 
 let renaming: { id: string, label: string } | null = null
 
@@ -29,7 +29,9 @@ async function rename (account: AccountRow, ctx: PageContext): Promise<void> {
 }
 
 async function remove (account: AccountRow, ctx: PageContext): Promise<void> {
+  const wasOpen = isRevealOpen()
   hideReveal(ctx)
+  if (wasOpen) ctx.repaint()
   const reply = await ctx.request<unknown>('remove', { id: account.id })
   const failure = refusalWords(reply)
   if (failure !== null) {

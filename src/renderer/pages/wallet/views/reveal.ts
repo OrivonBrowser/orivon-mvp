@@ -27,6 +27,11 @@ const isReveal = (reply: unknown): reply is RevealReply =>
 let shown: Shown | null = null
 let status = ''
 
+/** Whether a phrase is on the page now. */
+export function isRevealOpen (): boolean {
+  return shown !== null
+}
+
 /** Drops the words from the page and closes main's window for them. */
 export function hideReveal (ctx: PageContext): void {
   if (shown === null) return
@@ -38,7 +43,9 @@ export function hideReveal (ctx: PageContext): void {
 
 /** Asks main to show the phrase of `account`; main asks the person. The panel appears under the account when the words arrive. */
 export async function startReveal (account: AccountRow, mode: RevealMode, ctx: PageContext): Promise<void> {
+  const wasOpen = isRevealOpen()
   hideReveal(ctx)
+  if (wasOpen) ctx.repaint()
   const reply = await ctx.request<unknown>('reveal', { id: account.id })
   if (!isReveal(reply)) {
     const words = refusalWords(reply)

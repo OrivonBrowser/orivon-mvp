@@ -1,19 +1,10 @@
 // What the views of the wallet page share: the account rows main sends, what a view may do through the page, and the
 // shape of a view and of a sidebar line.
+import type { AccountRow } from '../../../main/wallet/wallet-domain.js'
 import type { Place } from './router.js'
 
 /** What main sends of one account: never a seal and never a word. */
-export interface AccountRow {
-  readonly id: string
-  readonly kind: 'phrase' | 'vault'
-  readonly name: string
-  readonly type: string
-  readonly createdAt: number
-  readonly backedUp: boolean
-  readonly locked: boolean
-  /** False for an account that lasts until Orivon closes. */
-  readonly persisted: boolean
-}
+export type { AccountRow }
 
 export interface PageContext {
   readonly isPrivate: boolean

@@ -16,6 +16,7 @@ import { seedInstalled } from '../support/integrations-page-support.js'
 import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { grantCode } from '../integrations/code-support.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
 const PHRASE_B = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
@@ -157,6 +158,20 @@ it('creates, imports, shows, copies, backs up and removes accounts, asking from 
     expect(await waitFor(async () => (await accountsOf(app)).find((account) => account.label === 'Main account')?.backedUp === true)).toBe(true)
     expect(await main.locator('.acard-chips').textContent()).not.toContain('Not backed up')
 
+    // A shown phrase leaves the page when another question is asked and cancelled: Remove... on its card, and Show on another.
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    await savings.getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Cancel')
+    await page.waitForFunction(() => document.querySelectorAll('.reveal').length === 0)
+    await savings.getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, SHOW)
+    await page.waitForSelector('.reveal .word-w')
+    await card(page, 'Everyday').getByRole('button', { name: 'Show recovery phrase' }).click()
+    await answerQuestion(app, 'Cancel')
+    await page.waitForFunction(() => document.querySelectorAll('.reveal').length === 0)
+
     // Remove: main asks first; Cancel keeps the account; the press removes it, and the file keeps the others.
     await savings.getByRole('button', { name: 'Remove...' }).click()
     const removal = await waitQuestion(app)
@@ -213,6 +228,28 @@ it('reads the address for the place only: an unknown route shows the accounts, a
     expect(await page.locator('.create').count()).toBe(0)
     expect(questionPanels(app)).toBe(0)
     expect(await accountsOf(app)).toHaveLength(1)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('removing the default Account ends the grant of a site that connected plainly, and leaves the other Account alone', async () => {
+  const SITE = 'https://plain.example'
+  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  try {
+    const page = await openWallet(app, chrome, '/import')
+    await page.waitForSelector('#import-words')
+    await page.fill('#import-words', PHRASE_B)
+    await page.fill('#import-name', 'Second')
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await card(page, 'Second').waitFor()
+    // No choice is recorded for it: the grant alone says it is connected, and the oldest Account answers for it.
+    expect(await grantCode(app, SITE, 'ETH_0_1', ['addresses'])).toEqual(['addresses'])
+
+    await card(page, 'Main account').getByRole('button', { name: 'Remove...' }).click()
+    await answerQuestion(app, 'Remove account (press twice)')
+    await card(page, 'Main account').waitFor({ state: 'detached' })
+    expect(await grantCode(app, SITE, 'ETH_0_1', [])).toEqual([])
   } finally {
     await closeElectron(app)
   }
@@ -279,6 +316,10 @@ it('in a private window shows only that the wallet is not available while its sw
     expect(await ask(page, { type: 'createStart' })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'reveal', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'remove', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
+    await openWallet(open.app, open.chrome, '/import')
+    expect(await page.locator('#import-words').count()).toBe(0)
+    expect(await page.locator('.private-words').count()).toBe(0)
+    expect(await page.locator('.view > .muted').textContent()).toBe('Accounts are created, shown and removed in a normal window.')
     expect(existsSync(join(await userDataOf(open.app), 'wallet'))).toBe(false)
   } finally {
     await closeElectron(open.app)

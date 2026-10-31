@@ -271,6 +271,8 @@ export class Keystore {
     const updated = change(current)
     const info = (): KeystoreAccountInfo => this.list().find((account) => account.id === id) as KeystoreAccountInfo
     if (updated.label === current.label && updated.backedUp === current.backedUp) return { ok: true, account: info() }
+    // A write rewrites the file under the keyring as it is now, so it asks again whether that keyring is real.
+    if (current.sealed !== undefined && !await this.hasKeyring()) return refused('no-keyring')
     if (!this.#keep(this.#held.map((each) => each.id === id ? updated : each), current.sealed !== undefined)) return refused('not-saved')
     return { ok: true, account: info() }
   }

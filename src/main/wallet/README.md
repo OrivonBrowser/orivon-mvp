@@ -41,17 +41,17 @@ the question panel and the services.
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
 | `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
 | `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |
-| `account-connections.ts` | `choicesServedBy`, `forgetServed`: the sites an Account serves, and ending their grant and dropping their choice when it is removed |
+| `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
 
-**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem
-context, `utilityProcess`, `webContents`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
+**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts`, `shell-places.ts` and `wallet-domain-runner.ts` only (`safeStorage`, the subsystem
+context, `utilityProcess`, `webContents`, `app` and `clipboard`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
 folder and a fake keyring.
 
 **What it depends on.** [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike`, `hasRealKeyring`),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), [`../../wallet/keys/mnemonic.ts`](../../wallet/keys/mnemonic.ts)
 (the phrase's one canonical form and a new phrase), [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts) (the row's type),
-[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
+[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet page's domain also depends on [`../passwords/secret-clipboard.ts`](../passwords/secret-clipboard.ts) (the copy that clears itself), [`../passwords/vault-account.ts`](../passwords/vault-account.ts) and [`../integrations/builtins/passwords.ts`](../integrations/builtins/passwords.ts) (the Saved passwords card), [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's shape) and [`../shell/question/`](../shell/question/) (the questions). The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
 [`../shell/confirm-sheet/`](../shell/confirm-sheet/) (the sheet a call asks on) and [`../browsing/operation-score.ts`](../browsing/operation-score.ts) (the score of what a request does).
 
 **What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name and the origin checks

@@ -43,14 +43,27 @@ export async function startCreate (ctx: PageContext): Promise<void> {
   ctx.repaint()
 }
 
+let confirming = false
+
 async function confirm (ctx: PageContext): Promise<void> {
+  if (creating === null || confirming) return
+  confirming = true
+  let reply: unknown
+  try {
+    reply = await ctx.request<unknown>('createConfirm', { createId: creating.createId, label: creating.label })
+  } finally {
+    confirming = false
+  }
   if (creating === null) return
-  const reply = await ctx.request<unknown>('createConfirm', { createId: creating.createId, label: creating.label })
   const failure = refusalWords(reply)
   if (failure !== null) {
-    creating.error = failure
-    // The words are gone from main when the id is unknown: the panel cannot be confirmed again.
-    if ((reply as { reason?: unknown }).reason === 'unknown-create') creating = null
+    // The words are gone from main when the id is unknown: the panel cannot be confirmed again, so it closes with its reason said.
+    if ((reply as { reason?: unknown }).reason === 'unknown-create') {
+      creating = null
+      ctx.say(failure)
+    } else {
+      creating.error = failure
+    }
     ctx.repaint()
     return
   }
@@ -71,7 +84,7 @@ export function createPanel (ctx: PageContext): HTMLElement | null {
   name.addEventListener('input', () => { open.label = name.value })
   const words = h('ol', { className: 'words' }, ...open.words.map((word, index) =>
     h('li', { className: 'word' }, h('span', { className: 'word-n', textContent: String(index + 1) }), h('span', { className: 'word-w', textContent: word }))))
-  const done = h('button', { className: 'btn primary', type: 'button', textContent: 'I wrote it down', onclick: () => { void confirm(ctx) } })
+  const done = h('button', { className: 'btn primary', type: 'button', textContent: 'I wrote it down', disabled: confirming, onclick: () => { void confirm(ctx) } })
   done.dataset['focus'] = 'create-done'
   const cancel = h('button', { className: 'btn', type: 'button', textContent: 'Cancel', onclick: () => { cancelCreate(ctx); ctx.repaint() } })
   cancel.dataset['focus'] = 'create-cancel'

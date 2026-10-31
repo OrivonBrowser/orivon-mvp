@@ -7,7 +7,8 @@
 import { randomUUID } from 'node:crypto'
 import { newPhrase } from '../../wallet/keys/mnemonic.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
-import type { SecretClipboard } from '../passwords/secret-clipboard.js'
+import { secretClipboard } from '../passwords/secret-clipboard.js'
+import type { ClipboardAccess, SecretClipboard } from '../passwords/secret-clipboard.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { Served } from './account-connections.js'
 import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreRefusal, RemoveOutcome } from './keystore.js'
@@ -17,7 +18,13 @@ export const REVEAL_WINDOW_MS = 60_000
 /** How long a copied phrase stays on the clipboard: shorter than a password, because it is worth more. */
 export const PHRASE_CLEAR_MS = 30_000
 const MAX_ID = 64
+
 const SHOWN = 1
+
+/** The clipboard a phrase is copied through: an instance of its own that clears after `PHRASE_CLEAR_MS`. `later` is for a test. */
+export function phraseClipboard (access: ClipboardAccess, later?: (run: () => Promise<void>, ms: number) => void): SecretClipboard {
+  return secretClipboard(access, later, PHRASE_CLEAR_MS)
+}
 
 export interface VaultCard {
   readonly id: string
@@ -39,6 +46,8 @@ export interface WalletHost {
   readonly serving: (accountId: string) => Promise<readonly Served[]>
   /** Ends the grants and drops the choices of those sites. */
   readonly forget: (served: readonly Served[]) => void
+  /** Lets the signer drop what it holds, so a removed account's key does not wait for the idle lock. */
+  readonly lockSigner: () => void
   readonly now?: () => number
   readonly newId?: () => string
   readonly newPhrase?: () => string
@@ -214,10 +223,12 @@ export function walletDomain (host: WalletHost): InternalDomain {
   async function createConfirm (request: Request, caller: InternalCaller): Promise<unknown> {
     const held = pending.get(caller.contents)
     if (held === undefined || request.createId !== held.createId) return refuse('unknown-create')
+    // Taken before anything is awaited, so a second press meets no pending account; put back when only the name was wrong.
+    pending.delete(caller.contents)
     await keystore.open()
     // The words are the ones made here; the request holds none to swap in.
     const made = await keystore.importPhrase({ phrase: held.phrase, label: labelOr(request.label), backedUp: true })
-    if (made.ok || made.reason !== 'invalid-label') pending.delete(caller.contents)
+    if (!made.ok && made.reason === 'invalid-label') pending.set(caller.contents, held)
     return saved(made)
   }
 
@@ -245,6 +256,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
     const removed: RemoveOutcome = await keystore.remove(account.id)
     if (!removed.ok) return fromKeystore(removed.reason)
     host.forget(served)
+    host.lockSigner()
     reveals.delete(caller.contents)
     return { ok: true }
   }

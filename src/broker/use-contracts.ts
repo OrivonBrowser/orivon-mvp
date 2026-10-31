@@ -151,6 +151,8 @@ export interface BrokerUseMethods {
    * refused one or could not list the stored ones, and a second call finishes the rest.
    */
   forgetCodeEverywhere (code: string): void
+  /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
+  holders (code: string): readonly string[]
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   granted (origin: string): readonly CodeGrant[]

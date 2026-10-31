@@ -11,9 +11,8 @@ refused. The main side is [`../../../main/wallet/`](../../../main/wallet/)'s `wa
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
-**What it depends on.** [`../shared/`](../shared/) (the DOM helpers, focus keeping and the kit styles). The row types in
-`types.ts` are a copy of the ones in main's `wallet-domain.ts`, because a page imports types, never values, from main; a
-change to one is made in both.
+**What it depends on.** [`../shared/`](../shared/) (the DOM helpers, focus keeping and the kit styles). The row type in
+`types.ts` is main's `AccountRow` from `wallet-domain.ts`, imported as a type only.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 

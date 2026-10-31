@@ -36,6 +36,25 @@ export function choicesServedBy (sources: TriageSources, state: TriageState, acc
     : choice.accountEntryId === account.entryId && choice.accountId === account.accountId)
 }
 
+/**
+ * The sites an Account serves, by who holds the grant: a site that holds a wallet code and has no choice recorded is served as a
+ * choice naming no account is, by the Account that answers the code first. Choices are read as `choicesServedBy` reads them.
+ */
+export function sitesServedBy (sources: TriageSources, state: TriageState, account: AccountRef, holders: (code: string) => readonly string[]): readonly Served[] {
+  const served = new Map<string, Served>()
+  for (const { principal, code } of choicesServedBy(sources, state, account)) served.set(`${principal}\n${code}`, { principal, code })
+  const chosen = new Set(state.choices.map(({ principal, code }) => `${principal}\n${code}`))
+  const lead = (code: string): boolean => {
+    const first = compatibleAccounts(sources, code)[0]
+    return first?.offer.entryId === account.entryId && first.offer.summary.id === account.accountId
+  }
+  for (const code of new Set(sources.cryptos.map((offer) => offer.code))) {
+    if (!lead(code)) continue
+    for (const principal of holders(code)) if (!chosen.has(`${principal}\n${code}`)) served.set(`${principal}\n${code}`, { principal, code })
+  }
+  return [...served.values()]
+}
+
 export interface ForgetServedDeps {
   readonly triage: Pick<TriageStore, 'edit'>
   /** Ends the site's grant of `code`; only a site's own principal reaches it. */

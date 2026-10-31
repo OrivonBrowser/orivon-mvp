@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { setSiteChoice } from '../../../wallet/address-groups.js'
 import type { SiteChoice } from '../../../wallet/address-groups.js'
-import { choicesServedBy, forgetServed } from '../account-connections.js'
+import { choicesServedBy, forgetServed, sitesServedBy } from '../account-connections.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { PHRASE_B } from './keystore-support.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
@@ -37,6 +37,27 @@ describe('the choices an Account serves', () => {
     const secondRef = ref(fixture, second.ok ? second.account.id : '')
     expect(principals(choicesServedBy(sources, fixture.triage.state(), secondRef))).toEqual([])
     expect(principals(choicesServedBy(sources, fixture.triage.state(), ref(fixture)))).toEqual([`${SITE} ETH_0_1`])
+  })
+})
+
+describe('the sites an Account serves by who holds the grant', () => {
+  const held = (...sites: string[]) => (code: string): readonly string[] => code === 'ETH_0_1' ? sites : []
+
+  it('counts a site with a grant and no choice, which a plain connection leaves', async () => {
+    const fixture = await walletFixture()
+    const served = sitesServedBy(await fixture.service.sources(), fixture.triage.state(), ref(fixture), held(SITE))
+    expect(served).toEqual([{ principal: SITE, code: 'ETH_0_1' }])
+  })
+
+  it('leaves it to the Account that answers the code first, and counts a site once', async () => {
+    const fixture = await walletFixture()
+    const second = await fixture.keystore.importPhrase({ phrase: PHRASE_B, label: 'Second' })
+    keep(fixture, [choice(OTHER_SITE, 'ETH_0_1')])
+    const sources = await fixture.service.sources()
+    const secondRef = ref(fixture, second.ok ? second.account.id : '')
+    expect(sitesServedBy(sources, fixture.triage.state(), secondRef, held(SITE, OTHER_SITE))).toEqual([])
+    const first = sitesServedBy(sources, fixture.triage.state(), ref(fixture), held(SITE, OTHER_SITE))
+    expect(first.map((each) => each.principal).sort()).toEqual([OTHER_SITE, SITE])
   })
 })
 

@@ -59,6 +59,19 @@ describe('renaming', () => {
   })
 })
 
+describe('an edit of a sealed account when the keyring is no longer real', () => {
+  it('refuses a rename and a backed-up mark, and leaves the file as it was', async () => {
+    const { keystore, keyring, walletDir } = make()
+    const made = await keystore.create({ label: 'Main account' })
+    const id = made.ok ? made.account.id : ''
+    const before = keystoreText(walletDir)
+    keyring.backend = 'basic_text'
+    expect(await keystore.rename(id, 'Savings')).toEqual({ ok: false, reason: 'no-keyring' })
+    expect(await keystore.markBackedUp(id)).toEqual({ ok: false, reason: 'no-keyring' })
+    expect(keystoreText(walletDir)).toBe(before)
+  })
+})
+
 describe('marking an account backed up', () => {
   it('sets the mark in the list and the file, and is a no-op when it is already set', async () => {
     const { keystore, walletDir } = make()
