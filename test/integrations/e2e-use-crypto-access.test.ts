@@ -1,6 +1,6 @@
 // `CRYPTO_ACCESS_0_1` from a real page in the real shell: which cryptocurrencies a browser supports tells people apart, so a site is
-// answered nothing about it before the person allows it, and the answer comes from the browser itself. This browser has no
-// cryptocurrency integration yet, so the list it answers is empty.
+// answered nothing about it before the person allows it, and the answer comes from the browser itself: the codes of the
+// cryptocurrencies its own wallet answers.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-crypto-access.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -40,7 +40,7 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   return { site, view: await visit(app, chrome, `${site.origin}/`) }
 }
 
-it('[app:crypto-access-code-answers] asks before saying anything, then answers the list the browser supports, which is empty', async () => {
+it('[app:crypto-access-code-answers] asks before saying anything, then answers the list the browser supports, which holds the wallet\'s three codes', async () => {
   const { site, view } = await newSite('crypto-access')
   const asked = askUseTracked(site, view, ['CRYPTO_ACCESS_0_1'])
   const panel = await waitQuestion(app)
@@ -56,7 +56,7 @@ it('[app:crypto-access-code-answers] asks before saying anything, then answers t
   await answerQuestion(app, 'Allow on this site')
 
   expect(await asked.outcome).toMatchObject({ handles: [{ code: 'CRYPTO_ACCESS_0_1', functions: ['supported'] }] })
-  expect(await callCode(site, view, 'CRYPTO_ACCESS_0_1', 'supported', [])).toEqual({ value: [] })
+  expect(await callCode(site, view, 'CRYPTO_ACCESS_0_1', 'supported', [])).toEqual({ value: ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1'] })
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

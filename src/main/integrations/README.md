@@ -19,6 +19,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `detail-facts.ts`, `detail-deps.ts` | the browser's facts the detail reads (a code's title, the connection levels, the offering site's score, the codes sites hold, health, which nodes restart), and the wiring that takes them from the running subsystems |
 | `integrations-subsystem.ts` | creates the service, publishes it as `ctx.integrations` and registers the built-ins |
 | `egress-grant.ts` | `holdsEgress`: whether an installed integration may use the browser's sockets now (its type reaches the network, a row of it is on and its record holds the grant of that type), read at every call |
+| `hid-grant.ts` | `hidPatternsOf` and the USB grant's state: the device filters an installed Account may use now (it is an Account, not stopped, and its record holds the `hid` grant switched on), read at every call |
 | `builtins/` | the rows this build ships, one source for each feature (`network-nodes`, `name-resolution`, `tunnels`, `loading`, `dashboard`, `catalogue`, `extensions`, `search`, `standards`, `scores`, `link-schemes`, the SQLite library from [`../libraries/`](../libraries/README.md) and the built-in Account from [`../wallet/`](../wallet/README.md)); `index.ts` lists them in `BUILTIN_SOURCES`, where a feature that ships a built-in appends one line |
 | `link-scheme-rows.ts` | What the rows of the `link-scheme` type mean: the app chosen for a scheme, choosing one, taking the choice back, and the installed integrations that declare a scheme |
 | `migrate-score-provider.ts` | brings the Web3 Score provider an older settings file held into the registry at each start, and says when the key may leave the file |
@@ -37,6 +38,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `restart-offer.ts` | the question after an install, or an update, that added a resolver for a namespace this run does not route (Later, Restart now), and the restart when it is pressed |
 | `library-items.ts` | the two things a library declaration needs of an install: that the module it names is in the bundle, hashes to the declared hash and is WebAssembly (`checkLibrary`), and keeping it in the shared store once the bundle is pinned (`keepLibraries`). A library asks no question: it holds no grant and runs with its caller's |
 | `install-runner.ts`, `run-refusals.ts` | `createInstallRunner`: fetch, check, ask, then write in an order that can be taken back; the words and codes of the refusals it adds to the plan's |
+| `carried-extensions.ts` | the extensions a site declares (type `extension`): `installCarried` reads each `.crx` from the verified bundle and hands it, with the hash pinned and the carrier's judgement, to the extension subsystem, which asks its own question and keeps the record (no row, record or bundle pin under `<origin>#<id>` here: the extension's own `chrome-extension://` row is all there is); `createCarriedUpdates` is the standing look at them, after the publisher check |
 | `integration-bundles.ts`, `bundle-folder.ts`, `bundle-retention.ts` | the loader over the store of the bundles integrations run from, one folder for each offering origin, and where that folder is; the tree a newer pin replaces is kept beside it while a record names its hash (`bundle-retention.ts` moves it aside and back), put back by `restore` and at each start by `settle`, and dropped by `prune` once none does |
 | `remove-integration.ts` | `removeIntegration`: the host first, then the code grants, the grants on the code a standard defined, rows, record and the defined standard, then what its code kept in the IPFS node, and the bundle with the site's last integration |
 | `update-plan.ts`, `update-prompt.ts` | what the version a site's name leads to would do to the integrations installed from it (measured against the declaration the person accepted, with the install's refusals run again), and the question 'Update <name>?' that lists only what is new under the name it belongs to |
@@ -164,8 +166,9 @@ the record the install left (every vector that ran passed and at least one expec
 shows its count without the badge, and a record without a run says 'Not checked'.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
-(`network.route.kind`) and uBlock Origin in the Extensions page, and each of
-those stays the one writer. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
+(`network.route.kind`), and that stays its one writer. The row of uBlock Origin is the extension's: its switch on the Integrations page is made
+on the extension itself (`integrations-domain.ts`, through `builtInExtensionIdOf`), the row follows the extension's events, and turning it
+on after the person removed the extension installs the extension again from the build's copy, so there is no second state to disagree. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
 Available networks switch and the migration of an earlier `web3.loadOrder` (`migrate-load-order.ts`). `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
 only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
 not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.

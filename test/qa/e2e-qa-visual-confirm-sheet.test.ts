@@ -13,6 +13,9 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
+import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
+import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -113,4 +116,78 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+const WITH_PANEL: Record<'light' | 'dark', string> = {
+  light: 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one tall sheet centred in the tab area. Header: a round grey letter mark "B", the bold origin "https://bisq.eth", a green shield badge "L4 · Attila", the line "asks you to send 0.50 ETH" and, at the right, "Operation L3 (Attila)". Under it the framed facts strip with an orange stripe: the bold headline "Send 0.50 ETH to 0x12ab...90ef" with an orange pill "High risk", the plain rows "Network  Ethereum" and "Fee  0.0004 ETH", a dashed box "From the request" with the monospace row "Memo  thanks for the coffee", and one amber chip "New address". Under the strip the small capitals line "SHOWN BY FIXTURE LEDGER (HTTPS://PANELSITE.ETH)". Below it a box, a little inside the sheet on every side, holds a different page, the Account\'s own: a heading "Fixture Ledger", a numbered list "Connect and unlock your device", "Open the Ethereum app", "Review and approve on the device", a line with the operation "Send 0.50 ETH to 0x12ab...90ef (ETH_0_1)" and "Your device host answered.", and a text field with its label, which has the keyboard (an orange outline). A scrollbar at the right of the box shows the page goes on below; its three buttons "Confirm", "Reject" and "Continue on device" are out of view until it is scrolled. The page is on a warm cream ground, not the sheet\'s colour. Under the box, the footer: "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign (press twice)". Nothing of the page overlaps the facts, the line above it or the footer.',
+  dark: 'The same sheet and panel in the dark scheme: the dimmed page, the tall sheet with its header, facts strip and the line "SHOWN BY FIXTURE LEDGER (HTTPS://PANELSITE.ETH)", then the box with the Account\'s own page on a dark grey ground with light text (the heading "Fixture Ledger", the three numbered steps, the operation line, the answer line and the labelled field, with a scrollbar showing the page goes on below), then the footer with "Only Reject and Confirm here answer", an outlined "Reject" and the accent "Sign (press twice)". Nothing overlaps, and the panel stays inside its box.'
+}
+
+for (const scheme of SCHEMES) {
+  it(`the confirmation sheet draws the signing Account\'s own page between its facts and its buttons (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const run = await launchPanelSite({ scheme })
+    try {
+      await visit(run.app, run.chrome, `${server.origin}/`)
+      await prepareWindow(run.app)
+      await runPhase('visual state of the confirmation sheet with an Account\'s panel', async (check) => {
+        const n = await askConfirm(run.app, PANEL_SPEC)
+        const sheet = await waitConfirm(run.app)
+        check('the panel is laid over the sheet', await waitFor(async () => (await windowViews(run.app)).panel?.visible === true, 30_000))
+        const panel = pageAt(run.app, PANEL_URL)
+        check('the panel has drawn the operation it was told', panel !== undefined && await waitFor(async () => ((await panel.locator('#operation').textContent()) ?? '').includes('ETH_0_1') && ((await panel.locator('#heard').textContent()) ?? '') !== ''))
+        await waitConfirm(run.app)
+        checkState(check, await captureState(run.app, 'confirm-sheet-integration-panel-' + scheme, {
+          expected: WITH_PANEL[scheme],
+          action: 'Opened a page, installed the fixture Account, and put a high-risk send to it whose body is the Account\'s panel, then waited out the sheet\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await finishConfirm(run.app, n)
+        check('the sheet, its panel and its wash are gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && !(await popoverShown(run.app, 'overlay=confirm-cover')) && (await windowViews(run.app)).panel === null))
+      })
+    } finally {
+      await run.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+const hidAvailability = await virtualHidAvailable()
+if (hidAvailability !== true) console.warn(`[e2e-qa-visual-confirm-sheet] the USB strip is not drawn: ${hidAvailability}`)
+
+const WITH_STRIP: Record<'light' | 'dark', string> = {
+  light: 'The same tall sheet as with the Account\'s panel, with a framed strip between the small-capitals line "SHOWN BY FIXTURE USB KEY (HTTPS://USBSITE.ETH)" and the panel\'s box. The strip reads, in bold, "Fixture USB Key wants to connect to a USB device: Test Key", with two buttons at its right on a row of their own, a plain outlined "Cancel" and an accent-coloured "Connect", neither looking asleep. The panel\'s box under it is shorter than it is without the strip, on a white ground with a scrollbar at its right, and shows the Account\'s own page ("Connect your device", the line "No device yet." and the top of the wide button "Connect device", cut by the box, never by the footer). The footer keeps "Only Reject and Confirm here answer", an outlined "Reject" and the accent "Sign (press twice)", both past their guard. Nothing overlaps.',
+  dark: 'The same sheet and strip in the dark scheme: the strip in a dark framed box with "Fixture USB Key wants to connect to a USB device: Test Key", an outlined "Cancel" and the accent "Connect"; the shorter box under it with the Account\'s own page on a near-black ground with light text and a grey "Connect device" button, cut by the box; and the footer with "Reject" and "Sign (press twice)". Nothing overlaps.'
+}
+
+for (const scheme of SCHEMES) {
+  it.skipIf(hidAvailability !== true)(`the confirmation sheet draws the question about a USB device above the Account\'s panel (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const key = await plugKey(0x0001, 'SN-VISUAL')
+    const run = await launchHidSite({ scheme }).catch(async (error: unknown) => { await key.stop().catch(() => {}); throw error })
+    try {
+      await visit(run.app, run.chrome, `${server.origin}/`)
+      await prepareWindow(run.app)
+      await runPhase('visual state of the confirmation sheet with the question about a USB device', async (check) => {
+        const { sheet, panel, n } = await openHidPanelSheet(run.app)
+        const line = await askFromPanel(sheet, panel)
+        check('the strip names the Account and the device', line === 'Fixture USB Key wants to connect to a USB device: Test Key', line)
+        check('the panel is still inside the sheet, over a shorter box', (await windowViews(run.app, HID_PANEL_URL)).panel?.visible === true)
+        checkState(check, await captureState(run.app, 'confirm-sheet-panel-hid-chooser-' + scheme, {
+          expected: WITH_STRIP[scheme],
+          action: 'Opened a page, installed the fixture Account that asks for USB devices, put a high-risk send whose body is its panel, pressed Connect device in the panel and waited out the strip\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
+        await finishConfirm(run.app, n)
+        check('the sheet, its panel and its wash are gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && !(await popoverShown(run.app, 'overlay=confirm-cover')) && (await windowViews(run.app, HID_PANEL_URL)).panel === null))
+      })
+    } finally {
+      await run.close()
+      await key.stop().catch(() => {})
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 }

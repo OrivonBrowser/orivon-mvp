@@ -250,11 +250,11 @@ export default defineConfig({
       __ORIVON_RELEASE_NOTES__: JSON.stringify(bundledReleaseNotes())
     },
     build: {
-      // Six entries: the process start (small, so a second start of an open profile exits early),
+      // Seven entries: the process start (small, so a second start of an open profile exits early),
       // the browser it loads once it is the process that stays (index), and the verifier host, the
-      // local node host (any kind of node), the Nym tunnel host and the decoder host it forks as utility
-      // processes (src/protocols/verifier-host/, src/protocols/local-node/, src/protocols/nym-tunnel/,
-      // src/main/standards/decoder-host/).
+      // local node host (any kind of node), the Nym tunnel host, the decoder host and the account signer it
+      // forks as utility processes (src/protocols/verifier-host/, src/protocols/local-node/,
+      // src/protocols/nym-tunnel/, src/main/standards/decoder-host/, src/protocols/account-signer/).
       // Keys are the output names in out/main/, which src/main/verifier/ forks by name.
       rollupOptions: {
         input: {
@@ -263,7 +263,8 @@ export default defineConfig({
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
           'local-node-host': resolve(root, 'src/protocols/local-node/entry.ts'),
           'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts'),
-          'decoder-host': resolve(root, 'src/main/standards/decoder-host/entry.ts')
+          'decoder-host': resolve(root, 'src/main/standards/decoder-host/entry.ts'),
+          'account-signer-host': resolve(root, 'src/protocols/account-signer/entry.ts')
         }
       },
       // Dependencies stay external, loaded from node_modules at run time,
@@ -322,6 +323,7 @@ export default defineConfig({
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
           'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
@@ -372,7 +374,6 @@ export default defineConfig({
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),
-          'page-extensions': resolve(root, 'src/renderer/pages/extensions/index.html'),
           'page-tasks': resolve(root, 'src/renderer/pages/tasks/index.html'),
           'page-report': resolve(root, 'src/renderer/pages/report/index.html'),
           'site-info': resolve(root, 'src/renderer/site-info/index.html'),

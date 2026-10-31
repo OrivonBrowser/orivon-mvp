@@ -35,6 +35,7 @@ import type { CommandId } from './commands.js'
 import { pdfCommand, pipCommand, printCommand, saveCommand, screenshotCommand, viewSourceCommand } from '../page-tools/page-commands.js'
 import { realDeps } from '../page-tools/real-deps.js'
 import { readerCommand } from '../reader/reader-command.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 /** A new dependency of a command is a `ShellServices` member, never a field here. */
 export interface CommandDeps {
@@ -151,7 +152,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'siteSettings.open': tabs.openInternal('settings', '/sites'); return
     case 'about.open': tabs.openInternal('about'); return
     case 'report.open': tabs.openInternal('report'); return
-    case 'extensions.open': tabs.openInternal('extensions'); return
+    case 'extensions.open': tabs.openInternal('integrations', extensionsPath()); return
     case 'extensions.menu': toggleExtensionsMenu(target, services.isPrivate && services.extensionsLoaded.count() === 0); return
     case 'import.open': tabs.openInternal('import'); return
     case 'app.quit': deps.quit(); return
@@ -161,8 +162,8 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'page.viewSource': void viewSourceCommand(target).catch((error: unknown) => { console.error('[shortcuts] view source command failed:', error) }); return
     case 'page.reader': readerCommand(target, services); return
     case 'caret.toggle': toggleCaret({ window: target, services }); return
-    case 'share.copyLink': copyLinkCommand(target, realShareDeps); return
-    case 'share.copyWebLink': copyWebLinkCommand(target, realShareDeps); return
+    case 'share.copyLink': void copyLinkCommand(target, realShareDeps).catch((error: unknown) => { console.error('[shortcuts] copy link command failed:', error) }); return
+    case 'share.copyWebLink': void copyWebLinkCommand(target, realShareDeps).catch((error: unknown) => { console.error('[shortcuts] copy web link command failed:', error) }); return
     case 'share.email': void emailLinkCommand(target, realShareDeps).catch((error: unknown) => { console.error('[shortcuts] email link command failed:', error) }); return
     case 'site.certificate': openCertificate(target); return
     case 'site.shortcut': openShortcutSheet(target, services); return

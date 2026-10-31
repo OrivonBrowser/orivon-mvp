@@ -4,7 +4,7 @@ import type { Keystore, KeystoreOpening } from './keystore.js'
 export const MAIN_ACCOUNT_LABEL = 'Main account'
 
 export type FirstLaunchOutcome =
-  /** A private runtime: nothing is made, read or shown. */
+  /** A private runtime: nothing is made; it signs from the keystore it was lent, if any. */
   | { readonly kind: 'private' }
   /** A test build's account, held in memory. */
   | { readonly kind: 'test-account' }

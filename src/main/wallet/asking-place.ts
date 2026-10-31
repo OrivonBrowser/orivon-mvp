@@ -1,0 +1,80 @@
+// Where a signature is asked, and in whose name. A call that a site's page started, directly or through integrations
+// working for it, is asked on that page's own tab, found from the web contents the transport saw, and only while the
+// tab's top frame is still on the site: never on "a tab of that origin". When the tab has gone, left the site, or the
+// page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
+// tab to ask on, and is asked on the wallet's page instead.
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { ScoreLevel } from '../../trust/website-level.js'
+import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
+import type { ServedParties } from '../standards/standard-router.js'
+
+export interface PlaceDeps {
+  /** The web contents with this id, as the router recorded it for a chain, or undefined when there are none now. */
+  readonly contentsById: (id: number) => unknown
+  /** Whether the top frame of `contents` is on `key` (a site's origin key) and the contents are alive. */
+  readonly stillOnContents: (contents: unknown, key: string) => boolean
+}
+
+export type Place =
+  | { readonly kind: 'tab', readonly contents: unknown, readonly stillOn: () => boolean, readonly root: string }
+  | { readonly kind: 'anchored', readonly principal: string }
+  | { readonly kind: 'none' }
+
+const NONE: Place = { kind: 'none' }
+
+/** The principal whose request the whole chain serves: the page's site, or the integration that started it. */
+export const rootOf = (parties: ServedParties): string => parties.onBehalfOf ?? parties.caller
+
+export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
+  const root = rootOf(parties)
+  const parsed = parsePrincipal(root)
+  if (parsed === null) return NONE
+  if (parsed.kind === 'integration') return { kind: 'anchored', principal: root }
+  if (parsed.kind === 'internal') return NONE
+  const { page } = parties
+  const contents = page !== undefined ? page.contents() : parties.sender === undefined ? undefined : deps.contentsById(parties.sender)
+  if (typeof contents !== 'object' || contents === null) return NONE
+  return {
+    kind: 'tab',
+    contents,
+    root,
+    stillOn: page !== undefined ? () => page.stillOn(root) : () => deps.stillOnContents(contents, root)
+  }
+}
+
+/** What the person's Web3 Score says of a site: its level, or null when none is known in time. */
+export interface SiteScore {
+  readonly level: ScoreLevel | null
+  readonly provider?: string
+}
+
+export interface Asking {
+  readonly asker: ConfirmAsker
+  /** The site a nested call is for, when the asker is an integration working for it. */
+  readonly onBehalfOf?: string
+}
+
+/** The origin of a principal that is a site, an integration's own origin, or undefined for one that has none. */
+export function originOf (principal: string): string | undefined {
+  const parsed = parsePrincipal(principal)
+  return parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
+}
+
+function integrationLabel (principal: string): string {
+  const origin = originOf(principal)
+  return origin === undefined ? 'An integration' : `The integration from ${origin}`
+}
+
+/**
+ * Who the sheet names. A site that asks for itself is named with its score. An integration working for a site is named as
+ * the integration, with the site it works for beside it; the site's score is not put on the integration's word.
+ */
+export async function askingFor (place: Place, parties: ServedParties, scoreOf: (contents: unknown, origin: string) => Promise<SiteScore>): Promise<Asking> {
+  if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(parties.caller) } }
+  if (place.kind === 'none') return { asker: { kind: 'internal', label: 'Unknown' } }
+  if (parties.caller === place.root) {
+    const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
+    return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }) } }
+  }
+  return { asker: { kind: 'internal', label: integrationLabel(parties.caller) }, onBehalfOf: place.root }
+}

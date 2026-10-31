@@ -57,6 +57,9 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
+import { installWalletCodes } from './wallet/install-wallet-codes.js'
+import { shellPlaces } from './wallet/shell-places.js'
+import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
@@ -198,7 +201,7 @@ export function boot (runtime: Runtime): void {
     if (runtime.extensionsFrom !== undefined) {
       await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     }
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx)
     report(afterReadyFailures)
 
@@ -250,6 +253,9 @@ export function boot (runtime: Runtime): void {
     installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
+    // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
+    const wallet = walletServices()
+    if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, ...shellPlaces(shell.windows) })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanConfirmSpec, cleanLine, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { cleanConfirmSpec, cleanLine, cleanPanelName, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
 
 const SPEC: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
@@ -114,6 +114,14 @@ describe('cleanConfirmSpec', () => {
     expect(cleanConfirmSpec({ ...SPEC, body: { kind: 'integration', origin: 'https://ledger.example', path: '/confirm.html' } }).body).toEqual({ kind: 'integration', origin: 'https://ledger.example', path: '/confirm.html' })
   })
 
+  it('keeps the id of the operation as one clean, capped line, and leaves it out when there is none', () => {
+    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op-7' }).operationId).toBe('op-7')
+    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op\n7\u202E' }).operationId).toBe('op 7')
+    expect(cleanConfirmSpec({ ...SPEC, operationId: 'x'.repeat(500) }).operationId).toHaveLength(64)
+    expect(cleanConfirmSpec({ ...SPEC, operationId: '  ' })).not.toHaveProperty('operationId')
+    expect(cleanConfirmSpec(SPEC)).not.toHaveProperty('operationId')
+  })
+
   it('names an internal asker by its label', () => {
     expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'internal', label: 'A payment in progress' } }).asker).toEqual({ kind: 'internal', label: 'A payment in progress' })
   })
@@ -128,5 +136,18 @@ describe('needsTwoPresses and viewOf', () => {
     expect(viewOf('id', SPEC, 'ask')).toMatchObject({ riskWord: 'High risk', confirmLabel: 'Sign', doublePress: true, phase: 'ask' })
     expect(viewOf('id', { ...SPEC, risk: 'severe', confirmLabel: 'Pay' }, 'waiting')).toMatchObject({ riskWord: 'Severe', confirmLabel: 'Pay', phase: 'waiting' })
     expect(viewOf('id', { ...SPEC, risk: 'low' }, 'failed', 'no device').failure).toBe('no device')
+  })
+
+  it('hands the page the frame of a panel only when one is given', () => {
+    expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('panel')
+    expect(viewOf('id', SPEC, 'ask', undefined, { name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 }).panel).toEqual({ name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 })
+  })
+})
+
+describe('cleanPanelName', () => {
+  it('is one clean line of at most sixty characters, and empty for what is not text', () => {
+    expect(cleanPanelName('Fixture\nLedger\u202E')).toBe('Fixture Ledger')
+    expect(cleanPanelName('n'.repeat(200))).toHaveLength(60)
+    expect(cleanPanelName(42)).toBe('')
   })
 })

@@ -3,7 +3,7 @@
 // and it is checked again on every read (`sanitizeSnapshot`).
 import type { WebContents } from 'electron'
 import { sanitizeBrowserUrl } from '../browsing/local-file-input.js'
-import { internalUrl, isInternalPageId, parseInternalUrl } from '../pages/internal-pages.js'
+import { INTERNAL_SCHEME, internalUrl, isInternalPageId, MOVED_PAGES, parseInternalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { TabRecord } from '../shell/tab-types.js'
 import { isTabTunnelChoice } from '../route/tab-tunnel.js'
@@ -82,9 +82,12 @@ export function sanitizeSnapshot (raw: unknown): TabSnapshot | null {
   const internal = asObject(candidate['internal'])
   if (internal !== null) {
     const { page, path } = internal
-    if (!isInternalPageId(page) || page === 'private' || page === 'reader' || typeof path !== 'string' || path.length > MAX_INTERNAL_PATH_LENGTH || !path.startsWith('/')) return null
-    const address = parseInternalUrl(internalUrl(page, path))
-    if (address?.page !== page) return null
+    const moved = typeof page === 'string' && Object.hasOwn(MOVED_PAGES, page)
+    if (typeof page !== 'string' || !(moved || isInternalPageId(page)) || page === 'private' || page === 'reader') return null
+    if (typeof path !== 'string' || path.length > MAX_INTERNAL_PATH_LENGTH || !path.startsWith('/')) return null
+    // A page that moved is read as the place it moved to, so a tab saved on it comes back there.
+    const address = parseInternalUrl(`${INTERNAL_SCHEME}://${page}${path}`)
+    if (address === null || (!moved && address.page !== page)) return null
     return { url: internalUrl(address.page, address.path), title, pinned, internal: address, ...cleanGroupIndex(candidate['group']), ...cleanChoice(candidate['tunnelChoice']) }
   }
   const url = cleanUrl(candidate['url'])

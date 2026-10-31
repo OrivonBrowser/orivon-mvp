@@ -37,7 +37,7 @@ let shown: { readonly leave?: () => void, readonly id: string } | null = null
 function drawnPlace (): Place {
   if (place.view !== 'type') return place
   const info = infoFor(place.type)
-  return { view: 'type', type: (info ?? (infoFor(null) as TypeInfo)).type }
+  return { view: 'type', type: (info ?? (infoFor(null) as TypeInfo)).type, ...(place.extension === undefined ? {} : { extension: place.extension }) }
 }
 
 function context (): PageContext {
@@ -72,7 +72,7 @@ function draw (): void {
     const info = infoFor(current.type) as TypeInfo
     const view = viewFor(info.type)
     shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
-    view.render(content, info, ctx)
+    view.render(content, info, ctx, current)
   } else {
     const view = PAGE_VIEWS[current.view]
     shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }

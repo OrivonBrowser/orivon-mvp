@@ -62,7 +62,7 @@ export function parsePrincipal (text: string): ParsedPrincipal | null {
  * control message), and a frame's key is refused if it starts with `internal:` (`callerKeyFromSenderFrame`).
  * A later caller is appended here with a test that a frame cannot become it.
  */
-export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords']
+export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet']
 
 export function isInternalPrincipal (text: string): boolean {
   return INTERNAL_PRINCIPALS.includes(text)

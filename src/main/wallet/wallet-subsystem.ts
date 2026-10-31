@@ -3,38 +3,70 @@
 // by an unlock prompt.
 import { safeStorage } from 'electron'
 import { join } from 'node:path'
+import type { AccountProvider } from '../../wallet/account.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createFirstLaunch } from './first-launch-account.js'
 import { Keystore } from './keystore.js'
+import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
+import { createMnemonicAccount } from './mnemonic-account.js'
+import { createSignerSupervisor } from './signer-launch.js'
+import type { SignerSupervisor } from './signer-supervisor.js'
+import { SigningLog } from './signing-log.js'
+import { createTriageStore } from './triage-store.js'
+import type { TriageStore } from './triage-store.js'
 import { exposeWalletForTests, testWalletPhrase } from './test-wallet-seam.js'
 import { walletHealth } from './wallet-health.js'
 
-let started: Keystore | undefined
+/** What the wallet subsystem started, for the packages that sign through it. */
+export interface WalletServices {
+  readonly keystore: Keystore
+  /** The built-in Account, as the registry will call it. */
+  readonly account: AccountProvider
+  readonly signer: SignerSupervisor
+  /** Memory only in a private runtime. */
+  readonly signingLog: SigningLog
+  /** The addresses handed out and to whom (`triage-store.ts`); memory only in a private runtime. */
+  readonly triage: TriageStore
+}
+
+let started: WalletServices | undefined
 
 /** The keystore this process opened, once the wallet subsystem has started. */
-export const walletKeystore = (): Keystore | undefined => started
+export const walletKeystore = (): Keystore | undefined => started?.keystore
+export const walletServices = (): WalletServices | undefined => started
 
 export interface WalletSubsystemOptions {
   readonly storage?: () => SafeStorageLike
   readonly testPhrase?: () => string | undefined
+  readonly signer?: () => SignerSupervisor
 }
 
 export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Subsystem {
   return {
     name: 'wallet',
     afterReady: (ctx: SubsystemContext) => {
+      const dir = join(ctx.app.getPath('userData'), 'wallet')
+      const borrowedFrom = ctx.privateSession ? ctx.privateKeystore : undefined
       const keystore = new Keystore({
-        dir: join(ctx.app.getPath('userData'), 'wallet'),
+        dir,
         storage: options.storage?.() ?? devPasswordStorage() ?? safeStorage,
-        privateSession: ctx.privateSession
+        privateSession: ctx.privateSession,
+        ...(borrowedFrom === undefined ? {} : { borrowedFrom })
       })
-      started = keystore
+      const signer = (options.signer ?? createSignerSupervisor)()
+      const account = createMnemonicAccount({
+        keystore,
+        signer,
+        privateSession: ctx.privateSession,
+        allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
+      })
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage: createTriageStore(ctx.privateSession ? {} : { dir }) }
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list() }))
       keystore.onChange(walletHealth.changed)
-      exposeWalletForTests(keystore, first.outcome)
+      exposeWalletForTests(keystore, first.outcome, { account, signer })
       first.run()
         .then(walletHealth.changed)
         .catch((error: unknown) => { console.error('[wallet] the first start failed:', error) })

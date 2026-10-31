@@ -30,14 +30,22 @@ function isBody (value: unknown): boolean {
   return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
 }
 
+function isPanelFrame (value: unknown): boolean {
+  return isRecord(value) && typeof value['name'] === 'string' && ['top', 'label', 'foot', 'height'].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 2000)
+}
+
 export function isConfirmView (value: unknown): value is ConfirmView {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure'])
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && (value['panel'] === undefined || isPanelFrame(value['panel']))
 }
+
+/** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
+export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })
+export const shownByText = (name: string, origin: string): string => { const parts = shownByParts(name, origin); return `${parts.name} ${parts.origin}` }
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {
@@ -59,4 +67,29 @@ export function confirmButtonText (view: Pick<ConfirmView, 'confirmLabel' | 'dou
 /** What it says after the first press of the pair. */
 export function againButtonText (view: Pick<ConfirmView, 'confirmLabel'>): string {
   return `Press again to ${view.confirmLabel.toLowerCase()}`
+}
+
+/** A question about a USB device, as main sends it: whose panel asks, and the rows to pick from. */
+export interface StripView {
+  readonly id: string
+  readonly name: string
+  readonly items: ReadonlyArray<{ readonly id: string, readonly title: string, readonly sub: string }>
+}
+
+const MAX_STRIP_ITEMS = 5
+
+/** The strip main sends, checked once at the edge; anything else draws nothing. */
+export function asStrip (event: unknown): StripView | undefined {
+  if (!isRecord(event) || event['type'] !== 'strip' || typeof event['id'] !== 'string' || typeof event['name'] !== 'string') return undefined
+  const { items } = event
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_STRIP_ITEMS) return undefined
+  if (!items.every((item) => isRecord(item) && typeof item['id'] === 'string' && typeof item['title'] === 'string' && typeof item['sub'] === 'string')) return undefined
+  return { id: event['id'], name: event['name'], items: items as StripView['items'] }
+}
+
+/** The words over the devices: with one device it is named in the line, with several the person is told to pick. */
+export function stripLine (strip: Pick<StripView, 'name' | 'items'>): string {
+  const [only] = strip.items
+  const asks = `${strip.name} wants to connect to a USB device`
+  return strip.items.length === 1 && only !== undefined ? `${asks}: ${only.title}` : `${asks}. Pick one:`
 }

@@ -75,24 +75,30 @@ const requestsFor = (loaded: Profile, origin: string): string[] => loaded.reques
 const inodeOf = (path: string): number => statSync(path).ino
 const storeFile = (loaded: Profile): string => join(loaded.libraryRoot, `${SHA}.wasm`)
 
-/** The page's first request for the module makes the store keep the site's own copy, and the next load links its pinned file to the store's. */
-async function serveOnce (loaded: Profile, origin: string, expected: Uint8Array = MODULE): Promise<void> {
+/** One handler, as the process keeps for a site: its first request makes the store keep the site's own copy, and requests are made until the one answered from the store's copy has linked the pinned file to it. */
+async function serveUntilLinked (loaded: Profile, origin: string, expected: Uint8Array = MODULE): Promise<void> {
+  const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
   const serve = async (): Promise<void> => {
-    const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
     const response = await handler(new Request(`${origin}${MODULE_PATH}`))
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
   }
   await serve()
-  await vi.waitFor(() => { statSync(storeFile(loaded)) }, { timeout: 500 }).catch(() => {})
+  await vi.waitFor(async () => {
+    await serve()
+    expect(inodeOf(loaded.pinnedModule(origin))).toBe(inodeOf(storeFile(loaded)))
+  }, { timeout: 500, interval: 20 }).catch(() => {})
   await serve()
 }
+
+const newHandler = async (loaded: Profile, origin: string): Promise<Awaited<ReturnType<typeof createAppRequestHandler>>> =>
+  await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
 
 describe('a library module several sites declare is held once', () => {
   it('links the second site to the store without asking that site for the module, so both pins and the store hold one inode', async () => {
     const loaded = profile({ ...routesOf(SITES.a), ...routesOf(SITES.b) })
     await pin(loaded, SITES.a, true)
     expect(requestsFor(loaded, SITES.a)).toHaveLength(1)
-    await serveOnce(loaded, SITES.a)
+    await serveUntilLinked(loaded, SITES.a)
     await vi.waitFor(() => { expect(inodeOf(loaded.pinnedModule(SITES.a))).toBe(inodeOf(storeFile(loaded))) })
 
     await pin(loaded, SITES.b, true)
@@ -114,7 +120,7 @@ describe('a library module several sites declare is held once', () => {
     expect(statSync(storeFile(loaded)).nlink).toBe(2)
   })
 
-  it('links a site pinned before the store held the module on its first serve, and leaves a site whose file is not the declared module alone', async () => {
+  it('links a site pinned before the store held the module when it is served, and leaves a site whose file is not the declared module alone', async () => {
     const other = Uint8Array.from([...MODULE.slice(0, 100), ...utf8('a different ending')])
     const loaded = profile({ ...routesOf(SITES.a), ...routesOf(SITES.b), ...routesOf(SITES.d, other) })
     await pin(loaded, SITES.a, false)
@@ -122,17 +128,40 @@ describe('a library module several sites declare is held once', () => {
     await pin(loaded, SITES.d, false)
     expect(inodeOf(loaded.pinnedModule(SITES.a))).not.toBe(inodeOf(loaded.pinnedModule(SITES.b)))
 
-    await serveOnce(loaded, SITES.a)
+    await serveUntilLinked(loaded, SITES.a)
     await vi.waitFor(() => { expect(inodeOf(loaded.pinnedModule(SITES.a))).toBe(inodeOf(storeFile(loaded))) })
     expect(inodeOf(loaded.pinnedModule(SITES.b))).not.toBe(inodeOf(storeFile(loaded)))
 
-    await serveOnce(loaded, SITES.b)
+    await serveUntilLinked(loaded, SITES.b)
     await vi.waitFor(() => { expect(inodeOf(loaded.pinnedModule(SITES.b))).toBe(inodeOf(storeFile(loaded))) })
 
-    await serveOnce(loaded, SITES.d, other)
+    await serveUntilLinked(loaded, SITES.d, other)
     expect(inodeOf(loaded.pinnedModule(SITES.d))).not.toBe(inodeOf(storeFile(loaded)))
     expect(readFileSync(loaded.pinnedModule(SITES.d))).toEqual(Buffer.from(other))
     expect(statSync(storeFile(loaded)).nlink).toBe(3)
+  })
+
+  it('links a site pinned before the copy was held when its handler is built, with no request made', async () => {
+    const loaded = profile({ ...routesOf(SITES.a) })
+    await pin(loaded, SITES.a, false)
+    expect(await loaded.store.keep(REF, SITES.b, { byteLength: MODULE.byteLength, chunks: (async function * () { yield MODULE })() })).toEqual({ ok: true, stored: true })
+    expect(inodeOf(loaded.pinnedModule(SITES.a))).not.toBe(inodeOf(storeFile(loaded)))
+
+    await newHandler(loaded, SITES.a)
+    expect(inodeOf(loaded.pinnedModule(SITES.a))).toBe(inodeOf(storeFile(loaded)))
+  })
+
+  it('reads a response built from the site\'s own file after the link has landed', async () => {
+    const loaded = profile({ ...routesOf(SITES.a) })
+    await pin(loaded, SITES.a, false)
+    const handler = await newHandler(loaded, SITES.a)
+    const url = `${SITES.a}${MODULE_PATH}`
+    const early = await handler(new Request(url))
+    await vi.waitFor(async () => {
+      await handler(new Request(url))
+      expect(inodeOf(loaded.pinnedModule(SITES.a))).toBe(inodeOf(storeFile(loaded)))
+    }, { timeout: 2000, interval: 20 })
+    expect(new Uint8Array(await early.arrayBuffer())).toEqual(MODULE)
   })
 
   it('asks the site for the module when the held file is not the bytes the manifest declares, and pins the site\'s own', async () => {
@@ -188,7 +217,7 @@ describe('a library module several sites declare is held once', () => {
   it('leaves the store and the other sites in place when one site is taken away, and the sites in place when the store copy is removed', async () => {
     const loaded = profile({ ...routesOf(SITES.a), ...routesOf(SITES.b) })
     await pin(loaded, SITES.a, true)
-    await serveOnce(loaded, SITES.a)
+    await serveUntilLinked(loaded, SITES.a)
     await vi.waitFor(() => { expect(statSync(storeFile(loaded)).nlink).toBe(2) })
     await pin(loaded, SITES.b, true)
     expect(statSync(storeFile(loaded)).nlink).toBe(3)

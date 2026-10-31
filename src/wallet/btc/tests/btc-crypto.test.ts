@@ -176,7 +176,7 @@ describe('signMessage', () => {
     const prepared = await provider.prepare(op('signMessage', 'Hello World'), from)
     if (!prepared.ok) throw new Error('prepare failed')
     expect(prepared.request).toMatchObject({ payloadType: BTC_BIP322, path: BIP84(4), scheme: ECDSA_SCHEME })
-    expect(createBtcDecoder({})(prepared.request.payload)).toBe(`Prove you control ${from.address} by signing the message "Hello World". This moves no coins.`)
+    expect(createBtcDecoder({})(prepared.request.payload)).toBe(`Prove you control ${from.address} by signing a message. Message: "Hello World". This moves no coins.`)
     const signed = signBtcPayload(prepared.request, signer)
     if (!signed.ok) throw new Error('signing failed')
     const done = await provider.finish(op('signMessage', 'Hello World'), prepared.carry, signed.signature)

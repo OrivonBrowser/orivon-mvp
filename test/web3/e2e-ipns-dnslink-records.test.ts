@@ -25,6 +25,8 @@ const LOAD_TIMEOUT_MS = MOUNT_TIMEOUT_MS + 15_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 2 + 6 * LOAD_TIMEOUT_MS
 const HEX_A = 'a1'.repeat(32)
 const HEX_B = 'b2'.repeat(32)
+/** The second page's root sorts in the lowest hundredth of raw-leaf CIDs, and 200 random draws miss that about one run in eight. */
+const DRAWS = 5_000
 
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
@@ -34,7 +36,7 @@ afterAll(async () => {
 
 /** An IPNS key whose record nobody publishes and whose `/ipns/` value sorts before `published`'s, as DNSLink's sort would put it first. */
 async function unpublishedKeyBefore (published: string): Promise<string> {
-  for (let n = 0; n < 200; n++) {
+  for (let n = 0; n < DRAWS; n++) {
     const key = await generateKeyPair('Ed25519')
     const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
     if (`/ipns/${name}` < `/ipns/${published}`) return name
@@ -42,13 +44,9 @@ async function unpublishedKeyBefore (published: string): Promise<string> {
   throw new Error('no key sorts before the published one')
 }
 
-/**
- * A raw-leaf CID that no gateway holds, whose `/ipfs/` value sorts before `served`'s, as DNSLink's sort would put it first.
- * The served page's CID is fixed and sorts low: about one random CID in 130 sorts before it, so a few hundred draws can all
- * miss, and the loop runs long enough that it cannot.
- */
+/** A raw-leaf CID that no gateway holds, whose `/ipfs/` value sorts before `served`'s, as DNSLink's sort would put it first. */
 async function unservedCidBefore (served: string): Promise<string> {
-  for (let n = 0; n < 20_000; n++) {
+  for (let n = 0; n < DRAWS; n++) {
     const cid = CID.createV1(0x55, await sha256.digest(randomBytes(32))).toString()
     if (`/ipfs/${cid}` < `/ipfs/${served}`) return cid
   }

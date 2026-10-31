@@ -8,6 +8,7 @@ import type { ExtensionFacts } from '../extensions-view.js'
 import type { InstalledExtension } from '../registry.js'
 import type { InstallOutcome } from '../install-runner.js'
 import { fakeCommandKeys } from './command-keys-fixtures.js'
+import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
 
 const UNPACKED: InstalledExtension = {
   id: 'abcdefghijklmnopabcdefghijklmnop',
@@ -26,7 +27,7 @@ const FILE_ENTRY: InstalledExtension = { ...UNPACKED, id: 'file-entry', source: 
 
 const FACTS: ExtensionFacts = { resolvedName: 'Fixture', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }
 
-const caller = { page: 'extensions' as const, contents: {} as WebContents }
+const caller = { page: 'integrations' as const, contents: {} as WebContents }
 
 function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: ExtensionsDomainDeps, entries: InstalledExtension[] } {
   const entries = [UNPACKED, FILE_ENTRY]
@@ -40,6 +41,10 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
       installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
       checkForUpdates: vi.fn(async () => {}),
       updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+      installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+      updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+      recordSiteCheck: vi.fn(async () => {}),
+      restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
       prefs: createExtensionPrefsStore(null),
       commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)
@@ -59,8 +64,8 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 }
 
 describe('extensionsDomain', () => {
-  it('is for the extensions page and no other', () => {
-    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['extensions'])
+  it('is for the Integrations page and no other', () => {
+    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['integrations'])
   })
 
   it('refuses a malformed or unknown command silently', async () => {
@@ -78,6 +83,20 @@ describe('extensionsDomain', () => {
     expect(reply.rows).toHaveLength(2)
   })
 
+  it('lists the built-in extension that is not installed as a row to turn on, and no row for one that is', async () => {
+    const gone = await extensionsDomain(buildDeps().deps).handle({ type: 'list' }, caller) as { absent: unknown[] }
+    expect(gone.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin' }])
+    const ublock: InstalledExtension = { ...UNPACKED, id: UBLOCK_EXTENSION_ID }
+    const kept = buildDeps()
+    const here = await extensionsDomain({ ...kept.deps, extensions: { ...kept.deps.extensions, list: () => [ublock] } }).handle({ type: 'list' }, caller) as { absent: unknown[] }
+    expect(here.absent).toEqual([])
+  })
+
+  it('lists no built-in to turn on in a private runtime, which installs nothing', async () => {
+    const reply = await extensionsDomain(buildDeps({ isPrivate: true }).deps).handle({ type: 'list' }, caller) as { absent: unknown[] }
+    expect(reply.absent).toEqual([])
+  })
+
   it('says whether this is a private runtime', async () => {
     expect(await extensionsDomain(buildDeps().deps).handle({ type: 'context' }, caller)).toEqual({ isPrivate: false })
     expect(await extensionsDomain(buildDeps({ isPrivate: true }).deps).handle({ type: 'context' }, caller)).toEqual({ isPrivate: true })
@@ -87,14 +106,14 @@ describe('extensionsDomain', () => {
     const { deps } = buildDeps()
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { row: { name: string, parts: object }, parts: object } }
     expect(reply.details.row.name).toBe('Fixture')
-    expect(reply.details.row.parts).toEqual({})
-    expect(reply.details.parts).toEqual({ privateWindows: { enabled: false } })
+    expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } } })
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` }, privateWindows: { enabled: false } })
   })
 
   it('leaves the private-windows switch out of the details reply in a private window', async () => {
     const { deps } = buildDeps({ isPrivate: true })
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { parts: object } }
-    expect(reply.details.parts).toEqual({})
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` } })
   })
 
   it('refuses details for an id no entry has', async () => {
@@ -152,6 +171,30 @@ describe('extensionsDomain', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses to remove a built-in extension, marks its row built in, and offers the row to turn on once it is absent', async () => {
+    const ublock: InstalledExtension = { ...UNPACKED, id: UBLOCK_EXTENSION_ID }
+    const installed = [ublock]
+    const { deps } = buildDeps()
+    const { handle } = extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => installed } })
+    expect(await handle({ type: 'remove', id: UBLOCK_EXTENSION_ID }, caller)).toBeUndefined()
+    expect(deps.extensions.uninstall).not.toHaveBeenCalled()
+    const listed = await handle({ type: 'list' }, caller) as { rows: Array<{ builtIn: boolean }>, absent: unknown[] }
+    expect(listed.rows.map((row) => row.builtIn)).toEqual([true])
+    expect(listed.absent).toEqual([])
+    installed.splice(0)
+    const reply = await handle({ type: 'list' }, caller) as { rows: unknown[], absent: unknown[] }
+    expect(reply.rows).toEqual([])
+    expect(reply.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin' }])
+  })
+
+  it('names the row of the Integrations registry that stands for an extension, for the link to its page', async () => {
+    const { deps } = buildDeps()
+    const { handle } = extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => [UNPACKED, { ...UNPACKED, id: UBLOCK_EXTENSION_ID }] } })
+    const rowOf = async (id: string): Promise<unknown> => ((await handle({ type: 'details', id }, caller)) as { details: { parts: Record<string, unknown> } }).details.parts['integration']
+    expect(await rowOf(UNPACKED.id)).toEqual({ rowId: `chrome-extension://${UNPACKED.id}` })
+    expect(await rowOf(UBLOCK_EXTENSION_ID)).toEqual({ rowId: 'builtin:ublock' })
+  })
+
   it('loadUnpacked is refused with Developer mode off, and never opens the picker', async () => {
     const { deps } = buildDeps({ developerModeEnabled: () => false })
     const { handle } = extensionsDomain(deps)
@@ -207,6 +250,10 @@ describe('extensionsDomain', () => {
         installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
         checkForUpdates: vi.fn(async () => {}),
         updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+        installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+        updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+        recordSiteCheck: vi.fn(async () => {}),
+        restoreBundled: vi.fn(async (): Promise<InstallOutcome> => ({ installed: false, reason: 'not shipped' })),
         prefs: createExtensionPrefsStore(null),
         commandKeys: fakeCommandKeys(),
       applyManifest: vi.fn(async () => 'unchanged' as const)
