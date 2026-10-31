@@ -22,6 +22,8 @@ const SAVED = 'Saved passwords (this computer)'
 
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 const group = (page: Page, heading: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+/** The button that makes a row the default: its accessible name is the sentence, not the words on it. */
+const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 const names = async (page: Page): Promise<string[]> => await page.locator('.irow .row-name').allTextContents()
 const goTo = async (page: Page, label: string): Promise<void> => {
   await page.locator('.side-item', { hasText: label }).click()
@@ -93,15 +95,15 @@ it('reads Default for the Crypto that answers, Idle with Make default for a riva
     expect(await row(page, 'Orivon Bitcoin').locator('.default-badge').textContent()).toBe('Default')
     expect(await row(page, 'Orivon Bitcoin').locator('.row-idle').count()).toBe(0)
     expect(await row(page, 'Other Bitcoin').locator('.row-idle').textContent()).toBe('Idle')
-    expect(await row(page, 'Other Bitcoin').getByRole('button', { name: 'Make default' }).count()).toBe(1)
+    expect(await makeDefault(page, 'Other Bitcoin').count()).toBe(1)
     expect(await row(page, 'Other Bitcoin').locator('.default-badge').count()).toBe(0)
     expect(await bitcoin.locator('.back-to').count()).toBe(0)
     for (const code of ['ETH_0_1', 'NOSTR_0_1']) expect(await group(page, code).locator('.default-badge').count()).toBe(1)
 
-    await row(page, 'Other Bitcoin').getByRole('button', { name: 'Make default' }).click()
+    await makeDefault(page, 'Other Bitcoin').click()
     expect(await waitFor(async () => (await row(page, 'Other Bitcoin').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Orivon Bitcoin').locator('.row-idle').textContent()).toBe('Idle')
-    expect(await row(page, 'Orivon Bitcoin').getByRole('button', { name: 'Make default' }).count()).toBe(1)
+    expect(await makeDefault(page, 'Orivon Bitcoin').count()).toBe(1)
 
     // The way back is two presses, and the built-in answers again.
     await bitcoin.locator('.back-to').click()
@@ -126,13 +128,13 @@ it('lists the Address lists by their paths, and the list made the default is the
     expect(await ethereum.locator('.irow .row-name').allTextContents()).toEqual(['Ethereum (MetaMask path)', 'Ledger Live path', 'Legacy path'])
     expect(await ethereum.locator('.irow .row-origin').allTextContents()).toEqual(["m/44'/60'/0'/0/i · Built in", "m/44'/60'/i'/0/0 · Built in", "m/44'/60'/0'/i · Built in"])
     expect(await row(page, 'Ethereum (MetaMask path)').locator('.default-badge').textContent()).toBe('Default')
-    expect(await row(page, 'Ledger Live path').getByRole('button', { name: 'Make default' }).count()).toBe(1)
+    expect(await makeDefault(page, 'Ledger Live path').count()).toBe(1)
     expect(await ethereum.locator('.irow .switch input').count()).toBe(3)
     expect(await ethereum.locator('.drag-grip').count()).toBe(0)
 
-    await row(page, 'Ledger Live path').getByRole('button', { name: 'Make default' }).click()
+    await makeDefault(page, 'Ledger Live path').click()
     expect(await waitFor(async () => (await row(page, 'Ledger Live path').locator('.default-badge').count()) === 1)).toBe(true)
-    expect(await row(page, 'Ethereum (MetaMask path)').getByRole('button', { name: 'Make default' }).count()).toBe(1)
+    expect(await makeDefault(page, 'Ethereum (MetaMask path)').count()).toBe(1)
     profile = profileDirOf(first.app) ?? ''
   } finally {
     await closeElectron(first.app, { keepProfile: true })
