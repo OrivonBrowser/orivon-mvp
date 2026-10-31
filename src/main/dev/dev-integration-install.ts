@@ -69,6 +69,8 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   componentWorkers: (principal: Principal) => Promise<number>
   /** Switches off the grant of the integration's type, as taking its network back does; the integration stays installed. */
   takeBackNetwork: (principal: Principal) => Promise<void>
+  /** Switches the grant row `id` of the integration on or off, as its switch on the detail page does; the integration stays installed. */
+  setGrant: (principal: Principal, id: string, on: boolean) => Promise<void>
 }
 
 declare global {
@@ -160,6 +162,11 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       const record = install.integrations.grants.get(principal)
       if (record === undefined) throw new Error(`no record is held for ${principal}`)
       install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === record.type ? { ...item, on: false } : item) })
+    },
+    setGrant: async (principal, id, on) => {
+      const record = install.integrations.grants.get(principal)
+      if (record === undefined || !record.grants.some((item) => item.id === id)) throw new Error(`no grant ${id} is held for ${principal}`)
+      install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === id ? { ...item, on } : item) })
     }
   }
 }

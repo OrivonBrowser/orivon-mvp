@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AccountIntegration } from '../../../contracts/index.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { buildInstallPlan } from '../install-plan.js'
+import { createInstallRunner } from '../install-runner.js'
 import { installedOf, planUpdate } from '../update-plan.js'
 import type { UpdatePlan } from '../update-plan.js'
 import { describeUpdate, promptItemsOf, updateFits } from '../update-prompt.js'
@@ -59,6 +61,27 @@ describe('what the next version of a site would do to what is installed', () => 
     const [item] = update.items
     expect(item?.grants.map((grant) => grant.id)).toEqual(['background'])
     expect(item?.uses.map((use) => use.code)).toEqual(['IPFS_0_1'])
+  })
+
+  it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const account = (hid: AccountIntegration['hid']): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
+    // An Account cannot be run by this build yet, so the install and the plan skip the check that it can.
+    const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
+      const made = createRig({ site: { integrations: [installedAs] } })
+      rigs.push(made)
+      const installed = await createInstallRunner({ ...made.deps, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
+      expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
+      made.serve({ integrations: [next] })
+      const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+      if (!read.ok) throw new Error(read.refusal.words)
+      return planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
+    }
+    const widened = await updateOf(account([{ vendorId: 0x2c97 }]), account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]))
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { hid: true } })
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
+    const narrowed = await updateOf(account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]), account([{ vendorId: 0x2c97 }]))
+    expect(narrowed.items[0]?.grants).toEqual([])
   })
 
   it('lists a code that was optional and is now required', async () => {

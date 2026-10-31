@@ -7,20 +7,25 @@ import { askChooser } from '../auth/ask-chooser.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { HID_ANNOUNCE_CHANNEL } from '../channels.js'
 import { bindDevicePermissionHandler } from '../sessions/device-permission-handler.js'
+import { bindIntegrationHid, integrationSessionPrincipal } from '../sessions/integration-hid.js'
+import { hidPatternsOf } from '../integrations/hid-grant.js'
 import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
 import { createHidAsker, NO_ANSWER } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
+import { forgetIntegrationDevicesWhenGrantEnds } from './hid-grant-watch.js'
+import { createIntegrationHid } from './hid-integration.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
-import { handleSelectHidDevice } from './hid-select.js'
+import { forgetRevokedDevice, handleSelectHidDevice } from './hid-select.js'
 import { createHidSiteAsker } from './hid-site-asker.js'
 
 export const installChoosers: ShellInstaller = {
   name: 'choosers',
   install: (app, services, ctx) => {
     const approvals = services.hidDevices
+    const integrationApprovals = services.hidIntegrationDevices
     const blocked = (origin: string): boolean => services.siteSettings.get(origin, 'devices') === 'block' || services.settings.get('sites.devices') === 'block'
 
     const gate = createHidGate({
@@ -28,8 +33,22 @@ export const installChoosers: ShellInstaller = {
       isApp: (origin) => isRegisteredAppOrigin(ctx, origin),
       appPatterns: (origin) => ctx.broker?.app.grantedPatternsSync(origin, 'devices.hid'),
       siteBlocked: blocked,
-      requestAsk: (origin, device) => { asker.ask(origin, device) }
+      requestAsk: (origin, device) => { asker.ask(origin, device) },
+      integrations: {
+        approvals: integrationApprovals,
+        patterns: (principal) => ctx.integrations === undefined ? undefined : hidPatternsOf(ctx.integrations, principal)
+      }
     })
+
+    // An installed Account's session answers from its principal alone (../integration-host/host-session.ts); its approvals are filed under that principal, so no tab of the site reads one.
+    bindIntegrationHid(createIntegrationHid({
+      gate,
+      approve: (principal, device) => integrationApprovals.approve(principal, device),
+      forget: (principal, key) => { integrationApprovals.forget(principal, key) },
+      approved: (principal) => integrationApprovals.list(principal)
+    }))
+
+    if (ctx.integrations !== undefined) forgetIntegrationDevicesWhenGrantEnds(ctx.integrations, integrationApprovals)
 
     const asker = createHidAsker<WebContents>({
       tabOf: (origin) => services.windows.liveTabsOn(origin)[0],
@@ -91,13 +110,12 @@ export const installChoosers: ShellInstaller = {
     const attach = (session: Session): void => {
       if (attached.has(session)) return
       attached.add(session)
-      session.on('select-hid-device', (event, details, callback) => { handleSelectHidDevice(select, event, details, callback) })
-      // `HIDDevice.forget()`: the page gives the device back, so the person's approval goes with it.
-      session.on('hid-device-revoked', (_event, details) => {
-        const device = hidInfoOf(details.device)
-        const origin = originFromUrl(details.origin ?? '')
-        if (device !== null && origin !== null) approvals.forget(origin, deviceKey(device))
+      // A host's session answers for itself, and no tab is ever shown in one: a question here would be asked of the site's tab, in the integration's name.
+      session.on('select-hid-device', (event, details, callback) => {
+        if (integrationSessionPrincipal(session) === undefined) handleSelectHidDevice(select, event, details, callback)
       })
+      // `HIDDevice.forget()`: the page gives the device back, so the person's approval goes with it.
+      session.on('hid-device-revoked', (_event, details) => { forgetRevokedDevice(approvals, integrationSessionPrincipal(session) !== undefined, details) })
     }
     app.on('session-created', attach)
     attach(electronSession.defaultSession)

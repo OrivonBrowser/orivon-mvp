@@ -13,6 +13,7 @@ import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { holdsEgress } from '../integrations/egress-grant.js'
+import { holdsHid } from '../integrations/hid-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
 import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
@@ -24,9 +25,11 @@ import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
+import { createHidRevocation } from './hid-revoke.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
+import { closePanelsOf } from './panel-view.js'
 import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
@@ -226,6 +229,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
+      // An Account that loses its device grant keeps no device open: its panel is closed and its host leaves (its session keeps what it stored).
+      const hidRevocation = createHidRevocation({
+        holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, principal)),
+        end: (principal) => {
+          closePanelsOf(principal)
+          made.sleep(principal).catch((error: unknown) => { console.warn(`[integration-host] ${principal} lost its device grant and its host did not leave: ${String(error)}`) })
+        }
+      })
+      integrations.onChange(hidRevocation.settle)
+      integrations.grants.onChange(hidRevocation.settle)
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
       const offSwitch = createOffSwitch({
         pool: made,

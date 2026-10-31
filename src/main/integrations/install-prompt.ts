@@ -7,7 +7,7 @@ import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { softenedLine } from '../consent/grant-level.js'
 import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
@@ -86,6 +86,7 @@ const BACKGROUND = 'background'
 /** A code longer than this does not fit beside a row's words, so the detail begins with it. */
 const TAG_FITS = 40
 const NOT_DESCRIBED = 'Nothing in this browser describes it yet.'
+const HID_DETAIL = 'Each device is asked about when it connects, and only a device you pick can be used.'
 
 const answeredLine = (use: PlannedUse): string => {
   if (use.answeredBy.length === 0) return 'No provider yet. You can choose one after adding.'
@@ -109,12 +110,19 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
   // The grants that are not about the type itself read as their own sentence.
-  const message = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
+  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID
+  const message = own ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
   return {
     row: { kind: 'grant', item: index, grant },
     base,
     shown,
-    choice: { icon: 'code-network', message, risk: shown, ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED }) }
+    choice: {
+      icon: grant.id === HID_GRANT_ID ? 'devices.hid' : 'code-network',
+      message,
+      ...(grant.id === HID_GRANT_ID ? { detail: HID_DETAIL } : {}),
+      risk: shown,
+      ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED })
+    }
   }
 }
 

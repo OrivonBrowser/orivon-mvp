@@ -46,6 +46,8 @@ one place that answers which kind a group is: `GROUP_BY_TYPE` for every key, exc
 are additive. A widget row carries the widget the site declared (`widget`) and no principal, declaration or hash; its id is
 `<origin>#widget:<id>`, which no declaration id can spell, and `addWidget` is the one edit that makes one. Because the group is its
 own, a widget never takes the place of the dashboard a new tab opens.
+The widgets are kept in the order of the list: `moveWidget` puts one in the place of another and shifts the widgets between, whatever their
+keys, leaving every other row where it was, so the order a person sees is the order the rows are kept in.
 
 **A change answers new entries or a reason.** [`registry-edit.ts`](registry-edit.ts) never mutates, reads the clock
 or writes a file; the service in `src/main/integrations/` persists what it returns and publishes the change. A
