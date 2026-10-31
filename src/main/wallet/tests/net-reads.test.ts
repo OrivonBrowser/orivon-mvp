@@ -17,7 +17,13 @@ function harness (clock: { now: number } = { now: 1_000_000 }, routedApp: (origi
   const holder: { router: ReturnType<typeof createStandardRouter> | undefined } = { router: undefined }
   const network = (code: string, answer: (fn: string) => unknown): CodeProvider => ({ id: `net-${code}`, name: code, where: 'test', codes: [code], call: async (moduleCode, fn, _args, context) => { asked.push({ code: moduleCode, fn }); served.push(holder.router?.partiesOf(context)); return answer(fn) } })
   const eth = network('ETH_NET_0_1', (fn) => (fn === 'chainId' ? 1 : null))
-  const btc = network('BTC_NET_0_1', (fn) => (fn === 'getTransaction' ? { raw: new Uint8Array([1, 2, 3]), height: null, confirmations: 0 } : null))
+  const btc = network('BTC_NET_0_1', (fn) => {
+    if (fn === 'getTransaction') return { raw: new Uint8Array([1, 2, 3]), height: null, confirmations: 0 }
+    if (fn === 'estimateFees') return { fastest: 9, fast: 6, normal: 4, economy: 1 }
+    if (fn === 'getUTXOs') return [{ txid: 'a'.repeat(64), index: 0, sats: 1000, height: 5 }]
+    if (fn === 'broadcastTransaction') return 'b'.repeat(64)
+    return null
+  })
   let work: (context: ProviderContext) => Promise<unknown> = async () => null
   const wallet: CodeProvider = { id: 'wallet', name: 'wallet', where: 'test', codes: ['ETH_0_1'], call: async (_code, _fn, _args, context) => await work(context) }
   const providers = [wallet, eth, btc]
@@ -91,6 +97,31 @@ describe('the reads a Crypto makes while it prepares', () => {
       return await codeOf(reads.eth({ ...context, signal: stopped.signal }, { caller: SITE })('chainId', []))
     })).toBe('closed')
     expect(asked).toEqual([])
+  })
+
+  it('give the fees and the coins of an address for a payment the wallet builds, and cannot reach the broadcast', async () => {
+    const { reads, inside, asked } = harness()
+    await expect(inside(async (context) => await reads.btc(context, { caller: SITE })('estimateFees', []))).resolves.toEqual({ fastest: 9, fast: 6, normal: 4, economy: 1 })
+    await expect(inside(async (context) => await reads.btc(context, { caller: SITE })('getUTXOs', ['bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4']))).resolves.toEqual([{ txid: 'a'.repeat(64), index: 0, sats: 1000, height: 5 }])
+    expect(await inside(async (context) => await codeOf(reads.btc(context, { caller: SITE })('broadcastTransaction', [new Uint8Array([2, 0, 0, 0])])))).toBe('invalid')
+    expect(asked).toEqual([{ code: 'BTC_NET_0_1', fn: 'estimateFees' }, { code: 'BTC_NET_0_1', fn: 'getUTXOs' }])
+  })
+
+  it('send a signed transaction through the full Bitcoin code as the wallet\'s own caller, counted against the site it serves', async () => {
+    const { reads, inside, asked, served } = harness()
+    await expect(inside(async (context) => await reads.broadcast(context, { caller: SITE, sender: 7 })(new Uint8Array([2, 0, 0, 0])))).resolves.toBe('b'.repeat(64))
+    expect(asked).toEqual([{ code: 'BTC_NET_0_1', fn: 'broadcastTransaction' }])
+    expect(served[0]).toMatchObject({ caller: WALLET_PRINCIPAL, onBehalfOf: SITE, sender: 7 })
+    const { reads: capped, inside: within, clock } = harness()
+    const sent = await within(async (context) => {
+      const codes: string[] = []
+      for (let at = 0; at < READS_PER_SITE + 1; at += 1) {
+        if (at % 32 === 31) clock.now += 4_000
+        codes.push(await codeOf(capped.broadcast(context, { caller: SITE })(new Uint8Array([2]))))
+      }
+      return codes
+    })
+    expect(sent.at(-1)).toBe('limit')
   })
 
   it('give a funding transaction as bytes', async () => {

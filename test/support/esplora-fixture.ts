@@ -21,6 +21,16 @@ const HISTORY = [
   { txid: CONFIRMED_COIN.txid, vin: [{ prevout: null }], vout: [{ scriptpubkey_address: KNOWN_ADDRESS, value: CONFIRMED_COIN.value }], status: CONFIRMED_COIN.status }
 ]
 
+/** A confirmed coin of a wallet's address: the explorer lists it, and serves the transaction that paid it. */
+export interface WalletCoin {
+  readonly address: string
+  readonly txid: string
+  /** The raw bytes of the paying transaction, in hexadecimal. */
+  readonly hex: string
+  readonly sats: number
+  readonly vout?: number
+}
+
 export interface EsploraRequest {
   readonly method: string
   readonly url: string
@@ -41,7 +51,9 @@ export interface EsploraFixture {
   close: () => Promise<void>
 }
 
-export async function startEsploraFixture (): Promise<EsploraFixture> {
+export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[] } = {}): Promise<EsploraFixture> {
+  const coins = options.coins ?? []
+  const coinStatus = { confirmed: true, block_height: 849_995, block_hash: 'b'.repeat(64), block_time: 1_700_000_000 }
   const requests: EsploraRequest[] = []
   const state = { down: false, broadcast: 'accept' as 'accept' | 'refuse' }
   const server: Server = createServer((request, response) => {
@@ -61,6 +73,9 @@ export async function startEsploraFixture (): Promise<EsploraFixture> {
         else send(400, 'text/plain', 'sendrawtransaction RPC error: {"code":-26,"message":"bad-txns-inputs-missingorspent"}')
       } else if (url === `/address/${KNOWN_ADDRESS}/utxo`) asJson([CONFIRMED_COIN, POOL_COIN])
       else if (url === `/address/${KNOWN_ADDRESS}/txs`) asJson(HISTORY)
+      else if (coins.some((coin) => url === `/address/${coin.address}/utxo`)) asJson(coins.filter((coin) => url === `/address/${coin.address}/utxo`).map((coin) => ({ txid: coin.txid, vout: coin.vout ?? 0, status: coinStatus, value: coin.sats })))
+      else if (coins.some((coin) => url === `/tx/${coin.txid}/hex`)) send(200, 'text/plain', coins.find((coin) => url === `/tx/${coin.txid}/hex`)?.hex ?? '')
+      else if (coins.some((coin) => url === `/tx/${coin.txid}/status`)) asJson(coinStatus)
       else if (/^\/address\/[A-Za-z0-9]+\/(?:utxo|txs)$/.test(url)) send(200, 'application/json', '[]')
       else if (url === '/blocks/tip/height') send(200, 'text/plain', String(TIP_HEIGHT))
       // mempool.space answers this route with 203 and a deprecation header.

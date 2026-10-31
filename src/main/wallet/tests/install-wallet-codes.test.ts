@@ -42,7 +42,7 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
     signingLog: new SigningLog({}),
     triage: createTriageStore({ log: () => {} })
   } as unknown as WalletServices
-  installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }) })
+  installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {} })
   await settled()
   const held = (): string[] => CODES.flatMap((code) => standards.providers.held(code).map((provider) => provider.id))
   return { held, integrations, made, standards }

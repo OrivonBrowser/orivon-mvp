@@ -2700,6 +2700,19 @@ PT-S5-20-1  webauthn.io and a GitHub passkey sign-in through the probe: record w
 
 ### S5-21 bitcoin: links open the built-in payment sheet
 
+````
+PT-S5-21-1  A real merchant BIP-321 QR link with lightning= opens correctly
+  Added:     2026-10-31, S5-21, branch wip/int-S5-21
+  Check:     That a payment link a real merchant shows as a QR code, which carries an on-chain address, an amount and a lightning= invoice in one bitcoin: link, opens the payment sheet with the on-chain payment, shows the amount and the address the merchant's page states, and sends nothing until Confirm; and that a link that carries only a Lightning invoice says Orivon cannot pay it
+  Why here:  The automated specs click links that the tests wrote; the links real merchants produce differ in their order of parameters, their upper-case QR form, the length of their invoices and the words in their labels, and only a person comparing the sheet with the merchant's own page can judge that the amount and the address on the sheet are the ones the merchant meant
+  Setup:     The branch's build on a profile with the built-in Account holding a small amount on the main network, or on the test network with a faucet coin; a merchant page or a payment processor that offers a unified BIP-321 link (an on-chain address and a lightning= invoice) and a second that offers a Lightning-only link; no app chosen for bitcoin: links in Integrations, under Link schemes
+  Steps:     1. Open the merchant's checkout and choose Bitcoin. 2. Read the link the page shows (copy its text from the page, or the QR code's text with a scanner). 3. Click the link in the page. 4. Read the sheet: the page named, the amount, the address, the Fee row and the The link says row; compare each with the merchant's page. 5. Press Reject and confirm nothing was sent. 6. Click the link again and press Confirm twice; read the notice. 7. Open the Lightning-only link and read what the browser says. 8. Choose an app for bitcoin: links and click the first link again
+  Expected:  Step 3 opens the sheet at once, with no question about which app. Step 4: the asker is the merchant's page; the amount and the address are the merchant's; the words the merchant wrote appear only in a dashed box headed From the request. Step 5: no transaction in the history. Step 6: one transaction to the merchant's address for the stated amount, and a notice that names the page. Step 7: the notice says the browser cannot pay over Lightning yet, and no sheet opens. Step 8: the link goes to the app chosen and no sheet opens
+  Failure:   A sheet that shows an amount or an address other than the merchant's: the link was read wrongly, which is a loss of money. A question about apps before the sheet: the payment sheet is not the active row. The merchant's words in the header or among the facts: the sheet draws them as its own. A link with an address and an invoice that the browser calls Lightning-only: the on-chain instruction was not taken
+  Evidence:  The link's text, a screenshot of the sheet beside the merchant's page, the transaction id the notice gave and the node's view of it
+  Status:    open
+````
+
 ### S5-22 Step 5 close-out: merge gate, live docs, practice-test re-read, ledger, merge to main
 
 ### S5-23 sats-connect compatibility shim over BTC_0_1 / BTC_NET_0_1
