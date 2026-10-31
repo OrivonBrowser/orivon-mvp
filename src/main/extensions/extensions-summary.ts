@@ -43,6 +43,7 @@ export function sourceChip (entry: InstalledExtension): Chip {
   switch (entry.source.kind) {
     case 'store': return plain('Chrome Web Store')
     case 'file': return plain('From a file')
+    case 'site': return plain('From a site')
     case 'unpacked': return plain('Unpacked')
   }
 }

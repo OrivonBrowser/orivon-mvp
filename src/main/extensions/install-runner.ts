@@ -44,7 +44,8 @@ export { resolveSlotKey } from './registry-runner.js'
 
 /** `where.contents` is the page the person asked from, when one did: the question is drawn in its tab. Without it the question goes to the tab in front. */
 export type InstallWhere = { readonly contents?: object | undefined }
-export type InstallPrompt = (description: ExtensionInstallDescription, where?: InstallWhere) => Promise<boolean>
+/** `'dismissed'`: the question ended with no button pressed (its tab closed, a way out), which is neither a yes nor a no. */
+export type InstallPrompt = (description: ExtensionInstallDescription, where?: InstallWhere) => Promise<boolean | 'dismissed'>
 
 export interface InstallContext {
   readonly userDataPath: string
@@ -71,6 +72,17 @@ export interface InstallContext {
 export type InstallOutcome =
   | { readonly installed: true, readonly entry: InstalledExtension }
   | { readonly installed: false, readonly reason: string }
+
+/** The reason an outcome carries when the person pressed Cancel, which a caller tells from a refusal. */
+export const DECLINED_REASON = 'declined by the person'
+
+/** The reason an outcome carries when the question ended with no press, which a caller asks again at its next look. */
+export const DISMISSED_REASON = 'the question was closed before it was answered'
+
+/** The wording of the question for an install from `source`: a copy a site carries reads as an add, like the store's. */
+function promptSourceOf (source: ExtensionSource): ExtensionInstallSource {
+  return source.kind === 'site' ? 'store' : source.kind
+}
 
 function extensionsRoot (userDataPath: string): string {
   return join(userDataPath, 'extensions')
@@ -124,6 +136,8 @@ export interface PendingInstall {
   readonly preApproved?: boolean
   /** Pins (or not) a fresh install, in place of the `pinInstalled` setting: the choice of the one who bundled it. */
   readonly pin?: boolean
+  /** The name and description the person reads, when the manifest's own are message references: resolved from the package's catalogue. */
+  readonly words?: { readonly name?: string, readonly description?: string }
   /** The judgement of the copy a site carries, bound to the site's name and the file's hash; absent, the question says the copy is not judged. */
   readonly score?: ExtensionInstallScore
   /** Writes the loaded copy at `targetDir`, with `manifestJson` (already
@@ -159,12 +173,15 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const description = describeExtensionInstall(facts, pending.source.kind as ExtensionInstallSource, {
+  const description = describeExtensionInstall(facts, promptSourceOf(pending.source), {
     uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
-    ...(pending.score === undefined ? {} : { score: pending.score })
+    ...(pending.score === undefined ? {} : { score: pending.score }),
+    ...(pending.words?.name === undefined ? {} : { name: pending.words.name }),
+    ...(pending.words?.description === undefined ? {} : { description: pending.words.description })
   })
-  const allowed = pending.preApproved === true || await ctx.prompt(description, where)
-  if (!allowed) return { installed: false, reason: 'declined by the person' }
+  const answer = pending.preApproved === true ? true : await ctx.prompt(description, where)
+  if (answer === 'dismissed') return { installed: false, reason: DISMISSED_REASON }
+  if (!answer) return { installed: false, reason: DECLINED_REASON }
 
   const { manifest, stripped } = loadableManifest(pending.rawManifest)
   const manifestKey = ownProperty(pending.rawManifest, 'key', isString)
@@ -396,7 +413,7 @@ export interface CarriedScore extends ExtensionInstallScore {
 }
 
 /** The judgement as the question words it, only when it was given for these bytes: the score of one copy is never shown over another. */
-function scoreForFile (carried: CarriedScore | undefined, bytes: Buffer): ExtensionInstallScore | undefined {
+export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Array): ExtensionInstallScore | undefined {
   if (carried === undefined || carried.fileSha256 !== createHash('sha256').update(bytes).digest('hex')) return undefined
   return { level: carried.level, by: carried.by, carrier: carried.carrier }
 }

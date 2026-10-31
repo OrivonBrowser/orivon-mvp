@@ -35,6 +35,8 @@ export interface ExtensionInstallExtras {
   readonly score?: ExtensionInstallScore
   /** The name to show when the manifest's own is a reference the extension's pages resolve (`__MSG_name__`). */
   readonly name?: string
+  /** The description to show when the manifest's own is such a reference. */
+  readonly description?: string
 }
 
 /** The install question as rows: what a person is told the extension reaches, in the order it is drawn. */
@@ -110,7 +112,7 @@ export function describeExtensionInstall (facts: ExtensionManifestFacts, source:
 
   return {
     title: TITLE_BY_SOURCE[source](name),
-    message: facts.description ?? name,
+    message: extras.description ?? facts.description ?? name,
     detail: lines.join('\n'),
     warning: reach === 'all-sites',
     rows: { reach, ...(host === undefined ? {} : { host }), permissions, uses: extras.uses ?? [], score: scoreLineOf(extras.score) }
