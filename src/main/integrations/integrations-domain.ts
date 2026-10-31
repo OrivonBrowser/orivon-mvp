@@ -51,6 +51,8 @@ export interface IntegrationsDomainDeps {
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
   /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
+  /** Switches and removes an installed extension, which the row of an extension stands for. Without it those rows cannot be changed here. */
+  readonly extensions?: { readonly setEnabled: (id: string, on: boolean) => Promise<void>, readonly uninstall: (id: string) => Promise<void> }
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
@@ -83,6 +85,11 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const isType = (value: unknown): value is IntegrationType => typeof value === 'string' && (INTEGRATION_TYPES as readonly string[]).includes(value)
 const isState = (value: unknown): value is EntryState => typeof value === 'string' && (ENTRY_STATES as readonly string[]).includes(value)
 const isPosition = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_ROWS
+
+const EXTENSION_PREFIX = 'chrome-extension://'
+/** The extension an installed (not built-in) extension row stands for: its id, or undefined for any other row. */
+const extensionIdOf = (row: IntegrationEntry | undefined): string | undefined =>
+  row !== undefined && row.type === 'extension' && !row.builtIn && row.id.startsWith(EXTENSION_PREFIX) ? row.id.slice(EXTENSION_PREFIX.length) : undefined
 
 const isMode = (value: unknown): value is LoadMode => value === 'on' || value === 'ask' || value === 'off'
 
@@ -201,6 +208,20 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
+          const extensionId = extensionIdOf(row)
+          if (extensionId !== undefined) {
+            // The extension's own switch is the truth; the row follows it through the extension's entries.
+            if (state === 'ask') return reply('wrong-state')
+            if (service.privateSession) return reply('private-session')
+            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
+            try {
+              await deps.extensions.setEnabled(extensionId, state === 'on')
+            } catch (error) {
+              console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
+              return reply('not-saved')
+            }
+            return { ok: true }
+          }
           const effective = row?.type === 'data-gathering' ? loadTableOf([{ ...row, state }])[0]?.row.mode : undefined
           if (effective !== undefined && effective !== state) return reply('wrong-state')
           return change((entries) => setState(entries, ref, state))
@@ -227,6 +248,17 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
           if (service.privateSession) return reply('private-session')
+          const extensionId = extensionIdOf(service.entries().find((row) => row.id === request.id))
+          if (extensionId !== undefined) {
+            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
+            try {
+              await deps.extensions.uninstall(extensionId)
+            } catch (error) {
+              console.warn(`[integrations] the extension ${extensionId} could not be removed: ${String(error)}`)
+              return reply('not-saved')
+            }
+            return { ok: true }
+          }
           if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
@@ -250,6 +282,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
         case 'setPrivateWindows': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
+          // An extension runs in a private window by the browser's own switch for it, not by this row.
+          if (extensionIdOf(service.entries().find((row) => row.id === request.id)) !== undefined) return reply('wrong-state')
           const result = service.setPrivateWindows(request.id, request.allowed)
           return result.ok ? { ok: true } : reply(result.reason)
         }

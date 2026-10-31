@@ -97,9 +97,9 @@ export interface EntryUse {
  * `declaration`, the snapshot pinned when the person accepted it, never the site's current manifest.
  */
 export interface IntegrationEntry {
-  /** `builtin:<name>` or `<origin>#<declarationId>`. */
+  /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
   readonly id: string
-  /** `integration:<origin>#<declarationId>`; an installed row only. A built-in is called by the browser's own principals. */
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row only. A built-in is called by the browser's own principals. */
   readonly principal?: Principal
   readonly type: IntegrationType
   /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
@@ -127,7 +127,7 @@ export interface IntegrationEntry {
   readonly declaration?: Integration
   /** The widget a row of a widget key shows, as the site declared it when the person added it. Such a row has no declaration and no principal: the widget runs as its site. */
   readonly widget?: IntegrationWidget
-  /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`). */
+  /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`), and an extension row states its own uses. */
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
   /** The shared library a built-in `library` row states. */

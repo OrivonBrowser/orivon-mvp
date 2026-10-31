@@ -1,8 +1,9 @@
 # `src/main/extensions/`: install, register and load Chrome extensions
 
 **What lives here.** The CRX3 verifier, the zip unpacker, the installed-extension registry
-(`<userData>/extensions/registry.json`), the install/uninstall/enable runner, the install prompt,
-the subsystem that loads every enabled entry into `session.defaultSession` at boot; the extension
+(`<userData>/extensions/registry.json`), the install/uninstall/enable runner, the install question
+(`extension-install-question.ts` lays out its rows, `extension-install-prompt.ts` asks it) and the row each installed
+extension has in the registry of integrations (`extension-entries.ts`), the subsystem that loads every enabled entry into `session.defaultSession` at boot; the extension
 host (`extension-host.ts`) that wires the electron-chrome-extensions library into the shell
 (ADR-0043) through the URL policy (`extension-url-policy.ts`) it applies to every URL an
 extension asks to open; the sender-id check on `crx-msg` (`extension-sender-id-check.ts`) and the
@@ -53,7 +54,7 @@ page's "Site access" card and its `setSiteAccess` request).
 `extension-popup-geometry.ts`, `extension-window-geometry.ts`, `profile-demand.ts`,
 `details-media.ts`, `details-optional.ts`, `details-private-windows.ts`, `details-site-access.ts`, `dnr-action-options.ts`, `extension-data.ts`, `dnr-api.ts`, `dnr-match-log.ts`,
 `effective-manifest.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-commands.ts`,
-`extension-host-access.ts`, `extension-known-permissions.ts`, `extension-permission-check.ts`,
+`extension-entries.ts`, `extension-host-access.ts`, `extension-install-question.ts`, `extension-known-permissions.ts`, `extension-permission-check.ts`,
 `extension-media.ts`, `extension-prefs-runner.ts`, `extension-prefs.ts`, `extension-sender-id-check.ts`,
 `extension-tab-details.ts`, `extension-tab-invocation.ts`, `extension-url-policy.ts`,
 `extensions-detail-parts.ts`, `extensions-domain.ts`, `extensions-install-test-hook.ts`,
@@ -72,8 +73,16 @@ page's "Site access" card and its `setSiteAccess` request).
 `withAppendedCsp` (`extension-sandbox-csp.ts`'s own dependencies -- the same header-composition
 seam `granted-origin-csp.ts` itself uses, reused rather than duplicated),
 [`../../broker/policy/extension-manifest.ts`](../../broker/policy/extension-manifest.ts)
-(durable: the manifest facts, the stripped-manifest copy, the install prompt's words, and the
+(durable: the manifest facts, the stripped-manifest copy, the words of what an extension reaches, and the
 words `extensions-view.ts` reuses for the page),
+[`../../broker/policy/extension-install-description.ts`](../../broker/policy/extension-install-description.ts)
+(durable: the install question as rows, from those words, the standards the extension uses and the Web3 Score of the copy),
+[`../../standards/risk-table.ts`](../../standards/risk-table.ts)'s `integrationGrantRisk` and
+[`../consent/risk-scale.ts`](../consent/risk-scale.ts)'s `riskLevelOf` (durable: the risk of a row of the install question is read from the one table),
+[`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts)'s `addExtension`, `remove` and `setState` and
+[`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
+(`extension-entries.ts` keeps the row of each installed extension through them),
+[`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
 [`../../broker/policy/extension-host-patterns.ts`](../../broker/policy/extension-host-patterns.ts)
 (durable: the Chrome match-pattern matcher `extension-host-access.ts` uses for chrome.cookies'
 and chrome.tabs' own host-access checks, and `site-reach.ts` uses for a person's own popups),
@@ -125,11 +134,29 @@ install records nothing, an update that widens `orivon.codes` asks again through
 forgets the principal and lets go of what it kept in the IPFS node (`forgetKept`, wired in `extensions-subsystem.ts` to `forgetCodeFiles` of [`../verifier/`](../verifier/README.md)), because the slot keeps its key and a reinstall gets the same id. A private window reads the extension's `codes.json` from the copy `private-extensions.ts` makes for an
 extension allowed there, and keeps every change in memory.
 
+**The install question names how far an extension reaches, in the colour the one risk table gives it.**
+`extension-install-question.ts` lays out the rows `describeExtensionInstall` words: the host-access row at the table's risk for
+`extension` (all sites is 9, high and red; a list of sites is 5, medium and amber), then the API permissions, then one row for each
+standard the extension uses from the browser at the risk its group has, and, above them under the message, the Web3 Score of the copy as a line
+("not judged" unless a site carried the copy and the judgement was given for the very bytes being installed). The button that adds
+the extension needs two presses while a high or severe row is on. More than eight standards collapse into an "and N more" row that
+keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
+a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
+`installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
+line shows it only when the bytes installed hash to that value.
+
+**The row an extension has in the registry of integrations is kept in memory and put back at each start.**
+`extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
+extension; `restoreExtensionEntries` puts every row back after a start from this directory's registry, which stays the record of what
+is installed. The row is the extension's own principal (`chrome-extension://<id>`) under the key `extension`, and is not written to
+the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row. A refused
+or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
+
 ## The suffix rule, applied here
 
 | File | Layer |
 |---|---|
-| `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts` | The decision -- no `electron`, unit-tested under plain vitest |
+| `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts`, `extension-install-question.ts`, `extension-entries.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `details-site-access.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `request-frames.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
 | `extension-commands-runner.ts`, `install-extension-commands.ts`, `shortcuts-page.ts` | The keys of extension commands: the table and what a key runs (fakes for everything it reaches), the real session, registry and shell behind it, and what the shortcuts page may ask |
