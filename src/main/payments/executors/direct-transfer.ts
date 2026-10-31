@@ -23,6 +23,8 @@ export interface PaymentPorts {
 export interface DirectExecutorDeps {
   readonly now: () => number
   readonly testNetworks: () => boolean
+  /** Whether a mainnet receipt can be proven: the built-in light client is on. */
+  readonly receiptsProvable: () => boolean
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
 }
@@ -34,7 +36,7 @@ export function createDirectTransferExecutor (deps: DirectExecutorDeps): LegExec
   const nonces = createNonceLedger()
   const ethereumFor = (origin: string): EthereumDeps => {
     const { eth, sign } = deps.portsFor(origin)
-    return { now: deps.now, testNetworks: deps.testNetworks, eth, sign, nonces }
+    return { now: deps.now, testNetworks: deps.testNetworks, receiptsProvable: deps.receiptsProvable, eth, sign, nonces }
   }
   const bitcoinFor = (origin: string): BitcoinDeps => {
     const { btc, sign } = deps.portsFor(origin)

@@ -27,6 +27,8 @@ export interface HoldingsDeps {
   readonly account: () => Promise<HoldingsAccount | undefined>
   readonly triage: () => TriageState
   readonly testNetworks: () => boolean
+  /** The confirmed satoshis at the change address of the index the wallet pays from, which the balance reader does not read; zero when it cannot be read. */
+  readonly bitcoinChange?: (origin: string) => Promise<bigint>
 }
 
 const NETWORKS: readonly (keyof typeof ETHEREUM_NETWORKS & WalletNetwork)[] = ['mainnet', 'sepolia']
@@ -49,7 +51,11 @@ export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise
         const held = tokens[token.symbol]
         if (held?.state === 'ready') holdings.push({ asset: ethereumAsset(network, token.symbol), balance: held.units })
       }
-      if (!test && snapshot.bitcoin.state === 'ready') holdings.push({ asset: BITCOIN_ASSET, balance: snapshot.bitcoin.units })
+      if (!test) {
+        // A payment's change goes to an address of its own, and the next payment spends from it: it is part of what the person holds.
+        const change = await deps.bitcoinChange?.(origin).catch(() => 0n) ?? 0n
+        holdings.push({ asset: BITCOIN_ASSET, balance: (snapshot.bitcoin.state === 'ready' ? snapshot.bitcoin.units : 0n) + change })
+      }
     }
     return holdings.filter((holding) => holding.balance > 0n)
   }

@@ -20,6 +20,7 @@ function rig (over: Partial<DirectTransferDeps> = {}) {
   const deps: DirectTransferDeps = {
     now: () => NOW,
     testNetworks: () => false,
+    receiptsProvable: () => true,
     ethereumChain: async () => { calls.chain += 1; return 1 },
     ethereumFees: async () => { calls.fees += 1; return FEES },
     bitcoinFeeRate: async () => { calls.rate += 1; return 12.4 },
@@ -158,6 +159,13 @@ describe('what it quotes', () => {
       expect(await facilitator.quote(ask(ETH))).toEqual([])
       expect(await facilitator.quote(ask(USDC_ASSET))).toEqual([])
     }
+  })
+
+  it('offers no Ethereum mainnet route while a receipt cannot be proven, and still offers Bitcoin', async () => {
+    const { facilitator } = rig({ receiptsProvable: () => false })
+    expect(await facilitator.quote(ask(ETH))).toEqual([])
+    expect(await facilitator.quote(ask(USDC_ASSET))).toEqual([])
+    expect(await facilitator.quote(ask(BITCOIN_ASSET))).toHaveLength(1)
   })
 
   it('offers no route when a node cannot answer', async () => {

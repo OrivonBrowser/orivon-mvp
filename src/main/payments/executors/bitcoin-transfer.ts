@@ -8,7 +8,7 @@ import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { estimateVSize, readPsbt, viewInputsForFee, viewOutputs } from '../../../wallet/btc/psbt-inspect.js'
 import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { BtcPort, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
@@ -18,8 +18,6 @@ export const EXECUTOR_ID = 'direct-transfer'
 export const BITCOIN_CONFIRMATIONS = 1
 /** How long a broadcast transaction may stay unknown to the node, sent again each time, before the leg is called failed: the mempool dropped it. */
 export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
-/** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
-export const REFUSAL_GRACE_MS = 600_000
 
 export interface BitcoinDeps {
   readonly now: () => number

@@ -4,6 +4,7 @@
 // holds none of it: no facilitator, no holdings and no executor, so there is no route.
 
 import { fail } from '../../broker/errors.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
@@ -14,6 +15,7 @@ import type { Subsystem } from '../registry.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
+import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -48,8 +50,12 @@ export interface PaymentsOptions {
   readonly triage: () => TriageState
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
   readonly testNetworks: () => boolean
+  /** Whether a mainnet receipt can be proven (the built-in light client is on). */
+  readonly receiptsProvable: () => boolean
   readonly now: () => number
 }
+
+const CHANGE_READ_MS = 15_000
 
 const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
 
@@ -57,9 +63,11 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const portsFor = (origin: string): PaymentPorts => {
     const callInternal = options.callInternal()
     if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
-    return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead })(origin)
+    const readers = options.readers()
+    const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
+    return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
   }
-  const direct = { now: options.now, testNetworks: options.testNetworks, portsFor }
+  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
   const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
   const executor = createDirectTransferExecutor(direct)
   const holdings = createHoldings({
@@ -69,7 +77,16 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       return readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
     },
     triage: options.triage,
-    testNetworks: options.testNetworks
+    testNetworks: options.testNetworks,
+    bitcoinChange: async (origin) => {
+      const readers = options.readers()
+      const callInternal = options.callInternal()
+      const change = readers === undefined || callInternal === undefined ? undefined : (await paymentsOwnBitcoin(readers.service)())?.[1]
+      if (change === undefined || callInternal === undefined) return 0n
+      const signal = AbortSignal.timeout(CHANGE_READ_MS)
+      const coins = await confirmedCoinsOf([change], async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: origin, signal }))
+      return coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+    }
   })
   return {
     facilitators: registry.active,
@@ -82,6 +99,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
 /** What only the code that starts the shell knows: the person's setting for test networks, and the built-in light client's host. */
 export interface PaymentsEnvironment {
   readonly testNetworks: () => boolean
+  /** Whether the built-in light client is on, which a mainnet receipt needs. */
+  readonly receiptsProvable: () => boolean
   readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>
 }
 
@@ -109,6 +128,7 @@ export const paymentsSubsystem: Subsystem = {
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
+      receiptsProvable: () => environment?.receiptsProvable() ?? false,
       now: Date.now
     })
   }

@@ -36,7 +36,7 @@ export const BTC_FUNDS = 1_000_000n
 
 export const ask = (asset: AssetRef, amount: bigint): LegRequest => ({ from: asset, to: asset, amount })
 
-export interface Settings { testNetworks: boolean }
+export interface Settings { testNetworks: boolean, receiptsProvable: boolean }
 
 export interface EthWorld {
   chain: number
@@ -177,20 +177,21 @@ export interface Rig {
 }
 
 export function rig (): Rig {
-  const settings: Settings = { testNetworks: false }
+  const settings: Settings = { testNetworks: false, receiptsProvable: true }
   const eth = ethWorld()
   const btc = btcWorld()
   const origins: string[] = []
   const facilitator = createDirectTransferFacilitator({
     now: () => NOW,
     testNetworks: () => settings.testNetworks,
+    receiptsProvable: () => settings.receiptsProvable,
     ethereumChain: async () => eth.world.chain,
     ethereumFees: async () => eth.world.fees,
     bitcoinFeeRate: async () => btc.world.rate
   })
   return {
     settings, eth, btc, facilitator, origins, signal: new AbortController().signal,
-    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
+    executor: () => createDirectTransferExecutor({ now: () => NOW, testNetworks: () => settings.testNetworks, receiptsProvable: () => settings.receiptsProvable, portsFor: (origin) => { origins.push(origin); return { eth: eth.port, btc: btc.port, sign: { ...eth.sign, ...btc.sign } } } }),
     async confirm (request, destination, payer = PAYER) {
       const [quoted] = await facilitator.quote(request)
       const checked = checkQuotedLeg(quoted, request, facilitator, NOW, { maxQuoteLifetimeMs: 300_000 })

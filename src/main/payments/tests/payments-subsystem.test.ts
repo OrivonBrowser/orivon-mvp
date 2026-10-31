@@ -28,6 +28,7 @@ function services (over: Partial<PaymentsOptions> = {}) {
     readers: () => undefined,
     triage: emptyTriageState,
     testNetworks: () => false,
+    receiptsProvable: () => true,
     now: () => 1_800_000_000_000,
     ...over
   }

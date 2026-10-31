@@ -41,4 +41,14 @@ describe('the nonce ledger', () => {
     for (let at = 0; at < 300; at += 1) ledger.take(`other-${String(at)}`, 1)
     expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
   })
+
+  it('gives a nonce back only while it is the last one taken', async () => {
+    const ledger = createNonceLedger()
+    ledger.take('k', 5)
+    ledger.take('k', 6)
+    ledger.release('k', 5)
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(7)
+    ledger.release('k', 6)
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(6)
+  })
 })

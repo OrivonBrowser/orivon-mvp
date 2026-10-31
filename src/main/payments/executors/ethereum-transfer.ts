@@ -10,7 +10,7 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, refuse } from './executor.js'
+import { failed, isAbsorbing, LegError, refuse, REFUSAL_GRACE_MS } from './executor.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
@@ -20,6 +20,7 @@ export const EXECUTOR_ID = 'direct-transfer'
 export interface EthereumDeps {
   readonly now: () => number
   readonly testNetworks: () => boolean
+  readonly receiptsProvable: () => boolean
   readonly eth: EthPort
   readonly sign: SignPort
   readonly nonces: NonceLedger
@@ -44,6 +45,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   const amount = leg.output
   if (leg.input !== amount || prepared.input !== amount || prepared.output !== amount) return refuse('the amounts of the leg do not match')
   if (asset.test && !deps.testNetworks()) return refuse('test networks are off')
+  if (!asset.test && !deps.receiptsProvable()) return refuse('the payment could not be checked: the light client is off')
   const payee = payeeOf(input.destination)
   const expectedTo = asset.kind === 'token' ? asset.token.contract : payee
   if (!sameAddress(prepared.target, expectedTo)) return refuse('the prepared leg is not for this payee')
@@ -120,6 +122,12 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
   return { ...state, phase: 'done' }
 }
 
+/** A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. */
+function dropped (deps: EthereumDeps, state: LegState, why: string): LegState {
+  if (state.chainId !== undefined && state.nonce !== undefined) deps.nonces.release(keyOf(state.chainId, state.from), state.nonce)
+  return failed(state, why)
+}
+
 export async function advanceEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
   if (isAbsorbing(state.phase)) return state
   let current = state
@@ -132,15 +140,26 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
       current = { ...current, phase: 'broadcast', broadcastAt: deps.now() }
     } catch (error) {
       if (!(error instanceof PortError) || error.kind !== 'rejected') return current
-      // A refusal can also mean the network already holds these very bytes (a restart between the send and the save).
-      if (!(await deps.eth.isKnown(current.txid, signal).catch(() => false))) return failed(current, 'the network did not accept the payment')
+      // A refusal can also mean the network already holds these very bytes (a restart between the send and the save), and a node
+      // may not show a pending transaction yet: a read that fails, or finds nothing, is waited out before the leg is called failed.
+      const known = await deps.eth.isKnown(current.txid, signal).catch(() => null)
+      if (known === null) return current
+      if (!known) return deps.now() - current.signedAt > REFUSAL_GRACE_MS ? dropped(deps, current, 'the network did not accept the payment') : current
       current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
     }
   }
   const found = await deps.eth.receipt(current.txid, current.chainId ?? 0, signal).catch(() => null)
   if (found === null) {
     // Not mined: the same bytes again when the node has dropped them, never a new signature.
-    if (!sent && !(await deps.eth.isKnown(current.txid, signal).catch(() => true))) await deps.eth.send(raw, signal).catch(() => undefined)
+    if (!sent && !(await deps.eth.isKnown(current.txid, signal).catch(() => true))) {
+      try {
+        await deps.eth.send(raw, signal)
+      } catch (error) {
+        // Bytes the network refuses again, long after they were sent and still unknown: another transaction took the nonce.
+        if (error instanceof PortError && error.kind === 'rejected' && deps.now() - (current.broadcastAt ?? current.signedAt) > REFUSAL_GRACE_MS &&
+          await deps.eth.isKnown(current.txid, signal).catch(() => null) === false) return dropped(deps, current, 'the network dropped the payment')
+      }
+    }
     return current
   }
   const test = current.chainId !== undefined && current.chainId !== 1

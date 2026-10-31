@@ -4,11 +4,11 @@ import { ethereumAsset } from '../../../../payments/assets.js'
 import { MAX_ETH_FEE_PER_GAS } from '../../../../payments/fees.js'
 import { encodeTransfer } from '../../../../wallet/eth/eth-token-calls.js'
 import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
-import { confirmedLeg, LegError } from '../executor.js'
+import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg } from '../executor.js'
 import { PortError } from '../ports.js'
 import type { EthWorld } from './rig.js'
-import { ask, ETH_ADDRESS, FEES, PAYEE, PAYER, receiptOf, rig, USDC } from './rig.js'
+import { ask, ETH_ADDRESS, FEES, NOW, PAYEE, PAYER, receiptOf, rig, USDC } from './rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC_ASSET = ethereumAsset('mainnet', 'USDC')
@@ -125,14 +125,50 @@ describe('an Ether transfer', () => {
     expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
   })
 
-  it('fails a leg the network refused only when it does not hold those bytes either', async () => {
+  it('fails a leg the network refused only when it does not hold those bytes either, once the grace has passed', async () => {
     const r = rig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
     r.eth.world.sendError = new PortError('rejected')
-    expect((await executor.advance(state, r.signal)).phase).toBe('failed')
+    expect((await executor.advance(state, r.signal)).phase).toBe('signed')
+    expect((await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).phase).toBe('failed')
     r.eth.world.known.add(state.txid)
     expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+  })
+
+  it('keeps a refused leg signed when the read of what the network holds fails', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    r.eth.world.sendError = new PortError('rejected')
+    r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
+    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
+    expect((await executor.advance(late, r.signal)).phase).toBe('signed')
+  })
+
+  it('gives the nonce back when the network finally refuses the bytes, so the next payment signs it again', async () => {
+    const r = rig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    expect(state.nonce).toBe(5)
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)).phase).toBe('failed')
+    r.eth.world.sendError = null
+    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(5)
+  })
+
+  it('fails a broadcast leg whose nonce another transaction took, once the grace has passed', async () => {
+    const r = rig()
+    const executor = r.executor()
+    let state = await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    state = await executor.advance(state, r.signal)
+    expect(state.phase).toBe('broadcast')
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await executor.advance(state, r.signal)).phase).toBe('broadcast')
+    const late = { ...state, broadcastAt: NOW - REFUSAL_GRACE_MS - 1 }
+    expect((await executor.advance(late, r.signal)).phase).toBe('failed')
+    r.eth.world.known.add(state.txid)
+    expect((await executor.advance(late, r.signal)).phase).toBe('broadcast')
   })
 
   it('gives nonces out one at a time to payments started together, and keeps them across a restart', async () => {
@@ -248,6 +284,14 @@ describe('what is checked before anything is signed', () => {
     await refusal(executor.start(confirmedLeg({ ...leg, leg: { ...leg.leg, mechanism: 'swap' } }), r.signal))
     const shib = { code: 'ETH_0_1', asset: 'SHIB' }
     await refusal(executor.start(confirmedLeg({ ...leg, leg: { ...leg.leg, from: shib, to: shib } }), r.signal))
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('signs nothing for a mainnet payment while the light client that proves its receipt is off', async () => {
+    const r = rig()
+    const leg = await r.confirm(ask(ETH, ONE_TENTH), PAYEE)
+    r.settings.receiptsProvable = false
+    await refusal(r.executor().start(leg, r.signal))
     expect(r.eth.world.signs).toBe(0)
   })
 

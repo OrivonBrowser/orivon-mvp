@@ -1,6 +1,6 @@
 // The calls a payment makes of a token and the one contract that batches reads: ERC-20 `transfer` and `balanceOf`, the Multicall3
 // `aggregate3` that asks many balances in one `eth_call`, and the check that a transfer log is the payment. Pure functions over
-// bytes; whoever holds an Ethereum node makes the calls. `viem` is used here and in `eth-crypto.ts` and `chainlink.ts` only.
+// bytes; whoever holds an Ethereum node makes the calls. `viem` is used in this folder only: here and in `eth-crypto.ts`, `eth-signed.ts` and `chainlink.ts`.
 
 import { bytesToHex, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi } from 'viem'
 

@@ -14,6 +14,7 @@ export const directTransferRow = (): NewBuiltIn => ({ builtIn: true, id: DIRECT_
 export interface DirectTransferSourceDeps {
   readonly now: () => number
   readonly testNetworks: () => boolean
+  readonly receiptsProvable: () => boolean
   /** The ports of the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
 }
@@ -35,6 +36,7 @@ export function directTransferSource (deps: DirectTransferSourceDeps): Facilitat
       return createDirectTransferFacilitator({
         now: deps.now,
         testNetworks: deps.testNetworks,
+        receiptsProvable: deps.receiptsProvable,
         ethereumChain: async (cancel) => await read(async ({ eth }, stop) => await eth.chainId(stop), cancel),
         ethereumFees: async (cancel) => await read(async ({ eth }, stop) => await eth.fees(stop), cancel),
         bitcoinFeeRate: async (cancel) => await read(async ({ btc }, stop) => await btc.feeRate(stop), cancel)

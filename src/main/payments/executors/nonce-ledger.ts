@@ -7,6 +7,8 @@ export interface NonceLedger {
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
+  /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
+  release: (key: string, nonce: number) => void
 }
 
 const MAX_KEYS = 256
@@ -26,6 +28,9 @@ export function createNonceLedger (): NonceLedger {
     take (key, nonce) {
       if (next.size >= MAX_KEYS && !next.has(key)) next.delete(next.keys().next().value as string)
       next.set(key, Math.max(next.get(key) ?? 0, nonce + 1))
+    },
+    release (key, nonce) {
+      if (next.get(key) === nonce + 1) next.set(key, nonce)
     }
   }
 }

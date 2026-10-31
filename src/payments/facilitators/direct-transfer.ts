@@ -39,6 +39,8 @@ export interface DirectTransferDeps {
   readonly now: () => number
   /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). While off, a test network's asset gets no route. */
   readonly testNetworks: () => boolean
+  /** Whether a receipt on Ethereum mainnet can be proven, which takes the built-in light client. While it cannot, a mainnet asset gets no route: the funds would leave and the leg could never be called done. */
+  readonly receiptsProvable: () => boolean
   /** The chain id the wallet's Ethereum reads answer on, or null when none does. A route exists only on that chain, so a signature is never asked for a chain the transaction cannot be built on. */
   readonly ethereumChain: (signal?: AbortSignal) => Promise<number | null>
   /** What the Ethereum node says a transaction should pay now, or null. */
@@ -66,6 +68,7 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
       const rate = await deps.bitcoinFeeRate(signal)
       return btcRateInBounds(rate) ? btcFeeOf(rate) : null
     }
+    if (!asset.test && !deps.receiptsProvable()) return null
     if (await deps.ethereumChain(signal) !== asset.chainId) return null
     const fees = await deps.ethereumFees(signal)
     return ethFeesInBounds(fees) ? ethFeeOf(asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE, fees) : null

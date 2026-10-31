@@ -13,7 +13,7 @@ const TXID = `0x${'ab'.repeat(32)}`
 
 interface Seen { principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string, sender?: number } }
 
-function rig (answer: (seen: Seen) => unknown, proven: RouterPortsDeps['provenRead'] = async () => ({ value: null, proven: true })) {
+function rig (answer: (seen: Seen) => unknown, proven: RouterPortsDeps['provenRead'] = async () => ({ value: null, proven: true }), own: RouterPortsDeps['ownBitcoinAddresses'] = async (receive) => [receive]) {
   const seen: Seen[] = []
   const reads: Array<{ fn: string, options: unknown }> = []
   const ports = createRouterPorts({
@@ -24,7 +24,8 @@ function rig (answer: (seen: Seen) => unknown, proven: RouterPortsDeps['provenRe
       if (result instanceof Error) throw result
       return result
     }) as RouterPortsDeps['callInternal'],
-    provenRead: async (fn, args, options) => { reads.push({ fn, options }); return await proven(fn, args, options) }
+    provenRead: async (fn, args, options) => { reads.push({ fn, options }); return await proven(fn, args, options) },
+    ownBitcoinAddresses: own
   })(SITE)
   return { ports, seen, reads }
 }
@@ -98,6 +99,17 @@ describe('the ports over the standards', () => {
     const btc = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await btc('invalid')).toBe('rejected')
     expect(await btc('timeout')).toBe('unknown')
+  })
+
+  it('reads the coins of the receive address and of its change address, and offers none that is still in the pool', async () => {
+    const r = rig(({ args }) => args[0] === 'bc1qchange'
+      ? [{ txid: '22'.repeat(32), index: 0, sats: 900, height: 9 }, { txid: '33'.repeat(32), index: 0, sats: 50, height: null }]
+      : [{ txid: '11'.repeat(32), index: 1, sats: 5000, height: 7 }, { txid: '44'.repeat(32), index: 0, sats: 70, height: null }], undefined, async (receive) => [receive, 'bc1qchange'])
+    expect(await r.ports.btc.coins('bc1qaddress', signal)).toEqual([
+      { txid: '11'.repeat(32), index: 1, sats: 5000, address: 'bc1qaddress' },
+      { txid: '22'.repeat(32), index: 0, sats: 900, address: 'bc1qchange' }
+    ])
+    expect(r.seen.map((call) => call.args[0])).toEqual(['bc1qaddress', 'bc1qchange'])
   })
 
   it('reads a failed read as a service that did not answer, whatever it said', async () => {

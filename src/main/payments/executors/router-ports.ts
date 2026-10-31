@@ -3,6 +3,7 @@
 // person's nodes; the receipt alone is read through the built-in light client, which says whether it checked the answer.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
@@ -10,7 +11,7 @@ import type { StandardRouter } from '../../standards/standard-router.js'
 import type { PaymentPorts } from './direct-transfer.js'
 import { LegError } from './executor.js'
 import type { Payer } from './executor.js'
-import type { BtcPort, Coin, EthLog, EthPort, EthReceipt, SignPort } from './ports.js'
+import type { BtcPort, EthLog, EthPort, EthReceipt, SignPort } from './ports.js'
 import { PortError } from './ports.js'
 
 const ETH_READ = 'ETH_NET_0_1_READONLY'
@@ -22,6 +23,8 @@ const READ_MS = 15_000
 export interface RouterPortsDeps {
   readonly callInternal: StandardRouter['callInternal']
   readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
+  /** The addresses the wallet pays Bitcoin from, given the receive address it gave: that address and its change address. */
+  readonly ownBitcoinAddresses: (receive: string) => Promise<readonly string[]>
 }
 
 const codeOf = (error: unknown): string | undefined => {
@@ -152,12 +155,8 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
         return first
       },
       async coins (address, signal) {
-        const answer = await read(BTC_READ, 'getUTXOs', [address], signal)
-        if (!Array.isArray(answer)) throw unavailable()
-        return answer.map((coin: { txid?: unknown, index?: unknown, sats?: unknown }): Coin => {
-          if (typeof coin?.txid !== 'string') throw unavailable()
-          return { txid: coin.txid, index: integer(coin.index), sats: integer(coin.sats), address }
-        })
+        const addresses = await deps.ownBitcoinAddresses(address).catch(() => [address])
+        return await confirmedCoinsOf(addresses, async (fn, args) => await read(BTC_READ, fn, args, signal))
       },
       async feeRate (signal) {
         try {

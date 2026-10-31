@@ -8,7 +8,7 @@ import { createHoldings } from '../holdings.js'
 const SITE = 'https://shop.eth'
 const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
 
-function rig (over: { testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
+function rig (over: { change?: bigint | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
   const queries: BalanceQuery[] = []
   const holdings = createHoldings({
     balances: () => ({
@@ -20,7 +20,8 @@ function rig (over: { testNetworks?: boolean, account?: boolean, snapshots?: Rec
     }),
     account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
     triage: emptyTriageState,
-    testNetworks: () => over.testNetworks === true
+    testNetworks: () => over.testNetworks === true,
+    ...(over.change === undefined ? {} : { bitcoinChange: async () => { if (over.change instanceof Error) throw over.change; return over.change ?? 0n } })
   })
   return { holdings, queries }
 }
@@ -49,6 +50,13 @@ describe('what the person holds, for the planner', () => {
     const on = rig({ snapshots, tokens, testNetworks: true })
     expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC', 'ETH@sepolia', 'USDC@sepolia'])
     expect(on.queries.map((query) => query.network)).toEqual(['mainnet', 'sepolia'])
+  })
+
+  it('counts what sits at the change address of the paying index in the Bitcoin held, and ignores a change it could not read', async () => {
+    const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
+    expect(await rig({ snapshots, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 57_000n }])
+    expect(await rig({ snapshots: { mainnet: {} }, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 7_000n }])
+    expect(await rig({ snapshots, change: new Error('no node') }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 50_000n }])
   })
 
   it('holds nothing when the wallet has no account to read', async () => {

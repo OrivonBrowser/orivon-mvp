@@ -7,7 +7,7 @@ export type SigningOutcome = typeof SIGNING_OUTCOMES[number]
 export interface SigningLogEntry {
   /** Milliseconds since the epoch. */
   readonly at: number
-  /** The calling Principal, never the site an integration was called on behalf of. */
+  /** The calling Principal, never the site an integration was called on behalf of; a payment's line names the paying site, as a site's own call does. */
   readonly principal: string
   /** The provider's registry id: two providers may use one account id, so an account is named by both. */
   readonly accountEntryId: string

@@ -95,6 +95,7 @@ export const refuse = (reason: string): never => { throw new LegError('refused',
 
 export const failed = (state: LegState, failure: string): LegState => ({ ...state, phase: 'failed', failure })
 
-/** A held state read back from storage is checked before it is believed: only these phases exist. */
-export const PHASES: readonly LegPhase[] = ['signed', 'broadcast', 'confirming', 'done', 'failed']
+/** How long a refusal of bytes the explorer does not know yet is waited out: the node may say "already known" before the explorer has indexed the transaction. */
+export const REFUSAL_GRACE_MS = 600_000
+
 export const isAbsorbing = (phase: LegPhase): boolean => phase === 'done' || phase === 'failed'

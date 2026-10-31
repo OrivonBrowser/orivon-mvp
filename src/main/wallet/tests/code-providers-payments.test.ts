@@ -26,7 +26,7 @@ describe('a payment signing through the wallet', () => {
     expect(fixture.sheets[0]?.spec.asker).toMatchObject({ kind: 'site', origin: SITE })
     expect(fixture.sheets[0]?.spec.onBehalfOf).toBeUndefined()
     expect(JSON.stringify(fixture.sheets[0]?.spec.facts)).toContain('25 USDC')
-    expect(fixture.log.recent()[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, outcome: 'signed' })
+    expect(fixture.log.recent()[0]).toMatchObject({ principal: SITE, outcome: 'signed' })
     expect(await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: SITE, sender: 4 })).toEqual([ETH_ADDRESS_0])
   })
 
