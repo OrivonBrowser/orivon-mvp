@@ -9,7 +9,8 @@ the Health view and the Available networks popup show (`Needs setup: no OS keyri
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
 `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
 providers of `code-providers.ts` sit on the router while an Account is ready, ask the person on the tab that asked
-(`sign-flow.ts`), and sign only on Confirm.
+(`sign-flow.ts`), and sign only on Confirm. The toolbar's Wallet button opens the popover of `wallet-popover.ts`: the account, its
+main addresses, what they hold and the last things it signed, built by `wallet-summary.ts` from `balances.ts`'s reads.
 
 | File | Job |
 |---|---|
@@ -37,8 +38,17 @@ providers of `code-providers.ts` sit on the router while an Account is ready, as
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, and adds or removes each provider as an Account appears or goes |
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, through Electron |
+| `balances.ts` | `createWalletBalances`: the one reader of what the main addresses hold; walks the person's node order itself, labels each answer from the node that gave it, keeps a 30 second memory per line and one read in flight per account and network |
+| `balances-source.ts` | `balancesOverStandards`: wires the reader to the router, the built-in light client's proven read, the connection levels and the call tracker |
+| `wallet-readers.ts` | `publishWalletReaders`, `walletReaders()`: the service and the reader the popover reads once the wallet has started |
+| `wallet-addresses.ts` | `createDeriver`, `codesServedBy`: the address an Account's key has at an index of a code, spelled by the code's Crypto |
+| `wallet-summary.ts` | `createWalletSummary`: the popover's view for one window: privacy first, then the accounts that serve a wallet code, their main addresses, balances, recent signing log lines and the backup line |
+| `wallet-popover-view.ts` | the view's types and the words and numbers it is made of (pure) |
+| `wallet-popover.ts` | `createWalletPopover`: the 380 px popover under the Wallet button, built when it opens and gone when it closes |
+| `wallet-popover-source.ts` | `walletPopoverSource`: what one window's popover is built from, read when it is asked for and not before |
+| `wallet-popover-ipc.ts` | `registerWalletPopoverIpc`: the popover's command channel; names rows, never values, and checks the sender by frame identity and address |
 
-**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts` and `shell-places.ts` only (`safeStorage`, the subsystem
+**Tied to Electron.** `wallet-subsystem.ts`, `signer-launch.ts`, `shell-places.ts` and `wallet-popover.ts` only (`safeStorage`, the subsystem
 context, `utilityProcess`, `webContents`). The rest takes a `SafeStorageLike` or an injected signer and runs under plain vitest against a temp
 folder and a fake keyring.
 
@@ -109,6 +119,19 @@ nothing and writes nothing to the signing log.
 when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos and the
 address lists are registered in a private window; the built-in Account is registered there only while its Allow in private windows
 switch is on, and a private window with the switch off has no Account to answer for the codes.
+
+**The popover decides privacy before it asks the wallet.** `wallet-summary.ts` answers a private window with one sentence, and a
+hint on turning on Allow in private windows while that switch is off, before it calls the wallet service, so an Account kept
+for private windows is neither listed nor read and no balance is asked. A wallet that has not started answers 'setting up',
+and the popover reads the wallet only when it is shown, never when it is made ahead.
+
+**One reader, one burst.** `balances.ts` reads the balances of the main addresses only: the first 20 indexes of each chain
+less every index a separate group holds, so no node sees a site's separate address beside the person's others. It takes the
+principal it reads as from its caller, walks the person's order of nodes with the router's provider option and labels the
+answer with the node that gave it. 'verified' comes only from the built-in light client's own reply for the value shown
+(`createEthProvenRead` in `../standards/builtin-providers/eth-net.ts`); every other node shows its name and level. Reads start
+when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
+nothing the popover sends resets. A balance on a test network is never priced.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.
