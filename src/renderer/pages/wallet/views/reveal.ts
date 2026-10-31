@@ -48,6 +48,7 @@ export async function startReveal (account: AccountRow, mode: RevealMode, ctx: P
   ctx.say(null)
   shown = { id: account.id, mode, words: reply.words.map(String), timer: setTimeout(() => { hideReveal(ctx); ctx.repaint() }, reply.hideMs) }
   ctx.repaint()
+  document.querySelector('.reveal')?.scrollIntoView({ block: 'center' })
 }
 
 async function copy (account: AccountRow, ctx: PageContext): Promise<void> {

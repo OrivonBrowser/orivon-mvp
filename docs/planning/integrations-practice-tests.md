@@ -3996,3 +3996,18 @@ PT-S5-12-1  Signing from two tabs at once queues sheets per tab, never mixes fac
   Evidence:  A screenshot of each sheet, the two pages' logs of what their calls came to, and the signing log lines of the run
   Status:    open
 ````
+
+### S5-17a A recovery phrase is shown only after a double press, and the copy leaves the clipboard
+
+````
+PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
+  Added:     2026-10-31, S5-17a, branch wip/int-S5-17a
+  Check:     That on a profile sealed by the operating system's own keyring, orivon://wallet shows an account's twelve words only after the question has been answered with two presses, that the copy puts the same words on the clipboard and takes them off again after thirty seconds, and that the words are on screen nowhere else afterwards: not in the address, not after Hide, not in a second window
+  Why here:  The end-to-end specs use a stand-in keyring and read the clipboard through the test hook; only the real keyring shows whether the seal opens for the reveal, and only a person reading a real screen and a real clipboard manager judges that the words are readable, that the double press is not pressed by accident, and that nothing keeps them
+  Setup:     A normal window on a profile with a working system keyring and the built-in Main account; a text editor open beside the browser; a clipboard manager that lists its history, if the system has one
+  Steps:     1. Open orivon://wallet and read the Main account card. 2. Press Show recovery phrase on a card and read the question; press its button once, wait, then press it again. 3. Read the twelve words against the ones Back up shows for the same account. 4. Press Copy, paste into the editor and compare. 5. Wait thirty seconds and paste again, and look in the clipboard manager. 6. Press Show again, then Hide; look at the address bar and open orivon://wallet in a second tab. 7. Show again and leave the page by pressing back
+  Expected:  Step 2: the first press only arms the button; the second reveals twelve numbered words under the card. Step 4: the editor holds the same twelve words. Step 5: the second paste is empty or holds something else, and the manager's history has no entry with the words. Step 6: the address bar still reads orivon://wallet, and the second tab shows the cards with no words. Step 7: coming back shows no words
+  Failure:   Words that are still on the page after Hide or after leaving it: the page keeps them past the panel. Words in the clipboard manager after thirty seconds: the clipboard was not cleared, or the manager took it before. A reveal on the first press: the question's double press is not enforced
+  Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
+  Status:    open
+````
