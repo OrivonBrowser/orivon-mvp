@@ -58,6 +58,7 @@ import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installStandards } from './standards/install-standards.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
+import { providePaymentsEnvironment } from './payments/payments-subsystem.js'
 import { shellPlaces } from './wallet/shell-places.js'
 import { walletServices } from './wallet/wallet-subsystem.js'
 import { startBuiltins } from './networks/builtins-runner.js'
@@ -256,6 +257,8 @@ export function boot (runtime: Runtime): void {
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
     const wallet = walletServices()
     if (wallet !== undefined) installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, ...shellPlaces(shell.windows) })
+    // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
+    providePaymentsEnvironment({ testNetworks: () => shell.settings.get('developer.ethTestnets'), verifier: { verifierEthRpc } })
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)

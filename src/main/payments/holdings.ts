@@ -1,0 +1,69 @@
+// What the person holds, for the planner: the one balance reader of the process asked as the payments principal on behalf of the paying
+// site, with the pinned tokens' balances in the same burst. The reader's cache and single flight are shared with the wallet popover, so a
+// popover read and a payment read within the cache time are one burst. Only an amount a node answered is a holding; a chain that could
+// not be read is no holding, never zero.
+
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { BITCOIN_ASSET, ETHEREUM_NETWORKS, ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
+import type { Holding } from '../../payments/types.js'
+import type { TriageState } from '../../wallet/address-groups.js'
+import { pinnedTokensOf } from '../../wallet/eth/tokens.js'
+import { compatibleAccounts } from '../../wallet/triage.js'
+import { createDeriver } from '../wallet/wallet-addresses.js'
+import type { WalletService } from '../wallet/wallet-service.js'
+import { refOf } from '../wallet/wallet-summary.js'
+
+import type { BalanceQuery, WalletBalances, WalletNetwork } from '../wallet/balances.js'
+
+/** The Account whose addresses are read, and how they are spelled. */
+export interface HoldingsAccount {
+  readonly accountKey: string
+  readonly derive: BalanceQuery['derive']
+}
+
+export interface HoldingsDeps {
+  readonly balances: () => Pick<WalletBalances, 'read' | 'peekTokens'> | undefined
+  /** The Account the popover shows first; absent while the wallet has not started or has none. */
+  readonly account: () => Promise<HoldingsAccount | undefined>
+  readonly triage: () => TriageState
+  readonly testNetworks: () => boolean
+}
+
+const NETWORKS: readonly (keyof typeof ETHEREUM_NETWORKS & WalletNetwork)[] = ['mainnet', 'sepolia']
+
+/** The holdings of the person for the site at `origin`: mainnet always, Sepolia while test networks are on. */
+export function createHoldings (deps: HoldingsDeps): (origin: string) => Promise<readonly Holding[]> {
+  return async (origin) => {
+    const balances = deps.balances()
+    const account = await deps.account()
+    if (balances === undefined || account === undefined) return []
+    const holdings: Holding[] = []
+    for (const network of NETWORKS) {
+      const { chainId, test } = ETHEREUM_NETWORKS[network]
+      if (test && !deps.testNetworks()) continue
+      const query: BalanceQuery = { principal: PAYMENTS_PRINCIPAL, onBehalfOf: origin, accountKey: account.accountKey, network, tokens: true, triage: deps.triage(), derive: account.derive }
+      const snapshot = await balances.read(query)
+      if (snapshot.ethereum.state === 'ready') holdings.push({ asset: ethereumAsset(network, NATIVE_SYMBOL), balance: snapshot.ethereum.units })
+      const tokens = balances.peekTokens(query)
+      for (const token of pinnedTokensOf(chainId)) {
+        const held = tokens[token.symbol]
+        if (held?.state === 'ready') holdings.push({ asset: ethereumAsset(network, token.symbol), balance: held.units })
+      }
+      if (!test && snapshot.bitcoin.state === 'ready') holdings.push({ asset: BITCOIN_ASSET, balance: snapshot.bitcoin.units })
+    }
+    return holdings.filter((holding) => holding.balance > 0n)
+  }
+}
+
+/** The Account the wallet popover shows first, as the balance reader asks for it: the first that serves Ethereum, else Bitcoin. */
+export async function firstHoldingsAccount (service: Pick<WalletService, 'sources' | 'accountOf'>): Promise<HoldingsAccount | undefined> {
+  const sources = await service.sources()
+  for (const code of ['ETH_0_1', 'BTC_0_1']) {
+    const offer = compatibleAccounts(sources, code)[0]?.offer
+    if (offer === undefined) continue
+    const ref = { entryId: offer.entryId, accountId: offer.summary.id }
+    const provider = service.accountOf(ref.entryId)
+    if (provider !== undefined) return { accountKey: refOf(ref), derive: createDeriver(sources, ref, provider) }
+  }
+  return undefined
+}
