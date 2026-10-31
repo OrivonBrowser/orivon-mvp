@@ -14,6 +14,8 @@ executor of the direct transfer and the ports it reaches the world through.
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
+| `payment-rules-store.ts` | `createPaymentRulesStore`: the rules a person sets per payment type, kept in `payments/rules.json` of the profile folder (memory only in a private session), and `parseRule`, which reads a rule back with only the fields this build knows |
+| `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
 | `executors/executor.ts` | `LegExecutor` (`start`, `advance`, `adopt`), `LegState`, `ConfirmedLeg`, `LegError` |
 | `executors/direct-transfer.ts` | `createDirectTransferExecutor`: dispatches a leg to the Ethereum or the Bitcoin half |
@@ -23,7 +25,8 @@ executor of the direct transfer and the ports it reaches the world through.
 | `executors/router-ports.ts` | the ports over the router's internal door and the light client's proven read |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
-signed transaction and of a PSBT), the router's internal door and the wallet's readers (`../wallet/wallet-readers.ts`).
+signed transaction and of a PSBT), the router's internal door and the wallet's readers (`../wallet/wallet-readers.ts`), and the reader of the
+integrations stores' files (`../integrations/stored-file.ts`), which the rules file is read through.
 
 **What it must never import.** A site's grants: everything here runs as `internal:payments`, and a page can neither name that principal nor reach an
 executor, and it never reads `symbol()` or `decimals()` from a chain.
@@ -82,3 +85,11 @@ addresses is told so after Pay.
 does. There is no facilitator, no holding and no executor; the sheet says why.
 
 **What is open.** A leg that stops on `failed` or `unavailable` is told to the runner as it is; what a page is told of it is the contract's (`pay.ts`).
+
+**The rules are the person's, kept apart from the registry.** The registry keeps which facilitators there are, their order and their switches; the rules
+for each payment type are another file, because a rule is not a row. `PaymentsServices.rules()` and `priority()` are what a ranking reads: the rules of the
+funds that leave, and the person's order of every facilitator row, on or off, so a facilitator turned on again takes the place it had. A rule is set or
+cleared one kind at a time (`ruleSettings.set`), and the answer is `saved`, `invalid` (a rule the store would not read back, a facilitator with no row,
+a fee limit of zero, a protocol no facilitator offers) or `not-saved`; nothing changes unless it is `saved`. A fee limit is always in dollars with up
+to two decimals and above zero, because a limit of zero would break every route (a transfer always costs something) and the rule fails closed.
+A private session has no stored rules and sets none: payments are not available there.

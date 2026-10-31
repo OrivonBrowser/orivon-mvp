@@ -8,6 +8,8 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import type { PaymentRules } from '../../payments/rules.js'
+import { NO_RULES } from '../../payments/rules.js'
 import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
@@ -27,6 +29,10 @@ import { createRouterPorts } from './executors/router-ports.js'
 import type { RouterPortsDeps } from './executors/router-ports.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount } from './holdings.js'
+import { createPaymentRulesSettings } from './payment-rules-settings.js'
+import type { PaymentRulesSettings } from './payment-rules-settings.js'
+import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
+import type { PaymentRulesStore } from './payment-rules-store.js'
 
 export interface PaymentsServices {
   /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
@@ -37,6 +43,12 @@ export interface PaymentsServices {
   readonly holdings: (origin: string) => Promise<readonly Holding[]>
   /** The executor of the legs of a facilitator, or undefined for one that has none. */
   readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+  /** The rules the person set per payment type: what a ranking judges a route by. */
+  readonly rules: () => PaymentRules
+  /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
+  readonly priority: () => readonly string[]
+  /** What the Integrations page reads and changes of the rules. */
+  readonly ruleSettings: PaymentRulesSettings
 }
 
 export interface PaymentsOptions {
@@ -53,6 +65,8 @@ export interface PaymentsOptions {
   /** Whether a mainnet receipt can be proven (the built-in light client is on). */
   readonly receiptsProvable: () => boolean
   readonly now: () => number
+  /** Where the rules are kept. Without it they are kept in memory only. */
+  readonly rules?: PaymentRulesStore
 }
 
 const CHANGE_READ_MS = 15_000
@@ -70,6 +84,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
   const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
   const executor = createDirectTransferExecutor(direct)
+  const rules = options.rules ?? createPaymentRulesStore({ path: null })
+  const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
   const holdings = createHoldings({
     balances: () => walletReaders()?.balances,
     account: async () => {
@@ -92,7 +108,10 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     facilitators: registry.active,
     supportedAssets: registry.supportedAssets,
     holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
-    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor
+    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor,
+    rules: rules.rules,
+    priority: registry.priority,
+    ruleSettings
   }
 }
 
@@ -129,7 +148,15 @@ export const paymentsSubsystem: Subsystem = {
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
       receiptsProvable: () => environment?.receiptsProvable() ?? false,
-      now: Date.now
+      now: Date.now,
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) })
     })
   }
+}
+
+/** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
+export const livePaymentRules: PaymentRulesSettings = {
+  rules: () => started?.rules() ?? NO_RULES,
+  shielding: () => started?.ruleSettings.shielding() ?? [],
+  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
 }
