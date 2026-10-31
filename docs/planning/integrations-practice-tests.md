@@ -2704,6 +2704,42 @@ PT-S7-02-1  Web Store install of uBO Lite shows the red row and double press
 
 ### S7-03 Site-carried extension source: CRX in a Web3site, hash-pinned, updated with the site
 
+````
+PT-S7-03-1  A real extension carried by a real Web3site is added from the site's popover and keeps up with the site
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     A site that declares an extension of its own shows it under "Brings its own" in the site info, adds it with the extension's own install question, is not offered again once added, and is installed and updated from the file the site pins with the hash it declares.
+  Why here:  The e2e spec builds a package that holds only a manifest and serves it from a fixture gateway at a fixture name; whether a package a real project builds (background worker, content scripts, rules) installs from a site's files and runs, and whether a real name that moves to a new file reaches the standing look on a real network, needs a real extension and a real name.
+  Setup:     A build with a working network and a profile with the Ethereum light client. A Web3site on IPFS with a `.eth` name whose manifest declares `{ "type": "extension", "id": "blocker", "name": "...", "crx": "blocker.crx", "hash": "<sha256 of the file>" }`, the `.crx` listed among its assets, and a real content blocker packed as a CRX3 (signed with its developer key) in it. `node scripts/run-headless.mjs` only.
+  Steps:     1. Open the site and open its site info (the lock or the pill). Read the "Brings its own" rows.
+             2. Press Add to browser on the extension's row and read the question before pressing anything.
+             3. Press Add extension (twice if the row is red) and open the extensions page.
+             4. Open the site info again, then open a page the blocker acts on.
+             5. Publish a second file for the same extension at the same reach, with a higher version, and move the name to it. Wait for the next look (or restart the browser).
+             6. Publish a third file that asks for all sites, move the name to it, and wait for the next look.
+             7. Press Cancel in the question, wait for another look, then publish a fourth file and wait again.
+  Expected:  Step 1: the extension is listed by name with its type in words. Step 2: the title reads Add "<name>" to Orivon?, the rows say how far it reaches in their colour, and the Web3 Score line reads "not judged" unless a rater has judged the file. Step 3: the extension is listed on the extensions page with the site named as where it came from, and it runs. Step 4: the extension is no longer under "Brings its own", and the page is blocked as it should be. Step 5: a notice says the extension was updated and asks for no more; the extensions page shows the new version. Step 6: the install question appears again with a red row and a double press; Cancel keeps the version from step 5. Step 7: no new question for the third file, a question for the fourth, and the extension's line on the extensions page says a version is waiting for approval and why after step 6.
+  Failure:   An extension still offered after step 3 means the declaration is not told from the extension registry. A question for the third file again means the declined file is not remembered. A notice for step 6 instead of the question, or an update to the third file with no question, means the comparison missed what the file asked for.
+  Evidence:  The site info before and after, the text of each question and notice, the extensions page after steps 3, 5 and 6, and the registry's entry for the extension after step 7.
+  Status:    open
+````
+
+````
+PT-S7-03-2  A name that changes hands stops the extension following it, and the old version keeps running
+  Added:     2026-10-31, S7-03, branch wip/int-S7-03
+  Check:     When the account that controls the site's name is another one, the extension the site carried is not moved to what the new owner serves, nothing is asked, and the page of the extension says why.
+  Why here:  The e2e spec changes the owner a fixture verifier reports; whether a real name transferred on the real chain is seen by the standing look the same way, and whether the sentence on the extensions page reads clearly to a person, needs a real name and a real read.
+  Setup:     A `.eth` name you control on a test network the build can read, serving a site that carries an extension (see PT-S7-03-1) and added from it; a second account to move the name to. `node scripts/run-headless.mjs` only.
+  Steps:     1. Add the extension from the site. Note the version on the extensions page.
+             2. Transfer the name to the second account and make the new owner publish a newer file for the extension (the same developer key).
+             3. Restart the browser and wait for the next look.
+             4. Open the extensions page and read the extension's card.
+             5. Remove the extension and add it again from the site.
+  Expected:  Step 3: no question and no notice appear. Step 4: the version is the one from step 1, the extension still runs, and the card says that the site has a new publisher and that new versions of it are not taken, and what to do about it. Step 5: the install question appears for the newer file with its own rows, and the extension is installed at that version.
+  Failure:   A question or an update at step 3 means the publisher check is not run before the extension's turn. A card that says nothing at step 4 means the reason is not written where the page reads it.
+  Evidence:  The extensions page before step 2 and after step 4, and the registry's entry for the extension after step 3.
+  Status:    open
+````
+
 ### S7-04 Extension site-access list enforced
 
 ````
