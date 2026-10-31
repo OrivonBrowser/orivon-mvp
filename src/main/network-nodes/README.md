@@ -6,6 +6,9 @@ that answers for the row, and Orivon's own connection level for it. A node adds 
 the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
 [`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (ninerealms)`, `THORNODE_NET_0_1`, Connection L1) over
 [`../../payments/clients/thornode.ts`](../../payments/clients/thornode.ts); it answers the browser's own payments and no site.
+[`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Connection L1) over
+[`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
+make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
 [`price-node.ts`](price-node.ts) is `Chainlink prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`): the dollars of a Chainlink feed, read through the
 person's Ethereum node.
 [`serve-check.ts`](serve-check.ts) is the check on whom a call serves. [`node-fetch.ts`](node-fetch.ts) is how a node reaches the
@@ -17,7 +20,7 @@ network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and t
 [`../../wallet/eth/chainlink.ts`](../../wallet/eth/chainlink.ts) (the feeds, and what makes an answer a price),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)
-(the THORNode client) and [`../../broker/`](../../broker/) (a SOCKS5 provider).
+(the THORNode and Boltz clients) and [`../../broker/`](../../broker/) (a SOCKS5 provider).
 
 **What it must never import.** The verifier host's code, or anything that opens a connection by itself: a node reaches the network
 through `node-fetch.ts` and nothing else.
