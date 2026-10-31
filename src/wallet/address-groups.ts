@@ -8,6 +8,8 @@ import { HARDENED } from './key-list.js'
 export const MAIN_GROUP_ID = 'main'
 export const TRIAGE_VERSION = 1
 
+/** The most main addresses a wallet reads per chain. A separate group's indexes start at this value, so a burst over the main range never holds one. */
+export const MAX_ADDRESSES = 20
 export const MAX_GROUPS = 10_000
 export const MAX_CHOICES = 100_000
 const MAX_LABEL = 60
@@ -95,9 +97,12 @@ export function choiceFor (state: TriageState, principal: string, code: string):
   return state.choices.find((choice) => choice.principal === principal && choice.code === code)
 }
 
-/** Gives a group that lacks one the code's next index. The group must exist and must not hold the code yet. */
+/**
+ * Gives a group that lacks one the code's next index. The group must exist and must not hold the code yet. A group other than
+ * the main one starts at `MAX_ADDRESSES`, so its address is never among the main range the wallet reads.
+ */
 function assign (state: TriageState, groupId: string, code: string): TriageEdit {
-  const index = counterOf(state, code)
+  const index = groupId === MAIN_GROUP_ID ? counterOf(state, code) : Math.max(counterOf(state, code), MAX_ADDRESSES)
   if (index >= HARDENED) return refuse('exhausted')
   return done({
     ...state,

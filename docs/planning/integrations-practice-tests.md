@@ -2662,6 +2662,30 @@ PT-S5-11-2  A hostile panel's WebRTC, sendBeacon and prefetch all fail
 
 ### S5-16 Toolbar wallet button and popover: account, addresses, balances, recent activity
 
+````
+PT-S5-16-1  Mainnet balance with the light client on shows 'verified' within the sync wait
+  Added:     2026-10-31, S5-16, branch wip/int-S5-16
+  Check:     With the Ethereum light client on, opening the wallet popover shows the Ethereum balance of the account's main address with the word 'verifying...' while the light client syncs, then with the mark 'verified' within the sync wait, and the amount is the one a public block explorer gives for that address; with the light client off, a node of the person's own that answers is named with its level and is never marked 'verified'
+  Why here:  The unit tests and the spec read an Ethereum fixture that no light client can prove, so they can only show that a fixture answer is not marked verified; only a synced light client proves a real balance, takes the time it takes, and shows that 'verified' is earned by the proof of the very value shown
+  Setup:     The e2e build (node scripts/build-e2e.mjs) started with ORIVON_ETH_LIGHT_CLIENT=on and ORIVON_TEST_WALLET_MNEMONIC set to a recovery phrase of the tester's own whose first Ethereum address holds a small mainnet balance, on a profile with nothing cached from an earlier run, and a block explorer open beside it on that address
+  Steps:     1. Start the browser and press the wallet button at once. 2. Read the Ethereum row while the light client syncs. 3. Keep the popover open (or press the button again once the Available networks popup says the light client is Running) and read the row. 4. Compare the amount with the explorer's. 5. Switch the light client off in the Available networks popup, put a node of your own first in the Ethereum order on the Integrations page, and press the wallet button again
+  Expected:  Step 2: the row says 'verifying...' and no mark. Step 3: within the sync wait the row shows the amount, its dollars when the price is known, and the mark 'verified'. Step 4: the amounts agree to the digits shown. Step 5: the amount is shown with the name of your node and its level, or 'not rated', and no 'verified'
+  Failure:   A 'verified' mark while the light client is still syncing, or on an answer from another node: the mark does not follow the proof of the value shown. An amount that differs from the explorer's: the wrong address, index or unit. A row stuck on 'verifying...' after the light client is Running: the read was not asked again after the sync, or is stuck behind the thirty second memory
+  Evidence:  A screenshot of the row at steps 2, 3 and 5, the explorer's page, and the Available networks popup at each step
+  Status:    open
+
+PT-S5-16-2  Light and dark themes: the wallet popover reads well in every state
+  Added:     2026-10-31, S5-16, branch wip/int-S5-16
+  Check:     In the light and in the dark theme the wallet popover can be read in each state it has: a ready account with its balances, the amber backup line, the Ethereum node off, the missing OS keyring and a private window; the badges, the amber line and the grey words are legible, and nothing is cut off
+  Why here:  The visual spec compares an image with the last image the same machine took and an audit finds overlap and overflow; neither says that a green badge is readable on the dark background or that grey words keep their contrast, which only a person looking at the real popover can judge
+  Setup:     The ordinary build on a profile with the built-in Account holding a balance and not backed up (so the amber line shows), once with the system theme light and once dark; a second profile with the Ethereum light client off; a private window
+  Steps:     1. In each theme press the wallet button and look at the ready popover from the top to the last line. 2. Turn on the Ethereum test networks in Settings > Developer and look at the network selector. 3. Switch the light client off and look at the Ethereum row. 4. Open a private window and press the wallet button. 5. Tab through the popover with the keyboard and press Escape
+  Expected:  Every word is readable in both themes; the 'verified' mark and a node's name are distinguishable from each other and from the amount; the amber 'Back up your account' line stands out without being the loudest thing; the focus ring is visible on every button; the popover keeps its width and grows downward only as far as its content; Escape closes it and the focus returns to the wallet button
+  Failure:   A word that fades into the background in one theme: a colour that is not a theme token. A button with no focus ring, or a focus that is lost after a balance lands: the view was redrawn without putting the keyboard back. A cut-off line: the popover's height does not follow its content
+  Evidence:  A screenshot of each state in each theme
+  Status:    open
+````
+
 ### S5-17a orivon://wallet page part 1: accounts, create, import, reveal phrase, remove
 
 ### S5-17b Accounts, Crypto and Address-list views in orivon://integrations; the three types
