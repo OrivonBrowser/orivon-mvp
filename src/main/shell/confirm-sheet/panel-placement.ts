@@ -151,7 +151,11 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       }
       return true
     },
-    moved: () => { current?.panel?.reposition() },
+    moved: () => {
+      // A window that shrank under an open panel leaves no room for the sheet at its full height, which is what keeps the buttons in view: the shell's own body takes its place.
+      if (current !== null && !deps.roomFor()) { current.panel?.close(); lose(current); return }
+      current?.panel?.reposition()
+    },
     restacked: () => { current?.panel?.restack() },
     end
   }

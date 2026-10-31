@@ -10,6 +10,7 @@ const SHEET: PanelBox = { x: 100, y: 40, width: PANEL_SHEET_WIDTH, height: PANEL
 const SLOT = (top: number) => ({ x: SIDE_PX, y: top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - top - LABEL_PX - FOOT_PX - 8 })
 
 function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } = {}) {
+  const room = { has: options.room ?? true }
   const sheet = { bounds: SHEET as PanelBox, zoom: 1 }
   const opened: Array<{ opening: PanelOpening, panel: OpenedPanel & { closed: number, moves: Array<PanelBox | null>, lifted: number } }> = []
   const gate = { open: Promise.resolve() as Promise<void> }
@@ -38,14 +39,14 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
   const placement = createPanelPlacement({
     parent: {} as never,
     viewBounds: () => sheet,
-    roomFor: () => options.room ?? true,
+    roomFor: () => room.has,
     rearm,
     leave,
     reject,
     gone,
     source: () => options.source === null ? null : source
   })
-  return { placement, sheet, opened, rearm, reject, leave, gone, gate }
+  return { placement, sheet, opened, rearm, reject, leave, gone, gate, room }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -217,6 +218,19 @@ describe('the panel in the sheet', () => {
 })
 
 describe('a panel that is not there', () => {
+  it('is replaced by the shell\'s body when the window shrinks until the sheet has no room for its full height', async () => {
+    const { placement, opened, gone, room } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    placement.moved()
+    expect(gone).not.toHaveBeenCalled()
+    room.has = false
+    placement.moved()
+    expect(gone).toHaveBeenCalledTimes(1)
+    expect(opened[0]?.panel.closed).toBe(1)
+  })
+
   it('tells the sheet to draw the shell\'s body when the opening is refused, and not again for that show', async () => {
     const failing = vi.fn(async () => { throw new Error('no host') })
     const { placement, gone } = setup({ source: { resolve: () => ({ name: 'Ledger', open: failing }) } })

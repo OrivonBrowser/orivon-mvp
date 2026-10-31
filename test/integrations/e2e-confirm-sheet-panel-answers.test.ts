@@ -157,19 +157,29 @@ it('ends the panel with the sheet when the window is closed under it', async () 
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('keeps Reject and Confirm in view when the window shrinks under an open panel, and keeps the origin in the line that says whose page this is', async () => {
+it('draws the shell\'s body, with Reject and Confirm in view, when the window shrinks under an open panel', async () => {
   const run = await launchPanelSite()
   try {
     const { sheet, n } = await openPanelSheet(run.app)
     await run.app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setContentSize(900, 560) })
-    expect(await waitFor(async () => (await windowViews(run.app)).panel?.visible !== true, 20_000)).toBe(true)
+    expect(await waitFor(async () => (await windowViews(run.app)).panel === null, 20_000)).toBe(true)
     expect(await waitFor(async () => await sheet.evaluate(() => {
-      const box = (document.querySelector('.cs-confirm') as HTMLElement).getBoundingClientRect()
-      return box.bottom <= window.innerHeight && box.top >= 0
+      const confirm = document.querySelector('.cs-confirm')?.getBoundingClientRect()
+      return document.querySelector('.cs[data-panel]') === null && confirm !== undefined && confirm.top >= 0 && confirm.bottom <= window.innerHeight
     }), 20_000)).toBe(true)
+    await finishConfirm(run.app, n)
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps the origin whole in the line that says whose page this is, however long the name the Account chose', async () => {
+  const run = await launchPanelSite()
+  try {
+    const { sheet, n } = await openPanelSheet(run.app)
     const line = await sheet.evaluate(() => {
       const name = document.querySelector('.cs-shownby-name') as HTMLElement
-      name.textContent = `Shown by ${'Ledger Live https://ledger.com '.repeat(2)}`
+      name.textContent = `Shown by ${'Ledger Live https://ledger.com '.repeat(3)}`
       const box = (selector: string): { left: number, right: number } => (document.querySelector(selector) as HTMLElement).getBoundingClientRect()
       return { line: box('.cs-shownby'), origin: box('.cs-shownby-origin'), text: (document.querySelector('.cs-shownby-origin') as HTMLElement).textContent }
     })
