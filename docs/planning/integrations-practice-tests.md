@@ -2721,6 +2721,19 @@ PT-S5-24-1  Attila publishes no operation buckets yet: confirmations read "Opera
 
 ### S6-01 USB/HID as an integration grant usable in the integration's host and panel
 
+````
+PT-S6-01-1  A real Nano X that re-enumerates with another product id stays approved for the Account
+  Added:     2026-10-31, S6-01, branch wip/int-S6-01
+  Check:     A Ledger Nano X approved for an Account through the strip in the sheet is still listed by the Account's host after the device changes from its dashboard to an app and back, which re-enumerates it with another product id and the same serial number, and no new question is drawn
+  Why here:  The e2e spec re-plugs a virtual device with a product id whose low byte changed; whether a real Nano X keeps its serial number and changes only the low byte of its product id, and whether the host sees connect and disconnect for it, needs the device and the vendor's firmware
+  Setup:     The e2e build, a Nano X on a USB cable, the fixture Account of test/apps/integrations/hid-fixture/ installed from a local site with its filters set to the Ledger vendor (2c97), and the test hook __orivonDevAskConfirmation asking a high-risk send whose body names the Account's panel
+  Steps:     1. Unlock the Nano X on its dashboard. 2. Ask the sheet, wait for the panel, press Connect device in the panel, and press Connect in the strip when it wakes. 3. Through the e2e seam, call the host's hostDevices and note the product id. 4. Open the Ethereum app on the device, which re-enumerates it, and call hostDevices again. 5. Leave the app and call it a third time. 6. Switch the Account's USB row off on its page and call hostDevices after the host starts again
+  Expected:  Step 2 lists one strip row, Nano X, with its USB ids and serial number. Steps 3 to 5 list the one device each time, with a product id whose high byte is the same, and the Account's host hears a disconnect and a connect in between and is asked nothing. Step 6 lists nothing and the Account's page no longer shows the device as approved
+  Failure:   A second strip, or an empty list after step 4: the key includes the low byte of the product id, or the device reports a different serial number when it re-enumerates, and the key needs another field (ADR-TBD-an-integration-holding-the-hid-grant-may-use-its-approved-devices-in-its-host-and-panel). A device listed after step 6: the approval outlives the grant
+  Evidence:  The three hostDevices results with their product ids, the strip's screenshot, and the main process log between steps 4 and 5
+  Status:    open
+````
+
 ### S6-02 Third-party Account path: AccountProvider proxy over the integration channel, Account
 
 ### S6-03 Ledger Account integration fixture Web3site, ETH only

@@ -14,6 +14,8 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
+import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
+import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -147,6 +149,45 @@ for (const scheme of SCHEMES) {
       })
     } finally {
       await run.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+const hidAvailability = await virtualHidAvailable()
+if (hidAvailability !== true) console.warn(`[e2e-qa-visual-confirm-sheet] the USB strip is not drawn: ${hidAvailability}`)
+
+const WITH_STRIP: Record<'light' | 'dark', string> = {
+  light: 'The same tall sheet with the Account\'s panel, now with a framed strip between the line "SHOWN BY FIXTURE USB KEY (HTTPS://USBSITE.ETH)" and the panel\'s box. The strip reads, in bold, "Fixture USB Key wants to connect to a USB device: Test Key", with a row of two buttons at its right, a plain "Cancel" and an accent-coloured "Connect" (neither looks asleep). The panel\'s box under it is shorter than without the strip and shows the Account\'s own page ("Connect your device", the line "No device yet." and the button "Connect device") on a warm cream ground, entirely inside its box. The footer keeps "Only Reject and Confirm here answer", an outlined "Reject" and the accent "Sign (press twice)", which look asleep because the strip just opened. Nothing overlaps.',
+  dark: 'The same sheet and strip in the dark scheme: the strip with "Fixture USB Key wants to connect to a USB device: Test Key", "Cancel" and the accent "Connect", the shorter box with the Account\'s own page on a dark grey ground with light text, and the footer with "Reject" and "Sign (press twice)". Nothing overlaps.'
+}
+
+for (const scheme of SCHEMES) {
+  it.skipIf(hidAvailability !== true)(`the confirmation sheet draws the question about a USB device above the Account\'s panel (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const key = await plugKey(0x0001, 'SN-VISUAL')
+    const run = await launchHidSite({ scheme }).catch(async (error: unknown) => { await key.stop().catch(() => {}); throw error })
+    try {
+      await visit(run.app, run.chrome, `${server.origin}/`)
+      await prepareWindow(run.app)
+      await runPhase('visual state of the confirmation sheet with the question about a USB device', async (check) => {
+        const { sheet, panel, n } = await openHidPanelSheet(run.app)
+        const line = await askFromPanel(sheet, panel)
+        check('the strip names the Account and the device', line === 'Fixture USB Key wants to connect to a USB device: Test Key', line)
+        check('the panel is still inside the sheet, over a shorter box', (await windowViews(run.app, HID_PANEL_URL)).panel?.visible === true)
+        checkState(check, await captureState(run.app, 'confirm-sheet-panel-hid-chooser-' + scheme, {
+          expected: WITH_STRIP[scheme],
+          action: 'Opened a page, installed the fixture Account that asks for USB devices, put a high-risk send whose body is its panel, pressed Connect device in the panel and waited out the strip\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await sheet.locator('.cs-strip-cancel').click({ timeout: 10_000 })
+        await finishConfirm(run.app, n)
+        check('the sheet, its panel and its wash are gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && !(await popoverShown(run.app, 'overlay=confirm-cover')) && (await windowViews(run.app, HID_PANEL_URL)).panel === null))
+      })
+    } finally {
+      await run.close()
+      await key.stop().catch(() => {})
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 }

@@ -27,10 +27,9 @@ import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
+import { hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
-import { describeInstall } from '../../src/main/integrations/install-prompt.js'
-import type { PromptItem } from '../../src/main/integrations/install-prompt.js'
 import type { ElectronApplication } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
@@ -123,33 +122,6 @@ const LINK_PICKER_QUESTION: QuestionSpec = linkPickerQuestion(
   { scheme: 'bitcoin', url: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001&label=Shop', origin: 'https://shop.example' },
   [{ origin: 'https://alpha.example', name: 'Alpha wallet' }, { origin: 'https://beta.example', name: 'Beta wallet' }, { origin: 'https://gamma.example', name: 'Gamma wallet' }]
 )
-
-/** The question an install of a Web3 Score provider draws: its own grant, a switch for running in the background, and the one code it reads, answered by Helios. */
-function installQuestion (): QuestionSpec {
-  const item: PromptItem = {
-    id: 'https://score.example#score',
-    name: 'Attila Score',
-    type: 'web3-score',
-    grants: [
-      { id: 'web3-score', risk: 6, words: 'Judges every site you visit', optional: false },
-      { id: 'background', risk: 6, words: 'Runs while the browser runs', optional: true }
-    ],
-    uses: [{
-      code: 'ETH_NET_0_1_READONLY',
-      optional: false,
-      why: 'To read the contracts a site is built on.',
-      defined: true,
-      official: true,
-      reachesKeys: false,
-      groups: [{ id: 'read', words: 'Read your Ethereum balances and contract state', risk: 2, section: 'read', reach: 'free' }],
-      flags: [],
-      answeredBy: [{ id: 'builtin:helios', name: 'Helios', where: 'this computer' }]
-    }],
-    titles: { ETH_NET_0_1_READONLY: 'Ethereum network' },
-    conformance: { passed: 12, answered: 0, ran: 12, skipped: 0, failed: [] }
-  }
-  return describeInstall({ origin: 'https://score.example', score: { level: undefined, badge: { level: 3, by: 'Attila' } }, items: [item] }).question
-}
 
 /** The first-visit question of a site that asks for a permission and declares two codes: built by the same functions the browser asks with, so what is drawn is what a first visit draws. */
 function firstVisitCodeQuestion (): QuestionSpec {
@@ -468,6 +440,31 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Cancel')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('Cancel answers with the button that cancels', (await devQuestionResults(app))[0]?.response === 0)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the install question draws the USB row of a hardware wallet's Account in the broad grants' red, with what a device is asked (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the install question with a USB row', async (check) => {
+        await visit(app, chrome, `${server.origin}/`)
+        await askDevQuestion(app, hidInstallQuestion())
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the Account\'s own row comes first and the USB row names the vendor', said.choices.length === 2 && said.choices[1]?.startsWith('Use USB devices that match: Ledger (vendor 2c97)') === true, JSON.stringify(said.choices))
+        check('the USB row can be switched off, because the Account works without a device', await panel.locator('.q-choice').nth(1).locator('.q-switch').count() === 1)
+        await state(check, app, `integration-install-hid-row-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "https://ledger.example" and a small amber shield outline with "L3 · Attila". The title reads "Add Ledger Account to your browser?". Two rows, each with a small icon at the left, its words and a rounded risk chip at the right: the Account\'s own grant, with the dim word "Required" and no switch, and "Use USB devices that match: Ledger (vendor 2c97)" with a USB icon, a switch that is on and filled, a red risk chip, and under it the dim line "Each device is asked about when it connects, and only a device you pick can be used." Below the rows two buttons: Cancel as plain text and the filled Add to browser, which asks to be pressed twice because of the red row. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question an install of a hardware wallet\'s Account draws, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Cancel')
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
