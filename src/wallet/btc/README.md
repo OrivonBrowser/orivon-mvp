@@ -4,7 +4,7 @@
 it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
 signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists, `coin-select.ts`
 chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest), and
-`btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
+`btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
 `bip322.ts` and `message-frame.ts` sign and verify BIP-322 simple message signatures and frame the request for the Account.
 `conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-vectors.json` is the

@@ -46,9 +46,18 @@ export async function startBitcoindEsplora (options: { readonly image?: string, 
     const published = (await run('docker', ['port', name, String(CONTAINER_PORT)])).stdout.trim().split('\n')[0] ?? ''
     const port = Number(published.slice(published.lastIndexOf(':') + 1))
     if (!Number.isInteger(port)) throw new Error(`no published port in ${published}`)
-    const api = `http://127.0.0.1:${String(port)}/api`
+    // The image serves a regtest chain under /regtest/api; an older one served it under /api.
+    let api = `http://127.0.0.1:${String(port)}/api`
     const cli = async (...args: string[]): Promise<string> => (await run('docker', ['exec', name, 'cli', ...args])).stdout.trim()
-    await waitFor(async () => (await fetch(`${api}/blocks/tip/height`)).ok, options.readyTimeoutMs ?? 120_000, 'the explorer')
+    await waitFor(async () => {
+      for (const base of [`http://127.0.0.1:${String(port)}/regtest/api`, api]) {
+        if ((await fetch(`${base}/blocks/tip/height`)).ok) {
+          api = base
+          return true
+        }
+      }
+      return false
+    }, options.readyTimeoutMs ?? 200_000, 'the explorer')
     await cli('createwallet', 'devnet').catch(() => cli('loadwallet', 'devnet'))
     const miner = await cli('getnewaddress')
     return {

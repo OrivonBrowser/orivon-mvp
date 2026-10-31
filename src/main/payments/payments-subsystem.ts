@@ -1,0 +1,135 @@
+// Starts the payment side of the main process: the facilitators the person has on, what the person holds, and the executors that run a
+// confirmed leg. Nothing here shows a sheet or answers a page; the services are read by what does (the payment sheet and the runner),
+// and everything they reach the world through is the payments principal's, made on behalf of the paying site. A private session
+// holds none of it: no facilitator, no holdings and no executor, so there is no route.
+
+import { fail } from '../../broker/errors.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { Facilitator } from '../../payments/facilitator.js'
+import { DIRECT_TRANSFER_ID } from '../../payments/facilitators/direct-transfer.js'
+import type { Holding, SupportedAsset } from '../../payments/types.js'
+import { emptyTriageState } from '../../wallet/address-groups.js'
+import type { TriageState } from '../../wallet/address-groups.js'
+import type { Subsystem } from '../registry.js'
+import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
+import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
+import type { StandardRouter } from '../standards/standard-router.js'
+import { confirmedCoinsOf, paymentsBitcoinAddresses, paymentsOwnBitcoin } from '../wallet/bitcoin-own-coins.js'
+import { walletReaders } from '../wallet/wallet-readers.js'
+import type { WalletReaders } from '../wallet/wallet-readers.js'
+import { walletServices } from '../wallet/wallet-subsystem.js'
+import { directTransferSource } from './direct-transfer-source.js'
+import { createDirectTransferExecutor } from './executors/direct-transfer.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
+import type { LegExecutor } from './executors/executor.js'
+import { createRouterPorts } from './executors/router-ports.js'
+import type { RouterPortsDeps } from './executors/router-ports.js'
+import { createFacilitatorRegistry } from './facilitator-registry.js'
+import { createHoldings, firstHoldingsAccount } from './holdings.js'
+
+export interface PaymentsServices {
+  /** The facilitators of the rows that are on, in the person's order, for the site at `origin`. None in a private session. */
+  readonly facilitators: (origin: string) => readonly Facilitator[]
+  /** What the planner may ask quotes for. */
+  readonly supportedAssets: () => readonly SupportedAsset[]
+  /** What the person holds, read as the payments principal on behalf of the site at `origin`. */
+  readonly holdings: (origin: string) => Promise<readonly Holding[]>
+  /** The executor of the legs of a facilitator, or undefined for one that has none. */
+  readonly executorFor: (facilitatorId: string) => LegExecutor | undefined
+}
+
+export interface PaymentsOptions {
+  readonly privateSession: boolean
+  readonly entries: () => readonly IntegrationEntry[]
+  /** The router's internal door, or undefined until the standards have started. */
+  readonly callInternal: () => RouterPortsDeps['callInternal'] | undefined
+  /** The light client's proven read, or undefined while it is not wired. */
+  readonly provenRead: () => RouterPortsDeps['provenRead'] | undefined
+  readonly readers: () => WalletReaders | undefined
+  readonly triage: () => TriageState
+  /** Whether the person has Ethereum test networks on (`developer.ethTestnets`). */
+  readonly testNetworks: () => boolean
+  /** Whether a mainnet receipt can be proven (the built-in light client is on). */
+  readonly receiptsProvable: () => boolean
+  readonly now: () => number
+}
+
+const CHANGE_READ_MS = 15_000
+
+const noProvenRead: RouterPortsDeps['provenRead'] = async () => { throw fail('unavailable', 'no provider can answer this call now') }
+
+export function createPaymentsServices (options: PaymentsOptions): PaymentsServices {
+  const portsFor = (origin: string): PaymentPorts => {
+    const callInternal = options.callInternal()
+    if (callInternal === undefined) throw fail('unavailable', 'the standards have not started')
+    const readers = options.readers()
+    const ownBitcoinAddresses = async (receive: string): Promise<readonly string[]> => readers === undefined ? [receive] : await paymentsBitcoinAddresses(readers.service)(receive)
+    return createRouterPorts({ callInternal, provenRead: options.provenRead() ?? noProvenRead, ownBitcoinAddresses })(origin)
+  }
+  const direct = { now: options.now, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor }
+  const registry = createFacilitatorRegistry({ entries: options.entries, sources: [directTransferSource(direct)], privateSession: options.privateSession })
+  const executor = createDirectTransferExecutor(direct)
+  const holdings = createHoldings({
+    balances: () => walletReaders()?.balances,
+    account: async () => {
+      const readers = options.readers()
+      return readers === undefined ? undefined : await firstHoldingsAccount(readers.service)
+    },
+    triage: options.triage,
+    testNetworks: options.testNetworks,
+    bitcoinChange: async (origin) => {
+      const readers = options.readers()
+      const callInternal = options.callInternal()
+      const change = readers === undefined || callInternal === undefined ? undefined : (await paymentsOwnBitcoin(readers.service)())?.[1]
+      if (change === undefined || callInternal === undefined) return 0n
+      const signal = AbortSignal.timeout(CHANGE_READ_MS)
+      const coins = await confirmedCoinsOf([change], async (fn, args) => await callInternal(PAYMENTS_PRINCIPAL, 'BTC_NET_0_1_READONLY', fn, args, { onBehalfOf: origin, signal }))
+      return coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+    }
+  })
+  return {
+    facilitators: registry.active,
+    supportedAssets: registry.supportedAssets,
+    holdings: async (origin) => options.privateSession ? [] : await holdings(origin),
+    executorFor: (facilitatorId) => options.privateSession || facilitatorId !== DIRECT_TRANSFER_ID ? undefined : executor
+  }
+}
+
+/** What only the code that starts the shell knows: the person's setting for test networks, and the built-in light client's host. */
+export interface PaymentsEnvironment {
+  readonly testNetworks: () => boolean
+  /** Whether the built-in light client is on, which a mainnet receipt needs. */
+  readonly receiptsProvable: () => boolean
+  readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>
+}
+
+let environment: PaymentsEnvironment | undefined
+let started: PaymentsServices | undefined
+
+/** Told once the shell exists. Until then the person has test networks off and no receipt is read through the light client. */
+export function providePaymentsEnvironment (provided: PaymentsEnvironment): void {
+  environment = provided
+}
+
+export const paymentsServices = (): PaymentsServices | undefined => started
+
+export const paymentsSubsystem: Subsystem = {
+  name: 'payments',
+  afterReady: (ctx) => {
+    started = createPaymentsServices({
+      privateSession: ctx.privateSession,
+      entries: () => ctx.integrations?.entries() ?? [],
+      callInternal: () => {
+        const router: StandardRouter | undefined = ctx.standards?.router
+        return router === undefined ? undefined : (...call) => router.callInternal(...call)
+      },
+      provenRead: () => environment === undefined ? undefined : createEthProvenRead(environment.verifier as BuiltinVerifier),
+      readers: walletReaders,
+      triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
+      testNetworks: () => environment?.testNetworks() ?? false,
+      receiptsProvable: () => environment?.receiptsProvable() ?? false,
+      now: Date.now
+    })
+  }
+}
