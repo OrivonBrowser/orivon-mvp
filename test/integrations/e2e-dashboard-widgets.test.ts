@@ -103,17 +103,19 @@ async function widgetRows (): Promise<string[]> {
   return await app.evaluate(() => ((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, widget?: unknown }> } }).__orivonDevIntegrations.entries()).filter((entry) => entry.widget !== undefined).map((entry) => entry.id))
 }
 
-/** Waits until each widget view is the place of its cell (found by the widget's address), directly over the tab. */
+/** Waits until each cell that lies in the tab's area has a widget view (found by the widget's address) on its place, directly over the tab, and no other view is there. */
 async function viewsFollowCells (page: Page, why: string): Promise<void> {
   let last = ''
   const matched = await waitFor(async () => {
     const stack = await stackOf(app, tabAt, prefix())
     const now = await cells(page)
-    if (stack.tab === undefined || stack.widgets.length !== now.length) { last = `${String(stack.widgets.length)} views for ${String(now.length)} cells`; return false }
+    if (stack.tab === undefined) { last = 'the new tab is not in the window'; return false }
+    const shown = now.flatMap((cell) => { const want = clipped(stack.tab as Box, cell.body); return want === null ? [] : [{ cell, want }] })
+    if (stack.widgets.length !== shown.length) { last = `${String(stack.widgets.length)} views for ${String(shown.length)} cells in view`; return false }
     const directlyOver = stack.widgets.every((index, place) => index === stack.tabIndex + 1 + place)
-    const found = now.map((cell) => {
+    const found = shown.map(({ cell, want }) => {
       const view = stack.widgets.map((index) => stack.views[index]!).find((each) => each.url.endsWith(`/widgets/${cell.id.split('#widget:')[1] ?? ''}.html`))
-      return { id: cell.id, got: view?.bounds ?? null, want: clipped(stack.tab as Box, cell.body) }
+      return { id: cell.id, got: view?.bounds ?? null, want }
     })
     last = JSON.stringify(found)
     return directlyOver && found.every((each) => each.got !== null && JSON.stringify(each.got) === JSON.stringify(each.want))
@@ -202,8 +204,9 @@ it('[app:new-tab-shows-added-widgets] the views follow the cells when the page s
   try {
     await resize(900, 520)
     await viewsFollowCells(page, 'after the window got short')
-    expect(await waitFor(async () => await page.evaluate(() => { window.scrollTo(0, 150); return window.scrollY }) > 0, 10_000), 'the page can scroll').toBe(true)
+    expect(await waitFor(async () => await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY }) > 0, 10_000), 'the page can scroll').toBe(true)
     await viewsFollowCells(page, 'after scrolling')
+    expect((await stackOf(app, tabAt, prefix())).widgets.length, 'scrolling brought a widget into the area').toBeGreaterThan(0)
     await resize(560, 520)
     expect(await waitFor(async () => (await cells(page)).length === 2 && (await cells(page))[1]!.body.y > (await cells(page))[0]!.body.y, 10_000), 'under 600 px the cells are in one column').toBe(true)
     await viewsFollowCells(page, 'in one column')
