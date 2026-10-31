@@ -1,0 +1,68 @@
+// The files of a site that offers one Account that keeps its keys in its own page (`files/account.js`), and the declaration as a map.
+// `keyHeld` is where the declaration says the keys live: 'here' for keys the page holds, and 'elsewhere' for keys another service holds,
+// which the declaration must then name a transport for.
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+
+/** The scheme, the paths and the one payload type the Account answers for. */
+export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'] })
+
+function walk (directory) {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name)
+    return statSync(path).isDirectory() ? walk(path) : [path]
+  })
+}
+
+/** @returns {Record<string, string>} path (no leading slash) -> content */
+export function testAccountFiles () {
+  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+}
+
+/** The declaration of the Account. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string }} [options] */
+export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id } = {}) {
+  return {
+    type: 'account',
+    id,
+    name: TEST_ACCOUNT.name,
+    hosting: 'page',
+    entry: 'index.html',
+    ...(panel === null ? {} : { panel }),
+    descriptors: [{
+      algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.scheme, capabilities: ['sign'] },
+      key: { keyList: TEST_ACCOUNT.keyList, held: keyHeld, ...(transport === undefined ? {} : { transport }) },
+      context: { maxPayloadSize: 4096 }
+    }],
+    ...(uses === undefined ? {} : { uses })
+  }
+}
+
+/** The network node that sits beside the Account in a site that offers both: it probes for what the Account's host wrote. */
+export function testNode ({ id = 'node' } = {}) {
+  return { type: 'network-node', id, name: 'Fixture node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html' }
+}
+
+/**
+ * The files of a site that offers the Account (and `others`, other declarations beside it).
+ * @param {{ version?: string, others?: object[] } & Parameters<typeof testAccount>[0]} [options]
+ * @returns {Record<string, string>} path -> content
+ */
+export function testAccountSiteFiles ({ version = '1.0.0', others = [], ...account } = {}) {
+  const files = testAccountFiles()
+  return {
+    ...files,
+    '.well-known/orivon.json': JSON.stringify({
+      orivonApiVersion: 0,
+      id: 'keys.fixture.example',
+      name: 'Keys fixture',
+      version,
+      entry: 'index.html',
+      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      capabilities: {},
+      integrations: [testAccount(account), ...others]
+    })
+  }
+}

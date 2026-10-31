@@ -136,6 +136,47 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
+  it(`the question for a Nostr code names every Account that could answer, the default first, each with where it is kept and its address (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the wallet question with an Account to pick', async (check) => {
+        const wallet: WalletAdditions = {
+          lines: [],
+          separateLabel: 'Use a separate address for this site',
+          accounts: {
+            selected: 'a0',
+            offers: [
+              { id: 'a0', label: 'Main account', where: 'this computer', address: 'npub1qy3x…8ge6k4' },
+              { id: 'a1', label: 'Savings', where: 'keys.example', address: 'npub1w3zt…7ycm0u' },
+              { id: 'a2', label: 'Account', where: 'vault.example', address: null }
+            ]
+          }
+        }
+        await askDevQuestion(app, walletQuestion('NOSTR_0_1', 'Nostr key', 'Nostr', wallet))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('three Accounts are offered, the default first and picked', said.options.join('|') === 'Main account|Savings|Account' && said.picked === 'Main account', JSON.stringify(said.options))
+        check('each row says where the Account is kept, then the address it gives', (await panel.locator('.q-option .q-option-detail').allTextContents()).join('|') === 'this computer · npub1qy3x…8ge6k4|keys.example · npub1w3zt…7ycm0u|vault.example', 'details')
+        check('the note says where the address comes from, and promises no change the site info cannot make', said.detail.includes('The address comes from the account picked above') && !said.detail.includes('changed later'), said.detail)
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        await state(check, app, `wallet-grant-prompt-account-picker-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its heading reads "shop.example wants to use your Nostr key" with the grey sentence "Switch off anything you do not want it to use." The two switch rows ("See your Nostr address" with a low chip and "Ask you to sign Nostr messages and transactions" with a high chip) are both on. There is no "Address:" line. Under the rows, a grey line "The address comes from the account picked above." and a list of three radio rows, the first filled and picked: "Main account" with the dim line "this computer · npub1qy3x…8ge6k4", "Savings" with "keys.example · npub1w3zt…7ycm0u", and "Account" with "vault.example" alone. Under the list the switch "Use a separate address for this site", off, and three buttons: Not now, Only this time and Allow on this site. Nothing is cut or overlaps.',
+          action: 'Asked the panel the question the wallet code prompt draws for one Nostr code with three Accounts that could answer, through the test hook.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await answerQuestion(app, 'Not now')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
   it(`the Uses page shows the address a connected site was given, and the page behind Change picks an address of its own and a list (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}) } })
     const served = await startAppServer()
