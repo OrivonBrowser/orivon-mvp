@@ -14,10 +14,6 @@ import { ECHO_NET_SITE, echoNetIntegrations, echoNetSiteFiles } from '../apps/in
 import { runnerNodeSiteFiles } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
 
-export const RUNNER_SITE = 'runnersite.eth'
-export const RUNNER_ORIGIN = `https://${RUNNER_SITE}`
-export const RUNNER_URL = `${RUNNER_ORIGIN}/runner.html`
-export const RUNNER_NODE = integrationPrincipal(RUNNER_ORIGIN, 'node') ?? ''
 export const NODE_NAME = 'Chain node'
 /** The component node of the echo site, which asks for Background execution and has no page. */
 export const COMPONENT_NODE_NAME = 'Echo node'
@@ -27,6 +23,12 @@ export interface RunnerRun {
   readonly app: ElectronApplication
   readonly chrome: Page
   readonly rig: Rig
+  /** The address the node's site is served from: a node of Ethereum cannot be served from a `.eth` name, which is read through a node. */
+  readonly origin: string
+  /** The address of the runner page the node's site offers. */
+  readonly url: string
+  /** The node's principal. */
+  readonly node: string
   /** The Integrations tab on the integration's own page, its runner not yet opened. */
   openEntry: () => Promise<Page>
   /** The name the node has in the Integrations tab. */
@@ -40,16 +42,15 @@ export const pageAt = (app: ElectronApplication, prefix: string): Page | undefin
 /** Launches the shell on a site that offers the node with its runner, installs the node and leaves its host stopped. */
 export async function launchRunnerSite (options: { readonly scheme?: 'light' | 'dark', readonly runner?: string | null, readonly component?: boolean } = {}): Promise<RunnerRun> {
   const component = options.component === true
-  const site = component ? ECHO_NET_SITE : RUNNER_SITE
-  const origin = component ? COMPONENT_ORIGIN : RUNNER_ORIGIN
   const nodeName = component ? COMPONENT_NODE_NAME : NODE_NAME
   const files = component
     ? echoNetSiteFiles({ integrations: echoNetIntegrations('node').map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
     : runnerNodeSiteFiles(options.runner === undefined ? {} : { runner: options.runner })
   const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
+  const origin = component ? COMPONENT_ORIGIN : `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [site]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    app = await launchPhase(rig, { names: component ? { [ECHO_NET_SITE]: 'v1' } : {}, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     await devGrant(app, grantRequest(origin, manifestOf('app.orivon.integrations.runner', 'Runner site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, component ? ['echo-standard', 'echo'] : ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
@@ -64,6 +65,9 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     app: running,
     chrome,
     rig,
+    origin,
+    url: `${origin}/runner.html`,
+    node: integrationPrincipal(origin, component ? 'echo' : 'node') ?? '',
     nodeName,
     openEntry: async () => {
       const page = await openIntegrations(running, chrome)
@@ -90,8 +94,8 @@ export async function askDomain (page: Page, body: object): Promise<unknown> {
 /** Presses Open node runner on the integration's page and returns the panel's page once it has the runner loaded. */
 export async function openRunner (run: RunnerRun, entry: Page): Promise<Page> {
   await entry.locator('#section-runner').getByRole('button', { name: 'Open node runner' }).click()
-  if (!await waitFor(() => pageAt(run.app, RUNNER_URL) !== undefined, 20_000)) throw new Error('the runner page never opened')
-  const panel = pageAt(run.app, RUNNER_URL) as Page
+  if (!await waitFor(() => pageAt(run.app, run.url) !== undefined, 20_000)) throw new Error('the runner page never opened')
+  const panel = pageAt(run.app, run.url) as Page
   await panel.waitForLoadState('load')
   return panel
 }

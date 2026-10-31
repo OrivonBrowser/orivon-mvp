@@ -16,22 +16,15 @@ import { sealProbeSiteFiles } from '../apps/integrations/seal-probe/site.mjs'
 import { seam } from './channel-support.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 
-export const NODE_SITE = 'lifenode.eth'
-export const NODE_ORIGIN = `https://${NODE_SITE}`
-export const NODE = integrationPrincipal(NODE_ORIGIN, 'node') ?? ''
-export const SECOND_SITE = 'lifenode2.eth'
-export const SECOND_ORIGIN = `https://${SECOND_SITE}`
-/** A second copy of the node, in the row after the first, for a call that names no provider. */
-export const SECOND = integrationPrincipal(SECOND_ORIGIN, 'node') ?? ''
 export const PROBE_SITE = 'lifeprobe.eth'
 export const PROBE_ORIGIN = `https://${PROBE_SITE}`
 export const PROBE = integrationPrincipal(PROBE_ORIGIN, 'probe') ?? ''
 /** The code the node answers, and the one a router call names. */
 export const ETH = 'ETH_NET_0_1'
 
-/** The node's site with `background` set on its declaration: the manifest of the shared fixture, read and written back. */
-export function nodeSiteFiles (background: boolean): Record<string, string> {
-  const files = ethNodePageSiteFiles({ uses: [] })
+/** The node's site with `background` set on its declaration: the manifest of the shared fixture, read and written back. A node of Ethereum cannot be served from a `.eth` name, which is read through a node, so each site is reached by the address of its own content; `version` tells two copies of the node apart. */
+export function nodeSiteFiles (background: boolean, version = '1.0.0'): Record<string, string> {
+  const files = ethNodePageSiteFiles({ uses: [], version })
   const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as { integrations: Array<Record<string, unknown>> }
   manifest.integrations = manifest.integrations.map((declaration) => background ? { ...declaration, background: true } : declaration)
   return { ...files, '.well-known/orivon.json': JSON.stringify(manifest) }
@@ -41,6 +34,12 @@ export interface LifetimeRun {
   /** The running browser: another one after `relaunch`. */
   app: ElectronApplication
   readonly rig: Rig
+  /** The address the node's site is served from, and the node's principal. */
+  readonly nodeOrigin: string
+  readonly node: string
+  /** The second copy of the node, in the row after the first, for a call that names no provider; empty unless `secondNode` was asked for. */
+  readonly secondOrigin: string
+  readonly second: string
   userData: string
   /** Ends the browser and starts another on the same profile, as a person quitting and opening it again does. */
   relaunch: (env?: Record<string, string>) => Promise<void>
@@ -60,7 +59,7 @@ export interface LaunchOptions {
   readonly scheme?: 'light' | 'dark'
 }
 
-const NAMES = (probe: boolean, second = false): Record<string, string> => ({ [NODE_SITE]: 'node', ...(probe ? { [PROBE_SITE]: 'probe' } : {}), ...(second ? { [SECOND_SITE]: 'second' } : {}) })
+const NAMES = (probe: boolean): Record<string, string> => probe ? { [PROBE_SITE]: 'probe' } : {}
 
 /** Launches the shell and installs the node (and the probe), the question answered Add to browser. Nothing starts a host but a browser start that finds one asking for Background execution. */
 export async function launchSites (options: LaunchOptions): Promise<LifetimeRun> {
@@ -68,19 +67,21 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const sites: Record<string, Record<string, string>> = { node: await withDeclaredTree(nodeSiteFiles(options.nodeBackground)) }
   const second = options.secondNode === true
   if (probe) sites['probe'] = await withDeclaredTree(sealProbeSiteFiles())
-  if (second) sites['second'] = await withDeclaredTree(nodeSiteFiles(false))
+  if (second) sites['second'] = await withDeclaredTree(nodeSiteFiles(false, '1.0.1'))
   const rig = await startRig(sites, {})
+  const nodeOrigin = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
+  const secondOrigin = second ? `https://${rig.gateway.roots['second']!}.ipfs.orivon` : ''
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: NAMES(probe, second), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
-    await devGrant(app, grantRequest(NODE_ORIGIN, manifestOf('app.orivon.integrations.lifetime.node', 'Node site')))
-    const installed = await seam<{ outcome: string }>(app, 'install', `${NODE_ORIGIN}/`, ['node'])
+    app = await launchPhase(rig, { names: NAMES(probe), ...(options.env === undefined ? {} : { env: options.env }), ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    await devGrant(app, grantRequest(nodeOrigin, manifestOf('app.orivon.integrations.lifetime.node', 'Node site')))
+    const installed = await seam<{ outcome: string }>(app, 'install', `${nodeOrigin}/`, ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
     if (second) {
-      await devGrant(app, grantRequest(SECOND_ORIGIN, manifestOf('app.orivon.integrations.lifetime.second', 'Second node site')))
-      const installedSecond = await seam<{ outcome: string }>(app, 'install', `${SECOND_ORIGIN}/`, ['node'])
+      await devGrant(app, grantRequest(secondOrigin, manifestOf('app.orivon.integrations.lifetime.second', 'Second node site')))
+      const installedSecond = await seam<{ outcome: string }>(app, 'install', `${secondOrigin}/`, ['node'])
       if (installedSecond.outcome !== 'installed') throw new Error(`the second node was not installed: ${JSON.stringify(installedSecond)}`)
-      for (const [index, origin] of [NODE_ORIGIN, SECOND_ORIGIN].entries()) {
+      for (const [index, origin] of [nodeOrigin, secondOrigin].entries()) {
         const row = readInstalledEntries(profileOf(app)).find((entry) => entry.id === `${origin}#node`)
         const placed = await seam<{ ok: boolean }>(app, 'place', `${origin}#node`, row?.key ?? '', index)
         if (!placed.ok) throw new Error(`the node of ${origin} was not placed: ${JSON.stringify(placed)}`)
@@ -99,11 +100,15 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const run: LifetimeRun = {
     app,
     rig,
+    nodeOrigin,
+    node: integrationPrincipal(nodeOrigin, 'node') ?? '',
+    secondOrigin,
+    second: second ? integrationPrincipal(secondOrigin, 'node') ?? '' : '',
     userData: profileOf(app),
     relaunch: async (env) => {
       const kept = run.userData
       await closeElectron(run.app, { keepProfile: true })
-      run.app = await launchPhase(rig, { names: NAMES(probe, second), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+      run.app = await launchPhase(rig, { names: NAMES(probe), reuse: kept, env: { ...(options.env ?? {}), ...(env ?? {}) }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     },
     close: async () => {
       await closeElectron(run.app)
