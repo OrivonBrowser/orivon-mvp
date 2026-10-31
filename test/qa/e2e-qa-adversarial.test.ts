@@ -212,6 +212,16 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
       expect(await pending).toEqual({ ok: true, result: [ADDRESS] })
       expect(await request(first, 'eth_accounts')).toEqual({ ok: true, result: [ADDRESS] })
 
+      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it. The tab is still on that page: visiting the second origin below navigates it away.
+      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
+      expect(frame, 'the frame loaded').toBeDefined()
+      const seen = await frame?.evaluate(() => {
+        let parentRead: string
+        try { parentRead = typeof (window.parent as unknown as { ethereum?: unknown }).ethereum } catch (error) { parentRead = (error as Error).name }
+        return { own: typeof (window as unknown as { ethereum?: unknown }).ethereum, parentRead }
+      })
+      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
+
       // Another origin, in the same browser, is not connected by the first one's grant: it is told nothing, may not sign, and is not asked about the first one's address.
       const second = { server: framed, view: await visit(app, chrome, `${framed.origin}/`) }
       expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
@@ -221,16 +231,6 @@ describe('window.ethereum: a page speaks for its own origin and a frame has noth
       expect(await questionGone(app)).toBe(true)
       expect(await confirmGone(app)).toBe(true)
       expect(rpc.sends).toEqual([])
-
-      // The frame in the connected page has no provider of its own, and the page that embeds it cannot be reached from it.
-      const frame = first.view.frames().find((candidate) => candidate.url().startsWith(framed.origin))
-      expect(frame, 'the frame loaded').toBeDefined()
-      const seen = await frame?.evaluate(() => {
-        let parentRead: string
-        try { parentRead = typeof (window.parent as unknown as { ethereum?: unknown }).ethereum } catch (error) { parentRead = (error as Error).name }
-        return { own: typeof (window as unknown as { ethereum?: unknown }).ethereum, parentRead }
-      })
-      expect(seen).toEqual({ own: 'undefined', parentRead: 'SecurityError' })
     } finally {
       await closeElectron(app).catch(() => {})
       await connected.close()
