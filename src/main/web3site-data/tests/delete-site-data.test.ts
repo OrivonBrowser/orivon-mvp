@@ -9,7 +9,11 @@ import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter 
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep } from '../delete-site-data.js'
+import { confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, walletConnectionsStep } from '../delete-site-data.js'
+import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
+import type { TriageEdit } from '../../../wallet/address-groups.js'
+import { createConnections } from '../../wallet/connections.js'
+import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
 const ORIGIN = 'https://site.example'
@@ -387,5 +391,64 @@ describe('integrationsStep', () => {
     error.mockRestore()
     expect(report).toEqual({ ok: false, failed: ['integrations'] })
     expect(ran).toEqual([`after:${ORIGIN}`])
+  })
+})
+
+describe('the step that forgets how a site was connected to the wallet', () => {
+  const OTHER = 'https://other.example'
+  const BROUGHT = `integration:${ORIGIN}#scores`
+  const ETH = 'ETH_0_1'
+
+  /** A wallet that connected three callers, each with an address of its own, and the site's switch-off. */
+  function connectedWallet () {
+    const triage = createTriageStore({ log: () => {} })
+    const connections = createConnections({ triage, log: () => {} })
+    for (const [index, principal] of [ORIGIN, OTHER, BROUGHT].entries()) {
+      const id = `site-${String(index + 1)}`
+      const edit = triage.edit((state): TriageEdit => {
+        const group = allocateGroup(state, { id, label: `Separate for ${principal}`.slice(0, 60), codes: [ETH] })
+        return group.ok ? setSiteChoice(group.state, { principal, code: ETH, groupId: id }) : group
+      })
+      expect(edit.ok).toBe(true)
+      connections.connected(principal, [ETH], 'level-4')
+    }
+    connections.switchOff(ORIGIN, ETH)
+    return { triage, connections }
+  }
+
+  it('forgets the connection, the switch-off and the address choices of the site and of what it brought, and no other site\'s', async () => {
+    const { triage, connections } = connectedWallet()
+    const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(connections.get(ORIGIN, ETH)).toBeUndefined()
+    expect(connections.list().map((record) => record.principal)).toEqual([OTHER])
+    expect(choiceFor(triage.state(), ORIGIN, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), BROUGHT, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), OTHER, ETH)).toBeDefined()
+  })
+
+  it('leaves the next connection of the site to ask again: nothing of the switch-off or the old address survives', async () => {
+    const { triage, connections } = connectedWallet()
+    const spent = triage.state().next[ETH]
+    await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
+    expect(connections.get(ORIGIN, ETH)?.switchedOff).toBeUndefined()
+    expect(triage.state().next[ETH]).toBe(spent)
+  })
+
+  it('is its own step, named in the report when it fails, and the steps around it still run', async () => {
+    const { ran, step } = recorder()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = await deleteSiteData({ refusals: [], steps: [step('before'), walletConnectionsStep(() => { throw new Error('the address choices could not be forgotten') }), step('after')] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
+    expect(walletConnectionsStep(() => {}).name).not.toBe(confirmedGrantsStep(() => {}).name)
+    expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  it('forgets nothing when the site is in use', async () => {
+    const { connections } = connectedWallet()
+    const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
+    expect(report.ok).toBe(false)
+    expect(connections.get(ORIGIN, ETH)).toBeDefined()
   })
 })

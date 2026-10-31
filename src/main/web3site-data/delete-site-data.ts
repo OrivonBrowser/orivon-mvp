@@ -20,6 +20,15 @@ export function confirmedGrantsStep (forget: (origin: string) => void): DeleteSt
 }
 
 /**
+ * The step that forgets how the site came to be connected to the wallet (the record, and a code the person switched off) and the address choices
+ * kept for it and for the integrations it brought. `forget` is the wallet's own and throws when the choices could not be kept, so the step is named.
+ * After the grants: nothing of the site can be connected again by what it held.
+ */
+export function walletConnectionsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'wallet connections and address choices', run: forget }
+}
+
+/**
  * The step that forgets the integrations the site was let run for itself: the choice, its host (stopped, its exit awaited and its session cleared, so what it
  * stored is gone) and the code grants it held. `forget` is the service's own. Runs before the site's storage and after its grants.
  */
