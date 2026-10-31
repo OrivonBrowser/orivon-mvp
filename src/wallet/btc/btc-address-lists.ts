@@ -55,3 +55,29 @@ export const BTC_ADDRESS_LISTS: readonly DerivationListInfo[] = SHAPES.map((shap
 
 /** The list a new wallet uses for the code: native segwit on mainnet. */
 export const BTC_DEFAULT_LIST_ID = 'builtin:btc-bip84'
+
+/**
+ * The chain below the first BIP-84 account whose keys a swap is refunded with. Chain 0 is the receiving addresses and chain 1 the
+ * change, so no list a person sees, no default, no balance read and no change address is on chain 2.
+ */
+export const SWAP_REFUND_CHAIN = 2
+
+/** The path of the refund key of the swap that takes `index`, on the coin type of `network`. */
+export function swapRefundPath (network: BtcNetwork, index: number): string {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= 0x80000000) throw new RangeError('not a refund key index')
+  return `m/${String(PURPOSE_OF_KIND.p2wpkh)}'/${String(coinOf(network))}'/0'/${String(SWAP_REFUND_CHAIN)}/${String(index)}`
+}
+
+/**
+ * The keys of the swap refunds, one list per network. They are the browser's own: kept out of `BTC_ADDRESS_LISTS`, so no picker, no
+ * default and no `getAddressLists` reaches them. Each swap takes the next index and keeps it with the swap, because a key used for
+ * two swaps lets the service tie them together.
+ */
+export const BTC_SWAP_REFUND_LISTS: readonly DerivationListInfo[] = (['mainnet', 'testnet', 'regtest'] as const).map((network) => ({
+  id: network === 'mainnet' ? 'builtin:btc-swap-refund' : `builtin:btc-swap-refund-${network}`,
+  code: BTC_CODE,
+  label: 'Bitcoin swap refunds',
+  kind: 'derivation',
+  pathTemplate: swapRefundPath(network, 0).replace(/\/0$/, '/{i}'),
+  format: formatText({ kind: 'p2wpkh', network })
+}))
