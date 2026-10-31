@@ -35,6 +35,10 @@ export interface SofteningAnswer {
   readonly badge: QuestionBadge | undefined
   /** What the providers warn the asker of: a prompt that draws the score draws these in red, whether or not softening is on. Absent when none does. */
   readonly warnings?: readonly MixWarning[]
+  /** The first provider in the person's order judged the page Level 4 and no provider warns about it or is still being asked: what a site connection may rest on. Not the softening, and not gated by its setting. Absent while the score is pending, unreachable or from a developer override. */
+  readonly unlock?: boolean
+  /** The person lets a Level 4 site connect a wallet without a question (`wallet.connectAtLevel4`). */
+  readonly autoConnect?: boolean
 }
 /** `badge` says the caller draws the score badge, so the shield is read even with softening off. */
 export type SofteningLookup = (origin: string, badge?: boolean) => Promise<SofteningAnswer>
@@ -48,6 +52,8 @@ export interface SofteningSources {
   readonly enabled: () => boolean
   /** The score the shield shows for the origin; `undefined` when there is none. */
   readonly shownScore: (origin: string) => Promise<ShownScore | undefined>
+  /** `wallet.connectAtLevel4`, read at each ask. */
+  readonly connectAtLevel4?: () => boolean
   /** How long a prompt waits on `shownScore` before it is drawn without softening. */
   readonly waitMs?: number
 }
@@ -80,7 +86,13 @@ export function createScoreSoftening (sources: SofteningSources): SofteningLooku
     const shown = await within((async () => await sources.shownScore(origin))(), waitMs).catch(() => undefined)
     if (shown === undefined) return NOTHING
     const softened = enabled && shownRisk('high', { enabled, firstPriorityLevel4: shown.judged && shown.level === 4, anyWarning: shown.anyWarning }) !== 'high'
-    return { level: softened ? 4 : undefined, badge: shown.badge, ...(shown.warnings === undefined || shown.warnings.length === 0 ? {} : { warnings: shown.warnings }) }
+    return {
+      level: softened ? 4 : undefined,
+      badge: shown.badge,
+      unlock: shown.judged && shown.level === 4 && !shown.anyWarning,
+      autoConnect: sources.connectAtLevel4?.() === true,
+      ...(shown.warnings === undefined || shown.warnings.length === 0 ? {} : { warnings: shown.warnings })
+    }
   }
 }
 

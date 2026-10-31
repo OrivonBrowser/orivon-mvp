@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SITE_INFO_COMMAND_CHANNEL } from '../main/channels.js'
-import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult } from '../main/ipc/site-info-ipc.js'
+import type { AddIntegrationResult, ApplyResult, ProxyAddressResult, SiteDataSnapshot, SiteInfoCommand, TunnelResult, UseSwitchResult, WalletChoiceResult } from '../main/ipc/site-info-ipc.js'
 import type { SiteInfo } from '../main/permissions/site-info.js'
 import type { SitePermissionsView } from '../main/site-settings/site-permissions-view.js'
 import type { SiteTrust } from '../main/browsing/site-trust.js'
@@ -55,6 +55,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     useSwitch: async (code: string, group: string, on: boolean): Promise<UseSwitchResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
       return (result ?? null) as UseSwitchResult | null
+    },
+    /** Moves the address a wallet code this site holds is answered with: its own or the main one, and the list it comes from. Names no group and no origin; main takes both and answers the info after. */
+    walletChoice: async (code: string, mode?: 'main' | 'separate', listId?: string): Promise<WalletChoiceResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'walletChoice', code, ...(mode === undefined ? {} : { mode }), ...(listId === undefined ? {} : { listId }) } satisfies SiteInfoCommand)
+      return (result ?? null) as WalletChoiceResult | null
     },
     /** Adds an integration this site brings. Main asks the person in the tab, refuses an id the popup did not list, and answers how it ended with the info after. */
     addIntegration: async (id: string): Promise<AddIntegrationResult | null> => {

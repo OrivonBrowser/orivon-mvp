@@ -168,13 +168,25 @@ export const NOT_NOW = 0
 export const ONLY_THIS_TIME = 1
 export const ALLOW_ON_THIS_SITE = 2
 
+/** What the wallet adds to the question of a wallet code (`../wallet/wallet-connect.ts`): the address the site would be given, the switch for an address of its own and the lists the address may come from. */
+export interface WalletAdditions {
+  readonly lines: readonly string[]
+  readonly separateLabel: string
+  readonly lists?: { readonly offers: ReadonlyArray<{ readonly id: string, readonly label: string, readonly address: string | null }>, readonly selected: string }
+}
+
+const LISTS_HEADING = 'Addresses from'
+const LISTS_NOTE = 'The address comes from the list picked above. It can be changed later in the site info.'
+
 /**
  * The question as the panel is asked it: the origin and the asker's score beside it, the rows, the lines under the message and the three
  * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
+ * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
  */
-export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[]): QuestionSpec {
-  const detail = extensionsOnSiteLine(extensions)
-  const facts = [...warningFacts(softening.warnings ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
+export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions): QuestionSpec {
+  const note = [extensionsOnSiteLine(extensions), wallet?.lists === undefined ? undefined : LISTS_NOTE].filter((line): line is string => line !== undefined)
+  const detail = note.length === 0 ? undefined : note.join('\n')
+  const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
     kind: 'consent',
     origin: display,
@@ -184,6 +196,8 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     choices: content.choices,
     ...(facts.length === 0 ? {} : { facts }),
     ...(softening.badge === undefined ? {} : { badge: softening.badge }),
+    ...(wallet === undefined ? {} : { checkboxLabel: wallet.separateLabel }),
+    ...(wallet?.lists === undefined ? {} : { optionsLabel: LISTS_HEADING, options: wallet.lists.offers.map((offer, index) => ({ id: offer.id, message: index === 0 ? `${offer.label} (default)` : offer.label, ...(offer.address === null ? {} : { detail: offer.address }), selected: offer.id === wallet.lists?.selected })) }),
     buttons: ['Not now', 'Only this time', 'Allow on this site'],
     cancelId: NOT_NOW,
     guarded: [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],

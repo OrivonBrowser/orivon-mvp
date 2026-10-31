@@ -9,7 +9,10 @@ the Health view and the Available networks popup show (`Needs setup: no OS keyri
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
 `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
 providers of `code-providers.ts` sit on the router while an Account is ready, ask the person on the tab that asked
-(`sign-flow.ts`), and sign only on Confirm. `wallet-domain.ts` is what the `orivon://wallet` page may ask of the accounts: list,
+(`sign-flow.ts`), and sign only on Confirm. A site is connected to them by the code grant `orivon.use` makes, nothing else:
+`wallet-connect.ts` is what the consent question asks the wallet before it draws (the address the site would be given, the
+switch for an address of its own, the lists, and whether the rule answers without a question), `connections.ts` the record of how
+each grant came about, and `site-wallet.ts` what the site info shows and changes. `wallet-domain.ts` is what the `orivon://wallet` page may ask of the accounts: list,
 create, import, show and copy a phrase, mark backed up, rename and remove; `wallet-domain-runner.ts` gives it the clipboard,
 the question panel and the services. The toolbar's Wallet button opens the popover of `wallet-popover.ts`: the account, its
 main addresses, what they hold and the last things it signed, built by `wallet-summary.ts` from `balances.ts`'s reads.
@@ -38,6 +41,12 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
+| `connections.ts` | `createConnections`: `<userData>/wallet/connections.json`, one `{principal, code, connectedAt, how, switchedOff}` per grant, `switchedOff` naming the groups the person took back; `forget(origin)` (the record and the address choices of the site and its integrations) and `forgetAllSites()`; memory only in a private session, and no page whose grants are not written is written |
+| `address-views.ts` | `viewFor`: the address a caller has for a code, whose Account holds it, and the address each list would give, computed from the triage and the Account's public key |
+| `site-choice.ts` | `applyChoices`: moves a caller to its own address group or the main one, and to a list, in one edit of the triage; refuses a code that is not a wallet code and a list that is not on |
+| `wallet-connect.ts` | `createWalletConnect`: `offer` for a question (the lines, the label, the lists, whether it is `silent`) and `settle` once answered; the decision is `../../wallet/policy/connect-policy.ts`'s |
+| `site-wallet.ts` | `createWalletSite`: the address rows of the site info, the change of an address, and the mark a switch leaves |
+| `connect-hook.ts` | `walletConnect`, `walletSite`: the two above, found when used, because the consent question is wired before the wallet exists |
 | `bitcoin-link.ts` | `createBitcoinLinks`: the handler of the payment sheet row for `bitcoin:`; reads the fees and the confirmed coins, builds the payment, asks on the tab that held the link, and sends after Confirm |
 | `bitcoin-link-plan.ts` | `planOf`: what a `bitcoin:` link asks, from the link alone, and every sentence the person is told when it cannot be paid |
 | `install-wallet-codes.ts` | `installWalletCodes`: builds the service and the flow, adds or removes each provider as an Account appears or goes, and gives the handler of `bitcoin:` links |
