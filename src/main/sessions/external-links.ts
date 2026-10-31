@@ -7,7 +7,8 @@
 // before it is even offered -- see `isWellFormedMagnetLink` below -- and so
 // are `bitcoin:` and `nostr:` links (`src/protocols/links/`). An app
 // that declares the scheme can be chosen instead (`LinkRouting`): the link
-// then goes to that app's page and the OS is never asked.
+// then goes to that app's page and the OS is never asked. A scheme whose
+// active row is a built-in with a handler goes to the handler first.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
@@ -126,8 +127,16 @@ export type LinkAnswer =
   | { readonly kind: 'cancel' }
   | { readonly kind: 'app', readonly origin: string, readonly remember: boolean }
 
+/** The page a link was clicked in, as a built-in that takes the link is told: the tab that holds it and the page's origin. */
+export interface BuiltInLinkSource {
+  readonly tab: PromptingTab
+  readonly origin: string
+}
+
 /** Where a link of a scheme some app declares can go instead of the OS (d-0596). */
 export interface LinkRouting<W> {
+  /** Hands `url` to the built-in that is the active row of `scheme`, when there is one with a handler: true when it did, and then neither an app nor the system is asked. */
+  builtIn?: (scheme: string, url: string, from: BuiltInLinkSource) => boolean
   /** The apps that may take a link of `scheme`, in the order they are offered. */
   appsFor: (scheme: string) => Promise<readonly AppLinkOption[]>
   /** The app the person made the default for `scheme` while it is still among `apps`, else undefined. */
@@ -171,6 +180,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
     try {
       const question = { scheme, url, origin }
       const routing = deps.routing?.()
+      if (routing?.builtIn?.(scheme, url, { tab, origin }) === true) return false
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)
       const chosen = routing.defaultAmong(scheme, apps)

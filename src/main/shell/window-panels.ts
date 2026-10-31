@@ -1,7 +1,7 @@
 // The toolbar popovers one window owns: the Available networks list and the
 // site-info card, and what they need to open one from the other. Built once per
 // window and handed to the overlay host, which closes them with every overlay.
-import { app, session, type BaseWindow } from 'electron'
+import { app, clipboard, session, type BaseWindow } from 'electron'
 import { deleteLocalFileData } from '../local-files/delete-local-file-data.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, pinCoverageFor } from '../../loader/electron/serve.js'
 import { installedSources } from '../verifier/installed-sources.js'
@@ -19,6 +19,8 @@ import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
 import { browserTunnels, proxySetup } from '../permissions/proxy-setup.js'
 import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
 import { openCertificate } from '../auth/certificate-open.js'
+import { createWalletPopover } from '../wallet/wallet-popover.js'
+import { walletPopoverSource } from '../wallet/wallet-popover-source.js'
 import { pageAccess } from '../site-settings/page-access.js'
 import { sitePermissions } from '../site-settings/site-permissions-view.js'
 import { siteSettingsControllerFor } from '../site-settings/site-settings-runner.js'
@@ -49,6 +51,7 @@ export interface WindowPanelsDeps {
 
 export interface WindowPanels {
   readonly networks: ReturnType<typeof createNetworksPanel>
+  readonly wallet: ReturnType<typeof createWalletPopover>
   readonly siteInfo: ReturnType<typeof createSiteInfoPanel>
   /** The site-info popover's controller, which the chrome's IPC also reaches. */
   readonly siteInfoController: SiteInfoController
@@ -79,7 +82,24 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  }, integrationActionsOf(ctx))
+  }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }))
+
+  // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
+  const lightClientWord = (): 'on' | 'starting' | 'off' => {
+    const status = services.networks.view().cards.find((card) => card.id === 'light-client')?.status
+    return status === 'Starting' || status === 'Syncing' || status === 'Asleep' ? 'starting' : status === 'Off' || status === 'Not running' ? 'off' : 'on'
+  }
+  const wallet = createWalletPopover(win, win.contentView,
+    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: lightClientWord, copy: (text) => { clipboard.writeText(text) } }),
+    {
+      // Only a page the shell has parses, so an address of a page that is not there opens nothing.
+      openPage: (address) => {
+        const page = parseInternalUrl(address)
+        if (page !== null) tabs.openInternal(page.page, page.path)
+      },
+      openSettings: () => { tabs.openInternal('settings', '/web3') }
+    },
+    dirname, () => tabs.activeWebContents())
 
   const siteInfo = createSiteInfoPanel(
     win, win.contentView, siteInfoController, app.getPath('userData'),
@@ -135,11 +155,12 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   )
 
   overlays.adopt(networks, networks.restack)
+  overlays.adopt(wallet, wallet.restack)
   overlays.adopt(siteInfo, siteInfo.restack)
   // An extension's popup is a view in this window: lifted above the bars with each state push, never closed by the host.
   const extensionPopup = extensionPopupPanel(win)
   overlays.adopt(extensionPopup, extensionPopup.restack)
   // An integration's panel is a view in this window: lifted above the bars with each state push, never closed by the host.
   overlays.adopt({ close: () => {} }, () => { restackPanelViews(win) })
-  return { networks, siteInfo, siteInfoController }
+  return { networks, wallet, siteInfo, siteInfoController }
 }

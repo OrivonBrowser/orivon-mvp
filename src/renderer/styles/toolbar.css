@@ -354,8 +354,6 @@ browser-action-list::part(badge) {
   opacity: 0.55;
   cursor: not-allowed;
 }
-/* The wallet button waits, hidden, for a wallet; the display above would otherwise show it. */
-#identity[hidden] { display: none; }
 
 /* The dot on the Available networks button: how the nodes are. Green while one runs, amber while one starts or
    syncs, red when one that is switched on failed, and none while nothing runs. */
@@ -393,7 +391,7 @@ browser-action-list::part(badge) {
 .iconbtn[aria-pressed='true']:not(:disabled):hover { background: color-mix(in srgb, var(--wfocus) 24%, transparent); }
 
 /* A narrow window (it stops at 500px, window-frame.ts's MIN_WINDOW_WIDTH): the address field is the only
-   part of the row that gives way, so the two placeholders in the cluster go, the gaps tighten, the spare room
+   part of the row that gives way, so the cluster's separator and the Wallet button go, the gaps tighten, the spare room
    around the field inside the address pill goes (what a button the pill gains, such as the tunnel button on the
    new tab, is paid from), the navigation buttons take the cluster's 32px, and the extension buttons stop at one
    whole button. At 540px and below, while the Extensions button is shown, the pinned buttons go too and the

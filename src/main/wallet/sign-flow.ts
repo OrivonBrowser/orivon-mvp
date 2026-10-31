@@ -11,13 +11,13 @@ import { riskLevelOf } from '../consent/risk-scale.js'
 import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
-import type { ConfirmBody, ConfirmFacts, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmBody, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
@@ -55,6 +55,8 @@ export interface SignJob extends Common {
   readonly style: FactsStyle
   /** What only the wallet knows about a Bitcoin payment. */
   readonly btc?: BtcDecoderContext
+  /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
+  readonly notes?: readonly ConfirmRow[]
 }
 
 export interface CipherJob extends Common {
@@ -157,7 +159,8 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   const outcome = await deps.decode(job.code, request.payload, job.btc)
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const facts = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : UNREADABLE_FACTS
+  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : UNREADABLE_FACTS
+  const facts = job.notes === undefined ? read : withNotes(read, job.notes)
   const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
   const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)
   const signature = await confirmed(deps, {

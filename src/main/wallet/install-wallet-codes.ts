@@ -6,8 +6,12 @@ import type { ShellPlaces } from './shell-places.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
+import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
+import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
+import { balancesOverStandards } from './balances-source.js'
+import { createBitcoinLinks } from './bitcoin-link.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
 import { createNetReads } from './net-reads.js'
@@ -17,9 +21,11 @@ import { createWalletDecoder } from './wallet-decode.js'
 import { publishWallet } from './connect-hook.js'
 import { createWalletSite } from './site-wallet.js'
 import { createWalletConnect } from './wallet-connect.js'
+import { publishWalletReaders } from './wallet-readers.js'
 import { createWalletEvents } from './wallet-events.js'
 import { createWalletService } from './wallet-service.js'
 import type { WalletService } from './wallet-service.js'
+import { seatWalletService } from './wallet-service-seat.js'
 import type { WalletServices } from './wallet-subsystem.js'
 
 export interface WalletCodesDeps extends ShellPlaces {
@@ -27,10 +33,19 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
   readonly now?: () => number
+  /** The host request the balance reads make of the built-in light client. Left out, that client answers no read and the balances come from the person's other nodes. */
+  readonly verifier?: Pick<BuiltinVerifier, 'verifierEthRpc'>
 }
 
-/** Adds the providers and keeps them in step with the Accounts. Throws when the standards have not started. */
-export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletService {
+/** What the wallet gives the rest of the browser. */
+export interface WalletInstall {
+  readonly service: WalletService
+  /** Opens a `bitcoin:` link in the payment sheet. */
+  readonly bitcoinLinks: BuiltinLinkHandler
+}
+
+/** Adds the providers and keeps them in step with the Accounts, and makes the handler of `bitcoin:` links. Throws when the standards have not started. */
+export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletInstall {
   const { standards, integrations } = ctx
   const { wallet } = deps
   if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
@@ -61,12 +76,11 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     log: wallet.signingLog,
     now
   }
-  const providers = createWalletProviders({
-    service,
-    partiesOf: (context) => standards.router.partiesOf(context),
-    reads: createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) }),
-    flow
-  })
+  const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
+  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow })
+  const bitcoinLinks = createBitcoinLinks({ service, reads, flow, tell: deps.tell, privateSession: ctx.privateSession, now })
+
+  publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
@@ -84,5 +98,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   events.onChange(refresh)
   refresh()
-  return service
+  seatWalletService(service)
+  return { service, bitcoinLinks }
 }

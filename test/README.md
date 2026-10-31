@@ -102,7 +102,7 @@ prove.
 | `support/qa-setup.ts`, `support/qa-global-setup.ts` | Vitest setup: decide per test whether to write or drop the held bundles, and clear `qa-artifacts/latest/` once per run |
 | `support/qa-layout-audit.mjs` | The in-page layout audit. Plain JavaScript and self-contained: Playwright serialises the function, so it may close over nothing |
 | `support/qa-visual.ts` | The audit wrapper, the machine-local pixel baseline, `captureState` and `checkState` |
-| `support/qa-helpers.ts` | A port-0 fixture server, a launched shell, and navigation that waits on what it asserts |
+| `support/qa-helpers.ts` | A port-0 fixture server, a launched shell, navigation that waits on what it asserts, and a temp folder whose path does not depend on `TMPDIR` |
 | `qa/` | The specs (`e2e-qa-*`, `qa-visual`, `qa-evidence`); `docs/development/testing.md` section Visual QA and failure evidence lists what each proves |
 
 `launchElectron({ reuseProfile })` relaunches on a profile that `closeElectron(app, { keepProfile: true })`

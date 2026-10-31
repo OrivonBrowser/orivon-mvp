@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { add, backToBuiltIn, makeDefault, remove, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
-import { MAIN_GROUP_ID, allocateGroup, emptyTriageState, ensureIndex, forgetSite, groupOf, indexOf, setSiteChoice } from '../address-groups.js'
+import { MAIN_GROUP_ID, MAX_ADDRESSES, allocateGroup, emptyTriageState, ensureIndex, forgetSite, groupOf, indexOf, setSiteChoice } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
 import { accountVerdicts, compatibleAccounts, listVerdicts, listsFor, siteAddressFor } from '../triage.js'
 import type { SiteAddress, TriageSources } from '../triage.js'
@@ -52,7 +52,7 @@ describe('siteAddressFor', () => {
 
   it('gives a site its separate group\'s own index, and the main group keeps its own', () => {
     const at = state(setSiteChoice(grouped(emptyTriageState(), 'shop'), { principal: SHOP, code: ETH, groupId: 'shop' }))
-    expect(address(sources, at, SHOP).path).toBe('m/44\'/60\'/0\'/0/1')
+    expect(address(sources, at, SHOP).path).toBe(`m/44'/60'/0'/0/${String(MAX_ADDRESSES)}`)
     expect(address(sources, at, 'https://other.example').path).toBe('m/44\'/60\'/0\'/0/0')
   })
 
@@ -63,7 +63,7 @@ describe('siteAddressFor', () => {
     expect(chosen.listId).toBe('builtin:eth-ledger-live')
     expect(chosen.path).toBe('m/44\'/60\'/0\'/0/0')
     at = state(setSiteChoice(grouped(at, 'g'), { principal: SHOP, code: ETH, groupId: 'g', listId: 'builtin:eth-ledger-live' }))
-    expect(address(sources, at, SHOP).path).toBe('m/44\'/60\'/1\'/0/0')
+    expect(address(sources, at, SHOP).path).toBe(`m/44'/60'/${String(MAX_ADDRESSES)}'/0/0`)
   })
 
   it('reads one index on another list when asked, and stores nothing', () => {
@@ -351,8 +351,8 @@ describe('no two groups share an address, through every change the registry and 
     expect(sharedByDifferentGroups()).toEqual([])
     const held = at.groups.map((group) => indexOf(group, ETH))
     expect(new Set(held).size).toBe(held.length)
-    expect(held).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-    expect(at.next[ETH]).toBe(8)
+    expect(held).toEqual([0, ...Array.from({ length: 7 }, (_, at) => MAX_ADDRESSES + at)])
+    expect(at.next[ETH]).toBe(MAX_ADDRESSES + 7)
     for (const origin of origins) expect(siteAddressFor(sources, at, origin, ETH).ok).toBe(true)
   })
 })

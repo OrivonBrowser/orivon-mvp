@@ -38,7 +38,7 @@ export function createNetworksPanel (
     align: 'right',
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() }, integrationAction)
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { if (action === 'import-phrase') popover.close(); integrationAction(id, action) })
   })
 
   return {

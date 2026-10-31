@@ -75,6 +75,13 @@ it.skipIf(process.platform !== 'linux')('with no OS keyring makes no account, wr
     expect(await card.locator('.card-name').textContent()).toBe(ACCOUNT_NAME)
     expect(await card.locator('.card-words').textContent()).toBe('Needs setup: no OS keyring')
     expect(existsSync(join(await userDataOf(app), 'wallet'))).toBe(false)
+
+    // The card also offers to bring a phrase in, which opens the import view of the wallet page.
+    const again = await openNetworks(app)
+    await again.locator('#integrations .import-phrase').click()
+    const importPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url() === 'orivon://wallet/import')
+    expect(await waitFor(() => importPage() !== undefined, 10_000)).toBe(true)
+    await (importPage() as Page).waitForSelector('#import-words')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

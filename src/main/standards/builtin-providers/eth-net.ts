@@ -4,7 +4,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
-import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, originOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
@@ -190,5 +190,41 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }
+  }
+}
+
+/** What a read of the light client answered, and whether the client checked this very answer. */
+export interface ProvenRead {
+  readonly value: unknown
+  /** `EthAnsweredBy.proven` of the reply: checked against the consensus the light client follows. Not every method can be, and a fixture never is. */
+  readonly proven: boolean
+  readonly block?: number
+}
+
+export interface ProvenReadOptions {
+  /** The internal principal the read is made as. */
+  readonly caller: string
+  /** The party the read serves, when a site caused it: its route is the one used, as the provider picks it. */
+  readonly onBehalfOf?: string
+  readonly signal: AbortSignal
+  readonly deadlineMs: number
+  /** A test network, answered only while the person has test networks on; mainnet when absent. */
+  readonly network?: EthNetwork
+}
+
+/**
+ * A read for an internal caller that keeps what the router's answer drops: whether the light client proved it.
+ * It sends the same request through the same host call as the provider, and is main-only: no module result carries the flag, so
+ * no other provider can claim it. A write is not offered here.
+ */
+export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
+  return async (fn, args, options) => {
+    const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
+    if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
+    const { method, params, ccipRead } = read.request(args)
+    const origin = originOf(options.caller) ?? (options.onBehalfOf === undefined ? undefined : originOf(options.onBehalfOf)) ?? options.caller
+    const reply = await verifier.verifierEthRpc(origin, method, params, options.deadlineMs, ccipRead, options.signal, options.network)
+    const value = fn === 'call' ? callAnswer(reply) : reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
+    return { value, proven: reply.ok && reply.answeredBy.proven, ...(reply.ok && reply.answeredBy.block !== undefined ? { block: reply.answeredBy.block } : {}) }
   }
 }

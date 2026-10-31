@@ -3,10 +3,12 @@
 // by its row id in main, whatever the popup sent.
 import { askCaller } from '../consent/ask-caller.js'
 import type { SubsystemContext } from '../registry.js'
+import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 
 const REMOVE = 1
 
-export function integrationActionsOf (ctx: SubsystemContext): (id: string, action: 'review' | 'remove') => void {
+/** `openWallet` opens the wallet page at a path in a tab; Import a recovery phrase is the built-in Account's alone. */
+export function integrationActionsOf (ctx: SubsystemContext, openWallet: (path: string) => void): (id: string, action: 'review' | 'remove' | 'import-phrase') => void {
   const report = (what: string) => (error: unknown): void => { console.error(`[integrations] ${what} failed`, error) }
   async function remove (id: string): Promise<void> {
     const row = ctx.integrations?.entries().find((entry) => entry.id === id && !entry.builtIn)
@@ -25,6 +27,10 @@ export function integrationActionsOf (ctx: SubsystemContext): (id: string, actio
     if (!removed.ok) await askCaller(undefined, { kind: 'notice', title: 'Not removed', message: `${row.name} could not be removed (${removed.reason}).`, buttons: ['OK'], cancelId: 0 })
   }
   return (id, action) => {
+    if (action === 'import-phrase') {
+      if (id === MNEMONIC_ACCOUNT_ID) openWallet('/import')
+      return
+    }
     if (action === 'review') {
       void ctx.integrationInstall?.updates?.review(id).catch(report('the review of a publisher'))
       return
