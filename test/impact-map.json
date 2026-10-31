@@ -91,6 +91,7 @@
     { "prefix": "src/main/launch", "run": ["window"] },
     { "prefix": "src/main/launch/private-integrations.ts", "run": ["window", "integrations"] },
     { "prefix": "src/main/launch/private-session.ts", "run": ["window", "integrations"] },
+    { "prefix": "src/main/link-status", "run": ["page", "window", "tabs"] },
     { "prefix": "src/main/loading-screen", "run": ["web3", "tabs"] },
     { "prefix": "src/main/local-files", "run": ["sites"] },
     { "prefix": "src/main/media-grants", "run": ["@core", "sites"] },
