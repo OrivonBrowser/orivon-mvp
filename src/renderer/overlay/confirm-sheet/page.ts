@@ -7,7 +7,7 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { againButtonText, askerScoreText, confirmButtonText, isConfirmView, operationScoreText } from './view.js'
+import { againButtonText, askerScoreText, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText } from './view.js'
 import './confirm-sheet.css'
 
 const NOTE = 'Only Reject and Confirm here answer'
@@ -44,13 +44,15 @@ function factsStrip (view: ConfirmView): HTMLElement {
   return strip
 }
 
+const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
+
+/** The box an Account's panel is laid over. It only holds a line of words behind the panel; main places the panel from the box's reported place, narrowed to the room between the fixed bands. */
+function panelBody (view: ConfirmView, slot: HTMLElement): HTMLElement {
+  slot.dataset['origin'] = view.body.kind === 'integration' ? view.body.origin : ''
+  return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, slot)
+}
+
 function body (view: ConfirmView): HTMLElement {
-  if (view.body.kind === 'integration') {
-    // The wallet's panel placement fills this box.
-    const slot = h('div', { className: 'cs-body-slot' })
-    slot.dataset['origin'] = view.body.origin
-    return h('section', { className: 'cs-body', ariaLabel: 'Details from your account' }, slot)
-  }
   const detail = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
   const who = view.asker.kind === 'site' ? view.asker.origin : view.asker.label
   return h('section', { className: 'cs-body', ariaLabel: 'Details' },
@@ -66,10 +68,23 @@ export const confirmSheetPage: OverlayPage = {
     content.append(root)
     // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
     root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
+    // With a panel in the body the next view after this one is the panel, which Chromium would hand a Tab at the last button: Tab wraps among
+    // the sheet's own buttons instead, and the panel is reached by a click.
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || showing?.panel === undefined) return
+      event.preventDefault()
+      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled])')]
+      if (controls.length === 0) return
+      const at = controls.indexOf(document.activeElement as HTMLElement)
+      const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at < 0 || at === controls.length - 1 ? 0 : at + 1)
+      controls[next]?.focus()
+    })
     let armTimer: ReturnType<typeof setTimeout> | undefined
     let againTimer: ReturnType<typeof setTimeout> | undefined
     let drawing = 0
     let showing: ConfirmView | undefined
+    let slot: HTMLElement | undefined
+    let slotObserver: ResizeObserver | undefined
 
     /** The buttons look not ready for the guard's length from now; main holds the real guard and counts from its own clock. */
     function arm (): void {
@@ -114,19 +129,49 @@ export const confirmSheetPage: OverlayPage = {
       return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
     }
 
+    /** Tells main where the box for the Account's panel is, in this page's pixels; main narrows it to the room between the bands it computed. */
+    function reportFrame (): void {
+      if (showing === undefined || slot === undefined) return
+      const box = slot.getBoundingClientRect()
+      void overlay.request({ type: 'frame', id: showing.id, rect: { x: box.left, y: box.top, width: box.width, height: box.height } })
+    }
+    window.addEventListener('resize', reportFrame)
+
     function draw (view: ConfirmView): void {
       showing = view
       clearTimeout(againTimer)
+      slotObserver?.disconnect()
+      slotObserver = undefined
+      slot = undefined
       root.className = 'cs'
       root.dataset['phase'] = view.phase
+      delete root.dataset['panel']
+      root.removeAttribute('style')
       root.setAttribute('aria-labelledby', 'cs-headline')
-      replaceChildren(root,
-        h('header', { className: 'cs-head' },
-          h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
-          h('p', { className: 'cs-op' }, operationScoreText(view.operationScore))),
-        factsStrip(view),
-        body(view),
-        footer(view, view.phase, view.failure))
+      const head = h('header', { className: 'cs-head' },
+        h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`)),
+        h('p', { className: 'cs-op' }, operationScoreText(view.operationScore)))
+      const panel = view.body.kind === 'integration' ? view.panel : undefined
+      if (panel === undefined || view.body.kind !== 'integration') {
+        replaceChildren(root, head, factsStrip(view), body(view), footer(view, view.phase, view.failure))
+      } else {
+        // The rows are main's numbers, so the box the panel is laid over sits where main will place it, whatever the facts say.
+        root.dataset['panel'] = ''
+        root.style.setProperty('--cs-top', `${String(panel.top)}px`)
+        root.style.setProperty('--cs-label', `${String(panel.label)}px`)
+        root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
+        root.style.setProperty('--cs-height', `${String(panel.height)}px`)
+        const label = shownByText(panel.name, view.body.origin)
+        const parts = shownByParts(panel.name, view.body.origin)
+        slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
+        replaceChildren(root,
+          h('div', { className: 'cs-top' }, head, factsStrip(view)),
+          h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
+          panelBody(view, slot),
+          footer(view, view.phase, view.failure))
+        slotObserver = new ResizeObserver(reportFrame)
+        slotObserver.observe(slot)
+      }
       reportDrawn(view.id)
       root.focus()
     }
@@ -146,6 +191,13 @@ export const confirmSheetPage: OverlayPage = {
         button.textContent = againButtonText(showing)
         clearTimeout(againTimer)
         againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'no-panel') {
+        const { id } = event as { id?: unknown }
+        if (id === showing.id && showing.panel !== undefined) {
+          const { panel: _gone, ...rest } = showing
+          draw({ ...rest, body: { kind: 'shell' } })
+        }
       }
       if (type === 'phase') {
         const { phase, failure } = event as { phase?: unknown, failure?: unknown }
