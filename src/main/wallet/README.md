@@ -13,7 +13,8 @@ providers of `code-providers.ts` sit on the router while an Account is ready, as
 `wallet-connect.ts` is what the consent question asks the wallet before it draws (the address the site would be given, the
 switch for an address of its own, the lists, and whether the rule answers without a question), `connections.ts` the record of how
 each grant came about, and `site-wallet.ts` what the site info shows and changes. `wallet-domain.ts` is what the `orivon://wallet` page may ask of the accounts: list,
-create, import, show and copy a phrase, mark backed up, rename and remove; `wallet-domain-runner.ts` gives it the clipboard,
+create, import, show and copy a phrase, mark backed up, rename and remove; `wallet-sites-domain.ts` what it may ask of the addresses
+sites are given, the connections and the signing log; `wallet-domain-runner.ts` gives them the clipboard,
 the question panel and the services.
 
 | File | Job |
@@ -25,7 +26,7 @@ the question panel and the services.
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
-| `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; memory only in a private session |
+| `signing-log.ts` | `SigningLog`: `<userData>/wallet/signing-log.jsonl`, append-only, the newest 10000 lines; read newest first, a page at a time (`page`); memory only in a private session |
 | `wallet-subsystem.ts` | starts the keystore, the first start, the signer and the Account, wires the health; `walletKeystore()` and `walletServices()` give later packages the keystore, the Account and the log |
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
@@ -52,6 +53,10 @@ the question panel and the services.
 | `shell-places.ts` | `shellPlaces`: finds a tab and checks its page against the asking origin, and tells the person a notice on a tab, through Electron |
 | `wallet-domain.ts` | `walletDomain`: the `orivon://wallet` page's requests, each checked; asks the person before a phrase is shown and re-reads it before a copy (pure over its services) |
 | `wallet-domain-runner.ts` | `walletDomainFor`, `watchWallet`: the clipboard, the question on the page's tab and the services for that domain, and the change signal the page redraws on |
+| `wallet-sites-domain.ts` | `siteRequests`: the `orivon://wallet` page's requests about the addresses sites are given (lists and tables of addresses, the default list, address groups, connected sites, the signing log), each checked; a list is taken only when the Account can derive it, a site is switched off by ending its grant and leaving the mark |
+| `address-table.ts` | `cryptoPanels`, `addressRows`: the Cryptos an Account answers with their lists, and the addresses of one list by index, derived for display five at a time and never given to a site |
+| `connection-rows.ts` | `connectionRows`: each site that holds a wallet code, with the address it has for each, the lists it may choose and whether it has an address of its own; the icon only as a re-encoded `data:` URL |
+| `log-rows.ts` | `readLog`: a page of the signing log in the words a person reads, and the callers for the filter |
 | `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
 
@@ -115,6 +120,25 @@ takes the words once, and the account is marked backed up because the person hol
 other Account answers the code before) lose their grant of the wallet code and their per-site choice, so a site never
 asks an Account that is gone. The groups and the counters stay, so importing the same phrase again does not hand an
 address out twice. The last Account removed leaves a keystore with no accounts, which is not a first start.
+
+**A switch-off ends the grant and leaves the mark; only Delete and Clear data forget.** The Connections view's switch ends the site's
+grant of each wallet code it holds (an open handle then fails its next check) and leaves the mark `connections.ts` keeps, so a site
+the person's Web3 Score rates Level 4 is asked at its next request instead of connecting again by itself. The site keeps the address
+choice it had: a switch is not a Delete. A site is named by its origin, and main checks that the broker's ledger lists it as a holder
+of the code; an integration, an extension and an internal caller are refused, so a page cannot name one.
+
+**A list is taken only if the Account that answers can derive it.** A site's list and the default list are checked against the lists
+that are on for the code, of kind `derivation`, and that the Account serving the site can fit (`listsFor`), whatever the page
+sends; a fixed list is for viewing and is refused, so a third-party list cannot choose the address a site pays to.
+
+**Looking at addresses gives none away.** `addresses.more` derives for display only: it never takes the next unused index or makes a
+group, and it is capped at five rows a press and fifty a list, because each address is a get-key request to the signer. The
+connections view reads the address a site has and shows none for a site with no index yet. Every request of these views is refused
+in a private runtime, where the page shows only a notice.
+
+**A connection's icon is an open tab's, re-encoded, or a letter.** The icon is the `data:` URL of a tab that shows the site
+(`favicon-fetch.ts` already fetched and re-encoded it), checked again to be an image of a bounded size. The page never fetches one:
+a request from the internal session would tell each connected site's host that the person opened the wallet's connections.
 
 **The Account keeps no secret between calls.** `mnemonic-account.ts` asks the keystore for a phrase, turns it to entropy,
 posts that to the signer once per unlock and drops it; it remembers only which accounts the signer holds, forgets that on

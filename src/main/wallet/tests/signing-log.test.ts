@@ -189,3 +189,51 @@ describe('rotation', () => {
   })
 })
 
+
+describe('a page of the log', () => {
+  const fill = (log: InstanceType<typeof SigningLog>, count: number, principalOf: (at: number) => string = () => 'https://shop.example'): void => {
+    for (let at = 1; at <= count; at += 1) log.append(entry({ at, principal: principalOf(at) }))
+  }
+
+  it.each([['in a file', true], ['in memory', false]])('reads the newest lines first and continues from where the last page ended, %s', (_name, onDisk) => {
+    const log = new SigningLog(onDisk ? { dir } : {})
+    fill(log, 7)
+    const first = log.page({ limit: 3 })
+    expect(first.entries.map((line) => [line.seq, line.entry.at])).toEqual([[6, 7], [5, 6], [4, 5]])
+    expect(first.more).toBe(true)
+    fill(log, 2)
+    const next = log.page({ before: 4, limit: 3 })
+    expect(next.entries.map((line) => line.entry.at)).toEqual([4, 3, 2])
+    expect(log.page({ before: 1, limit: 3 })).toEqual({ entries: [{ seq: 0, entry: expect.objectContaining({ at: 1 }) }], more: false })
+  })
+
+  it('says there is no older line when the page ends exactly at the oldest', () => {
+    const log = new SigningLog({ dir })
+    fill(log, 3)
+    expect(log.page({ limit: 3 }).more).toBe(false)
+    expect(log.page({ limit: 3 }).entries).toHaveLength(3)
+  })
+
+  it('keeps only one caller\'s lines when asked, with the place each has in the whole log', () => {
+    const log = new SigningLog({ dir })
+    fill(log, 6, (at) => at % 2 === 0 ? 'https://even.example' : 'https://odd.example')
+    const page = log.page({ limit: 2, principal: 'https://even.example' })
+    expect(page.entries.map((line) => [line.seq, line.entry.principal])).toEqual([[5, 'https://even.example'], [3, 'https://even.example']])
+    expect(page.more).toBe(true)
+    expect(log.page({ before: 3, limit: 2, principal: 'https://even.example' }).entries.map((line) => line.seq)).toEqual([1])
+  })
+
+  it('lists the callers that have a line, newest first, without repeating one', () => {
+    const log = new SigningLog({ dir })
+    fill(log, 6, (at) => at % 2 === 0 ? 'https://even.example' : 'https://odd.example')
+    expect(log.principals(10)).toEqual(['https://even.example', 'https://odd.example'])
+    expect(log.principals(1)).toEqual(['https://even.example'])
+  })
+
+  it('answers nothing for an empty log and for a place past the newest line', () => {
+    const log = new SigningLog({ dir })
+    expect(log.page({ limit: 5 })).toEqual({ entries: [], more: false })
+    fill(log, 2)
+    expect(log.page({ before: 99, limit: 5 }).entries.map((line) => line.seq)).toEqual([1, 0])
+  })
+})

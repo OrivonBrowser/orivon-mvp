@@ -59,6 +59,12 @@ function parsed (line: string): SigningLogEntry | undefined {
   }
 }
 
+/** One page of the log: lines newest first, each with its place from the oldest. */
+export interface LogPage {
+  readonly entries: ReadonlyArray<{ readonly seq: number, readonly entry: SigningLogEntry }>
+  readonly more: boolean
+}
+
 export class SigningLog {
   readonly #path: string | undefined
   readonly #dir: string | undefined
@@ -111,6 +117,36 @@ export class SigningLog {
   recent (limit = this.#max): readonly SigningLogEntry[] {
     if (this.#path === undefined) return this.#memory.slice(-limit).reverse()
     return this.#lines(this.#path).flatMap((line) => parsed(line) ?? []).slice(-limit).reverse()
+  }
+
+  /**
+   * At most `limit` lines older than `before`, newest first. A line is numbered by its place from the oldest (`seq`), so a page read
+   * while newer lines arrive still continues from where the last one ended. `principal` keeps only that caller's lines, and `more`
+   * says whether an older one is left.
+   */
+  page (options: { readonly before?: number, readonly limit: number, readonly principal?: string }): LogPage {
+    const all = this.#everything()
+    const entries: Array<{ readonly seq: number, readonly entry: SigningLogEntry }> = []
+    let more = false
+    for (let seq = Math.min(options.before ?? all.length, all.length) - 1; seq >= 0; seq -= 1) {
+      const entry = all[seq]
+      if (entry === undefined || (options.principal !== undefined && entry.principal !== options.principal)) continue
+      if (entries.length === options.limit) { more = true; break }
+      entries.push({ seq, entry })
+    }
+    return { entries, more }
+  }
+
+  /** The callers that have a line, newest first, at most `limit`. */
+  principals (limit: number): readonly string[] {
+    const seen = new Set<string>()
+    const all = this.#everything()
+    for (let at = all.length - 1; at >= 0 && seen.size < limit; at -= 1) seen.add((all[at] as SigningLogEntry).principal)
+    return [...seen]
+  }
+
+  #everything (): readonly SigningLogEntry[] {
+    return this.#path === undefined ? this.#memory : this.#lines(this.#path).flatMap((line) => parsed(line) ?? [])
   }
 
   /** Makes the folder and learns what the file already holds, once. */

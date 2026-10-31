@@ -1,6 +1,8 @@
 // The Electron side of the wallet domain: the clipboard, the question drawn on the tab the page is in, and the services
 // the wallet subsystem started. Also what tells the wallet page that something under it changed.
 import { app, clipboard } from 'electron'
+import { makeDefault } from '../../integrations/registry-edit.js'
+import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { VAULT_ACCOUNT_ID } from '../passwords/vault-account.js'
 import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
@@ -19,7 +21,23 @@ function started (): NonNullable<ReturnType<typeof walletServices>> {
   return wallet
 }
 
-export function walletDomainFor (ctx: SubsystemContext): InternalDomain {
+/** The icon an open tab of `origin` shows, as main already re-encoded it to a `data:` URL. A letter tile stands in for a site with no tab open: no icon is ever fetched for this page. */
+function faviconOf (windows: Pick<ShellServices['windows'], 'all'>, origin: string): string | null {
+  for (const shell of windows.all()) {
+    if (shell.window.isDestroyed()) continue
+    for (const tab of shell.tabs.getState().tabs) {
+      if (tab.favicon === null || tab.isInternal) continue
+      try {
+        if (new URL(tab.url).origin === origin) return tab.favicon
+      } catch {
+        // A tab with no address of a site has no icon to give.
+      }
+    }
+  }
+  return null
+}
+
+export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows'>): InternalDomain {
   const wallet = started()
   const secrets = phraseClipboard({
     write: async (text) => { await clipboard.writeText(text) },
@@ -41,6 +59,17 @@ export function walletDomainFor (ctx: SubsystemContext): InternalDomain {
       if (service === undefined) return []
       return sitesServedBy(await service.sources(), wallet.triage.state(), { entryId: MNEMONIC_ACCOUNT_ID, accountId }, (code) => ctx.broker?.use.holders(code) ?? [])
     },
+    sites: {
+      service: seatedWalletService,
+      triage: wallet.triage,
+      connections: wallet.connections,
+      signingLog: wallet.signingLog,
+      holders: (code) => ctx.broker?.use.holders(code) ?? [],
+      revoke: (origin, code) => { ctx.broker?.use.revoke(origin, code) },
+      setDefault: (code, listId) => ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code })).ok === true,
+      favicon: (origin) => faviconOf(services.windows, origin),
+      display: formatOriginForDisplay
+    },
     lockSigner: () => { wallet.signer.lockNow() },
     forget: (served) => { forgetServed({ triage: wallet.triage, revoke: (principal, code) => { ctx.broker?.use.revoke(principal, code) } }, served) }
   })
@@ -49,6 +78,10 @@ export function walletDomainFor (ctx: SubsystemContext): InternalDomain {
 /** Tells the wallet page to read again when the accounts, or the registry rows that decide what it shows, change. Carries no data. */
 export function watchWallet (services: Pick<ShellServices, 'internalPages'>, ctx: SubsystemContext): void {
   const changed = (): void => { services.internalPages.publish('wallet.changed', undefined, ['wallet']) }
-  started().keystore.onChange(changed)
+  const wallet = started()
+  wallet.keystore.onChange(changed)
+  // A choice of list or group and a switched-off site change what the connections view shows, from this page or from the site info.
+  wallet.triage.onChange(changed)
+  wallet.connections.onChange(changed)
   ctx.integrations?.onChange(changed)
 }
