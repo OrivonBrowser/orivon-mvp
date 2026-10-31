@@ -114,9 +114,9 @@ describe('createShellSoftening', () => {
   })
 
   it('hands the badge of the same read beside the level, and the badge does not wait for the setting', async () => {
-    expect(await softening(trust({ level: 4, judged: true }))(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' } })
-    expect(await softening(trust({ level: 4, judged: true }), false)(SITE, true)).toEqual({ level: undefined, badge: { level: 4, by: 'Attila' } })
-    expect(await softening(trust({ level: 2, judged: false }))(SITE, true)).toEqual({ level: undefined, badge: { level: null } })
+    expect(await softening(trust({ level: 4, judged: true }))(SITE, true)).toEqual({ level: 4, badge: { level: 4, by: 'Attila' }, unlock: true, autoConnect: false })
+    expect(await softening(trust({ level: 4, judged: true }), false)(SITE, true)).toEqual({ level: undefined, badge: { level: 4, by: 'Attila' }, unlock: true, autoConnect: false })
+    expect(await softening(trust({ level: 2, judged: false }))(SITE, true)).toEqual({ level: undefined, badge: { level: null }, unlock: false, autoConnect: false })
   })
 
   it('leaves the badge out when no window can say, and while the provider is being asked', async () => {

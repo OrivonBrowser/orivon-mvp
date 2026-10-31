@@ -12,8 +12,9 @@ components the Integrations specs serve: among them [`dashboard-fixture/`](integ
 and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/library-b/), two sites that declare `add`, and
 [`sqlite-consumer/`](integrations/sqlite-consumer/), a site shaped as a port that opens a database through the shared SQLite engine,
 [`extension-carrier/`](integrations/extension-carrier/), a site that carries a browser extension and pins its package by hash,
-[`panel-fixture/`](integrations/panel-fixture/), an Account whose panel the confirmation sheet draws, and
-[`hid-fixture/`](integrations/hid-fixture/), an Account that asks for USB devices and has a panel that connects one.
+[`panel-fixture/`](integrations/panel-fixture/), an Account whose panel the confirmation sheet draws,
+[`hid-fixture/`](integrations/hid-fixture/), an Account that asks for USB devices and has a panel that connects one, and
+[`test-account/`](integrations/test-account/), an Account that keeps its keys in its own page and signs Nostr events.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.
 

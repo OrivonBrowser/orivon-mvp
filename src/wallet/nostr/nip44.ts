@@ -156,6 +156,16 @@ function decode (payload: Uint8Array): Uint8Array {
   return data[0] === VERSION ? data : refuse('unsupported-version')
 }
 
+/** Whether `payload` is shaped like a version 2 payload: ASCII base64 of a length the format allows whose first byte is the version. Nothing is checked of the MAC, which needs the key. */
+export function hasPayloadShape (payload: Uint8Array): boolean {
+  try {
+    decode(payload)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** The UTF-8 plaintext of an ASCII payload, once its MAC and padding are right. */
 export function decrypt (payload: Uint8Array, key: Uint8Array): Uint8Array {
   const data = decode(payload)
