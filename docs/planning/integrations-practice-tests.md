@@ -4065,3 +4065,29 @@ PT-S5-17a-1  Reveal and copy a recovery phrase on a profile with a real keyring
   Evidence:  A screenshot of the question and of the panel, the editor before and after the wait, and the manager's history
   Status:    open
 ````
+
+### S5-18 The addresses the wallet page shows are the ones another wallet derives, and a site switched off stays off
+
+````
+PT-S5-18-1  The table of addresses on each path equals what another wallet derives from the same phrase
+  Added:     2026-10-31, S5-18, branch wip/int-S5-18
+  Check:     That the first addresses orivon://wallet/addresses lists on the MetaMask, Ledger Live and Legacy paths of Ethereum, and on the Bitcoin and Nostr lists, are the addresses a second, independent wallet shows for the same recovery phrase, and that the label column names the sites that were given an address of their own
+  Why here:  The automated specs compare the table with addresses the repository's own library derives from the published test phrase; only a second wallet product shows that the paths are the ones people expect, and only a person reads whether the Label column tells them which site is paid on which address
+  Setup:     A normal window; a throwaway recovery phrase imported as an account under Accounts (never one that holds money); the same phrase imported in MetaMask (or another Ethereum wallet) and in an independent Bitcoin wallet; two test pages that ask for an Ethereum address, one let in with an address of its own
+  Steps:     1. Open orivon://wallet/addresses and read the first five addresses of Ethereum on the default path. 2. Press Show 5 more and read ten. 3. Choose Ledger Live path in the drop-down and read the first five, then Legacy path. 4. In MetaMask, switch to the account number of each row of step 1 and compare. 5. In the other wallet, compare the Ledger Live and Legacy addresses and the first Bitcoin addresses. 6. Read the Label column and the Address groups section. 7. Press Use for new sites on Ledger Live path, answer the question, and open the Connections view
+  Expected:  Step 4: each address equals MetaMask's account of that number. Step 5: the Ledger Live addresses equal that device's accounts, the Legacy ones equal the old single-account layout, and the Bitcoin addresses equal the other wallet's first receiving addresses. Step 6: index 0 reads Main, the index given to the site with an address of its own reads Separate for that site, and the others are empty. Step 7: the question counts the sites that follow the default; afterwards a site that had picked its own path keeps its address and the others show new ones
+  Failure:   An address that differs from the other wallet on the same path: the path or the derivation is wrong. A label on an index no site uses, or no label on one a site was given: the page and the triage disagree. A site that moved though it had picked its own path
+  Evidence:  A screenshot of the table on each path beside the other wallet's accounts, and of the groups section and the question
+  Status:    open
+
+PT-S5-18-2  A Level 4 site the person switched off asks again at its next visit, with a real Web3 Score provider
+  Added:     2026-10-31, S5-18, branch wip/int-S5-18
+  Check:     That a Web3site the person's real Web3 Score provider rates Level 4, which connected to the wallet without a question, shows under Connections as connected automatically, stops answering the wallet codes the moment its Connected switch is turned off, and draws the question again at its next request, including after the browser is restarted
+  Why here:  The end-to-end spec rates its sites through a loopback provider and a developer-only origin; only a real provider and a real Web3site show that the score read at the next visit does not bring the site back by itself, and that the mark survives a restart of the real browser
+  Setup:     A normal window on a profile with the default Web3 Score provider and the setting that lets a Level 4 site connect without a question on; a Web3site that provider rates Level 4 and that asks for an Ethereum address
+  Steps:     1. Open the site and let it connect without a question; open orivon://wallet/connections and read its card. 2. Leave the site open in one tab, turn Connected off on its card and watch the card. 3. In the open tab press the site's connect button again. 4. Answer the question with Not now. 5. Quit the browser, start it again, and open the site. 6. Answer Allow on this site and open Connections again. 7. Open a second Level 4 site that was never switched off
+  Expected:  Step 1: the card says it connected without a question because its Web3 Score is Level 4. Step 2: the card goes and the open page's next call fails. Step 3 and 5: a question is drawn, naming the address the site would be given; nothing is answered by itself. Step 6: the card is back and no longer says it connected automatically. Step 7: connects without a question
+  Failure:   A site that connects without a question after step 2 or step 5: the switch-off mark was lost or not read. A call that still works after step 2: the grant was not ended
+  Evidence:  A screenshot of the card before and after, of the question in step 3, and the console of the site's page
+  Status:    open
+````
