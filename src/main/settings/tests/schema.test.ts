@@ -147,6 +147,12 @@ describe('the softening setting', () => {
   })
 })
 
+describe('the wallet connection setting', () => {
+  it('connects a Level 4 site without a question unless told otherwise', () => {
+    expect(SETTINGS['wallet.connectAtLevel4']).toEqual({ kind: 'bool', default: true })
+  })
+})
+
 describe('the Web3 Score settings', () => {
   it('has no provider setting: the registry of integrations lists the providers, and the file keeps a retired value only for it to read', () => {
     expect(isSettingKey('web3.scoreProvider')).toBe(false)

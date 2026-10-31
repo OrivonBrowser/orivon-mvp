@@ -1,0 +1,197 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
+import type { TriageEdit } from '../../../wallet/address-groups.js'
+import { CONNECTIONS_ASIDE_PREFIX, CONNECTIONS_FILE, createConnections, parseConnections } from '../connections.js'
+import { createTriageStore } from '../triage-store.js'
+
+const SITE = 'https://shop.example'
+const OTHER = 'https://other.example'
+const LOCAL = 'http://127.0.0.1:8080'
+const INTEGRATION = 'integration:https://shop.example#scores'
+const ETH = 'ETH_0_1'
+
+const dirs: string[] = []
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+const folder = (): string => { const dir = mkdtempSync(join(tmpdir(), 'connections-')); dirs.push(dir); return dir }
+
+function made (dir?: string) {
+  const triage = createTriageStore({ log: () => {} })
+  const connections = createConnections({ ...(dir === undefined ? {} : { dir }), triage, now: () => 1_000, log: () => {} })
+  return { triage, connections }
+}
+
+/** A caller given a group of its own for ETH_0_1. */
+function ownGroup (triage: ReturnType<typeof made>['triage'], principal: string, id: string): number | undefined {
+  const edit = triage.edit((state): TriageEdit => {
+    const group = allocateGroup(state, { id, label: `Separate for ${principal}`.slice(0, 60), codes: [ETH] })
+    return group.ok ? setSiteChoice(group.state, { principal, code: ETH, groupId: id }) : group
+  })
+  expect(edit.ok).toBe(true)
+  return triage.state().groups.find((group) => group.id === id)?.indexes[ETH]
+}
+
+describe('the record of a connection', () => {
+  it('holds how each caller came to be connected, and a switch-off, per code', () => {
+    const { connections } = made()
+    connections.connected(SITE, [ETH, 'BTC_0_1'], 'level-4')
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toEqual({ principal: SITE, code: ETH, connectedAt: 1_000, how: 'level-4', switchedOff: ['sign'] })
+    expect(connections.get(SITE, 'BTC_0_1')).toMatchObject({ how: 'level-4', switchedOff: [] })
+    expect(connections.get(OTHER, ETH)).toBeUndefined()
+  })
+
+  it('remembers a switch-off for a caller that was never recorded, because a grant switched off leaves nothing behind', () => {
+    const { connections } = made()
+    connections.switchOff(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: ['sign'] })
+  })
+
+  it('ends the switch-off of a group only when the person switches that group on, never when the caller is connected again', () => {
+    const { connections } = made()
+    connections.connected(SITE, [ETH], 'level-4')
+    connections.switchOff(SITE, ETH, 'addresses')
+    connections.switchOff(SITE, ETH, 'sign')
+    connections.connected(SITE, [ETH], 'asked')
+    expect(connections.get(SITE, ETH)?.switchedOff).toEqual(['addresses', 'sign'])
+    connections.switchOn(SITE, ETH, 'sign')
+    expect(connections.get(SITE, ETH)).toMatchObject({ how: 'asked', switchedOff: ['addresses'] })
+    expect(connections.isSwitchedOff(SITE, ETH, 'addresses')).toBe(true)
+    expect(connections.isSwitchedOff(SITE, ETH, 'sign')).toBe(false)
+  })
+
+  it('leaves an empty mark when the only group that was held is switched off and on', () => {
+    const { connections } = made()
+    connections.switchOff(SITE, ETH, 'addresses')
+    connections.switchOn(SITE, ETH, 'addresses')
+    expect(connections.get(SITE, ETH)?.switchedOff).toEqual([])
+  })
+
+  it('tells its listeners of each change', () => {
+    const { connections } = made()
+    let heard = 0
+    const stop = connections.onChange(() => { heard += 1 })
+    connections.connected(SITE, [ETH], 'asked')
+    connections.switchOff(SITE, ETH, 'sign')
+    stop()
+    connections.switchOn(SITE, ETH, 'sign')
+    expect(heard).toBe(2)
+  })
+})
+
+describe('what is kept on disk', () => {
+  it('survives a restart, switch-off included', () => {
+    const dir = folder()
+    const first = made(dir)
+    first.connections.connected(SITE, [ETH], 'level-4')
+    first.connections.switchOff(SITE, ETH, 'sign')
+    const second = made(dir)
+    expect(second.connections.get(SITE, ETH)).toMatchObject({ how: 'level-4', switchedOff: ['sign'] })
+  })
+
+  it('keeps nothing of a page whose grants are not written to disk either (this computer, plain http)', () => {
+    const dir = folder()
+    const { connections } = made(dir)
+    connections.connected(LOCAL, [ETH], 'asked')
+    connections.connected(SITE, [ETH], 'asked')
+    const written = parseConnections(JSON.parse(readFileSync(join(dir, CONNECTIONS_FILE), 'utf8')))
+    expect(written?.map((record) => record.principal)).toEqual([SITE])
+    expect(connections.get(LOCAL, ETH)).toBeDefined()
+  })
+
+  it('writes nothing without a folder, as a private runtime has none', () => {
+    const { connections } = made()
+    connections.connected(SITE, [ETH], 'asked')
+    expect(connections.list()).toHaveLength(1)
+  })
+
+  it('sets a file that is not one this code wrote aside, and starts empty', () => {
+    const dir = folder()
+    writeFileSync(join(dir, CONNECTIONS_FILE), JSON.stringify({ version: 1, records: [{ principal: SITE, code: ETH, connectedAt: 1, how: 'asked', extra: true }] }))
+    const { connections } = made(dir)
+    expect(connections.list()).toEqual([])
+    expect(readdirSync(dir).some((name) => name.startsWith(CONNECTIONS_ASIDE_PREFIX))).toBe(true)
+  })
+
+  it('refuses a file with a duplicate, an unknown version or a principal that is no principal', () => {
+    const record = { principal: SITE, code: ETH, connectedAt: 1, how: 'asked' }
+    expect(parseConnections({ version: 1, records: [record, record] })).toBeUndefined()
+    expect(parseConnections({ version: 2, records: [] })).toBeUndefined()
+    expect(parseConnections({ version: 1, records: [{ ...record, principal: 'not a principal #' }] })).toBeUndefined()
+    expect(parseConnections({ version: 1, records: [{ ...record, code: 'eth' }] })).toBeUndefined()
+    expect(parseConnections({ version: 1, records: [{ ...record, how: 'trusted' }] })).toBeUndefined()
+    expect(parseConnections({ version: 1, records: [record] })).toEqual([{ ...record, switchedOff: [] }])
+    expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: ['sign'] }] })).toEqual([{ ...record, switchedOff: ['sign'] }])
+    expect(parseConnections({ version: 1, records: [{ ...record, switchedOff: true }] })).toBeUndefined()
+  })
+})
+
+describe('forgetting a site', () => {
+  it('drops the records, the switch-offs and the address choices of that site and its integrations, and no other site\'s', () => {
+    const { connections, triage } = made()
+    ownGroup(triage, SITE, 'site-1')
+    ownGroup(triage, OTHER, 'site-2')
+    ownGroup(triage, INTEGRATION, 'site-3')
+    connections.connected(SITE, [ETH], 'level-4')
+    connections.switchOff(SITE, ETH, 'sign')
+    connections.connected(OTHER, [ETH], 'asked')
+    connections.connected(INTEGRATION, [ETH], 'asked')
+
+    connections.forget(SITE)
+
+    expect(connections.list().map((record) => record.principal)).toEqual([OTHER])
+    expect(choiceFor(triage.state(), SITE, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), INTEGRATION, ETH)).toBeUndefined()
+    expect(choiceFor(triage.state(), OTHER, ETH)).toBeDefined()
+  })
+
+  it('leaves the group\'s index spent, and a site that asks for an address of its own afterwards gets another, never the old', () => {
+    const { connections, triage } = made()
+    const before = ownGroup(triage, SITE, 'site-1')
+    connections.connected(SITE, [ETH], 'asked')
+    connections.forget(SITE)
+    const counter = triage.state().next[ETH] ?? 0
+    const after = ownGroup(triage, SITE, 'site-2')
+    expect(counter).toBeGreaterThan(before ?? Infinity)
+    expect(after).toBeGreaterThanOrEqual(counter)
+    expect(after).not.toBe(before)
+  })
+
+  it('forgets nothing, and says so, when the address choices cannot be kept', () => {
+    const { connections, triage } = made()
+    ownGroup(triage, SITE, 'site-1')
+    connections.connected(SITE, [ETH], 'asked')
+    connections.switchOff(SITE, ETH, 'sign')
+    const refusing = createConnections({ triage: { state: triage.state, edit: () => ({ ok: false, reason: 'unwritable' }) }, log: () => {} })
+    refusing.switchOff(SITE, ETH, 'sign')
+    expect(() => { refusing.forget(SITE) }).toThrow(/could not be forgotten/)
+    expect(refusing.get(SITE, ETH)?.switchedOff).toEqual(['sign'])
+  })
+})
+
+describe('forgetting every site', () => {
+  it('drops the records and address choices of every site and keeps an integration\'s', () => {
+    const { connections, triage } = made()
+    ownGroup(triage, SITE, 'site-1')
+    ownGroup(triage, OTHER, 'site-2')
+    ownGroup(triage, INTEGRATION, 'site-3')
+    connections.connected(SITE, [ETH], 'level-4')
+    connections.switchOff(OTHER, ETH, 'sign')
+    connections.connected(INTEGRATION, [ETH], 'asked')
+
+    connections.forgetAllSites()
+
+    expect(connections.list().map((record) => record.principal)).toEqual([INTEGRATION])
+    expect(triage.state().choices.map((choice) => choice.principal)).toEqual([INTEGRATION])
+  })
+
+  it('does not lower a counter', () => {
+    const { connections, triage } = made()
+    ownGroup(triage, SITE, 'site-1')
+    const counters = triage.state().next
+    connections.forgetAllSites()
+    expect(triage.state().next).toEqual(counters)
+  })
+})

@@ -29,6 +29,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `builtin-health.ts` | what each row reports about itself, from the switch in Settings, the node or tunnel, and the codes it uses |
 | `install-plan.ts` | `buildInstallPlan` (what installing a site's integrations would do, and why a declaration is refused) and `checkDeclaration` (the checks of one declaration, which use on the fly runs too) |
 | `install-refusals.ts` | the words and the code of every refusal an install makes |
+| `account-checks.ts` | the install rules of an Account: keys held here or on a device mean no uses, keys held elsewhere mean exactly one network transport, the same for every descriptor, and nothing else |
 | `planned-uses.ts`, `reach-checks.ts`, `reach-tables.ts` | the rows of the codes a declaration uses, the reach-class refusals, and the tables they read (the reach class of each type, the verdict on each official function) |
 | `code-governance.ts`, `cycle-check.ts` | who may define a code and which codes a type may provide, and that a code whose definer Orivon turned off is not defined again while that row is installed; whether a declaration closes a cycle |
 | `conformance-at-install.ts`, `provider-checks.ts` | the vectors of a module a declaration provides, run at install and only for the groups its codes cover (a node against the standards its own site defines in the same install as well as the browser's); the check that a score provider answers in its format |

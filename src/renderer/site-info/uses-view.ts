@@ -3,6 +3,7 @@ import type { SiteInfo } from '../../main/permissions/site-info.js'
 import { grantIcon } from '../grant-icons.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
+import { renderWalletSection } from './wallet-view.js'
 import { ADD_LABEL, addLabel, BRINGS_HEADING, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, and below them what the
@@ -14,6 +15,8 @@ export interface UsesPageCallbacks {
   readonly onBack: () => void
   readonly onToggle: (row: CodeUseRow, next: boolean) => void
   readonly onChange: (page: ExclusiveRow['page']) => void
+  /** The Change link of an address row: the wallet code whose address page is to open. */
+  readonly onChangeAddress: (code: string) => void
   readonly onAdd: (row: BringsRow) => void
 }
 
@@ -134,6 +137,8 @@ export function renderUsesPage (container: HTMLElement, info: SiteInfo, callback
     list.append(...info.uses.map((row, index) => renderUseRow(row, index, callbacks.onToggle)))
     container.append(intro, list)
   }
+
+  container.append(...renderWalletSection(info.wallet, callbacks.onChangeAddress))
 
   if (info.chosen.length > 0) {
     const heading = document.createElement('p')

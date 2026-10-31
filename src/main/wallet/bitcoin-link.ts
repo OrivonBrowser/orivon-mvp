@@ -10,11 +10,11 @@ import { formatBtc } from '../../wallet/btc/btc-decoder.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import type { BtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { parseFormat } from '../../wallet/btc/btc-address-lists.js'
-import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import type { BuiltInLinkSource } from '../sessions/external-links.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { btcContextOf } from './btc-context.js'
+import { confirmedCoinsOf, ownAddresses } from './bitcoin-own-coins.js'
 import { LINK_NOTICE_TITLE, NO_ACCOUNT_WORDS, NO_COINS_WORDS, NO_FEES_WORDS, NOT_BUILT_WORDS, FRAMED_WORDS, NOT_PREPARED_WORDS, NOT_SENT_WORDS, notEnoughWords, planOf, sentWords, wrongNetworkWords } from './bitcoin-link-plan.js'
 import type { LinkNotice, LinkPlan } from './bitcoin-link-plan.js'
 import type { NetReads } from './net-reads.js'
@@ -41,39 +41,12 @@ export const SHEET_WAIT_MS = 5 * 60_000
 /** How long the reads of a payment, and the sending of it, each have. */
 const STEP_MS = 60_000
 const CODE = 'BTC_0_1'
-/** The coins of the receive address and the change address at the site's index: the only two the Crypto spends from. */
-const OWN_ADDRESSES = 2
-
-interface Coin { readonly txid: string, readonly index: number, readonly sats: number, readonly address: string }
 
 /** What a step of the payment came to: the next thing, or the words the person is told instead. */
 type Step<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly words: string }
 
 const done = <T>(value: T): Step<T> => ({ ok: true, value })
 const stop = (words: string): Step<never> => ({ ok: false, words })
-
-/** The receive address of the session's index and the change address beside it, spelled as the Crypto spells them. */
-async function ownAddresses (session: Session, crypto: BtcCrypto): Promise<readonly string[] | null> {
-  const parts = parseBtcPath(session.address.path)
-  if (parts === null) return null
-  const change = await session.account.accountGetKey(session.address.accountId, { scheme: schemeOfPurpose(parts.purpose), path: btcPath({ ...parts, chain: 1 }) }).catch(() => null)
-  const address = change?.ok === true ? await crypto.addressFromKey(change.publicKey, { path: btcPath({ ...parts, chain: 1 }), ...(session.address.format === undefined ? {} : { format: session.address.format }) }) : null
-  return address === null ? null : [session.text, address]
-}
-
-const isCoin = (value: unknown): value is { txid: string, index: number, sats: number, height: number | null } =>
-  typeof value === 'object' && value !== null && typeof (value as Coin).txid === 'string' && Number.isSafeInteger((value as Coin).index) && Number.isSafeInteger((value as Coin).sats)
-
-/** The confirmed coins of the two addresses. A coin still in the pool is not spent: its payer can still take it back. */
-async function coinsOf (addresses: readonly string[], net: (fn: string, args: readonly unknown[]) => Promise<unknown>): Promise<Coin[]> {
-  const coins: Coin[] = []
-  for (const address of addresses.slice(0, OWN_ADDRESSES)) {
-    const found = await net('getUTXOs', [address])
-    if (!Array.isArray(found)) continue
-    for (const coin of found) if (isCoin(coin) && coin.height !== null) coins.push({ txid: coin.txid, index: coin.index, sats: coin.sats, address })
-  }
-  return coins
-}
 
 /** The id of the tab, when it has one: the reads of the payment are routed as the tab's own are. */
 function senderOf (tab: unknown): number | undefined {
@@ -102,7 +75,7 @@ export function createBitcoinLinks (deps: BitcoinLinkDeps): BuiltinLinkHandler {
     if (rate === null) return stop(NO_FEES_WORDS)
     const addresses = await ownAddresses(session, crypto)
     if (addresses === null) return stop(NOT_PREPARED_WORDS)
-    const coins = await coinsOf(addresses, net).catch(() => null)
+    const coins = await confirmedCoinsOf(addresses, net).catch(() => null)
     if (coins === null) return stop(NO_COINS_WORDS)
     if (coins.reduce((sum, coin) => sum + coin.sats, 0) < plan.sats) return stop(notEnoughWords(plan.sats))
     const built = await crypto.build([[{ address: plan.address, amountSats: plan.sats }], rate, coins] as readonly PlainValue[], session.source)

@@ -55,6 +55,8 @@ export interface ClearDeps {
   readonly endOnTheFlyHosts?: () => Promise<void>
   /** What each site was let use from the browser by standard code, remembered or not: forgotten with site settings. An integration's grants stay. */
   readonly forgetCodeGrants?: () => Promise<void>
+  /** How each site came to be connected to the wallet, the codes the person switched off and the address choices kept for sites, with site settings and only once the code grants are forgotten. An integration's stay. */
+  readonly forgetWalletConnections?: () => void
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
   readonly forgetEarnedLevels?: () => void
   readonly now: () => number
@@ -74,12 +76,14 @@ export function parseClearRequest (value: unknown): ClearRequest | null {
 
 export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps): Promise<ClearResult> {
   const failed: string[] = []
-  const attempt = async (name: string, run: () => void | Promise<void>): Promise<void> => {
+  const attempt = async (name: string, run: () => void | Promise<void>): Promise<boolean> => {
     try {
       await run()
+      return true
     } catch (error) {
       console.error(`[orivon] clearing ${name} failed:`, error)
       failed.push(name)
+      return false
     }
   }
 
@@ -110,7 +114,12 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
   if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
-  if (request.siteSettings) await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
+  if (request.siteSettings) {
+    const grantsForgotten = await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
+    // Not while the grants stay: a site left holding a grant would be connected to an address the person already let go of.
+    if (grantsForgotten) await attempt('walletConnections', () => { deps.forgetWalletConnections?.() })
+    else if (deps.forgetWalletConnections !== undefined) failed.push('walletConnections')
+  }
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
   if (request.appData) {
     await attempt('appData', async () => {

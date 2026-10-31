@@ -132,6 +132,44 @@ describe('the row for the USB devices of an Account', () => {
   })
 })
 
+describe('the question of a third-party Account', () => {
+  const account: PromptItem = {
+    id: 'https://acct.example#acct',
+    name: 'Test account',
+    type: 'account',
+    grants: [{ id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }],
+    uses: [{
+      code: 'BTC_NET_0_1',
+      optional: false,
+      why: 'to reach its keys',
+      defined: true,
+      official: true,
+      reachesKeys: false,
+      groups: [{ id: 'read', words: 'Read the Bitcoin network', risk: 2, section: 'read', reach: 'free' }],
+      flags: [],
+      answeredBy: []
+    }],
+    titles: { BTC_NET_0_1: 'Bitcoin network' },
+    conformance: undefined
+  }
+
+  it('is severe, with the sentence that the browser cannot stop an Account from signing, and presses twice to add', () => {
+    const { question } = describeInstall(model([account]))
+    expect(question.choices?.[0]).toMatchObject({ message: 'Account: holds your keys and signs for you', detail: 'Orivon cannot stop an Account from signing without asking.', risk: 'severe', fixed: true })
+    expect(question.doublePressWhenRisky).toEqual([ADD_TO_BROWSER])
+  })
+
+  it('names the transport its keys are reached through, with the title of its code', () => {
+    const { question } = describeInstall(model([account]))
+    expect(question.choices?.[1]?.message).toBe('Reaches its keys through BTC_NET_0_1 (Bitcoin network)')
+  })
+
+  it('grants the transport it names when Add to browser is pressed', () => {
+    const content = describeInstall(model([account]))
+    expect(readInstallAnswer(content, pressed(ADD_TO_BROWSER, []))).toMatchObject({ accepted: true, items: [{ uses: [{ code: 'BTC_NET_0_1', groups: ['read'] }] }] })
+  })
+})
+
 describe('the connection of a network node', () => {
   const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
 

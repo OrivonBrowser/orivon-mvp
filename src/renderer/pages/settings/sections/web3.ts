@@ -21,6 +21,13 @@ export const web3: Section = {
       control: { type: 'toggle', key: 'consent.softenForLevel4' }
     },
     {
+      id: 'web3-connect-level-4',
+      label: 'Connect your wallet to Level 4 sites without asking',
+      help: 'When your first Web3 Score provider rates a site Level 4 and no provider warns about it, the site is given your Ethereum, Bitcoin and Nostr addresses when it first asks, with no question. Anything that moves value, signs or encrypts is still asked every time, and a site you switched off stays off. Turn it off and every site asks first.',
+      keywords: ['wallet', 'connect', 'level 4', 'score', 'address', 'ethereum', 'bitcoin', 'nostr', 'automatic', 'prompt'],
+      control: { type: 'toggle', key: 'wallet.connectAtLevel4' }
+    },
+    {
       id: 'web3-light-client',
       label: 'Verify .eth names on this computer',
       help: 'A light client proves what a .eth name points to before its page loads, so nobody has to be trusted to say. Turn it off and no .eth name loads. A change applies at once.',
