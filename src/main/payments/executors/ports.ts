@@ -7,7 +7,7 @@ import type { Payer } from './executor.js'
 /** A port that could not do what was asked. `rejected`: the network read the request and refused it. `unknown`: a send whose outcome is not known. `unavailable`: nothing was done. */
 export class PortError extends Error {
   override readonly name = 'PortError'
-  constructor (readonly kind: 'rejected' | 'unknown' | 'unavailable', message = kind) { super(message) }
+  constructor (readonly kind: 'rejected' | 'unknown' | 'unavailable', message: string = kind) { super(message) }
 }
 
 export interface EthLog {

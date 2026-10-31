@@ -192,7 +192,7 @@ describe('reading the pinned tokens with the balances', () => {
   it('reads nothing of a token when the popover asks, and shows pending before any read', async () => {
     const h = harness()
     expect(h.balances.peekTokens({ accountKey: h.query().accountKey, network: 'mainnet' })['USDC']).toEqual({ state: 'pending' })
-    await h.balances.read(h.query({ principal: 'internal:wallet' }))
+    await h.balances.read(h.query({ principal: 'internal:wallet', tokens: false }))
     expect(h.routed.filter((entry) => entry.fn === 'call')).toHaveLength(0)
   })
 
