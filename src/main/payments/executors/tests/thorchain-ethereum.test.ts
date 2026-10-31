@@ -1,0 +1,182 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { describe, expect, it } from 'vitest'
+import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
+import { BTC_DESTINATION, ETH_VAULT, ROUTER, USDC as USDC_CONTRACT, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
+import { readRouterDeposit } from '../../../../wallet/eth/decoders/thorchain-router.js'
+import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
+import { decodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
+import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { PortError } from '../ports.js'
+import type { ThorchainState } from '../thorchain-state.js'
+import { ETH_ADDRESS } from './rig.js'
+import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
+
+const ETH = ethereumAsset('mainnet', 'ETH')
+const USDC = ethereumAsset('mainnet', 'USDC')
+const SATS = 50_000n
+
+const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
+  const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
+  expect(error).toBeInstanceOf(LegError)
+  return error as LegError
+}
+
+const bytes = (hex: string): Uint8Array => Uint8Array.from(Buffer.from(hex, 'hex'))
+
+describe('an Ether deposit to THORChain', () => {
+  it('signs one transaction: the router, the vault, the amount as value, the memo this build wrote, a short expiry', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    const state = await r.executor().start(leg, r.signal) as ThorchainState
+    expect(r.eth.world.signs).toBe(1)
+    expect(r.eth.world.sent).toHaveLength(0)
+    expect(state).toMatchObject({ executor: 'thorchain', phase: 'signed', network: 'ethereum', chainId: 1, from: ETH_ADDRESS, nonce: 5, swap: { stage: 'deposit', source: 'ETH', refundTo: [ETH_ADDRESS], payout: { chain: 'BTC', kind: 'bitcoin', destination: BTC_DESTINATION, minimum: leg.prepared.output.toString() } } })
+    const signed = readSignedTransaction(bytes(state.signedHex))
+    expect(signed).toMatchObject({ to: ROUTER.toLowerCase(), value: leg.prepared.input, chainId: 1, nonce: 5 })
+    const call = readSignedTransaction(bytes(state.signedHex))?.data
+    const read = call === undefined ? null : readRouterDeposit(call)
+    expect(read).toMatchObject({ vault: ETH_VAULT, asset: null, amount: leg.prepared.input, memo: `=:BTC.BTC:${BTC_DESTINATION}:${leg.prepared.output.toString()}` })
+    expect(Number(read?.expiration)).toBeGreaterThan(NOW / 1000)
+    expect(Number(read?.expiration)).toBeLessThanOrEqual(NOW / 1000 + 600)
+  })
+
+  it('refuses a router that is not the one pinned for the chain, however the node names it', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    r.node.vaults = [vault('BTC'), vault('ETH', { router: '0x5555555555555555555555555555555555555555' })]
+    expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+    r.node.vaults = [vault('BTC'), vault('ETH')]
+    const stray = confirmedLeg({ leg: leg.leg, prepared: { ...leg.prepared, target: '0x5555555555555555555555555555555555555555' }, destination: leg.destination, payer: leg.payer })
+    expect((await refusal(r.executor().start(stray, r.signal))).reason).toMatch(/router/)
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses when the wallet signs another amount, another contract, or another memo than the one asked', async () => {
+    const tampers = [
+      (t: Parameters<ReturnType<typeof thorRig>['eth']['world']['tamper']>[0]) => ({ ...t, value: '0x1' }),
+      (t: Parameters<ReturnType<typeof thorRig>['eth']['world']['tamper']>[0]) => ({ ...t, to: '0x5555555555555555555555555555555555555555' }),
+      (t: Parameters<ReturnType<typeof thorRig>['eth']['world']['tamper']>[0]) => ({ ...t, data: Uint8Array.from([...(t.data ?? new Uint8Array())].map((byte, at) => at === 200 ? byte ^ 1 : byte)) })
+    ]
+    for (const tamper of tampers) {
+      const r = thorRig()
+      const leg = await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+      r.eth.world.tamper = tamper
+      expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+      expect(r.eth.world.sent).toHaveLength(0)
+    }
+  })
+
+  it('refuses a payer that cannot cover the amount and the gas, and a network the wallet is not on', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    r.eth.world.coin = leg.prepared.input
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/does not hold enough/)
+    r.eth.world.coin = 10n ** 18n
+    r.eth.world.chain = 5
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/network/)
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses while no mainnet receipt can be proven', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    r.settings.receiptsProvable = false
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/light client/)
+  })
+
+  it('is deposited only when the receipt shows the router took it: status 1 and its own Deposit log for this vault and amount', async () => {
+    const cases: [string, (state: ThorchainState) => ReturnType<typeof routerReceipt>, boolean][] = [
+      ['the router logged it', (s) => routerReceipt(s.txid, [takenLog(ROUTER, { vault: ETH_VAULT, amount: BigInt(s.swap.deposit?.amount ?? '0') })]), true],
+      ['no Deposit log', (s) => routerReceipt(s.txid, []), false],
+      ['a log of another contract', (s) => routerReceipt(s.txid, [takenLog('0x5555555555555555555555555555555555555555', { vault: ETH_VAULT, amount: BigInt(s.swap.deposit?.amount ?? '0') })]), false],
+      ['another vault', (s) => routerReceipt(s.txid, [takenLog(ROUTER, { vault: '0x6666666666666666666666666666666666666666', amount: BigInt(s.swap.deposit?.amount ?? '0') })]), false],
+      ['another amount', (s) => routerReceipt(s.txid, [takenLog(ROUTER, { vault: ETH_VAULT, amount: 1n })]), false],
+      ['another asset', (s) => routerReceipt(s.txid, [takenLog(ROUTER, { vault: ETH_VAULT, asset: USDC_CONTRACT, amount: BigInt(s.swap.deposit?.amount ?? '0') })]), false],
+      ['mined and reverted', (s) => routerReceipt(s.txid, [takenLog(ROUTER, { vault: ETH_VAULT, amount: BigInt(s.swap.deposit?.amount ?? '0') })], 0), false]
+    ]
+    for (const [, receipt, taken] of cases) {
+      const r = thorRig()
+      const executor = r.executor()
+      const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+      r.eth.world.receipts.set(state.txid, { receipt: receipt(state), verified: true })
+      const next = await executor.advance(state, r.signal)
+      expect(taken ? { phase: next.phase, stage: (next as ThorchainState).swap.stage } : { phase: next.phase }).toEqual(taken ? { phase: 'confirming', stage: 'swapping' } : { phase: 'failed' })
+    }
+  })
+
+  it('does not call a deposit taken on a receipt the light client did not check', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.world.receipts.set(state.txid, { receipt: routerReceipt(state.txid, [takenLog(ROUTER, { vault: ETH_VAULT, amount: BigInt(state.swap.deposit?.amount ?? '0') })]), verified: false })
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'broadcast' })
+  })
+
+  it('signs once and sends the same bytes after a restart', async () => {
+    const r = thorRig()
+    const state = await r.executor().start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal)
+    const stored = JSON.parse(JSON.stringify(state)) as ThorchainState
+    const resumed = r.executor()
+    resumed.adopt(stored)
+    await resumed.advance(stored, r.signal)
+    expect(r.eth.world.signs).toBe(1)
+    expect(bytesToHex(r.eth.world.sent[0] ?? new Uint8Array())).toBe(state.signedHex)
+  })
+})
+
+describe('a USDC deposit to THORChain', () => {
+  it('signs the exact allowance first and the deposit after it, on the next nonce', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    const state = await r.executor().start(leg, r.signal) as ThorchainState
+    expect(r.eth.world.signs).toBe(2)
+    expect(state).toMatchObject({ nonce: 6, swap: { stage: 'deposit', deposit: { vault: ETH_VAULT, asset: USDC_CONTRACT, amount: leg.prepared.input.toString(), router: ROUTER }, approval: { nonce: 5 } } })
+    const approval = readSignedTransaction(bytes(state.swap.approval?.signedHex ?? ''))
+    expect(approval).toMatchObject({ to: USDC_CONTRACT.toLowerCase(), value: 0n, nonce: 5 })
+    expect(decodeApprove(approval?.data ?? new Uint8Array())).toEqual({ spender: ROUTER.toLowerCase(), amount: leg.prepared.input })
+    const deposit = readSignedTransaction(bytes(state.signedHex))
+    expect(deposit).toMatchObject({ to: ROUTER.toLowerCase(), value: 0n, nonce: 6 })
+    expect(readRouterDeposit(deposit?.data ?? new Uint8Array())).toMatchObject({ asset: USDC_CONTRACT, amount: leg.prepared.input })
+  })
+
+  it('refuses a payer that holds less USDC than it deposits', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    r.eth.world.token = 1n
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/does not hold enough/)
+    expect(r.eth.world.signs).toBe(0)
+  })
+
+  it('refuses when the wallet signs an allowance larger than the amount deposited', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION)
+    r.eth.world.tamper = (t) => t.to.toLowerCase() === USDC_CONTRACT.toLowerCase() ? { ...t, data: Uint8Array.from([...(t.data ?? new Uint8Array())].map((byte, at) => at === 35 ? 0xff : byte)) } : t
+    expect((await refusal(r.executor().start(leg, r.signal))).kind).toBe('refused')
+  })
+
+  it('sends the allowance before the deposit, and the deposit only once the allowance is known', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const next = await executor.advance(state, r.signal)
+    expect(next.phase).toBe('broadcast')
+    expect(r.eth.world.sent.map(bytesToHex)).toEqual([state.swap.approval?.signedHex, state.signedHex])
+    // A restart after the allowance went out: the network refuses the same bytes as known, and the deposit is still sent.
+    const again = thorRig()
+    const second = await again.executor().start(await again.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), again.signal) as ThorchainState
+    again.eth.world.sendError = new PortError('rejected')
+    again.eth.world.known.add(second.swap.approval?.txid ?? '')
+    again.eth.world.known.add(second.txid)
+    expect((await again.executor().advance(second, again.signal)).phase).toBe('broadcast')
+    expect(again.eth.world.signs).toBe(2)
+  })
+
+  it('waits while the allowance is refused and unknown, and calls the leg failed once the grace has passed', async () => {
+    const r = thorRig()
+    const state = await r.executor().start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.eth.world.sendError = new PortError('rejected')
+    expect((await r.executor().advance(state, r.signal)).phase).toBe('signed')
+    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
+    expect(await r.executor().advance(late, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/allowance/) })
+  })
+})
