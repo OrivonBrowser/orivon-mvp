@@ -48,8 +48,9 @@ export interface KeystoreAccountInfo {
 /** What opening found: nothing yet, a keystore, a keystore that was unusable and is now beside itself, or one it could not read and left alone. */
 export type KeystoreOpening = 'private' | 'first-start' | 'existing' | 'set-aside' | 'unreadable'
 
-export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'invalid-phrase' | 'invalid-label' | 'not-saved'
+export type KeystoreRefusal = 'private-session' | 'no-keyring' | 'unreadable-file' | 'too-many' | 'invalid-phrase' | 'invalid-label' | 'not-saved' | 'unknown-account'
 export type CreateResult = { readonly ok: true, readonly account: KeystoreAccountInfo } | { readonly ok: false, readonly reason: KeystoreRefusal }
+export type RemoveOutcome = { readonly ok: true } | { readonly ok: false, readonly reason: KeystoreRefusal }
 export type PhraseResult = { readonly ok: true, readonly phrase: string } | { readonly ok: false, readonly reason: 'private-session' | 'unknown-account' | 'locked' }
 
 export interface KeystoreOptions {
@@ -162,8 +163,8 @@ export class Keystore {
     })
   }
 
-  /** Keeps `phrase`. With no keyring, an unreadable file, or `memoryOnly`, the account lives in memory until the process ends and `persisted` says false. */
-  async importPhrase (input: { readonly phrase: string, readonly label: string, readonly memoryOnly?: boolean }): Promise<CreateResult> {
+  /** Keeps `phrase`. With no keyring, an unreadable file, or `memoryOnly`, the account lives in memory until the process ends and `persisted` says false. `backedUp` is the caller's word that the person holds the phrase elsewhere. */
+  async importPhrase (input: { readonly phrase: string, readonly label: string, readonly memoryOnly?: boolean, readonly backedUp?: boolean }): Promise<CreateResult> {
     return await this.#serialized(async () => {
       if (this.#options.privateSession) return refused('private-session')
       const phrase = canonicalPhrase(input.phrase)
@@ -172,7 +173,37 @@ export class Keystore {
       const state = await this.open()
       if (this.#held.length >= MAX_ACCOUNTS) return refused('too-many')
       const persist = input.memoryOnly !== true && state !== 'unreadable' && await this.hasKeyring()
-      return await this.#add(phrase, input.label, persist)
+      return await this.#add(phrase, input.label, persist, input.backedUp === true)
+    })
+  }
+
+  /** Changes the name an account is shown by. The seal is copied as it is. */
+  async rename (id: string, label: string): Promise<CreateResult> {
+    return await this.#serialized(async () => {
+      if (this.#options.privateSession) return refused('private-session')
+      if (!validLabel(label)) return refused('invalid-label')
+      return await this.#update(id, (account) => ({ ...account, label: label.trim() }))
+    })
+  }
+
+  /** Records that the person holds the phrase elsewhere. */
+  async markBackedUp (id: string): Promise<CreateResult> {
+    return await this.#serialized(async () => {
+      if (this.#options.privateSession) return refused('private-session')
+      return await this.#update(id, (account) => ({ ...account, backedUp: true }))
+    })
+  }
+
+  /** Forgets an account. The file keeps its other accounts, and with none left it still exists, so the next start is not a first start. */
+  async remove (id: string): Promise<RemoveOutcome> {
+    return await this.#serialized(async () => {
+      if (this.#options.privateSession) return refused('private-session')
+      await this.open()
+      const current = this.#held.find((each) => each.id === id)
+      if (current === undefined) return refused('unknown-account')
+      if (!this.#keep(this.#held.filter((each) => each.id !== id), current.sealed !== undefined)) return refused('not-saved')
+      this.#locked.delete(id)
+      return { ok: true }
     })
   }
 
@@ -233,8 +264,34 @@ export class Keystore {
     }
   }
 
-  async #add (phrase: string, label: string, persist: boolean): Promise<CreateResult> {
-    const base = { id: (this.#options.newId ?? randomUUID)(), label: label.trim(), createdAt: (this.#options.now ?? Date.now)(), words: phrase.split(' ').length, backedUp: false }
+  async #update (id: string, change: (account: Held) => Held): Promise<CreateResult> {
+    await this.open()
+    const current = this.#held.find((each) => each.id === id)
+    if (current === undefined) return refused('unknown-account')
+    const updated = change(current)
+    const info = (): KeystoreAccountInfo => this.list().find((account) => account.id === id) as KeystoreAccountInfo
+    if (updated.label === current.label && updated.backedUp === current.backedUp) return { ok: true, account: info() }
+    // A write rewrites the file under the keyring as it is now, so it asks again whether that keyring is real.
+    if (current.sealed !== undefined && !await this.hasKeyring()) return refused('no-keyring')
+    if (!this.#keep(this.#held.map((each) => each.id === id ? updated : each), current.sealed !== undefined)) return refused('not-saved')
+    return { ok: true, account: info() }
+  }
+
+  /** Holds `next` and tells the listeners, after writing the file when the change touches a sealed account. False, with nothing held, when the file could not be written. */
+  #keep (next: readonly Held[], writes: boolean): boolean {
+    try {
+      if (writes) this.#write(next)
+    } catch (error) {
+      this.#log(`[wallet] the keystore could not be written: ${String(error)}`)
+      return false
+    }
+    this.#held = next
+    this.#announce()
+    return true
+  }
+
+  async #add (phrase: string, label: string, persist: boolean, backedUp = false): Promise<CreateResult> {
+    const base = { id: (this.#options.newId ?? randomUUID)(), label: label.trim(), createdAt: (this.#options.now ?? Date.now)(), words: phrase.split(' ').length, backedUp }
     let held: Held = { ...base, phrase }
     let next = [...this.#held, held]
     if (persist) {

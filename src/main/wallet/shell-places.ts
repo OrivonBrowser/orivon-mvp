@@ -1,11 +1,15 @@
-// The two things the wallet asks of the shell's windows: the web contents behind a call, and what the person's Web3 Score
-// says of the site that asks. The only file of the wallet's calls that touches `electron`, so the rest runs under plain vitest.
+// What the wallet asks of the shell's windows: the web contents behind a call, what the person's Web3 Score says of the site
+// that asks, and a word to the person on the tab a link came from. The only file of the wallet's calls that touches `electron`,
+// so the rest runs under plain vitest.
 import { webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { callerKeyFromSenderFrame } from '../../broker/policy/origin.js'
 import { isScoreLevel } from '../../trust/website-level.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { askQuestion } from '../shell/question/ask-question.js'
 import type { PlaceDeps, SiteScore } from './asking-place.js'
+import { noticeQuestion } from './bitcoin-link-plan.js'
+import type { LinkNotice } from './bitcoin-link-plan.js'
 
 /** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
 export const SITE_SCORE_WAIT_MS = 1500
@@ -24,10 +28,15 @@ async function within<T> (read: Promise<T>, ms: number, fallback: T): Promise<T>
 export interface ShellPlaces {
   readonly places: PlaceDeps
   readonly siteScore: (contents: unknown, origin: string) => Promise<SiteScore>
+  /** Tells the person something on the tab that holds `tab`, naming `origin` as the page it is about, with a Close; settles when they closed it, or the tab went. */
+  readonly tell: (tab: unknown, origin: string, notice: LinkNotice) => Promise<void>
 }
 
 export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPlaces {
   return {
+    tell: async (tab, origin, notice) => {
+      await askQuestion({ contents: tab as object }, noticeQuestion(origin, notice), { endOnNavigation: true })
+    },
     places: {
       contentsById: (id) => webContents.fromId(id),
       stillOnContents: (contents, key) => {

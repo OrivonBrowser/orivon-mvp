@@ -48,6 +48,7 @@ host's channel and their checks, which reads a code with the pure parser of
 |---|---|---|
 | `app.ts` | every ordinary tab | `./page-dialogs.ts`'s `prompt` wrapper; `./ordinary-tab.ts`'s `exposeOrdinaryTabSurface()` only from the top frame (`./frame.ts`'s `inMainFrame()`): `window.orivon` and what depends on it -- none of that on a `chrome-extension:` page, which still gets the `prompt` wrapper |
 | `shell.ts` | only the chrome view, and only at the URL `--orivon-shell-url` names | Tab commands, typed by its `OrivonShell` |
+| `wallet-popover.ts` | only the wallet popover (`src/main/wallet/wallet-popover.ts`), and only at its expected URL | `orivonWallet`: the view, a copy of a row's address, the account and the network shown, the buttons into the wallet page, and a push on every change; `src/main/wallet/wallet-popover-ipc.ts` re-verifies the sender on every call |
 | `networks.ts` | only the Available networks popup (`src/main/networks/networks-panel.ts`), and only at its expected URL | `orivonNetworks`: the cards, a card's switch, a push on every change; `src/main/ipc/networks-ipc.ts` re-verifies the sender on every call |
 | `overlay.ts` | only an overlay view (`src/main/overlays/overlay-view.ts`), and only at the exact URL main built for it | `orivonOverlay`: which overlay this is, `ready`, `request`, `size`, `close` and `onEvent`; `src/main/overlays/overlay-ipc.ts` re-verifies the sender on every call, and the host runs only the handler of the overlay the view was built for |
 | `integration-panel.ts` | only an Account's panel in a confirmation (`src/main/integration-host/confirm-panel.ts`), in its main frame at the address main opened it at (`--orivon-panel-url=`) | `orivonPanel`: `context()` (the code, the facts and the operation id), `reject(reason)`, `setHeight(px)` and `onClose(listener)`; each call waits at most five seconds for the browser's reply, and nothing in it can confirm. `src/main/integration-host/panel-channel.ts` re-verifies the sender by frame identity and address on every call |
@@ -77,7 +78,7 @@ host's channel and their checks, which reads a code with the pure parser of
 `location.href` against the URL main passed them (`--orivon-shell-url` and its siblings) before exposing
 anything. The chrome view, the popups and the split view are also locked to that document
 (`src/main/shell/lock-navigation.ts`); a fresh tab is not, since it navigates. Main re-verifies the sender on
-every call: `ipc.ts`'s `isFromChrome` by frame identity and URL, `newtab-ipc.ts` by URL, `networks-ipc.ts`,
+every call: `ipc.ts`'s `isFromChrome` by frame identity and URL, `newtab-ipc.ts` by URL, `networks-ipc.ts`, `wallet-popover-ipc.ts`,
 `overlay-ipc.ts` and `site-info-ipc.ts` by identity and URL (A269), and site-info fixes the origin itself.
 
 ## The rule that governs this directory

@@ -1,0 +1,315 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FAILED_MS } from '../balances.js'
+import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
+import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'
+import type { WalletPopoverActions, WalletPopoverCommand } from '../wallet-popover-ipc.js'
+import type { PopoverView } from '../wallet-popover-view.js'
+import { refOf } from '../wallet-summary.js'
+import type { Built, Selection } from '../wallet-summary.js'
+
+const URL_OF_PANEL = 'file:///app/wallet-popover/index.html?role=wallet'
+const ETH = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+const BTC = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
+const MAIN = { entryId: 'builtin:orivon-mnemonic', accountId: 'a1' }
+const SECOND = { entryId: 'builtin:orivon-mnemonic', accountId: 'a2' }
+
+const READY: PopoverView = { state: 'ready', account: { ref: refOf(MAIN), label: 'Main' }, accounts: [], rows: [], activity: [], backup: false, network: 'mainnet' }
+
+function builtFor (network: 'mainnet' | 'sepolia' = 'mainnet', testnets = false): Built {
+  return {
+    view: READY,
+    shown: {
+      account: MAIN,
+      accounts: [refOf(MAIN), refOf(SECOND)],
+      network,
+      networks: testnets ? ['mainnet', 'sepolia', 'hoodi'] : ['mainnet'],
+      addresses: { ethereum: ETH, bitcoin: BTC }
+    }
+  }
+}
+
+function setup (options: { testnets?: boolean, build?: (selection: Selection, reads?: boolean) => Promise<Built> } = {}) {
+  const frame = { url: URL_OF_PANEL }
+  let handler: ((event: unknown, command: WalletPopoverCommand) => Promise<unknown>) | undefined
+  const sent: Array<{ channel: string, payload: unknown }> = []
+  const panel = {
+    mainFrame: frame,
+    isDestroyed: () => false,
+    send: (channel: string, payload: unknown) => { sent.push({ channel, payload }) },
+    ipc: { handle: (channel: string, fn: typeof handler) => { expect(channel).toBe(WALLET_POPOVER_COMMAND_CHANNEL); handler = fn } }
+  }
+  const build = vi.fn(options.build ?? (async (selection: Selection) => builtFor(selection.network === 'sepolia' ? 'sepolia' : 'mainnet', options.testnets ?? false)))
+  const addressOf = vi.fn((to: string) => `orivon://wallet/${to}`)
+  let balances: () => void = () => {}
+  const stopped = vi.fn()
+  const actions: WalletPopoverActions = {
+    summary: { build, addressOf },
+    onBalances: (listener) => { balances = listener; return stopped },
+    copy: vi.fn(),
+    openPage: vi.fn(),
+    openSettings: vi.fn(),
+    close: vi.fn()
+  }
+  const height = vi.fn()
+  const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height)
+  const ask = async (command: unknown, from: unknown = frame): Promise<unknown> => await (handler as NonNullable<typeof handler>)({ senderFrame: from }, command as WalletPopoverCommand)
+  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, balancesLanded: () => { balances() } }
+}
+
+const later = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve))
+
+const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'close' }]
+
+async function refusedEverything (ctx: ReturnType<typeof setup>, from: unknown): Promise<void> {
+  for (const command of COMMANDS) expect(await ctx.ask(command, from), command.type).toBeUndefined()
+  await later()
+  expect(ctx.build).not.toHaveBeenCalled()
+  expect(ctx.actions.copy).not.toHaveBeenCalled()
+  expect(ctx.actions.openPage).not.toHaveBeenCalled()
+  expect(ctx.actions.openSettings).not.toHaveBeenCalled()
+  expect(ctx.actions.close).not.toHaveBeenCalled()
+}
+
+describe('who may command the wallet popover', () => {
+  it('refuses a frame that is not the popover\'s main frame, even at the same address', async () => {
+    const ctx = setup()
+    await refusedEverything(ctx, { url: URL_OF_PANEL })
+  })
+
+  it('refuses a command with no sender frame', async () => {
+    await refusedEverything(setup(), null)
+  })
+
+  it('refuses the main frame once it has moved to another address', async () => {
+    const ctx = setup()
+    ctx.frame.url = 'https://evil.example/'
+    await refusedEverything(ctx, ctx.frame)
+  })
+
+  it('answers the popover\'s own main frame', async () => {
+    const { ask, build } = setup()
+    expect(await ask({ type: 'summary' })).toEqual(READY)
+    expect(build).toHaveBeenCalledWith({}, true)
+  })
+})
+
+describe('copying an address', () => {
+  it('puts main\'s own address on the clipboard, named by the row the popover points at', async () => {
+    const { ask, actions } = setup()
+    await ask({ type: 'summary' })
+    expect(await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'bitcoin' })).toBe(true)
+    expect(actions.copy).toHaveBeenCalledWith(BTC)
+  })
+
+  it('copies nothing before main has sent a view', async () => {
+    const { ask, actions } = setup()
+    expect(await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' })).toBe(false)
+    expect(actions.copy).not.toHaveBeenCalled()
+  })
+
+  it('copies nothing for an account that is not the one shown, a chain with no address, or a chain that does not exist', async () => {
+    const { ask, actions } = setup()
+    await ask({ type: 'summary' })
+    expect(await ask({ type: 'copyAddress', account: refOf(SECOND), chain: 'ethereum' })).toBe(false)
+    expect(await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'nostr' })).toBe(false)
+    expect(await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'solana' })).toBe(false)
+    expect(await ask({ type: 'copyAddress', account: 12, chain: 'ethereum' })).toBe(false)
+    expect(await ask({ type: 'copyAddress', account: 'no-newline', chain: 'ethereum' })).toBe(false)
+    expect(actions.copy).not.toHaveBeenCalled()
+  })
+
+  it('cannot be made to copy text it names: a value in the command is never read', async () => {
+    const { ask, actions } = setup()
+    await ask({ type: 'summary' })
+    await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum', address: 'bc1qattacker', text: 'attacker' })
+    expect(actions.copy).toHaveBeenCalledTimes(1)
+    expect(actions.copy).toHaveBeenCalledWith(ETH)
+  })
+})
+
+describe('the account and the network the popover shows', () => {
+  it('switches only to an account the last view listed, and builds again for it', async () => {
+    const { ask, build } = setup()
+    await ask({ type: 'summary' })
+    expect(await ask({ type: 'switchAccount', account: refOf(SECOND) })).toEqual(READY)
+    expect(build).toHaveBeenLastCalledWith({ account: refOf(SECOND) }, true)
+    build.mockClear()
+    expect(await ask({ type: 'switchAccount', account: refOf({ entryId: 'integration:x', accountId: 'y' }) })).toBeUndefined()
+    expect(await ask({ type: 'switchAccount', account: 5 })).toBeUndefined()
+    expect(build).not.toHaveBeenCalled()
+  })
+
+  it('switches nothing before a view was sent', async () => {
+    const { ask, build } = setup()
+    expect(await ask({ type: 'switchAccount', account: refOf(MAIN) })).toBeUndefined()
+    expect(await ask({ type: 'setNetwork', network: 'mainnet' })).toBeUndefined()
+    expect(build).not.toHaveBeenCalled()
+  })
+
+  it('sets only a network the last view offered: with test networks off, only mainnet', async () => {
+    const { ask, build } = setup({ testnets: false })
+    await ask({ type: 'summary' })
+    build.mockClear()
+    expect(await ask({ type: 'setNetwork', network: 'sepolia' })).toBeUndefined()
+    expect(await ask({ type: 'setNetwork', network: 'goerli' })).toBeUndefined()
+    expect(await ask({ type: 'setNetwork', network: { toString: () => 'mainnet' } })).toBeUndefined()
+    expect(build).not.toHaveBeenCalled()
+    expect(await ask({ type: 'setNetwork', network: 'mainnet' })).toEqual(READY)
+  })
+
+  it('sets a test network while they are on, and keeps the account chosen before', async () => {
+    const { ask, build } = setup({ testnets: true })
+    await ask({ type: 'summary' })
+    await ask({ type: 'switchAccount', account: refOf(SECOND) })
+    expect(await ask({ type: 'setNetwork', network: 'sepolia' })).toEqual(READY)
+    expect(build).toHaveBeenLastCalledWith({ account: refOf(SECOND), network: 'sepolia' }, true)
+  })
+})
+
+describe('the buttons that lead into the wallet page', () => {
+  it('opens the address main builds for the target, after the reply', async () => {
+    const { ask, actions, addressOf } = setup()
+    await ask({ type: 'summary' })
+    expect(await ask({ type: 'openWallet', to: 'backup' })).toBeUndefined()
+    expect(actions.openPage).not.toHaveBeenCalled()
+    await later()
+    expect(addressOf).toHaveBeenCalledWith('backup', builtFor().shown)
+    expect(actions.openPage).toHaveBeenCalledWith('orivon://wallet/backup')
+  })
+
+  it('opens nothing for a target it does not know, and never an address the popover wrote', async () => {
+    const { ask, actions } = setup()
+    await ask({ type: 'openWallet', to: 'https://evil.example/' })
+    await ask({ type: 'openWallet', to: { toString: () => 'wallet' } })
+    await ask({ type: 'openWallet', to: 'wallet', address: 'https://evil.example/' })
+    await later()
+    expect(actions.openPage).toHaveBeenCalledTimes(1)
+    expect(actions.openPage).toHaveBeenCalledWith('orivon://wallet/wallet')
+  })
+
+  it('opens Settings and closes after its reply, and takes a height only when it is a number', async () => {
+    const { ask, actions, height } = setup()
+    await ask({ type: 'openSettings' })
+    await ask({ type: 'close' })
+    expect(actions.openSettings).not.toHaveBeenCalled()
+    expect(actions.close).not.toHaveBeenCalled()
+    await later()
+    expect(actions.openSettings).toHaveBeenCalledTimes(1)
+    expect(actions.close).toHaveBeenCalledTimes(1)
+    await ask({ type: 'contentHeight', height: 312 })
+    await ask({ type: 'contentHeight', height: Number.NaN })
+    await ask({ type: 'contentHeight', height: Infinity })
+    expect(height.mock.calls).toEqual([[312]])
+  })
+})
+
+const LOADING: Built = { ...builtFor(), view: { ...READY, rows: [{ chain: 'ethereum', name: 'Ethereum', address: ETH, short: 'x', balance: { state: 'loading', words: 'verifying...' } }] } as PopoverView }
+
+describe('a row that still waits', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is read again after the failed answer has aged out, until it is answered, and no longer once the popover is gone', async () => {
+    vi.useFakeTimers()
+    let answered = false
+    const { ask, build, sent, unregister } = setup({ build: async () => answered ? builtFor() : LOADING })
+    await ask({ type: 'summary' })
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS - 1)
+    expect(build).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(build).toHaveBeenCalledWith({}, true)
+    expect(sent.at(-1)?.payload).toBe(LOADING.view)
+    answered = true
+    await vi.advanceTimersByTimeAsync(FAILED_MS)
+    expect(sent.at(-1)?.payload).toBe(READY)
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS * 3)
+    expect(build).not.toHaveBeenCalled()
+    answered = false
+    await ask({ type: 'summary' })
+    unregister()
+    build.mockClear()
+    await vi.advanceTimersByTimeAsync(FAILED_MS * 3)
+    expect(build).not.toHaveBeenCalled()
+  })
+
+  it('reads for the first time when the wallet finishes starting', async () => {
+    let started = false
+    const { ask, build, sent, balancesLanded } = setup({ build: async () => started ? builtFor() : { view: { state: 'setting-up' } } })
+    await ask({ type: 'summary' })
+    build.mockClear()
+    started = true
+    balancesLanded()
+    await later()
+    await later()
+    expect(build).toHaveBeenCalledWith({}, true)
+    expect(sent.at(-1)?.payload).toBe(READY)
+  })
+})
+
+describe('when a balance lands', () => {
+  it('pushes one new view for a burst, built from what is known and starting no read', async () => {
+    const { ask, build, sent, balancesLanded } = setup()
+    await ask({ type: 'summary' })
+    build.mockClear()
+    balancesLanded()
+    balancesLanded()
+    balancesLanded()
+    await later()
+    await later()
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(build).toHaveBeenCalledWith({}, false)
+    expect(sent).toEqual([{ channel: WALLET_POPOVER_CHANGED_CHANNEL, payload: READY }])
+  })
+
+  it('keeps the address a copy would put on the clipboard in step with the view pushed last', async () => {
+    let address = ETH
+    const { ask, actions, balancesLanded } = setup({ build: async () => ({ ...builtFor(), shown: { ...(builtFor().shown as NonNullable<Built['shown']>), addresses: { ethereum: address } } }) })
+    await ask({ type: 'summary' })
+    address = '0x0000000000000000000000000000000000000001'
+    balancesLanded()
+    await later()
+    await later()
+    await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' })
+    expect(actions.copy).toHaveBeenCalledWith('0x0000000000000000000000000000000000000001')
+  })
+
+  it('lets the newest ask be the one that counts when an older one lands after it', async () => {
+    const pending: Array<(built: Built) => void> = []
+    const { ask, actions } = setup({ build: async () => await new Promise<Built>((resolve) => { pending.push(resolve) }) })
+    const withAddress = (address: string): Built => ({ ...builtFor(), shown: { ...(builtFor().shown as NonNullable<Built['shown']>), addresses: { ethereum: address } } })
+    const first = ask({ type: 'summary' })
+    const second = ask({ type: 'summary' })
+    pending[1]?.(withAddress('0x00000000000000000000000000000000000000b2'))
+    await second
+    pending[0]?.(withAddress('0x00000000000000000000000000000000000000a1'))
+    expect(await first).toEqual(READY)
+    await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' })
+    expect(actions.copy).toHaveBeenCalledWith('0x00000000000000000000000000000000000000b2')
+  })
+
+  it('stops listening for balances when the popover is gone', async () => {
+    const { unregister, stopped } = setup()
+    unregister()
+    expect(stopped).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps no view from a build that was still running when the popover was gone', async () => {
+    let finish: (built: Built) => void = () => {}
+    const { ask, unregister, actions } = setup({ build: async () => await new Promise<Built>((resolve) => { finish = resolve }) })
+    const asked = ask({ type: 'summary' })
+    unregister()
+    finish(builtFor())
+    await asked
+    expect(await ask({ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' })).toBe(false)
+    expect(actions.copy).not.toHaveBeenCalled()
+  })
+
+  it('says nothing when the view could not be built', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { ask } = setup({ build: async () => { throw new Error('the wallet is gone') } })
+    expect(await ask({ type: 'summary' })).toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})

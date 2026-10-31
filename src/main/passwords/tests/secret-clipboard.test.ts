@@ -25,6 +25,18 @@ describe('secretClipboard', () => {
     expect(held()).toBe('')
   })
 
+  it('clears after the time an instance was given, while another keeps the minute', async () => {
+    const phrase = fake()
+    const password = fake()
+    await secretClipboard(phrase.access, phrase.later, 30_000).copy('words')
+    await secretClipboard(password.access, password.later).copy('pw')
+    expect(phrase.scheduled.map((entry) => entry.ms)).toEqual([30_000])
+    expect(password.scheduled.map((entry) => entry.ms)).toEqual([CLEAR_AFTER_MS])
+    expect(CLEAR_AFTER_MS).toBe(60_000)
+    await phrase.scheduled[0]?.run()
+    expect(phrase.held()).toBe('')
+  })
+
   it('clears a waiting secret at once when the app is quitting, and only while it is still held', async () => {
     const { access, held, later } = fake()
     const secrets = secretClipboard(access, later)

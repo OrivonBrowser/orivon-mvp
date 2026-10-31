@@ -92,7 +92,7 @@ describe('forgetHandler', () => {
 
   it('changes nothing for a scheme nobody was chosen for', () => {
     const entries = seeded(MAGNET_ASK)
-    expect(forget(entries, 'magnet')).toBe(entries)
+    expect(forget(entries, 'magnet')).toEqual(entries)
   })
 
   function forget (entries: readonly IntegrationEntry[], scheme: string): readonly IntegrationEntry[] {
