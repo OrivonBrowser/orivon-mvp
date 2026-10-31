@@ -15,6 +15,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { BUNDLED_UBLOCK_ORIGIN, seedExtensions, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { openExtensionsPage, waitForExtensionsPage } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
@@ -56,12 +57,19 @@ async function askIntegrations (app: ElectronApplication, command: object): Prom
 /** Removes the extension named `name` on the extensions page, as a person does. */
 async function removeOnExtensionsPage (app: ElectronApplication, name: string): Promise<void> {
   await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://extensions')) as Page
+  const page = await waitForExtensionsPage(app)
   await page.waitForSelector('.ext-list')
   const remove = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: name }) }).locator('button', { hasText: 'Remove' })
   await remove.click()
   await remove.click()
+}
+
+/** The card the Extensions list keeps for the built-in extension that is not installed: its text and whether it offers to turn it on. */
+async function offCardOf (app: ElectronApplication): Promise<{ description: string, turnOn: number }> {
+  const page = await openExtensionsPage(app)
+  const card = page.locator('.ext-card.off', { has: page.locator('.ext-name', { hasText: 'uBlock Origin' }) })
+  await card.waitFor()
+  return { description: (await card.locator('.ext-desc').textContent()) ?? '', turnOn: await card.locator('button', { hasText: 'Turn on' }).count() }
 }
 
 it('is removed by the person and stays removed through every start, keeps its row off, and comes back when the row is turned on', async () => {
@@ -80,6 +88,10 @@ it('is removed by the person and stays removed through every start, keeps its ro
     expect(await waitFor(() => !installedIds(dir).includes(UBLOCK_ORIGIN_ID))).toBe(true)
     expect(await waitFor(async () => (await ublockRow(first))?.state === 'off')).toBe(true)
     expect(await loadedIds(first)).not.toContain(UBLOCK_ORIGIN_ID)
+    // The built-in is never removed from the list: the Extensions view keeps it off, with the press that turns it on, and no Remove.
+    expect(await offCardOf(first)).toEqual({ description: 'Off.', turnOn: 1 })
+    expect(await askIntegrations(first, { type: 'remove', id: UBLOCK_ROW.id })).toMatchObject({ ok: false, reason: 'built-in' })
+    expect(await ublockRow(first)).toMatchObject({ builtIn: true, state: 'off' })
   } finally {
     await closeElectron(first, { keepProfile: true })
   }
@@ -90,6 +102,7 @@ it('is removed by the person and stays removed through every start, keeps its ro
     try {
       expect(await waitFor(async () => (await ublockRow(again)) !== undefined)).toBe(true)
       expect(await ublockRow(again)).toMatchObject({ builtIn: true, state: 'off' })
+      expect(await offCardOf(again)).toEqual({ description: 'Off.', turnOn: 1 })
       expect(installedIds(dir)).not.toContain(UBLOCK_ORIGIN_ID)
       expect(await loadedIds(again)).not.toContain(UBLOCK_ORIGIN_ID)
     } finally {
@@ -100,7 +113,8 @@ it('is removed by the person and stays removed through every start, keeps its ro
   // The row turned on installs it again without a question; off and on again switch the extension itself.
   const last = await launched({ defaultProfile: true, reuseProfile: dir })
   try {
-    expect(await askIntegrations(last, { type: 'setState', ...UBLOCK_ROW, state: 'on' })).toEqual({ ok: true })
+    const extensionsPage = await openExtensionsPage(last)
+    await extensionsPage.locator('.ext-card.off button', { hasText: 'Turn on' }).click()
     expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
     expect(await waitFor(async () => (await loadedIds(last)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
     expect(await waitFor(async () => (await ublockRow(last))?.state === 'on')).toBe(true)

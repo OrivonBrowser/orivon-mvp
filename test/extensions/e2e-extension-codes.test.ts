@@ -24,7 +24,7 @@ import { openSite, runCode, verifierListening } from '../integrations/code-suppo
 import type { AppServer } from '../integrations/code-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { extensionPrincipal } from '../../src/broker/policy/principal.js'
-import { openExtensionPage, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, openExtensionsPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const FIXTURE = 'codes-extension'
 const NAME = 'Orivon E2E Codes Extension'
@@ -160,8 +160,7 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
 
     // Removed on the extensions page, as a person does: what it held goes with it.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-    const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+    const page = await waitForExtensionsPage(app)
     await page.waitForSelector('.ext-list')
     const remove = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: NAME }) }).locator('button', { hasText: 'Remove' })
     await remove.click()
@@ -185,9 +184,7 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
     expect(existsSync(grantsFile(profile, id))).toBe(true)
 
     // The switch on its details page: private windows run it.
-    await first.chrome.evaluate((where) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('extensions', where) }, `/details?id=${id}`)
-    expect(await waitFor(() => first.app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-    const details = first.app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+    const details = await openExtensionsPage(first.app, `/details?id=${id}`, first.chrome)
     const toggle = details.locator('#section-private-windows input[type="checkbox"]')
     await toggle.waitFor()
     await toggle.click()

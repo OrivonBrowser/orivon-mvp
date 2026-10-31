@@ -230,10 +230,11 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        await openInternal(app, chrome, 'extensions')
+        const extensionsPage = await openInternal(app, chrome, 'integrations', '/type/extension')
+        await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'orivon://extensions is open, titled, with an empty-state message because no extension is installed.',
-          action: 'Opened orivon://extensions on a fresh profile.'
+          expected: 'The Extensions type of orivon://integrations is open: the sidebar of types with Extensions marked, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          action: 'Opened the Extensions type of orivon://integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)

@@ -15,7 +15,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, rpc, seedFixture, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
@@ -124,8 +124,7 @@ function grantedOf (userData: string): Granted | undefined {
 async function openDetails (app: ElectronApplication): Promise<Page> {
   const chrome = findChrome(app)
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (command: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+  const page = await waitForExtensionsPage(app)
   await page.waitForSelector('.ext-card')
   await page.locator('.ext-card a.link-btn', { hasText: 'Details' }).click()
   await page.waitForSelector('#section-optional')
