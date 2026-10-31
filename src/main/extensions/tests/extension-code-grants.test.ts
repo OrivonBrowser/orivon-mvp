@@ -126,7 +126,7 @@ describe('what an extension kept in the IPFS node', () => {
 
   it('is forgotten for the extension\'s principal alone', async () => {
     const forgetFiles = vi.fn(async () => {})
-    const grants = createExtensionCodeGrants(() => undefined, undefined, forgetFiles)
+    const grants = createExtensionCodeGrants(() => undefined, undefined, undefined, forgetFiles)
     await grants.forgetKept(ID)
     expect(forgetFiles).toHaveBeenCalledExactlyOnceWith(PRINCIPAL)
     expect(forgetFiles).not.toHaveBeenCalledWith(extensionPrincipal(OTHER_ID))
@@ -135,7 +135,7 @@ describe('what an extension kept in the IPFS node', () => {
   it('never rejects: a node that could not be asked is logged, and an id that is not an extension\'s asks nothing', async () => {
     const logged: string[] = []
     const forgetFiles = vi.fn(async () => { throw new Error('the IPFS node is off') })
-    const grants = createExtensionCodeGrants(() => undefined, (line) => { logged.push(line) }, forgetFiles)
+    const grants = createExtensionCodeGrants(() => undefined, undefined, (line) => { logged.push(line) }, forgetFiles)
     await expect(grants.forgetKept(ID)).resolves.toBeUndefined()
     expect(logged).toHaveLength(1)
     expect(logged[0]).toContain('the IPFS node is off')
