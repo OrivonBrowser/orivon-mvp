@@ -43,7 +43,6 @@ describe('the runnable gate', () => {
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
       { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
-      { type: 'dashboard', id: 'dash', name: 'Dash' },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -57,6 +56,15 @@ describe('the runnable gate', () => {
     expect(codesOf(resolverDeclaration('r', ['.sol']))).toEqual([])
     expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'component', module: 'r.wasm', hash: SHA })).toEqual([])
     expect(codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
+  })
+
+  it('lets in a dashboard that names its page, and refuses one that names none or another hosting', () => {
+    const dashboard: Integration = { type: 'dashboard', id: 'dash', name: 'Dash', entry: 'dash.html' }
+
+    expect(checkDeclaration(dashboard, CTX)).toEqual([])
+    expect(codesOf({ type: 'dashboard', id: 'dash', name: 'Dash' })).toEqual(['not-runnable'])
+    expect(checkDeclaration({ type: 'dashboard', id: 'dash', name: 'Dash' }, CTX)[0]?.words).toContain('names no page')
+    expect(codesOf({ ...dashboard, hosting: 'component', module: 'd.wasm', hash: SHA })).toEqual(['not-runnable'])
   })
 
   it('lets in a tunnel that a page hosts and carries TCP', () => {
@@ -133,6 +141,30 @@ describe('cycles', () => {
     expect(codesOf(node('d', ['Z_NET_0_1'], 'X_NET_0_1'), { entries })).toContain('cycle')
   })
 
+  describe('a node of Ethereum offered from a name that is read through Ethereum', () => {
+    const ethereum = (...codes: string[]): Integration => ({ ...nodeDeclaration('eth', codes), entry: 'node.html' })
+    const fromName = { ...CTX, origin: 'https://mynode.eth' }
+
+    it('is refused, naming the node and the name, for it could only start after a node had read its own name', () => {
+      const refusal = checkDeclaration(ethereum('ETH_NET_0_1'), fromName).find((each) => each.code === 'cycle')
+      expect(refusal?.words).toContain('ETH')
+      expect(refusal?.words).toContain('mynode.eth')
+    })
+
+    it('is refused for the read-only code alone', () => {
+      expect(codesOf(ethereum('ETH_NET_0_1_READONLY'), fromName)).toContain('cycle')
+    })
+
+    it('is let in from an address that is not read through Ethereum, and for another network from a .eth name', () => {
+      expect(codesOf(ethereum('ETH_NET_0_1'))).not.toContain('cycle')
+      expect(codesOf(ethereum('BTC_NET_0_1'), fromName)).not.toContain('cycle')
+    })
+
+    it('is refused on the fly as at install, whatever else is in the registry', () => {
+      expect(codesOf(ethereum('ETH_NET_0_1'), { ...fromName, entries: rows })).toContain('cycle')
+    })
+  })
+
   it('leaves a cycle the registry already holds to the install that made it', () => {
     const entries = seeded(
       installed(node('x', ['X_NET_0_1'], 'Y_NET_0_1'), 'X_NET_0_1'),
@@ -164,6 +196,10 @@ describe('the module kind of a provided code', () => {
 
   it('refuses a provided code the core answers itself, whatever its kind', () => {
     expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['CRYPTO_ACCESS_0_1'] })).toEqual(['not-runnable', 'core-answered'])
+  })
+
+  it('refuses a provider of a browser-only code, whatever its kind', () => {
+    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['PASSWORD_0_1'] })).toEqual(['not-runnable', 'core-answered'])
   })
 
   it('refuses a code whose every group the core answers, and keeps one whose groups it answers in part', () => {

@@ -1,6 +1,7 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { app, clipboard, session } from 'electron'
+import { app, session } from 'electron'
+import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -10,6 +11,8 @@ import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
+import { askCaller } from '../consent/ask-caller.js'
+import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { librariesFacts } from '../libraries/library-rows.js'
 import { FILTER_OFF_SETTING, filterOffIds, withFilterSwitch } from '../browsing/score-filter-switch.js'
@@ -17,12 +20,15 @@ import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
+import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
+import { thirdPartyTunnelView } from '../permissions/site-info.js'
+import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
@@ -78,7 +84,6 @@ import { createDeviceRows } from '../devices/hid-rows.js'
 import { forgetDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
-import { shownAsBuiltIn } from '../route/route-state.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
@@ -151,7 +156,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
-    kindOf: (origin) => { const kind = routes.hub.kindOf(origin); return kind === undefined ? null : shownAsBuiltIn(kind) },
+    kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
+    integration: () => thirdPartyTunnelView(routes.activeTunnel()),
     unreadable: () => routes.hub.unreadable(),
     blockedFor: (origin, kind) => {
       const blocked = routeSwitch.blockedFor(origin, kind)
@@ -178,12 +184,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       windowOf: (contents) => services.windows.findTab(contents)?.window,
       open: (window, id, disposition) => openBookmark({ window, services }, id, disposition),
       openAll: (window, id) => openAll({ window, services }, id),
-      copyText: (text) => { clipboard.writeText(text) },
+      copyAddresses: copyAddressesLogged,
       importAvailable: () => commandById('import.open')?.pending !== true,
       runImport: (window) => { services.commands.run('import.open', window) },
       exportFile: exportBookmarksToFile
     }),
-    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyText: (text) => { clipboard.writeText(text) } }),
+    history: historyDomain(services.history, { windows: services.windows, commands: services.commands, closedTabs: services.closedTabs, copyAddress: copyAddressLogged }),
     import: importDomain(importHost(services, (phase) => { services.internalPages.publish('import.progress', phase, ['import']) })),
     downloads: downloadsDomain(services.downloads, downloadsHost(services)),
     newTabBackground: backgroundDomain(services.newTabBackground, {
@@ -231,6 +237,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         },
         noteOf: (id) => listNote(services.scoreFilters.status(id))
       },
+      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id), turnOnBundled: (id) => turnOnBundledExtension(extensions, id) },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall
@@ -241,6 +248,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
       },
+      useDashboard: dashboardCommands({
+        service: integrations,
+        dashboard: () => ctx.dashboard,
+        broker: () => ctx.broker,
+        ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
+        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+      }).use,
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
@@ -286,6 +300,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (ctx.broker === undefined) throw new Error('the broker is not published')
         await ctx.broker.forgetAllSiteCodeGrants()
       },
+      forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
+      endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       now: Date.now
@@ -299,7 +315,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => shownAsBuiltIn(services.settings.get('network.route.kind')), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym' }),
+    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' }),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
@@ -341,6 +357,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'extensions', 'import', 'integrations']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
+  routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })
   routes.nym.onChange(() => {
     services.internalPages.publish('nym.changed', { nym: routes.nym.state() }, ['settings'])

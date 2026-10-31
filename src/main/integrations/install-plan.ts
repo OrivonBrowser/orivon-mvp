@@ -17,9 +17,9 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, integrationGrantRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
-import { governanceRefusals } from './code-governance.js'
+import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { plannedUses } from './planned-uses.js'
@@ -42,7 +42,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   catalogue: ['data'],
   search: ['data'],
   standard: ['data'],
-  tunnel: ['page']
+  tunnel: ['page'],
+  dashboard: ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -66,6 +67,8 @@ export function runnableRefusal (declaration: Integration): Refusal | null {
   if (RUNNABLE[declaration.type]?.includes(hosting) !== true) return notRunnable(declaration.type)
   // A tunnel opens a TCP stream for each connection; no opener for datagrams exists, so one that carries only those has nothing to run.
   if (declaration.type === 'tunnel' && !declaration.kinds.includes('tcp')) return onlyDatagrams()
+  // A dashboard is a page in a tab, so one that names none has nothing to open.
+  if (declaration.type === 'dashboard' && declaration.entry === undefined) return noDashboardPage()
   return null
 }
 
@@ -97,6 +100,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
     ...governanceRefusals(declaration, origin, standards.view),
+    ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...reachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
@@ -257,6 +261,17 @@ async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<Softenin
   }
 }
 
+/**
+ * A library the site declares that a component being added links, which the registry does not hold yet: the component cannot
+ * start without it, and a library is never a dependency the person names. One the registry holds is left out, as a second add is refused.
+ */
+function linkedLibrary (declaration: Integration, declared: readonly Integration[], ids: readonly string[], origin: string, entries: readonly IntegrationEntry[]): boolean {
+  if (declaration.type !== 'library') return false
+  const linking = declared.some((other) => ids.includes(other.id) && other.type !== 'library' && effectiveHosting(other) === 'component')
+  const held = entries.some((entry) => !entry.builtIn && entry.origin === origin && entry.declaration?.type === 'library' && entry.declaration.id === declaration.id)
+  return linking && !held
+}
+
 export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallPlanRequest): Promise<InstallPlanResult> {
   const refusedHere = privateRefusal(deps.integrations)
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
@@ -268,7 +283,7 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
-  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true)
+  const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
   const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept))
   return {

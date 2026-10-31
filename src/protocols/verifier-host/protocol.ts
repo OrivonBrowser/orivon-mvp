@@ -10,15 +10,15 @@ import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { NameOwnerAnswer } from './name-owner-protocol.js'
+import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
+import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
+export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
-
-/** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
-export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
-export const MAX_ON_BEHALF_OF = 300
+export * from './name-resolver-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -41,12 +41,6 @@ export const MAX_LOAD_ROWS = 64
 export const MAX_CROSS_CHECKS = 200
 export const MAX_CROSS_CHECK_DIFFERED = 16
 export const MAX_CROSS_CHECK_PATH = 512
-/** The longest method name and the most parameters an Ethereum read may carry. */
-export const MAX_ETH_METHOD = 64
-export const MAX_ETH_PARAMS = 8
-/** The most JSON nodes an Ethereum read's answer may hold, and its deepest nesting: main refuses the whole reply beyond either. */
-export const MAX_ETH_RESULT_NODES = 100_000
-export const MAX_ETH_RESULT_DEPTH = 16
 /** The most bytes a read for a principal's code hands back, and the most one add takes in. */
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
@@ -104,7 +98,7 @@ export interface LightClientConfig {
 
 /**
  * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
- * value lists the transports (`https`, `http` or `https,http`) over which the host then fetches nothing from a source it cannot check.
+ * value lists the transports (`https`, `http` and `node`, in that order, comma-joined) over which the host then fetches nothing from a source it cannot check.
  * Set or stripped on every request of a session, like the load-from header.
  */
 export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
@@ -142,7 +136,7 @@ export interface EndpointSource {
   readonly name: string
 }
 
-export interface HostConfig {
+export interface HostConfig extends NameResolverConfig {
   readonly port: number
   /**
    * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
@@ -249,6 +243,8 @@ export interface HostConfig {
   readonly recordUrlsOnLoopback?: true
   /** Test builds only: the loopback JSON-RPC endpoint that answers an Ethereum read in place of the light client, proving nothing. */
   readonly fixtureEthRpc?: string
+  /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
+  readonly ethProviders?: readonly EthProviderEntry[]
   /**
    * Present while the person has Ethereum test networks on (`developer.ethTestnets`); absent otherwise, and a read that names a test network
    * is then answered `unavailable` and starts nothing. `clients`: the light client of each network that may start, which does so at the first
@@ -389,8 +385,8 @@ export interface HostLoadChoice {
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. */
-  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true } & HostLoadChoice)
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
@@ -407,8 +403,7 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: EthNetwork }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
-  /** Who controls a `.eth` name and the IPNS key its contenthash names, read at the newest block the light client of the route has verified: what the shell records when an integration is added and compares at each check. */
-  | { readonly kind: 'name-owner', readonly name: string, readonly route?: TunnelRoute }
+  | PublisherRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -430,6 +425,7 @@ export interface HostReplies {
   'swarm-forget': { readonly removed: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-owner': CodeReply<NameOwnerAnswer>
+  'dnslink-values': CodeReply<DnslinkValuesAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
     readonly contentType?: string
@@ -449,6 +445,9 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  | EthProvidersMessage
+  | NameResolversMessage
+  | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
@@ -464,6 +463,8 @@ export interface SourceHeldNotice {
   readonly host: string
   readonly row: string
   readonly server?: string
+  /** The Ethereum node that said where the name points without proving it, for a load held because of that and not because of a server. */
+  readonly node?: string
   readonly navigation: boolean
 }
 
@@ -487,6 +488,8 @@ export type FromHost =
    * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only `ETH_NET_0_1_READONLY` is a code the host waits on.
    */
   | { readonly type: 'code-wait', readonly id: number, readonly code: typeof ETH_READONLY_CODE, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  | CodeCallMessage
+  | CodeCancelMessage
   /**
    * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
    * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.

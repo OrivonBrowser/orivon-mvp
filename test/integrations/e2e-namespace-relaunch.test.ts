@@ -1,7 +1,8 @@
 // A name resolver for a namespace of its own, installed from a site at a fixture .eth name: the install adds it and offers a
 // restart, the namespace is not routed in the run that installed it, and after the browser starts again on the same profile
-// the host-resolver rules map it to the verifier, whose certificate the page accepts, so a name under it opens the verifier's
-// own page ("Nothing here": no resolver is attached to it yet). Removing the resolver keeps the mapping until the next start.
+// the host-resolver rules map it to the verifier, whose certificate the page accepts, so a name under it is asked of the installed
+// resolver, which holds nothing for it, and the verifier answers with its own page ("Nothing here"). Removing the resolver keeps
+// the mapping until the next start, and the name then has no resolver at all.
 // The installing site is at a .eth name, never loopback: a loopback site's rows are not kept across a restart.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-relaunch.test.ts
@@ -19,7 +20,6 @@ import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
 const NAME = 'site.fixturens'
-const CONTENT = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 3 + 300_000
 
 afterAll(async () => {
@@ -89,7 +89,7 @@ const installedKeys = (userData: string): string[] => readInstalledEntries(userD
 
 it('[app:integration-namespace-needs-restart] a resolver for a new namespace is added, the person is offered a restart, and the namespace opens at the verifier after the browser starts again on the same profile', async () => {
   await runPhase('namespace-relaunch', async (check) => {
-    const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: CONTENT } } } }))
+    const resolver = await withDeclaredTree(fixturensResolverFiles())
     const rig = await startRig({ resolver }, {})
     try {
       // The run that installs it: the page is added, the namespace is not routed yet.
@@ -131,7 +131,7 @@ it('[app:integration-namespace-needs-restart] a resolver for a new namespace is 
       check(`the verifier answered over its own certificate, which the page accepted (${JSON.stringify(opened.info)})`, opened.ok)
       const [view] = tabViews(app, chrome)
       const text = view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
-      check(`its page names the name, and says nothing resolves it yet (${text.slice(0, 160)})`, text.includes(NAME) && text.includes('no resolver handles'))
+      check(`its page names the name, and the installed resolver was asked and held nothing for it (${text.slice(0, 200)})`, text.includes(NAME) && !text.includes('no resolver handles'))
       check('the sign of a certificate error is not there', !/privacy error|net::ERR|connection is not private/i.test(text))
 
       // A removal changes the rows at once and the mapping at the next start.
@@ -143,6 +143,11 @@ it('[app:integration-namespace-needs-restart] a resolver for a new namespace is 
       await delay(500)
       await clickAddressBarRetrying(chrome, `https://${NAME}/other`)
       check('and the name answers not found, as it does with no resolver', (await waitForTab(chrome, { title: 'Nothing here' }, 60_000)).ok)
+      const unhandled = await waitFor(async () => {
+        const [after] = tabViews(app, chrome)
+        return after !== undefined && (await evaluateRetrying(after, () => document.body.innerText)).includes(`no resolver handles ${NAME}`)
+      }, 30_000)
+      check('now no resolver handles the name at all', unhandled)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, reuse: profile })

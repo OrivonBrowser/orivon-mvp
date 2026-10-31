@@ -6,7 +6,7 @@ import { fail, errnoOf } from '../errors.js'
 import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
-import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
 import { MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
 
@@ -26,12 +26,19 @@ export type CodeGrantListener = (principal: Principal) => void
 
 interface PrincipalState {
   readonly rows: Map<string, CodeGrant>
+  /** Codes the person said Not now to, and groups they switched off (`rowKey`): neither is asked again until the visit ends. */
   readonly declined: Set<string>
   /** The person said Not now to a question: nothing more is asked of this principal until its visit ends. */
   visitDeclined: boolean
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
+
+/** Whether a row on `held` was given against the definition of `defined`: that code, any profile of it, and the lower minors it serves. */
+function isServedBy (defined: string, held: string): boolean {
+  const module = moduleCodeOf(held)
+  return held === defined || (module !== undefined && module === moduleCodeOf(defined)) || satisfiesCode(defined, held)
+}
 
 /** The kinds that hold grants: a site, an integration it offers, and an installed extension. An internal principal holds none. */
 const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind === 'site' || kind === 'integration' || kind === 'extension'
@@ -86,6 +93,7 @@ export class CodeGrantLedger {
       }))
     }
     state.declined.delete(code)
+    for (const group of groups) state.declined.delete(rowKey(code, group))
     this.#changed(principal, state)
   }
 
@@ -111,15 +119,25 @@ export class CodeGrantLedger {
   }
 
   /**
-   * Every group of `code` held by any site or integration, stored or not: the code's definition is gone, so a grant
-   * remembered on it must not meet a later definition of the same code. Returns the principals that lost rows.
+   * Every group of `code`, of any profile of it and of the lower minors it serves, held by any site, integration or extension,
+   * stored or not: the code's definition is gone, so a grant remembered on it must not meet a later definition of the same
+   * code. A row on a lower minor goes with it though that minor may be defined on its own: the person is asked again, which is
+   * the safe way to be wrong. Every principal is tried, and a principal whose file the disk refuses keeps its rows in memory
+   * and on disk, so a second call finishes the work; this throws `internal` after the last, also when the stored principals
+   * could not be listed. Returns the principals that lost rows.
    */
   forgetCode (code: string): readonly Principal[] {
-    const everyone = new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])
+    const listing = this.#listing()
+    let failure = listing.failure
     const changed: Principal[] = []
-    for (const principal of everyone) {
-      if (this.revokeCode(principal, code) > 0) changed.push(principal)
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...listing.stored])) {
+      try {
+        if (this.#forgetServedBy(principal, code) > 0) changed.push(principal)
+      } catch (error) {
+        failure ??= error
+      }
     }
+    if (failure !== undefined) throw failure
     return changed
   }
 
@@ -152,6 +170,17 @@ export class CodeGrantLedger {
 
   isDeclined (principal: Principal, code: string): boolean {
     return this.#existing(principal)?.declined.has(code) === true
+  }
+
+  /** A group the question offered and the person switched off: not asked again for this principal until its visit ends, a grant of it sooner. Kept in memory only. */
+  declineGroup (principal: Principal, code: string, group: string): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined || kind === 'internal') return
+    this.#state(principal).declined.add(rowKey(code, group))
+  }
+
+  isGroupDeclined (principal: Principal, code: string, group: string): boolean {
+    return this.#existing(principal)?.declined.has(rowKey(code, group)) === true
   }
 
   /**
@@ -208,15 +237,9 @@ export class CodeGrantLedger {
    * keep their rows, and this throws `internal` after the last.
    */
   forgetAllSites (): void {
-    let failure: unknown
-    let stored: readonly Principal[] = []
-    try {
-      stored = this.#storage?.listPrincipals() ?? []
-    } catch (error) {
-      failure = fail('internal', 'the stored code grants could not be listed', undefined, errnoOf(error))
-    }
-    const everyone = new Set<Principal>([...this.#principals.keys(), ...stored])
-    for (const principal of everyone) {
+    const listing = this.#listing()
+    let failure = listing.failure
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...listing.stored])) {
       if (parsePrincipal(principal)?.kind !== 'site') continue
       try {
         this.forgetPrincipal(principal)
@@ -266,6 +289,32 @@ export class CodeGrantLedger {
     } catch {
       return []
     }
+  }
+
+  /** The principals with a stored file, and the `internal` failure when the disk refuses to list them. */
+  #listing (): { readonly stored: readonly Principal[], readonly failure?: unknown } {
+    try {
+      return { stored: this.#storage?.listPrincipals() ?? [] }
+    } catch (error) {
+      return { stored: [], failure: fail('internal', 'the stored code grants could not be listed', undefined, errnoOf(error)) }
+    }
+  }
+
+  /** Removes the rows the definition of `code` served, the file first: when the disk refuses, the rows stay in memory too and this throws `internal`. The number removed. */
+  #forgetServedBy (principal: Principal, code: string): number {
+    const state = this.#existing(principal)
+    if (state === undefined) return 0
+    const gone = [...state.rows].filter(([, row]) => isServedBy(code, row.code))
+    if (gone.length === 0) return 0
+    for (const [key] of gone) state.rows.delete(key)
+    try {
+      this.#persist(principal, state)
+    } catch (error) {
+      for (const [key, row] of gone) state.rows.set(key, row)
+      throw fail('internal', 'the code grants could not be removed', undefined, errnoOf(error))
+    }
+    this.#tell(principal)
+    return gone.length
   }
 
   #readStored (principal: Principal): readonly PersistedCodeGrant[] {

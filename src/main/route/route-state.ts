@@ -16,14 +16,6 @@ export const TUNNEL_KINDS: readonly TunnelKind[] = ['nym', 'socks5', 'integratio
 /** A tunnel Orivon provides itself, as the tunnel pages list them. */
 export type BuiltInTunnel = 'nym' | 'socks5'
 
-/**
- * How a page that lists the two built-in tunnels shows `kind`: a route through an installed tunnel reads there as the built-in
- * tunnel `fallback`, which is the one it falls back to, so it is never shown as no tunnel at all.
- */
-export function shownAsBuiltIn<K extends TunnelKind | 'direct' | undefined> (kind: K, fallback: BuiltInTunnel = 'nym'): Exclude<K, 'integration'> | (K extends 'integration' ? BuiltInTunnel : never) {
-  return (kind === 'integration' ? fallback : kind) as Exclude<K, 'integration'> | (K extends 'integration' ? BuiltInTunnel : never)
-}
-
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'
 

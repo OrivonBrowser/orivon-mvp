@@ -92,6 +92,7 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
   const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { syncWaitMs: paceOn(route).syncWaitMs, startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
+  // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(provider), ccipRequest }), deps.post))
   return { protocol: defineProtocol(ENS, { resolvers }), eth: { provider, status, ccipRequest, by: 'helios' } }
 }

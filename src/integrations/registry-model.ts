@@ -1,7 +1,7 @@
 // The registry of a profile as plain data: the entries, how each type groups them, and the questions the router,
 // the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
 
-import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
+import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from '../libraries/library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
 
@@ -28,6 +28,18 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   dashboard: 'exclusive',
   search: 'additive',
   'link-scheme': 'exclusive'
+}
+
+/** The key of a `dashboard` row that is a widget a site offers, not a dashboard: `widget:<id>`. Its group is additive, so adding one never changes which dashboard a new tab opens. */
+export const WIDGET_KEY_PREFIX = 'widget:'
+
+export const widgetKey = (widgetId: string): string => `${WIDGET_KEY_PREFIX}${widgetId}`
+
+export const isWidgetKey = (key: string): boolean => key.startsWith(WIDGET_KEY_PREFIX)
+
+/** How the rows of a type and key group: the type's group, except that a widget key of the dashboard type is additive. */
+export function groupOf (type: IntegrationType, key: string): GroupKind {
+  return type === 'dashboard' && isWidgetKey(key) ? 'additive' : GROUP_BY_TYPE[type]
 }
 
 /** The states a row of each group may be in: only an exclusive group has an idle row, only an ordered one an asking row. */
@@ -85,9 +97,9 @@ export interface EntryUse {
  * `declaration`, the snapshot pinned when the person accepted it, never the site's current manifest.
  */
 export interface IntegrationEntry {
-  /** `builtin:<name>` or `<origin>#<declarationId>`. */
+  /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
   readonly id: string
-  /** `integration:<origin>#<declarationId>`; an installed row only. A built-in is called by the browser's own principals. */
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row only. A built-in is called by the browser's own principals. */
   readonly principal?: Principal
   readonly type: IntegrationType
   /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
@@ -113,11 +125,15 @@ export interface IntegrationEntry {
   /** SHA-256 of the pinned declaration; an installed row only. */
   readonly declarationHash?: string
   readonly declaration?: Integration
-  /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`). */
+  /** The widget a row of a widget key shows, as the site declared it when the person added it. Such a row has no declaration and no principal: the widget runs as its site. */
+  readonly widget?: IntegrationWidget
+  /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`), and an extension row states its own uses. */
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
   /** The shared library a built-in `library` row states. */
   readonly library?: LibraryRef
+  /** A few words a built-in's list row shows after "Built in", such as the node it works through. */
+  readonly note?: string
   readonly installedAt: number
 }
 

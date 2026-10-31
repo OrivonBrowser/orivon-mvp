@@ -112,15 +112,23 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard`, `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
-| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search` |
+| Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
 and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
 leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
 installed row.
+
+A widget a site offers is a row of the `dashboard` type keyed `widget:<id>`, with the id `<origin>#widget:<id>` and the widget as the
+site declared it when the person added it. It has no declaration, no principal and no files: it is a page of the site that runs as
+that site, so adding one asks a single low-risk question ('Show Weather from https://weather.eth on your new tab?') and grants nothing. The
+group is additive and its own, so a widget never becomes the active dashboard. A dashboard learns of the widgets through
+`WIDGETS_0_1`, which the browser answers itself, and places them in its own page: each is a view of the window laid over the
+dashboard's tab, kept inside the area the tab fills and below the browser's own panels. A private window shows only a widget the
+person let in there.
 
 A link scheme is keyed by the scheme, and its built-in row is 'Ask each time', active while no app is chosen: a link then
 asks which app should open it. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
@@ -239,7 +247,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
-| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise |
+| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 
 A call of a code goes to the rows that provide it and are on, in the person's order. A row that asks answers no call
@@ -331,8 +339,12 @@ a declaration the site has changed since is refused with that reason.
 **One bundle for each offering site.** The integrations of one site that need files share the bundle pinned for the
 site. Adding another when the site now serves other files is refused ('Update the integrations of <site> first').
 
-**Removing.** The integration's host is stopped first and waited for. Then its code grants, rows and record are
-removed, a standard it defined leaves the live registry, and with the site's last integration the bundle is removed.
+**Removing.** The integration's host is stopped first and waited for. Then its code grants are removed, and a standard it
+defined takes every grant on its code with it, on any site, on every profile of the code and on the lower minors it served.
+If the disk refuses those grants the integration stays listed, to be removed again. Then its rows and record are removed
+and the standard leaves the live registry; only after that is what its code kept in the IPFS node let go of (a node that
+cannot be asked is logged and does not stop the removal), so a host that starts in the meantime finds no row to run, and
+with the site's last integration the bundle is removed.
 A built-in is never removed. At each start the standards of the installed integrations are read again from their site's
 bundle into the live registry.
 
@@ -411,6 +423,24 @@ Main answers `list`, `move`, `setState`, `makeDefault`, `backToBuiltIn`, `remove
 lists the built-ins and the integrations the person allowed there, lets the order and the states change for that window
 only, and offers no add, no remove and no change to the private-windows switch.
 
+## Running for the site alone
+
+A declaration with `onTheFly` is not added to the browser: it is the site's own copy, run for that site only
+([ADR-TBD](../decisions/ADR-TBD-on-the-fly-integrations.md)).
+
+- **When it is offered.** After the person allows a site a code and the browser has no provider for it (per code, per key, a row in
+  any state counting), the missing-provider sheet lists the site's own integration first and selected, with where it runs and the
+  site's score. The same declaration checks as an install apply (`checkDeclaration`), except the private-window refusal.
+- **What is kept.** The choice (origin, declaration id, declaration hash) in `integrations/on-the-fly.json`, in memory in a private
+  window. A site whose declaration changes is checked and chosen again.
+- **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
+  code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
+  told what a browser without the integration tells them.
+- **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<64 hex>`), serving the verified
+  files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
+  A call from a page that loaded other files is answered as unavailable.
+- **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
@@ -429,6 +459,12 @@ What a list does, with no question to the person:
   registry skip it. A standard whose code or module is named leaves the live registry at once.
 - **An install of a revoked integration is refused** with 'Orivon has turned this integration off: <reason>', before any
   question is drawn. Removing it is allowed.
+- **A turned-off standard keeps its grants,** so that a newer list can turn it back on as it was. Another declaration of the
+  same code is therefore refused while the row is installed ('An integration that defined <code> is installed and turned off
+  by Orivon ...'), whatever the list names: a module that took its place would answer every grant given on the code without a
+  question. The same holds for a code the row's grants also cover: a higher or lower minor of it (at MAJOR 1 or above) and its
+  profiles, and a row whose definition is not in the live registry is held the same way, whatever the list names. Removing
+  the row forgets the grants, and a new MAJOR, or a new MINOR at MAJOR 0, is a new definition.
 - **A newer list that no longer names it** lets the row be switched on and the integration added again.
 
 A private window fetches nothing. It starts on the newer of the build's list and the copy of the profile's list it was given

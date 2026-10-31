@@ -9,21 +9,23 @@ written in the one path grammar of `key-list.ts`, which every reader of a deriva
 says whether a descriptor can serve a Crypto and a list may be used with them. `address-groups.ts` holds the
 derivation state and its edits, `triage-state.ts` reads the file that state is kept in, and `triage.ts` is the view:
 `compatibleAccounts`, `listsFor` and `siteAddressFor`. `signing-log-entry.ts` is the line the signing log keeps, and
-`sign-payloads/index.ts` is the one list of payload types an Account signs. [`nostr/`](nostr/README.md) is the Nostr coin: the
+`sign-payloads/index.ts` is the one list of payload types an Account signs, and `sign-payloads/handlers.ts` is the map from each type to the handler the signer process signs through (`digest.ts` signs 32 bytes nobody decoded, and refuses every path a built-in list serves). [`nostr/`](nostr/README.md) is the Nostr coin: the
 Crypto of `NOSTR_0_1`, NIP-44 version 2, the decoder and the list of NIP-06. [`eth/`](eth/README.md) is the Ethereum coin: the
-Crypto of `ETH_0_1`, its decoder and its three lists. The design is in
+Crypto of `ETH_0_1`, its decoder, its three lists and the read of a Chainlink price feed (`chainlink.ts`). [`btc/`](btc/README.md) is
+the Bitcoin coin: the Crypto of `BTC_0_1`, its Address lists, its decoder and the PSBT and BIP-322 handler it signs through
+(`sign-payloads/btc.ts`). The design is in
 [`ADR-TBD`](../../docs/decisions/ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md).
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (the registry's
 rows), and [`src/broker/policy/standard-code.ts`](../broker/policy/standard-code.ts) (the code grammar). Nothing else,
-except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md) and [`eth/`](eth/README.md), which also depend on the pinned noble and
-scure packages (and `eth/` on `viem`), `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` and `eth/` on the
+except [`keys/`](keys/README.md), the key layer, [`nostr/`](nostr/README.md), [`eth/`](eth/README.md) and [`btc/`](btc/README.md), which also depend on the pinned noble and
+scure packages (`btc/` on `@scure/btc-signer`, `eth/` on `viem`), `nostr/` and `sign-payloads/nostr.ts` on the NIP-01 id of [`src/nostr/`](../nostr/README.md), and `nostr/` and `eth/` on the
 types of [`src/standards/`](../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/preload/`, `src/loader/`, or anything in
 `src/broker/` but the code grammar named above. A principal is checked by a function main passes in
 (`ParseOptions.acceptPrincipal`), because a principal is authority and only main builds one. A coin library (`viem`)
-is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer.
+is imported only inside a coin's own folder (`src/wallet/eth/`), never in this layer; a coin's signing library (`@scure/btc-signer`) likewise stays inside its folder and `sign-payloads/`.
 
 **Tied to Electron?** No: pure data and decisions. Every type that crosses a channel is plain data.
 

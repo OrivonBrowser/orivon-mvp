@@ -26,10 +26,12 @@ export interface UpdatesRig {
 }
 
 export const ens = (owner: string, key?: string): PublisherRead => ({ ok: true, publisher: { kind: 'ens', owner, ...(key === undefined ? {} : { key }) } })
+/** A publisher read of a DNS name whose DNSLink names an IPNS key, as the reader makes it: unproven, with no block. */
+export const dnslink = (key: string): PublisherRead => ({ ok: true, publisher: { kind: 'dnslink', key } })
 export const ALICE = `0x${'a1'.repeat(20)}`
 export const BOB = `0x${'b2'.repeat(20)}`
 
-export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateExtras>, readonly skipRunnableGate?: boolean, readonly publisher?: false, readonly ask?: InstallRunDeps['ask'], readonly nodes?: InstallRunDeps['nodes'] } = {}): UpdatesRig {
+export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateExtras>, readonly skipRunnableGate?: boolean, readonly publisher?: false, readonly ask?: InstallRunDeps['ask'], readonly nodes?: InstallRunDeps['nodes'], readonly restartOffer?: InstallRunDeps['restartOffer'], readonly invokeFor?: InstallRunDeps['invokeFor'] } = {}): UpdatesRig {
   let current: PublisherRead = { ok: true, publisher: { kind: 'unobservable' } }
   const publisher = vi.fn(async () => current)
   const sleep = vi.fn(async (_principal: Principal) => {})
@@ -38,7 +40,7 @@ export function updatesRig (made: Rig, over: { readonly extras?: Partial<UpdateE
   const kept = createUpdateKept({ userData: undefined, log: () => {} })
   const turns = createTurns()
   const extras: UpdateExtras = { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false, ...over.extras }
-  const deps = { ...made.deps, ...(over.ask === undefined ? {} : { ask: over.ask }), ...(over.nodes === undefined ? {} : { nodes: over.nodes }), ...(over.publisher === false ? {} : { publisher }), ...(over.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }
+  const deps = { ...made.deps, ...(over.ask === undefined ? {} : { ask: over.ask }), ...(over.nodes === undefined ? {} : { nodes: over.nodes }), ...(over.restartOffer === undefined ? {} : { restartOffer: over.restartOffer }), ...(over.invokeFor === undefined ? {} : { invokeFor: over.invokeFor }), ...(over.publisher === false ? {} : { publisher }), ...(over.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }
   const updates = createIntegrationUpdates({ ...deps, ...extras }, turns)
   return { updates, runner: createInstallRunner({ ...deps, updates }, turns), kept, sleep, end, relaunch, publisher, publishes: (read) => { current = read } }
 }

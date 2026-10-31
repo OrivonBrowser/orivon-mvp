@@ -14,6 +14,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { siteOf } from './page-rows.js'
 
@@ -143,16 +144,22 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   'link-scheme': 'Opens the links of the schemes it lists.'
 }
 
+const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
+const WIDGET_PRIVATE = 'A dashboard in a private window can show it there. It runs as its site and keeps what that site holds in that window, and it is forgotten when the window closes.'
 const COPY_WORDS = 'It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window.'
 const LATER = 'A private window that is already open is not changed.'
 const ACCOUNT_COPY = 'It starts there with a copy of its own storage, so the same keys sign there. The copy is deleted when the private window ends, and a key created there is lost with it.'
 const BUILT_IN_WORDS = 'Orivon runs it there too. What changes there is forgotten when the window closes.'
 const BUILT_IN_ACCOUNT = 'It signs there from the same keys. Creating or importing an account stays unavailable in a private window.'
+const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
+const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
 
 /** What the switch 'Allow in private windows' says it does for this integration. */
-export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'>): string {
+export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
+  if (entry.type === 'extension') return EXTENSION_WORDS
+  if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
   if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
@@ -293,9 +300,9 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     type: first.type,
     builtIn: first.builtIn,
     ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),
-    chips: [capitalised(typeWords(first.type)), ...codes.slice(0, 3)],
+    chips: first.widget === undefined ? [capitalised(typeWords(first.type)), ...codes.slice(0, 3)] : ['Widget'],
     ...(resolved.score === undefined ? {} : { score: resolved.score }),
-    about: ABOUT[first.type],
+    about: first.widget === undefined ? ABOUT[first.type] : WIDGET_ABOUT,
     provides,
     ...(first.builtIn || codes.length === 0 ? {} : { verification: verificationOf(grant) }),
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
@@ -305,7 +312,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     uses: usesOf(first, all, grant, facts.titleOf),
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt },
-    privateWindows: { settable: first.type !== 'payment', allowed: allowedInPrivateWindows(first), words: privateWindowsWords(first) },
+    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn
   }

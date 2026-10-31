@@ -1,11 +1,13 @@
 // Who may define a code, and which codes an integration of a type may provide.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
-import { mayDefine, parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { mayDefine, parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
-import { bareCode, coreAnswered, foreignDefiner, officialCode, wrongKind } from './install-refusals.js'
+import { registryIdOf } from './cycle-check.js'
+import { bareCode, coreAnswered, foreignDefiner, officialCode, revokedCode, wrongKind } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 
 /** The kind of module that defines the codes a type provides; an address list lists crypto codes without providing them. */
@@ -27,9 +29,9 @@ function definitionRefusal (code: string, origin: string): Refusal | null {
   return Object.hasOwn(OFFICIAL_MODULE_SHA256, code) ? officialCode(code) : bareCode(code, host)
 }
 
-/** Whether no integration may answer any part of the code: the module, or every group it covers, is the core's. */
+/** Whether no integration may answer any part of the code: the module is the core's or the browser's alone, or every group it covers is the core's. */
 function answeredByCore (view: StandardRegistryView, code: string): boolean {
-  if (view.isCoreAnswered(code)) return true
+  if (view.isCoreAnswered(code) || view.isBrowserOnly(code)) return true
   const groups = view.groupsFor(code)
   return groups.length > 0 && groups.every((group) => view.isCoreAnswered(code, group))
 }
@@ -51,4 +53,23 @@ export function governanceRefusals (declaration: Integration, origin: string, vi
     if (kind !== undefined && expected !== undefined && kind !== expected) refusals.push(wrongKind(declaration.type, code, kind))
   }
   return refusals
+}
+
+/**
+ * A standard whose definition is not in the live registry (Orivon turned it off, or it could not be restored) stays listed with
+ * the grants on its code, so a newer list can turn it back on. A new declaration of a code its grants cover (the same code, a
+ * higher or lower minor at MAJOR 1 or above, a profile) would meet those grants and answer them without a question, so it is
+ * refused while that row is installed; removing the row forgets the grants. A row of the same id is the same integration, not a
+ * new definition.
+ */
+export function redefinitionRefusals (declaration: Integration, origin: string, entries: readonly IntegrationEntry[], view: StandardRegistryView): readonly Refusal[] {
+  if (declaration.type !== 'standard') return []
+  const own = registryIdOf(origin, declaration)
+  const held = entries.some((row) => {
+    if (row.id === own || row.declaration?.type !== 'standard') return false
+    const code = row.declaration.code
+    if (!satisfiesCode(code, declaration.code) && !satisfiesCode(declaration.code, code)) return false
+    return view.lookup(code)?.code !== code
+  })
+  return held ? [revokedCode(declaration.code)] : []
 }

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
@@ -18,8 +19,8 @@ const TRADE_ID = `${ORIGIN}#trade`
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
 
-const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost })
+const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}, forgetKept: RemoveDeps['forgetKept'] = async () => {}): RemoveDeps =>
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost, forgetKept })
 
 async function installed (...kinds: ('search' | 'trade' | 'score')[]): Promise<Rig> {
   const file = tradeFile()
@@ -74,6 +75,35 @@ describe('removing an installed integration', () => {
     expect(made.ledger.granted(principalOf('search'))).not.toEqual([])
   })
 
+  it('lets go of what the integration kept once its host has ended, its row is unlisted and its grants are gone', async () => {
+    const made = await installed('search')
+    const seen: string[] = []
+    const endHost = vi.fn(async () => { seen.push('host ended') })
+    const forgetKept = vi.fn(async () => { seen.push(`kept forgotten, rows ${String(made.integrations.entries().filter((entry) => !entry.builtIn).length)}, grants ${String(made.ledger.granted(principalOf('search')).length)}`) })
+    expect(await removeIntegration(depsOf(made, endHost, forgetKept), SEARCH)).toEqual({ ok: true, bundleReleased: true })
+    expect(forgetKept).toHaveBeenCalledExactlyOnceWith(principalOf('search'))
+    expect(seen).toEqual(['host ended', 'kept forgotten, rows 0, grants 0'])
+  })
+
+  it('removes the integration anyway, and says so, when the node cannot let go of what it kept', async () => {
+    const made = await installed('search')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = await removeIntegration(depsOf(made, undefined, async () => { throw new Error('the IPFS node is off') }), SEARCH)
+    expect(result).toEqual({ ok: true, bundleReleased: true })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the IPFS node is off'))
+    warn.mockRestore()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.ledger.granted(principalOf('search'))).toEqual([])
+  })
+
+  it('asks about the kept files of nothing it does not remove', async () => {
+    const made = await installed('search')
+    const forgetKept = vi.fn(async () => {})
+    expect(await removeIntegration(depsOf(made, async () => { throw new Error('still running') }, forgetKept), SEARCH)).toEqual({ ok: false, reason: 'host-running' })
+    expect(await removeIntegration(depsOf(made, undefined, forgetKept), `${ORIGIN}#nothing`)).toEqual({ ok: false, reason: 'unknown' })
+    expect(forgetKept).not.toHaveBeenCalled()
+  })
+
   it('takes every principal\'s grants on a removed standard, so a redefinition meets none', async () => {
     const made = await installed('trade')
     made.use.grant('https://s.example', made.use.plan('https://s.example', [TRADE]), { decision: 'remembered', groups: [{ code: TRADE, groups: ['read'] }] })
@@ -82,6 +112,33 @@ describe('removing an installed integration', () => {
     expect((await removeIntegration(depsOf(made), TRADE_ID)).ok).toBe(true)
     expect(made.ledger.has('https://s.example', TRADE, 'read')).toBe(false)
     expect(made.ledger.has(ORIGIN, TRADE, 'read')).toBe(false)
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+  })
+
+  it('takes the grants on a profile of the removed code and on a lower minor it served, so a redefinition meets none', async () => {
+    const host = new URL(ORIGIN).hostname
+    const file = tradeFile('TRADE_1_2')
+    const code = `TRADE_1_2@${host}`
+    const made = rig({ site: { integrations: [standardDeclaration(file, { code })], files: { 'trade.json': file } } })
+    expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
+    for (const row of [code, `TRADE_1_2_READ@${host}`, `TRADE_1_0@${host}`, `TRADE_1_1_READ@${host}`, `TRADE_1_3@${host}`]) made.ledger.grant('https://s.example', row, ['read'], { duration: 'remembered' })
+    expect((await removeIntegration(depsOf(made), TRADE_ID)).ok).toBe(true)
+    expect(made.ledger.granted('https://s.example').map((row) => row.code)).toEqual([`TRADE_1_3@${host}`])
+  })
+
+  it('keeps the integration listed and its standard defined when the grants on its code cannot all be removed, and a retry finishes', async () => {
+    const made = await installed('trade')
+    made.ledger.grant('https://s.example', TRADE, ['read'], { duration: 'remembered' })
+    let refusing = true
+    const use = { ...made.use, forgetCodeEverywhere: (code: string) => { if (refusing) throw new Error('EACCES'); made.use.forgetCodeEverywhere(code) } }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await removeIntegration({ ...depsOf(made), use }, TRADE_ID)).toEqual({ ok: false, reason: 'not-saved' })
+    expect(made.integrations.entries().some((entry) => entry.id === TRADE_ID)).toBe(true)
+    expect(made.registry.view.lookup(TRADE)).not.toBeNull()
+    refusing = false
+    expect(await removeIntegration({ ...depsOf(made), use }, TRADE_ID)).toEqual({ ok: true, bundleReleased: true })
+    warn.mockRestore()
+    expect(made.ledger.has('https://s.example', TRADE, 'read')).toBe(false)
     expect(made.registry.view.lookup(TRADE)).toBeNull()
   })
 
@@ -125,6 +182,21 @@ describe('the site\'s files held for its integrations', () => {
     expect(await removeIntegration(depsOf(made), SEARCH)).toEqual({ ok: true, bundleReleased: true })
     expect(existsSync(bundleDirectory(made))).toBe(false)
     expect(await made.bundles.pinnedHash(ORIGIN)).toBeUndefined()
+  })
+})
+
+describe('a widget', () => {
+  it('is removed with its row alone: it holds no grant and no files of its own', async () => {
+    const made = await installed('search')
+    const widget = { id: 'weather', name: 'Weather', entry: 'weather.html' }
+    expect(made.integrations.change((rows) => addWidget(rows, { origin: ORIGIN, widget, installedAt: 5 })).ok).toBe(true)
+    const kept = existsSync(bundleDirectory(made))
+    const endHost = vi.fn(async () => {})
+    expect(await removeIntegration(depsOf(made, endHost), `${ORIGIN}#widget:weather`)).toEqual({ ok: true, bundleReleased: false })
+    expect(endHost).not.toHaveBeenCalled()
+    expect(made.integrations.entries().some((entry) => entry.widget !== undefined)).toBe(false)
+    expect(made.integrations.entries().some((entry) => entry.id === SEARCH)).toBe(true)
+    expect(existsSync(bundleDirectory(made))).toBe(kept)
   })
 })
 

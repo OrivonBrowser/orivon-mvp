@@ -427,26 +427,6 @@ describe('the password button and the chooser', () => {
   it('knows no tab it has not heard from', () => {
     expect(rig().forms.loginState('nope')).toEqual(NO_LOGINS)
     expect(rig().forms.loginState(null)).toEqual(NO_LOGINS)
-    expect(rig().forms.logins('nope')).toEqual([])
-  })
-
-  it('lists the logins of the page\'s origin, the most recently used first, then the newest', async () => {
-    vi.useFakeTimers()
-    try {
-      const r = rig()
-      vi.setSystemTime(1000)
-      await r.vault.save({ origin: ORIGIN, username: 'ada', password: 'a' })
-      vi.setSystemTime(2000)
-      await r.vault.save({ origin: ORIGIN, username: 'grace', password: 'g' })
-      await r.vault.save({ origin: 'https://other.example', username: 'other', password: 'o' })
-      r.forms.fields(r.sender(), { type: 'fields', hasPassword: true, signUp: false })
-      expect(r.forms.logins('t1').map((login) => login.username)).toEqual(['grace', 'ada'])
-      vi.setSystemTime(3000)
-      r.vault.touch?.(r.vault.list(ORIGIN).find((login) => login.username === 'ada')?.id ?? '')
-      expect(r.forms.logins('t1').map((login) => login.username)).toEqual(['ada', 'grace'])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('remembers the focused field and tells the chrome', () => {

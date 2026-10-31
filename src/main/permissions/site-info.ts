@@ -16,6 +16,8 @@ import type { PickedPath } from '../../broker/broker-contracts.js'
 import { offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
+import { integrationOf } from '../route/integration-identity.js'
+import type { BuiltInTunnel } from '../route/route-state.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
@@ -64,8 +66,32 @@ export interface SiteUpdate {
 /** What a routed app's route is doing, as the popover says it. An app that is not routed has none. `temporary` is a website opened through the proxy from a routed app: its session holds nothing past its last tab. */
 export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'moving'
 
-/** A tunnel a website or an installed app can be sent through. */
-export type SiteTunnelKind = 'nym' | 'socks5'
+/** A tunnel Orivon provides itself. */
+export type BuiltInTunnelKind = BuiltInTunnel
+
+/** A tunnel a website or an installed app can be sent through: the two built in, or the tunnel integration the person made active. */
+export type SiteTunnelKind = BuiltInTunnelKind | 'integration'
+
+/** The tunnel integration the person made active, as a page names it: the name they read for it and the origin of the site it came from. */
+export interface ThirdPartyTunnelView {
+  readonly name: string
+  readonly origin: string
+}
+
+/** What the person is told when the tunnel integration they chose went away and what chose it moved to a built-in tunnel. */
+export interface TunnelRemoved {
+  readonly name: string
+  readonly builtIn: BuiltInTunnelKind
+  /** The integration is still installed, switched off or turned off by Orivon, so it was not removed. */
+  readonly stillInstalled?: true
+}
+
+/** The active tunnel integration (`integration:<origin>#<declarationId>`) as a page names it; undefined when none is active or the principal is not an integration's. */
+export function thirdPartyTunnelView (active: { readonly principal: string, readonly name: string } | undefined): ThirdPartyTunnelView | undefined {
+  if (active === undefined) return undefined
+  const integration = integrationOf(active.principal)
+  return integration === undefined ? undefined : { name: active.name, origin: formatOriginForDisplay(integration.origin) }
+}
 
 /**
  * What the popover shows for the tunnel of a website or an installed app, which is chosen the same way for both. `via` is the
@@ -74,7 +100,7 @@ export type SiteTunnelKind = 'nym' | 'socks5'
  * open while a tunnel is on for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the
  * choice is fixed.
  */
-/** A profile a website lives in: Nym's, the person's proxy's, or the direct one. */
+/** A profile a website lives in: Nym's, the person's proxy's, the third-party tunnel's, or the direct one. */
 export type SiteTunnelProfile = SiteTunnelKind | 'direct'
 
 export interface SiteTunnel {
@@ -92,12 +118,47 @@ export interface SiteTunnel {
   readonly profile?: SiteTunnelProfile
   /** The tunnel everything without a choice of its own goes through. */
   readonly defaultKind: SiteTunnelKind
-  /** The person's own proxy: the address saved ('' when none), and what goes through it now, so a change of address can say who it moves. */
-  readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly everything: boolean } }
+  /** The tunnel integration that is active, which the page lists as a third tunnel; absent while none is (it is not offered then, and not in a private window that does not allow it). */
+  readonly integration?: ThirdPartyTunnelView
+  /** With the site's own pick the third-party tunnel and none active: the tunnel it went through is gone and it goes through a built-in one now. Absent otherwise. */
+  readonly removed?: TunnelRemoved
+  /** The person's own proxy: the address saved ('' when none), and what goes through it now (`tabs`: the tabs whose choice is the proxy, a tab with no website yet included), so a change of address can say who it moves. */
+  readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly tabs: number, readonly everything: boolean } }
   /** For a tab: the choice it carries; absent for a tab with none, whose websites follow their own entries. */
   readonly tabChoice?: TabTunnelChoice
+  /** For a tab showing a website: the "Always use for this site" switch. `on` while the website has an entry of its own, `available` while it is on or the tab has a choice to save. `entry` is the tunnel the website's own entry sends it through (null: none), which the tab's choice can override. */
+  readonly always?: { readonly on: boolean, readonly available: boolean, readonly entry?: SiteTunnelKind | null }
   /** The page does not choose its tunnel here: it runs in a temporary session opened through an app's tunnel, or in the session of the app that opened it. */
   readonly fixed?: 'temporary' | 'opened'
+}
+
+/** A tab that carries a tunnel choice of its own: the words that name it (its title, else its address) and what it keeps. */
+export interface BrowserTunnelTab {
+  readonly title: string
+  readonly choice: TabTunnelChoice
+}
+
+/**
+ * What the Browser-wide panel of the tunnels popup shows: the tunnel the whole browser goes through (`via`, null while it is
+ * not on one), whether the IPFS and Swarm nodes follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
+ * could not be read, and every tab in every window that keeps a choice of its own whatever is set here.
+ */
+export interface BrowserTunnel {
+  readonly via: SiteTunnelKind | null
+  readonly defaultKind: SiteTunnelKind
+  readonly nodes: boolean
+  readonly blocked: SiteTunnel['blocked']
+  readonly proxy: SiteTunnel['proxy']
+  readonly unreadable: boolean
+  readonly tabs: readonly BrowserTunnelTab[]
+  /** The tunnel integration that is active, which the browser can take as a third tunnel; absent while none is. */
+  readonly integration?: ThirdPartyTunnelView
+  /** The browser was set to the tunnel integration and none is active now: what it went through is gone. */
+  readonly removed?: TunnelRemoved
+  /** What the shared route of the browser is doing; absent while it is not on a tunnel. */
+  readonly route?: SiteRoute
+  /** What Nym is doing, while the browser goes through it. */
+  readonly nym?: NymState
 }
 
 export interface SiteInfo {
@@ -114,14 +175,16 @@ export interface SiteInfo {
   readonly route?: SiteRoute
   /** What Nym is doing, when the app's route leaves through it. */
   readonly nym?: NymState
-  /** Which tunnel the person's choice sends traffic through: Nym, or their own SOCKS5 address. Absent while routes are not running. */
-  readonly tunnelKind?: 'nym' | 'socks5'
+  /** Which tunnel the person's choice sends traffic through: Nym, their own SOCKS5 address, or the tunnel integration they made active. Absent while routes are not running. */
+  readonly tunnelKind?: SiteTunnelKind
   /** The whole browser goes through the tunnel unless a site is set to off. Absent while routes are not running. */
   readonly everywhere?: boolean
   /** This is a private window held to a tunnel for its whole life: every switch is on and fixed. Absent otherwise. */
   readonly tunnelHeld?: 'nym'
   /** The tunnel switch of a website; absent for an installed app, a local file and this computer. */
   readonly tunnel?: SiteTunnel
+  /** The tunnel of the whole browser, for the Browser-wide panel. Absent while routes are not running. */
+  readonly browserTunnel?: BrowserTunnel
   /** True when the site has asked for at least one Orivon capability or
    * picked a file/folder -- what the toolbar key's visibility switches on. */
   readonly asked: boolean
@@ -216,4 +279,9 @@ export function buildSiteInfo (
     uses: [],
     chosen: []
   }
+}
+
+/** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. */
+export function emptySiteInfo (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo {
+  return { origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
 }

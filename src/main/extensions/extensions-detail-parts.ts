@@ -9,6 +9,7 @@ import { mediaPart } from './details-media.js'
 import { optionalPart } from './details-optional.js'
 import { privateWindowsPart } from './details-private-windows.js'
 import { siteAccessPart } from './details-site-access.js'
+import { summaryPart } from './extensions-summary.js'
 import { shortcutsPart } from './shortcuts-page.js'
 
 export type ExtensionPart = (entry: InstalledExtension, facts: ExtensionFacts, deps: ExtensionsDomainDeps) => Record<string, unknown>
@@ -23,7 +24,9 @@ export const DETAIL_PARTS: ReadonlyArray<ExtensionPart> = [
 ]
 
 /** Merged into `ExtensionRow.parts` of every list row. One per line, alphabetical. */
-export const ROW_PARTS: ReadonlyArray<ExtensionPart> = []
+export const ROW_PARTS: ReadonlyArray<ExtensionPart> = [
+  summaryPart
+]
 
 export function mergeParts (parts: ReadonlyArray<ExtensionPart>, entry: InstalledExtension, facts: ExtensionFacts, deps: ExtensionsDomainDeps): Record<string, unknown> {
   const merged: Record<string, unknown> = {}

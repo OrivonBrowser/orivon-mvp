@@ -5,7 +5,11 @@ export const PAYLOAD_TYPES: readonly string[] = [
   'nostr-event',
   'eth-transaction',
   'eth-personal-message',
-  'eth-typed-data'
+  'eth-typed-data',
+  'btc-psbt',
+  'btc-bip322',
+  'digest-ecdsa',
+  'digest-schnorr'
 ]
 
 export function isPayloadType (text: string): boolean {

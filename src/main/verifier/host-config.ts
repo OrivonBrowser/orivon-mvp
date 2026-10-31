@@ -5,7 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
-import type { HostConfig } from '../../protocols/verifier-host/protocol.js'
+import type { EthProviderEntry, HostConfig, NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -32,8 +32,12 @@ export interface HostConfigInputs {
   readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
+  /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
+  readonly ethProviders: () => readonly EthProviderEntry[] | undefined
   /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
   readonly namespaces: () => readonly string[]
+  /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
+  readonly nameResolvers: () => readonly NameResolverEntry[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -72,22 +76,32 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
+  const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
+  const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
+  const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
+  const profileFronts = await tunnelProfileFronts(routesOf())
+  const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
+  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
+  // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
+  const ethProviders = inputs.ethProviders()
+  const nameResolvers = inputs.nameResolvers()
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
+    nameResolvers,
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
     ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
-    unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
-    ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
-    ...(front === undefined && await recordHttpDirectFor(seam !== undefined) && { recordHttpDirect: true }),
+    unproxiedGateways,
+    ccipDirect,
+    ...(recordHttpDirect && { recordHttpDirect: true }),
     ...(front === undefined ? {} : { front }),
-    profileFronts: await tunnelProfileFronts(routesOf()),
+    profileFronts,
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
     ipnsSequences: stored.ipnsSequences(),
@@ -95,13 +109,14 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam === undefined && { swarmNode: true }),
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
-    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(await ethereumOutsideTunnel(front !== undefined) && { ethereumOutside: true }),
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
     ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
-    ...(inputs.ethTestnets?.() === true && { ethTestnets: await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) })
+    ...(ethTestnets !== undefined && { ethTestnets }),
+    ...(ethProviders !== undefined && { ethProviders })
   }
 }

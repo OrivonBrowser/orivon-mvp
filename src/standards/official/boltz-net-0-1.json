@@ -1,0 +1,251 @@
+{
+  "format": "orivon-standard/1",
+  "code": "BOLTZ_NET_0_1",
+  "kind": "network-node",
+  "title": "Boltz swaps",
+  "waitWords": "your Boltz node",
+  "description": "Read the fees of a swap from Bitcoin to a Lightning payment, make one and follow it at Boltz. Only the browser's own payments ask it: a site's ask for it is answered as for a code nothing defines.",
+  "browserOnly": true,
+  "groups": {
+    "quote": {
+      "words": "Ask Boltz for the fees of a swap to Lightning",
+      "risk": 2,
+      "section": "read",
+      "learns": "that the browser prices a Lightning payment, and nothing of who pays or is paid",
+      "privacy": "the fees and limits of Boltz, which every visitor sees"
+    },
+    "swap": {
+      "words": "Make a swap at Boltz",
+      "risk": 4,
+      "section": "write",
+      "learns": "the invoice, so who is paid and how much, the key a refund will be signed with and the address the coins are locked at; only once the person has paid",
+      "privacy": "a swap made for the browser, which no page learns"
+    },
+    "status": {
+      "words": "Follow a swap at Boltz",
+      "risk": 2,
+      "section": "read",
+      "learns": "that the browser follows a swap, and its id",
+      "privacy": "where a swap stands, which anyone with its id can read"
+    }
+  },
+  "functions": {
+    "pairs": {
+      "group": "quote",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "hash": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "minimalSats": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2100000000000000
+          },
+          "maximalSats": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2100000000000000
+          },
+          "feeMilliPercent": {
+            "kind": "integer",
+            "min": 0,
+            "max": 100000
+          },
+          "minerFeeSats": {
+            "kind": "integer",
+            "min": 0,
+            "max": 10000000
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "createSubmarine": {
+      "group": "swap",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "invoice": {
+                "kind": "string",
+                "maxLength": 4096
+              },
+              "refundPublicKey": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "pairHash": {
+                "kind": "string",
+                "maxLength": 64
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "id": {
+            "kind": "string",
+            "maxLength": 32
+          },
+          "bip21": {
+            "kind": "string",
+            "maxLength": 400
+          },
+          "address": {
+            "kind": "string",
+            "maxLength": 90
+          },
+          "swapTree": {
+            "kind": "object",
+            "fields": {
+              "claimLeaf": {
+                "kind": "object",
+                "fields": {
+                  "version": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 255
+                  },
+                  "output": {
+                    "kind": "string",
+                    "maxLength": 400
+                  }
+                }
+              },
+              "refundLeaf": {
+                "kind": "object",
+                "fields": {
+                  "version": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 255
+                  },
+                  "output": {
+                    "kind": "string",
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          },
+          "claimPublicKey": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "timeoutBlockHeight": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2000000000
+          },
+          "expectedAmount": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2100000000000000
+          }
+        }
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "swapStatus": {
+      "group": "status",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 32
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "status": {
+              "kind": "string",
+              "maxLength": 64
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "Amounts are whole satoshis. pairs answers the terms of a swap from Bitcoin to Lightning: hash, the hash of those terms, which a swap is made with so that Boltz refuses it if they changed; the least and the most it takes, feeMilliPercent, the service fee in thousandths of a percent of the invoice (100 is 0.1 %), and minerFeeSats. Named with no invoice it sends nothing of who pays or is paid. createSubmarine makes a swap for an invoice with the compressed key a refund will be signed with and the hash of the terms it was priced under, and answers the address to lock coins at, the tree of scripts that address commits to, Boltz's key, the block height from which the coins can be refunded and the amount the lockup must hold; none of it is trusted by this code, whoever asks checks it. The invoice and the key are sent only for a payment the person has confirmed. swapStatus answers where the swap with id stands in Boltz's own words, or null when Boltz does not know it. A request that is not well formed, or that Boltz refuses, is invalid; Boltz not answering, or answering what is not an answer, is unavailable, except that a swap whose answer may have been lost is a timeout. Only the browser's own payments call this code.",
+    "vectors": [
+      {
+        "fn": "createSubmarine",
+        "args": [
+          {
+            "invoice": "not an invoice",
+            "refundPublicKey": "021111111111111111111111111111111111111111111111111111111111111111",
+            "pairHash": "abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "createSubmarine",
+        "args": [
+          {
+            "invoice": "lnbc1p",
+            "refundPublicKey": "not a key",
+            "pairHash": "abababababababababababababababababababababababababababababababab"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "createSubmarine",
+        "args": [
+          {
+            "invoice": "lnbc1p",
+            "refundPublicKey": "021111111111111111111111111111111111111111111111111111111111111111",
+            "pairHash": "short"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "swapStatus",
+        "args": [
+          "not an id!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "pairs",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

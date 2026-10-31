@@ -73,11 +73,13 @@ describe('buildHostConfig', () => {
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
+    nameResolvers: () => [],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    ethProviders: () => undefined,
     ethTestnets: () => false,
     throughTunnel: () => {}
   })
@@ -105,6 +107,14 @@ describe('buildHostConfig', () => {
   it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
     expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
     expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
+  })
+
+  it('hands the host the installed name resolvers as main lists them, read once for each start', async () => {
+    const list = [{ namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }]
+    const nameResolvers = vi.fn(() => list)
+    expect((await buildHostConfig({ ...inputs('node'), nameResolvers })).nameResolvers).toEqual(list)
+    expect(nameResolvers).toHaveBeenCalledTimes(1)
+    expect((await buildHostConfig(inputs('node'))).nameResolvers).toEqual([])
   })
 
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {
@@ -155,6 +165,18 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('gateways'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     expect((await buildHostConfig(inputs('node'))).loadOrder).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+  })
+
+  it('hands the host the Ethereum nodes in the order main holds them, and none before the standards exist', async () => {
+    const providers = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => providers })).ethProviders).toEqual(providers)
+    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('ethProviders')
+  })
+
+  it('reads the Ethereum nodes after everything it awaits, so a change that arrives while it waits is in the list', async () => {
+    let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
+    vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
+    expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
   })
 
   it('gives the node while its row is Ask, and none while it is Off', async () => {

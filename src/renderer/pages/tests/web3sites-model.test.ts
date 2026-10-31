@@ -36,6 +36,14 @@ describe('routeWords', () => {
       expect(routeWords({ state, via: 'socks5', blocked: {} })).toContain('leaves through your proxy')
     }
   })
+
+  it('names the tunnel integration a site goes through, and says the same of it as of the others', () => {
+    const tor = { name: 'Tor', origin: 'https://tor.example' }
+    expect(routeWords({ state: 'ok', via: 'integration', blocked: {}, integration: tor })).toContain('leaves through Tor')
+    expect(routeWords({ state: 'down', via: 'integration', blocked: {}, integration: tor })).toBe('Tor is not answering. This Web3site\'s traffic is stopped, not sent directly.')
+    expect(routeWords({ state: 'ok', via: 'integration', blocked: {} }), 'without a name it is still not taken for another tunnel').toContain('leaves through the tunnel you installed')
+    expect(routeWords({ ...free, blocked: { integration: 'no-integration' } })).toContain('No tunnel you installed is switched on')
+  })
 })
 
 describe('the options of the choice', () => {
@@ -43,6 +51,13 @@ describe('the options of the choice', () => {
     expect(routeOptions(free).map((option) => [option.value, option.label, option.disabled])).toEqual([['', 'Off', false], ['nym', 'Nym', false], ['socks5', 'Your proxy', false]])
     expect(routeOptions({ ...free, blocked: { socks5: 'no-proxy', nym: 'nym-off' } }).map((option) => option.disabled)).toEqual([false, true, true])
     expect(routeOptions({ state: 'no-proxy', via: 'socks5', blocked: { socks5: 'no-proxy' } }).map((option) => option.disabled), 'it can always be left or kept').toEqual([false, false, false])
+  })
+
+  it('adds the tunnel integration as the last choice, named with the site it came from, only while one is active', () => {
+    const tor = { name: 'Tor', origin: 'https://tor.example' }
+    expect(routeOptions({ ...free, integration: tor }).map((option) => [option.value, option.label, option.disabled])).toEqual([['', 'Off', false], ['nym', 'Nym', false], ['socks5', 'Your proxy', false], ['integration', 'Tor \u00b7 from https://tor.example', false]])
+    expect(routeOptions({ ...free, integration: tor, blocked: { integration: 'not-cached' } }).map((option) => option.disabled)).toEqual([false, false, false, true])
+    expect(routeOptions({ state: 'ok', via: 'integration', blocked: { integration: 'not-cached' }, integration: tor }).map((option) => option.disabled), 'kept when the site is on it already').toEqual([false, false, false, false])
   })
 })
 

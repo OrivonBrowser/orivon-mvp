@@ -35,7 +35,10 @@ interface OrivonSiteInfo {
   useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
-  setTunnel: (kind: 'nym' | 'socks5' | null) => Promise<TunnelResult | null>
+  setTunnel: (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string) => Promise<TunnelResult | null>
+  setSiteAlways: (on: boolean, shownOrigin: string) => Promise<TunnelResult | null>
+  setBrowserTunnel: (kind: 'nym' | 'socks5' | 'integration' | null) => Promise<TunnelResult | null>
+  setNodesTunnel: (on: boolean) => Promise<TunnelResult | null>
   setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
   testTunnel: (kind: 'nym' | 'socks5') => Promise<unknown>
   openHome: () => Promise<void>

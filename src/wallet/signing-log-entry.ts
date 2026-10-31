@@ -19,4 +19,6 @@ export interface SigningLogEntry {
   readonly scheme: string
   readonly path: string
   readonly outcome: SigningOutcome
+  /** For a signature: the headline of the facts the person confirmed, as the confirmation showed it. A cipher call has none, because its text is never kept. */
+  readonly headline?: string
 }

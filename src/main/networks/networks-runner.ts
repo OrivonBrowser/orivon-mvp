@@ -10,7 +10,7 @@ import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInf
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
-import { nymSourceFor } from './nym-watch.js'
+import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -42,8 +42,10 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     swarm: swarmNode,
     traffic: nodeTraffic,
     nym: nymSourceFor(ctx),
+    tunnel: tunnelSourceFor(ctx),
     integrations: {
-      list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => entry.builtIn || ctx.integrationHealth === undefined
+      // The nodes and the tunnel have cards of their own above; the built-in Account has none, so it is listed here when it needs the person.
+      list: () => (ctx.integrations?.entries() ?? []).flatMap((entry) => (entry.builtIn && entry.type !== 'account') || ctx.integrationHealth === undefined
         ? []
         : [{ id: entry.id, name: entry.name, typeWords: typeWords(entry.type), health: ctx.integrationHealth.healthOf(entry) }]),
       onChange: (listener) => ctx.integrationHealth?.onChange(listener) ?? (() => {})

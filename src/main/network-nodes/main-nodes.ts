@@ -2,10 +2,12 @@
 // setting that sends the nodes through it. The one place here that touches Electron.
 
 import { net } from 'electron'
+import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
+import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
 import { esploraEndpoints } from '../../protocols/esplora/endpoints.js'
 import { onOwnNodeRouteMoved, ownDirectFetch, ownNodeEndpoint, ownRequestsSettled, ownRequestsTunnelled } from '../route/own-requests.js'
 import { nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../verifier/node-route.js'
-import { esploraTestUrls } from '../verifier/test-seam.js'
+import { boltzTestUrl, esploraTestUrls, thornodeTestUrl } from '../verifier/test-seam.js'
 import type { NodeSources } from './builtins.js'
 import { createNodeFetch } from './node-fetch.js'
 
@@ -21,6 +23,8 @@ export function mainNodeSources (): NodeSources {
       ordinary: async (url, init) => await net.fetch(url, init)
     }),
     mayServeTunnelSite: nodesMayServeTunnelSites,
-    esplora: esploraEndpoints(esploraTestUrls())
+    esplora: esploraEndpoints(esploraTestUrls()),
+    thornode: thornodeTestUrl() ?? THORNODE_ENDPOINT,
+    boltz: boltzTestUrl() ?? BOLTZ_ENDPOINT
   }
 }

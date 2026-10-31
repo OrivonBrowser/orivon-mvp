@@ -7,7 +7,7 @@ prompt / reject).
 
 | Folder | Holds |
 |---|---|
-| (top level) | `index.ts` (`createLoader`/`load()` orchestration), `update-route.ts` (the update decision once a bundle is in hand, and the integration facts an update carries), `name-update.ts` (a moved name: only the new manifest is fetched, `update-available`, and `applyUpdate` of exactly the offered root), `update-offer.ts` (the ticks a person left on offers), `load-result.ts`, `subsystem.ts`, `dev-serve.ts`, `leaf-hash.ts` and `ddoc-declaration.ts` (used across every folder below) |
+| (top level) | `index.ts` (`createLoader`/`load()` orchestration), `update-route.ts` (the update decision once a bundle is in hand, and the integration facts an update carries), `name-update.ts` (a moved name: only the new manifest is fetched, `update-available`, and `applyUpdate` of exactly the offered root), `update-offer.ts` (the ticks a person left on offers), `load-result.ts`, `subsystem.ts`, `dev-serve.ts`, `leaf-hash.ts`, `library-modules.ts` (the shared copies of library modules a manifest declares, and the interface the loader takes them through) and `ddoc-declaration.ts` (used across every folder below) |
 | [`manifest/`](manifest/) | Parsing and validating the manifest |
 | [`fetch/`](fetch/) | Turning a hint into a validated bundle |
 | [`cache/`](cache/) | Writing and pruning what's on disk |
@@ -68,7 +68,9 @@ root) and returns `update-available`; the pin does not move. The bundle is fetch
 manifest is byte-identical to the pinned one (the same files republished, which moves the pin silently when
 the bundle hash is equal and is an offer otherwise), and `applyUpdate`, which fetches the offered root, is
 refused when the name has moved again, and asserts the content it got is that root. A check is repeated at
-most every 5 minutes per origin on a visit, whatever the hourly record says.
+most every 30 seconds per origin on a visit, whatever the hourly record says, and one the name did not answer
+does not count. An open offer costs only that proof: what a root holds never changes, so its manifest is read once. It asks the name itself: the record the verifier keeps for a page's requests
+(`SITE_TTL_MS`) cannot say whether the name moved, and a stale answer would read as "nothing changed".
 
 **Every fetch of an origin stages into an area of its own (`staging/<area>/<file>`), and so does every atomic write.**
 `LoaderStorage.beginStaging` issues the area; it lasts until its owner ends it with `clearStaging` (`clearStagingOf` for a

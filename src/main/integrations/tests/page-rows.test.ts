@@ -3,6 +3,7 @@ import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.
 import type { ModuleFacts } from '../page-rows.js'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
+import { addWidget } from '../../../integrations/registry-edit.js'
 import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
@@ -102,6 +103,18 @@ describe('pageList', () => {
     expect(groups.find((group) => group.key === 'IPFS_0_1')).toMatchObject({ empty: false, heading: 'IPFS · IPFS_0_1', kind: 'ordered' })
   })
 
+  it('does not call a code unserved when a row listed under another key answers it', () => {
+    const modules: readonly ModuleFacts[] = [{ code: 'ETH_PRICE_0_1', title: 'Ether price', kind: 'network-node' }, { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node' }, { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }]
+    const prices = seeded(builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' }))
+    const groups = pageList(prices, modules).groups
+    expect(groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, answeredBy: 'Chainlink prices' })
+    expect(groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: true })
+    expect(groups.find((group) => group.key === 'ETH_PRICE_0_1')).not.toHaveProperty('answeredBy')
+    expect(pageList(prices, modules).rows[0]).toMatchObject({ note: 'through your Ethereum node' })
+    const off = prices.map((entry) => ({ ...entry, state: 'off' as const }))
+    expect(pageList(off, modules).groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: true })
+  })
+
   it('offers the way back only when the group is not at the built-in already', () => {
     const before = pageList(entries, MODULES).groups.find((group) => group.key === 'IPFS_0_1')
     expect(before?.canGoBack).toBe(false)
@@ -147,6 +160,16 @@ describe('pageList', () => {
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })
     const failing = pageList(entries, MODULES, (entry) => entry.id === 'builtin:ens' ? { status: 'needs-setup', reason: 'no Ethereum node' } : defaultHealth(entry))
     expect(failing.rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'needs-setup', reason: 'no Ethereum node' })
+  })
+
+  it('shows a widget as its own additive group, flagged, never among the dashboards a new tab can open', () => {
+    const base = seeded(builtIn('newtab', 'dashboard', 'dashboard'))
+    const added = addWidget(base, { origin: OTHER_ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'w.html' }, installedAt: 3 })
+    if (!added.ok) throw new Error('refused')
+    const list = pageList(added.entries, MODULES)
+    expect(list.groups.filter((group) => group.type === 'dashboard').map((group) => [group.key, group.kind, group.keepsDefault, group.heading])).toEqual([['dashboard', 'exclusive', false, null], ['widget:weather', 'additive', false, 'Widget on a new tab · Weather']])
+    expect(list.rows.map((row) => [row.key, row.state, row.widget])).toEqual([['dashboard', 'on', undefined], ['widget:weather', 'on', true]])
+    expect('widget' in (list.rows[0] ?? {})).toBe(false)
   })
 
   it('tells the page which code a row lacks a provider of and since when a row fails, and nothing else of its health', () => {

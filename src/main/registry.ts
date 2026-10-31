@@ -40,8 +40,10 @@ import type { IntegrationHost } from './integration-host/integration-host-subsys
 import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
+import type { OnTheFly } from './integrations/on-the-fly.js'
 import { createPublishedSlot } from './published-slot.js'
-import { integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, standardsSlot } from './registry-integrations.js'
+import { dashboardSlot, integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, onTheFlySlot, standardsSlot } from './registry-integrations.js'
+import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
 
@@ -57,6 +59,11 @@ export interface SubsystemContext extends IntegrationsContext {
    * process may turn that off. Null when it is not held to one. Fixed for the life of the process.
    */
   readonly privateTunnel: PrivateTunnel | null
+  /**
+   * The opening profile's keystore file, when this private session was lent one: it may sign from it and never write it.
+   * Undefined in a profile's own process and when none was lent. Fixed for the life of the process.
+   */
+  readonly privateKeystore?: string | undefined
   /**
    * The running app's one `Broker`. Nothing else in the process may
    * construct a second one: two independently-constructed brokers mean two
@@ -250,11 +257,13 @@ class SubsystemContextImpl implements SubsystemContext {
   readonly app: App
   readonly privateSession: boolean
   readonly privateTunnel: PrivateTunnel | null
+  readonly privateKeystore: string | undefined
 
-  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null) {
+  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null, privateKeystore?: string) {
     this.app = app
     this.privateSession = privateSession
     this.privateTunnel = privateSession ? privateTunnel : null
+    this.privateKeystore = privateSession ? privateKeystore : undefined
   }
 
   get broker (): Broker | undefined {
@@ -329,6 +338,14 @@ class SubsystemContextImpl implements SubsystemContext {
     return integrationHealthSlot.get(this)
   }
 
+  get dashboard (): DashboardService | undefined {
+    return dashboardSlot.get(this)
+  }
+
+  get onTheFly (): OnTheFly | undefined {
+    return onTheFlySlot.get(this)
+  }
+
   get libraries (): LibraryStore | undefined {
     return librariesSlot.get(this)
   }
@@ -354,8 +371,8 @@ class SubsystemContextImpl implements SubsystemContext {
  * The one way to build a `SubsystemContext`. `main/index.ts` calls this
  * once, at startup, and threads the result through `runAfterReady`.
  */
-export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null): SubsystemContext {
-  return new SubsystemContextImpl(app, privateSession, privateTunnel)
+export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null, privateKeystore?: string): SubsystemContext {
+  return new SubsystemContextImpl(app, privateSession, privateTunnel, privateKeystore)
 }
 
 /**
@@ -448,11 +465,13 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
 
 export {
   publishCatalogue,
+  publishDashboard,
   publishIntegrationHealth,
   publishIntegrationHost,
   publishIntegrationInstall,
   publishIntegrations,
   publishLibraries,
+  publishOnTheFly,
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'

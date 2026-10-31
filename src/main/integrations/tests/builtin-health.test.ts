@@ -9,9 +9,11 @@ import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { ESPLORA_NODE_ID } from '../../network-nodes/builtins.js'
+import { ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
 import { installed, nodeDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
+import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
+import type { AccountHealth } from '../../wallet/wallet-health.js'
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
@@ -21,6 +23,7 @@ interface World {
   swarm: LocalNodeState
   nym: NymState
   providers: ReadonlySet<string>
+  account: AccountHealth
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
@@ -38,6 +41,7 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
+    account: { status: 'working' },
     entries: seeded(...describeBuiltins({ modules: [] })),
     revoked: new Map(),
     hosted: new Map(),
@@ -52,6 +56,7 @@ function healthOver (w: World, now = () => 1000) {
     ipfs: { state: () => w.ipfs },
     swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
+    wallet: { account: () => w.account },
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
@@ -305,14 +310,64 @@ describe('the health of an installed integration with a host', () => {
   })
 })
 
-describe('the health of the built-in Bitcoin node', () => {
-  it('works until its strikes make it failing, and then reads the failure, since it began; once it answers it works again', () => {
+describe('the health of the built-in Account', () => {
+  it('is what the wallet says of it: starting, then needing setup in its words, then working once an account is there', () => {
     const w = world()
     const of = healthOver(w)
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(ESPLORA_NODE_ID, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    w.account = { status: 'starting' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'starting' })
+    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
+    w.account = { status: 'working' }
+    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'working' })
+  })
+
+  it('is off when the person switched the row off, whatever the wallet says', () => {
+    const w = world()
+    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
+    w.entries = (setState(w.entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(healthOver(w)(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'off' })
+  })
+
+  it('works when no wallet source was handed in', () => {
+    const w = world()
+    const health = createBuiltinHealth({
+      settings: { get: () => undefined },
+      lightClient: { view: () => w.light, forcedOff: () => false },
+      ipfs: { state: () => w.ipfs },
+      swarm: { state: () => w.swarm },
+      nym: { state: () => w.nym },
+      entries: () => w.entries,
+      revocationOf: () => undefined,
+      hasProvider: () => false,
+      onChange: () => () => {}
+    })
+    expect(health.healthOf(w.entries.find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of the built-in nodes that ask a public service or the Ethereum node', () => {
+  it.each([ESPLORA_NODE_ID, PRICE_NODE_ID])('works until the strikes of the %s node make it failing, and then reads the failure, since it began; once it answers it works again', (id) => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }))
+    const of = healthOver(w)
+    expect(of(id)).toEqual({ status: 'working' })
+    w.nodes.set(id, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    expect(of(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
     w.nodes.clear()
+    expect(of(id)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of the built-in THORChain node', () => {
+  it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
+    const w = world()
+    const of = healthOver(w)
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.set(THORNODE_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.clear()
+    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
   })
 })

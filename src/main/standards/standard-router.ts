@@ -7,7 +7,7 @@ import { domainToASCII } from 'node:url'
 import { fail } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, nested, topLevel, type CallContext, type CallingPage } from '../../standards/call-context.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
@@ -71,6 +71,8 @@ export interface InternalCallOptions {
 export interface ServedParties {
   readonly caller: Principal
   readonly onBehalfOf?: string
+  /** The page whose call starts the chain, when a page made it. */
+  readonly page?: CallingPage
   /** The web contents of the page the chain serves, when a page started it. */
   readonly sender?: number
 }
@@ -322,19 +324,20 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return fields.filter((field) => record[field] !== null && record[field] !== undefined).length === 1
   }
 
-  function hasProviderFor (code: string, internal: boolean): boolean {
+  /** `caller` is whoever asks, for a table that answers a caller in the scope of an entry of its own (a site's integration, for that site alone). */
+  function hasProviderFor (code: string, internal: boolean, caller: Principal): boolean {
     const module = registry.lookup(code)
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
-      const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code)
+      const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }
 
   const forBroker: UseRouter = {
     // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
-    hasProvider: (code) => hasProviderFor(code, false),
+    hasProvider: (code, caller) => hasProviderFor(code, false, caller),
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
     call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false)
   }
@@ -344,9 +347,16 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined ? undefined : { caller: served.caller, ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }), ...(served.sender === undefined ? {} : { sender: served.sender }) }
+      return served === undefined
+        ? undefined
+        : {
+            caller: served.caller,
+            ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }),
+            ...(served.page === undefined ? {} : { page: served.page }),
+            ...(served.sender === undefined ? {} : { sender: served.sender })
+          }
     },
-    hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller)),
+    hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
     async callInternal (principal, code, fn, args, options) {
       if (!isInternalPrincipal(principal)) throw fail('denied', wordsFor('denied'))
       const found = declared(code, fn)

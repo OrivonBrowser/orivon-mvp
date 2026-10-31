@@ -1,6 +1,6 @@
-// Removes an installed integration with everything its install put in the browser: its host first, then its code grants, its
-// rows and record, the standard it defined and, with the last integration of its site, the site's files it ran from. A
-// built-in is never removed: it can be turned off.
+// Removes an installed integration with everything its install put in the browser: its host first, then its code grants, its rows
+// and record, the standard it defined, what its code kept in the IPFS node and, with the last integration of its site, the
+// site's files it ran from. A built-in is never removed: it can be turned off.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
@@ -20,9 +20,13 @@ export interface RemoveDeps {
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
+  /** Lets go of what the principal's code kept in the IPFS node, and names its partitions anew so a reinstall finds none of it. Rejects when the node could not be asked or did not let go of a pin; the partitions are named anew all the same. */
+  readonly forgetKept: (principal: Principal) => Promise<void>
 }
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
+
+const refusalOf = (reason: string): RemoveRefusal => reason === 'built-in' ? 'built-in' : reason === 'private-session' ? 'private-session' : reason === 'unknown-entry' ? 'unknown' : 'not-saved'
 
 /** Removes the integration `id` (`<origin>#<declarationId>`). Each step runs only when the ones before it held, and a refusal leaves what was removed to be removed again. */
 export async function removeIntegration (deps: RemoveDeps, id: string): Promise<RemoveResult> {
@@ -30,6 +34,11 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
   const first = deps.integrations.entries().find((entry) => entry.id === id)
   if (first === undefined) return refused('unknown')
   if (first.builtIn) return refused('built-in')
+  // A widget runs as its site, holds no grant and has no files of its own: its row is all there is to remove.
+  if (first.widget !== undefined) {
+    const gone = deps.integrations.uninstall(id)
+    return gone.ok ? { ok: true, bundleReleased: false } : refused(refusalOf(gone.reason))
+  }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
   try {
@@ -45,16 +54,26 @@ export async function removeIntegration (deps: RemoveDeps, id: string): Promise<
     console.warn(`[integrations] the code grants of ${principal} could not be removed, so it is not removed: ${String(error)}`)
     return refused('not-saved')
   }
-  const removed = deps.integrations.uninstall(id)
-  if (!removed.ok) return refused(removed.reason === 'built-in' ? 'built-in' : removed.reason === 'private-session' ? 'private-session' : removed.reason === 'unknown-entry' ? 'unknown' : 'not-saved')
   if (declaration?.type === 'standard') {
-    // No grant on the code outlives its definition: a later module for the same code would take on the old rows' meaning.
+    // No grant on the code outlives its definition: a later module for the same code would take on the old rows' meaning. The row is
+    // still listed while they go, so a disk that refuses leaves an integration that can be removed again.
     try {
       deps.use.forgetCodeEverywhere(declaration.code)
     } catch (error) {
-      console.warn(`[integrations] the grants on ${declaration.code} could not be removed: ${String(error)}`)
+      console.warn(`[integrations] the grants on ${declaration.code} could not be removed, so it is not removed: ${String(error)}`)
+      return refused('not-saved')
     }
-    deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  }
+  const removed = deps.integrations.uninstall(id)
+  if (!removed.ok) return refused(refusalOf(removed.reason))
+  if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
+  // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
+  // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
+  // refusal would find nothing to retry.
+  try {
+    await deps.forgetKept(principal)
+  } catch (error) {
+    console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
   }
   const left = deps.integrations.entries().filter((entry) => !entry.builtIn && entry.origin === origin)
   if (left.some((entry) => entry.type !== 'library')) return { ok: true, bundleReleased: false }

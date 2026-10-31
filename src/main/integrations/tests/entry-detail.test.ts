@@ -4,6 +4,7 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { entryDetail, optionsFor, verificationOf } from '../entry-detail.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
+import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -166,6 +167,12 @@ describe('Allow in private windows', () => {
     expect(installedAnswer.words).toBe('It runs there as a copy. What changes there is forgotten when the window closes, but it can see the sites that use it in that window. A private window that is already open is not changed.')
   })
 
+  it('leaves the switch of a built-in extension to the extension, as for an installed one', () => {
+    const answer = detailOf(seeded(builtIn('ublock', 'extension', 'extension')), 'builtin:ublock').privateWindows
+    expect(answer.settable).toBe(false)
+    expect(answer.words).toBe('Whether an extension runs in a private window is set on the extensions page, in its details.')
+  })
+
   it('says what an Account keeps there, for the built-in and for one a site offered', () => {
     const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'))
     const own = detailOf(all, 'builtin:wallet').privateWindows
@@ -177,9 +184,25 @@ describe('Allow in private windows', () => {
     expect(theirs).toContain('a key created there is lost')
   })
 
+  it('says the saved passwords are not offered there, not that it signs', () => {
+    const all = seeded(builtIn('saved-passwords', 'account', 'account'))
+    expect(detailOf(all, 'builtin:saved-passwords').privateWindows.words).toBe('Saved passwords are not offered in a private window.')
+  })
+
   it('is not a switch for a payment, which a private window never has', () => {
     const all = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
     expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })
+  })
+})
+
+describe('the page of a widget', () => {
+  it('names it a widget of its site, not the page a new tab opens, and says what it does in a private window', () => {
+    const row = widgetRow()
+    const detail = detailOf([row], row.id)
+    expect(detail.chips).toEqual(['Widget'])
+    expect(detail.about).toBe('A small page of this site that a dashboard can show.')
+    expect(detail.privateWindows).toMatchObject({ settable: true, allowed: false })
+    expect(detail.privateWindows.words).not.toContain('sites that use it')
   })
 })
 

@@ -26,7 +26,7 @@ export interface UncheckedSourceDeps<Tab extends Reloadable> {
   /** The tabs showing the site at `origin`, the one the person sees first. */
   readonly tabsOn: (origin: string) => readonly Tab[]
   readonly callerFor: (tab: Tab) => DialogCaller
-  /** The kinds of grant, beside the capability grants, that a site is asked about again (`./held-code-grants.ts`). */
+  /** The kinds of grant, beside the capability grants, that a site is asked about again over a transport (`./held-code-grants.ts`). */
   readonly heldKinds?: readonly HeldGrantSource[]
 }
 
@@ -56,7 +56,9 @@ const TAB_POLL_MS = 100
 export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSourceDeps<Tab>): UncheckedSource {
   const { broker, choices } = deps
   const kinds = deps.heldKinds ?? []
-  const othersOf = (origin: string): readonly { readonly row: HeldRow, readonly kind: HeldGrantSource }[] => kinds.flatMap((kind) => kind.held(origin).map((row) => ({ row, kind })))
+  const othersOf = (origin: string, transport: HeldTransport): readonly { readonly row: HeldRow, readonly kind: HeldGrantSource }[] => kinds.flatMap((kind) => kind.held(origin, transport).map((row) => ({ row, kind })))
+  /** The keys of every row the site is asked about over some transport: what a confirmation is kept for. */
+  const keysOfOthers = (origin: string): string[] => HELD_TRANSPORTS.flatMap((transport) => othersOf(origin, transport).map(({ row }) => row.key))
   /** The broad grants each site holds, from the grants on disk and the live ones: the stamp cannot wait on either. The confirmed ones are read fresh, since confirming and forgetting tell no listener. */
   const broad = new Map<string, readonly BroadGrant[]>()
   /** The sites whose question is open, each with what closes it: a page load starting under it. */
@@ -80,14 +82,14 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   async function refresh (origin: string): Promise<void> {
     const live = await broker.app.grants(origin)
     const held = keep(origin, live.length > 0 ? live : persistedOf(origin))
-    choices.retainConfirmedGrants(origin, [...held.map(({ key }) => key), ...othersOf(origin).map(({ row }) => row.key)])
+    choices.retainConfirmedGrants(origin, [...held.map(({ key }) => key), ...keysOfOthers(origin)])
   }
 
   for (const app of broker.app.persistedAppsSync()) keep(app.origin, Object.entries(app.grants).map(([capability, grant]) => ({ capability, patterns: grant.patterns })))
   broker.onGrantsChanged((origin, scope) => {
     if (scope === 'code') {
       // A code grant given again, or taken back, ends its confirmation; the capability grants did not change.
-      if (kinds.length > 0) choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...othersOf(origin).map(({ row }) => row.key)])
+      if (kinds.length > 0) choices.retainConfirmedGrants(origin, [...(broad.get(origin) ?? []).map(({ key }) => key), ...keysOfOthers(origin)])
       return
     }
     refresh(origin).catch((error: unknown) => { console.error('[verifier] could not read the grants of a site:', error) })
@@ -101,7 +103,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   const unconfirmedOthers = (origin: string, transport: HeldTransport): ReadonlyArray<{ readonly row: HeldRow, readonly kind: HeldGrantSource }> => {
     if (kinds.length === 0) return []
     const confirmed = choices.confirmedGrants(origin, transport)
-    return othersOf(origin).filter(({ row }) => !confirmed.includes(row.key))
+    return othersOf(origin, transport).filter(({ row }) => !confirmed.includes(row.key))
   }
 
   const holdsOver = (origin: string, transport: HeldTransport): boolean => unconfirmed(origin, transport).length > 0 || unconfirmedOthers(origin, transport).length > 0
@@ -126,7 +128,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     await refresh(origin)
-    const transport: HeldTransport = notice.row === 'http' ? 'http' : 'https'
+    const transport: HeldTransport = notice.node !== undefined ? 'node' : notice.row === 'http' ? 'http' : 'https'
     const grants = unconfirmed(origin, transport)
     const others = unconfirmedOthers(origin, transport)
     if (grants.length === 0 && others.length === 0) {
@@ -134,8 +136,8 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       reload(origin)
       return
     }
-    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so its ${notice.row} source is held back until the person answers`)
-    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport, grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
+    console.log(`[verifier] ${origin} holds permissions given while its files were checked, so ${notice.node === undefined ? `its ${notice.row} source` : `what ${notice.node} said`} is held back until the person answers`)
+    const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(notice.node !== undefined && { node: notice.node }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
     const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)

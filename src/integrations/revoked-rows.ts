@@ -1,7 +1,7 @@
 // What a revocation does to the rows of the registry: an installed row the list names is off, and stays off until the list
 // no longer names it. Nothing here reads a file or the clock.
 
-import { GROUP_BY_TYPE, entriesOf } from './registry-model.js'
+import { entriesOf, groupOf } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
 import { setState } from './registry-edit.js'
 import { subjectOfEntry } from './revocations.js'
@@ -34,7 +34,7 @@ export function turnOffRevoked (entries: readonly IntegrationEntry[], index: Rev
     const off = setState(rows, entry, 'off')
     if (!off.ok) continue
     rows = off.entries
-    if (entry.state !== 'on' || GROUP_BY_TYPE[entry.type] !== 'exclusive') continue
+    if (entry.state !== 'on' || groupOf(entry.type, entry.key) !== 'exclusive') continue
     const standby = entriesOf(rows, entry.type, entry.key).find((member) => member.builtIn && member.state === 'idle')
     const back = standby === undefined ? undefined : setState(rows, standby, 'on')
     if (back?.ok === true) rows = back.entries

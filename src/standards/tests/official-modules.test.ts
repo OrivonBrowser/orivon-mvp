@@ -87,7 +87,8 @@ describe('the official modules', () => {
     expect(OFFICIAL_MODULES.filter((module) => module.decoder !== undefined).map((module) => [module.code, module.decoder])).toEqual([
       ['IPFS_0_1', { kind: 'builtin', id: 'ipfs-store' }],
       ['NOSTR_0_1', { kind: 'builtin', id: 'nostr-0-1' }],
-      ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }]
+      ['ETH_0_1', { kind: 'builtin', id: 'eth-0-1' }],
+      ['BTC_0_1', { kind: 'builtin', id: 'btc-0-1' }]
     ])
   })
 
@@ -158,6 +159,98 @@ describe('ETH_NET_0_1 getLogs', () => {
     const vector = byCode('ETH_NET_0_1')?.behaviour.vectors.find((entry) => entry.fn === 'getLogs')
     expect(vector).toMatchObject({ expect: { kind: 'error', code: 'limit' } })
     expect(vector?.live).toBeUndefined()
+  })
+})
+
+describe('THORNODE_NET_0_1', () => {
+  const pair = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '1000000' }
+  const check = (fn: string, args: unknown[]) => registry.checkCall('THORNODE_NET_0_1', fn, args).ok
+
+  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and neither group is a page\'s', () => {
+    expect(registry.isBrowserOnly('THORNODE_NET_0_1')).toBe(true)
+    for (const group of registry.groupsFor('THORNODE_NET_0_1')) expect(registry.isBrowserOnly('THORNODE_NET_0_1', group), group).toBe(true)
+    expect(registry.isBrowserOnly('BTC_NET_0_1')).toBe(false)
+  })
+
+  it('keeps the quote and the status of the network apart, both reads at the floor of their section', () => {
+    expect([...registry.groupsFor('THORNODE_NET_0_1')].sort()).toEqual(['quote', 'status'])
+    expect([...registry.functionsFor('THORNODE_NET_0_1', ['quote'])]).toEqual(['quote'])
+    expect([...registry.functionsFor('THORNODE_NET_0_1', ['status'])].sort()).toEqual(['depositStatus', 'inboundAddresses'])
+    expect(registry.riskOf('THORNODE_NET_0_1', 'quote')).toBe(2)
+    expect(registry.riskOf('THORNODE_NET_0_1', 'status')).toBe(2)
+    expect(registry.needsConfirmation('THORNODE_NET_0_1', 'quote')).toBe(false)
+  })
+
+  it('takes a request of the pair and the amount, with a destination, a refund address and a tolerance left out, and nothing else', () => {
+    expect(check('quote', [pair])).toBe(true)
+    expect(check('quote', [{ ...pair, destination: '0x' + '1'.repeat(40), refundAddress: 'bc1q' + 'a'.repeat(30), toleranceBps: 100 }])).toBe(true)
+    expect(check('quote', [{ fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH' }])).toBe(false)
+    expect(check('quote', [{ ...pair, memo: '=:ETH.ETH:0x1' }])).toBe(false)
+    expect(check('quote', [{ ...pair, amount: 1000000 }])).toBe(false)
+    expect(check('quote', [{ ...pair, amount: '1'.repeat(25) }])).toBe(false)
+    expect(check('quote', [{ ...pair, toleranceBps: 10_001 }])).toBe(false)
+    expect(check('quote', [])).toBe(false)
+    expect(check('depositStatus', ['AB'.repeat(32)])).toBe(true)
+    expect(check('depositStatus', ['A'.repeat(67)])).toBe(false)
+    expect(check('inboundAddresses', [])).toBe(true)
+  })
+
+  it('holds an amount as a string, and answers a status or nothing', () => {
+    const fees = { asset: 'ETH.ETH', affiliate: '0', outbound: '31000', liquidity: '6354', total: '37354', slippageBps: 2, totalBps: 12 }
+    const quote = { expectedAmountOut: '5214000', fees, expiresAt: 1_800_000_900_000, inboundAddress: null, router: null, memo: null, dustThreshold: '10000', recommendedMinAmountIn: null, recommendedGasRate: null, gasRateUnits: null, inboundConfirmationSeconds: 600, outboundDelaySeconds: 0, totalSwapSeconds: 630 }
+    expect(registry.checkResult('THORNODE_NET_0_1', 'quote', quote).ok).toBe(true)
+    expect(registry.checkResult('THORNODE_NET_0_1', 'quote', { ...quote, expectedAmountOut: 5214000 }).ok).toBe(false)
+    expect(registry.checkResult('THORNODE_NET_0_1', 'quote', { ...quote, extra: 1 }).ok).toBe(false)
+    expect(registry.checkResult('THORNODE_NET_0_1', 'depositStatus', null).ok).toBe(true)
+    expect(registry.checkResult('THORNODE_NET_0_1', 'depositStatus', { inboundObserved: true }).ok).toBe(false)
+    expect(registry.checkResult('THORNODE_NET_0_1', 'inboundAddresses', []).ok).toBe(true)
+  })
+})
+
+describe('BOLTZ_NET_0_1', () => {
+  const key = '02' + '11'.repeat(32)
+  const swap = { invoice: 'lnbc1p', refundPublicKey: key, pairHash: 'ab'.repeat(32) }
+  const check = (fn: string, args: unknown[]) => registry.checkCall('BOLTZ_NET_0_1', fn, args).ok
+  const leaf = { version: 192, output: 'a914' + '00'.repeat(20) + '88ac' }
+
+  it('is the browser\'s own: a page\'s ask for it is an ask for a code nothing defines, and no group is a page\'s', () => {
+    expect(registry.isBrowserOnly('BOLTZ_NET_0_1')).toBe(true)
+    for (const group of registry.groupsFor('BOLTZ_NET_0_1')) expect(registry.isBrowserOnly('BOLTZ_NET_0_1', group), group).toBe(true)
+  })
+
+  it('keeps the fees, the making of a swap and its status apart, the one that puts data on a network a write', () => {
+    expect([...registry.groupsFor('BOLTZ_NET_0_1')].sort()).toEqual(['quote', 'status', 'swap'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['quote'])]).toEqual(['pairs'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['swap'])]).toEqual(['createSubmarine'])
+    expect([...registry.functionsFor('BOLTZ_NET_0_1', ['status'])]).toEqual(['swapStatus'])
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'quote')).toBe(2)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'swap')).toBe(4)
+    expect(registry.riskOf('BOLTZ_NET_0_1', 'status')).toBe(2)
+  })
+
+  it('takes the fees of the pair with nothing, a swap of exactly an invoice, a key and a hash, and a status of an id', () => {
+    expect(check('pairs', [])).toBe(true)
+    expect(check('pairs', [{ amount: '1' }])).toBe(false)
+    expect(check('createSubmarine', [swap])).toBe(true)
+    expect(check('createSubmarine', [{ ...swap, referralId: 'x' }])).toBe(false)
+    expect(check('createSubmarine', [{ invoice: 'lnbc1p', refundPublicKey: key }])).toBe(false)
+    expect(check('createSubmarine', [{ ...swap, invoice: 'l'.repeat(4097) }])).toBe(false)
+    expect(check('swapStatus', ['abcdefghijkl'])).toBe(true)
+    expect(check('swapStatus', ['a'.repeat(33)])).toBe(false)
+    expect(check('swapStatus', [])).toBe(false)
+  })
+
+  it('holds an amount as a whole number of satoshis, and a status as a swap or nothing', () => {
+    const pairs = { hash: 'ab'.repeat(32), minimalSats: 25_000, maximalSats: 25_000_000, feeMilliPercent: 100, minerFeeSats: 462 }
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', pairs).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', { ...pairs, feeMilliPercent: 0.1 }).ok).toBe(false)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'pairs', { ...pairs, minerFeeSats: '462' }).ok).toBe(false)
+    const created = { id: 'abcdefghijkl', bip21: 'bitcoin:bc1p' + 'q'.repeat(50) + '?amount=0.001', address: 'bc1p' + 'q'.repeat(50), swapTree: { claimLeaf: leaf, refundLeaf: leaf }, claimPublicKey: key, timeoutBlockHeight: 900_144, expectedAmount: 100_462 }
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'createSubmarine', created).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'createSubmarine', { ...created, expectedAmount: 0.001 }).ok).toBe(false)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', null).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', { status: 'invoice.paid' }).ok).toBe(true)
+    expect(registry.checkResult('BOLTZ_NET_0_1', 'swapStatus', {}).ok).toBe(false)
   })
 })
 
@@ -234,5 +327,49 @@ describe('the small codes', () => {
   it('answers a Swarm file of up to 4 MiB', () => {
     expect(registry.checkCall('SWARM_0_1', 'get', ['a'.repeat(64)]).ok).toBe(true)
     expect(registry.checkResult('SWARM_0_1', 'get', new Uint8Array(4_194_304)).ok).toBe(true)
+  })
+})
+
+describe('PASSWORD_0_1', () => {
+  const code = 'PASSWORD_0_1'
+  const login = { accountId: 'builtin:vault saved', account: 'Saved passwords (this computer)', id: 'l1', username: 'ada', used: 0 }
+
+  it('is browser-only as a module, so no group of it is left for a page and none carries a flag of its own', () => {
+    const module = byCode(code)
+    expect(module?.browserOnly).toBe(true)
+    expect(registry.groupsFor(code).length).toBeGreaterThan(0)
+    for (const group of registry.groupsFor(code)) expect(registry.isBrowserOnly(code, group), group).toBe(true)
+    for (const group of Object.values(module?.groups ?? {})) expect(group.browserOnly).toBeUndefined()
+    expect(registry.isCoreAnswered(code)).toBe(false)
+  })
+
+  it('is the code of a Crypto, and every function of it reaches an Account', () => {
+    const module = byCode(code)
+    expect(module?.kind).toBe('crypto')
+    expect(Object.values(module?.functions ?? {}).map((fn) => fn.effect)).toEqual(['account', 'account', 'account', 'account'])
+    expect([...registry.functionsFor(code)].sort()).toEqual(['listForSite', 'remove', 'reveal', 'save'])
+  })
+
+  it('takes the arguments of each function and no more', () => {
+    expect(registry.checkCall(code, 'listForSite', ['https://site.example']).ok).toBe(true)
+    expect(registry.checkCall(code, 'listForSite', []).ok).toBe(false)
+    expect(registry.checkCall(code, 'listForSite', ['https://site.example', 'x']).ok).toBe(false)
+    expect(registry.checkCall(code, 'reveal', ['acct', 'https://site.example', 'l1']).ok).toBe(true)
+    expect(registry.checkCall(code, 'reveal', ['acct', 'https://site.example', 5]).ok).toBe(false)
+    expect(registry.checkCall(code, 'save', ['acct', 'https://site.example', 'ada', 'pw']).ok).toBe(true)
+    expect(registry.checkCall(code, 'save', ['acct', 'https://site.example', 'ada', 'p'.repeat(1025)]).ok).toBe(false)
+    expect(registry.checkCall(code, 'remove', ['acct', 'l1']).ok).toBe(true)
+  })
+
+  it('answers each login with its Account, at most 256 of them, and a password only as a user name and password', () => {
+    expect(registry.checkResult(code, 'listForSite', [login]).ok).toBe(true)
+    expect(registry.checkResult(code, 'listForSite', Array.from({ length: 257 }, () => login)).ok).toBe(false)
+    expect(registry.checkResult(code, 'listForSite', [{ ...login, password: 'leak' }]).ok).toBe(false)
+    expect(registry.checkResult(code, 'reveal', null).ok).toBe(true)
+    expect(registry.checkResult(code, 'reveal', { username: 'ada', password: 'pw' }).ok).toBe(true)
+    expect(registry.checkResult(code, 'reveal', 'pw').ok).toBe(false)
+    expect(registry.checkResult(code, 'save', 'l1').ok).toBe(true)
+    expect(registry.checkResult(code, 'save', null).ok).toBe(true)
+    expect(registry.checkResult(code, 'remove', true).ok).toBe(true)
   })
 })
