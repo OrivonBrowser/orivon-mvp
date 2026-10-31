@@ -6,7 +6,7 @@ import { THORCHAIN_DECIMALS } from '../../wallet/eth/decoders/thorchain-router.j
 import { MAINNET_CHAIN_ID, PINNED_TOKENS, pinnedTokenBySymbol } from '../../wallet/eth/tokens.js'
 import type { PinnedToken } from '../../wallet/eth/tokens.js'
 import { BITCOIN_ASSET, BITCOIN_DECIMALS, ETHEREUM_DECIMALS, readDirectAsset } from '../assets.js'
-import type { AssetRef } from '../types.js'
+import type { AssetRef, SupportedAsset } from '../types.js'
 
 /** The tokens of mainnet that THORChain has a pool for and the browser swaps through. */
 export const THORCHAIN_TOKEN_SYMBOLS: readonly string[] = ['USDC']
@@ -86,4 +86,13 @@ export const thorQuantum = (asset: ThorAsset): bigint => asset.decimals < THORCH
 export function quantized (asset: ThorAsset, thor: bigint): bigint {
   const step = thorQuantum(asset)
   return (thor + step - 1n) / step * step
+}
+
+/** The assets a route may start from through THORChain: Bitcoin, Ether and the pooled tokens of mainnet. */
+export function thorchainSupportedAssets (): readonly SupportedAsset[] {
+  const tokens = THORCHAIN_TOKEN_SYMBOLS.flatMap((symbol) => {
+    const token = pinnedTokenBySymbol(MAINNET_CHAIN_ID, symbol)
+    return token === undefined ? [] : [{ asset: { code: 'ETH_0_1', asset: token.symbol }, decimals: token.decimals }]
+  })
+  return [{ asset: BITCOIN.ref, decimals: BITCOIN.decimals }, { asset: ETHER.ref, decimals: ETHER.decimals }, ...tokens]
 }

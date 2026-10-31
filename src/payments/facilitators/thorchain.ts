@@ -3,17 +3,15 @@
 // every render of the sheet without telling THORChain who pays or is paid; `prepare` runs after Pay, writes the memo itself,
 // sends the destination once to have the node's own memo to compare, and returns the vault or router the deposit goes to.
 
-import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import type { BtcNetwork } from '../../wallet/btc/btc-address.js'
-import { isPinnedContract, MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
-import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
+import { MAINNET_CHAIN_ID } from '../../wallet/eth/tokens.js'
 import type { InboundAddress, SwapQuote, SwapQuoteRequest } from '../clients/thornode.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
 import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { isUnits } from '../units.js'
 import { fromThorUnits, quantized, thorPairOf, toThorUnits, toThorUnitsCeil } from './thorchain-assets.js'
 import type { ThorAsset } from './thorchain-assets.js'
-import { ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
+import { destinationRefusal, ethereumRouter, quoteRefusal, vaultsFor } from './thorchain-checks.js'
 import { expectedFor, limitOf, SLIPPAGE_BPS } from './thorchain-memo.js'
 
 export const THORCHAIN_ID = 'builtin:thorchain'
@@ -111,18 +109,6 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
     }
   }
 
-  /** The destination as the chain of `to` reads it, or the refusal. */
-  function checkDestination (to: ThorAsset, destination: string): void {
-    if (to.chain === 'BTC') {
-      const decoded = decodeAddress(destination)
-      if (decoded === null || decoded.network !== deps.bitcoinNetwork || decoded.legacy) throw new ThorchainRefusal('destination', 'not a Bitcoin address of this network')
-      return
-    }
-    const bytes = parseAddress(destination)
-    if (bytes === null) throw new ThorchainRefusal('destination', 'not an Ethereum address')
-    if (bytes.every((byte) => byte === 0) || isPinnedContract(destination)) throw new ThorchainRefusal('destination', 'funds sent there could not be taken back')
-  }
-
   return {
     id: THORCHAIN_ID,
     origin: THORCHAIN_ORIGIN,
@@ -144,7 +130,8 @@ export function createThorchainFacilitator (deps: ThorchainDeps): Facilitator {
       const pair = leg.facilitator === THORCHAIN_ID && leg.mechanism === 'swap' ? await usable(leg.from, leg.to, signal) : undefined
       if (pair === undefined) throw new ThorchainRefusal('leg', 'not a leg of this facilitator')
       const { from, to } = pair
-      checkDestination(to, details.destination)
+      const unusable = destinationRefusal(to, details.destination, deps.bitcoinNetwork)
+      if (unusable !== undefined) throw new ThorchainRefusal('destination', unusable)
       const amount = toThorUnits(from, leg.input)
       if (amount <= 0n || fromThorUnits(from, amount) !== leg.input) throw new ThorchainRefusal('amount', 'THORChain counts eight decimals and this amount has more')
       const refund = details.refund?.kind === 'address' ? details.refund.address : undefined

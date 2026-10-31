@@ -70,5 +70,16 @@ export function quoteRefusal (quote: SwapQuote, ask: QuoteAsk, vault: InboundAdd
   return undefined
 }
 
+/** Why `destination` is not somewhere the payout of `to` can safely go, or undefined: an address of the chain it pays out on, and one that could give the funds back. */
+export function destinationRefusal (to: ThorAsset, destination: string, network: BtcNetwork): string | undefined {
+  if (to.chain === 'BTC') {
+    const decoded = decodeAddress(destination)
+    return decoded === null || decoded.network !== network || decoded.legacy ? 'not a Bitcoin address of this network' : undefined
+  }
+  const bytes = parseAddress(destination)
+  if (bytes === null) return 'not an Ethereum address'
+  return bytes.every((byte) => byte === 0) || isPinnedContract(destination) ? 'funds sent there could not be taken back' : undefined
+}
+
 /** The router the browser deposits to on Ethereum. */
 export const ethereumRouter = (): string => pinnedRouter(MAINNET_CHAIN_ID)?.contract ?? ''
