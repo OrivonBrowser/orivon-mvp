@@ -2354,6 +2354,45 @@ PT-S5-03-3  A private window never makes, shows or lists an account, whether it 
 
 ### S5-04 Signer utility process with no network, mnemonic Account provider, signing log
 
+````
+PT-S5-04-1  The signer holds no network socket during a signature, on Linux, Windows and macOS
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     While the built-in Account signs, the utility process named Orivon account signer holds no TCP, UDP or raw socket, only the channel to its parent and, on Linux, one netlink socket that talks to the kernel, and no program on the computer sees a connection made by that process
+  Why here:  The unit tests prove that nothing the process imports can open a connection, and an end-to-end test reads the process's file descriptors on Linux; only the operating system's own tools, on each system, show that Electron's utility process does not hold a network socket of its own (a DNS resolver, a crash reporter, a proxy lookup) that no import explains
+  Setup:     A test build of this branch (the test phrase set, the fake keyring on) started headless through scripts/run-headless.mjs, or an ordinary build of a profile that has made Main account on a computer with a working keyring. On Linux: ss and ls. On macOS: lsof. On Windows: TCPView or netstat -ano with the process id, and Process Explorer's handle list. A way to ask the Account to sign: in a test build, the __orivonDevWallet hook through a Playwright evaluate in the main process (its account has accountGetKey, accountOperate and accountCipher); in an ordinary build, any page that asks for an Ethereum signature once the sheet that confirms it exists
+  Steps:     1. Start the browser and list the processes named Orivon account signer. 2. Ask the Account for the public key at m/44'/60'/0'/0/0. 3. Find the process id of the process named Orivon account signer (its command line has --type=utility). 4. List its network sockets with the tool of the system, and its open descriptors or handles. 5. Ask the Account to sign a personal message of ten characters, and list the sockets once while the request is pending (a loop of requests keeps one pending) and once after it answered. 6. Quit the browser and list the processes again
+  Expected:  Step 1: no such process. Step 2: a 33-byte key that starts with 038318 for the Hardhat phrase. Step 4: no TCP, UDP or raw socket of that process, whether listening, connecting or established; the sockets are unix domain sockets (on Linux the channel to the browser among them, and one netlink socket to the kernel), or the named pipe or Mach port pair of the channel on the other systems, and no handle names a network device. Step 5: the same list, before and after. Step 6: no process is left
+  Failure:   A TCP or UDP socket of the process, even a listening one on loopback or one in TIME_WAIT: something in its import graph or in Electron's utility process opens one, and the import-graph test no longer covers it. A process still there after Step 6: it was not locked and ended on quit, so its seeds outlive the browser
+  Evidence:  The output of the socket and handle tools for steps 4 and 5, with the process id and its command line
+  Status:    open
+````
+
+````
+PT-S5-04-2  After ten idle minutes the signer is gone, and the next signature starts it again without a question
+  Added:     2026-10-30, S5-04, branch wip/int-S5-04
+  Check:     Ten minutes after the last signature the process named Orivon account signer is no longer running; the next request starts a new one, reads the keystore through the keyring, and answers with the same key without a prompt of the browser's
+  Why here:  The unit tests drive the idle timer with a fake clock and a fake process; only a real ten minutes shows that the timer is cleared by a reply and not by a request, that a request pending near the deadline keeps the process, and that the real keyring opens the seal again without asking the person (a keyring that locks itself on idle may ask, which is its own prompt and is noted)
+  Setup:     The setup of the first practice test, with a working keyring and Main account made. A clock or the output of ps with start times
+  Steps:     1. Ask the Account for the public key at m/44'/60'/0'/0/0 and note the key and the signer's process id. 2. Wait nine minutes and ask again; note the process id. 3. Wait ten minutes and one second after that last reply, and list the processes. 4. Ask for the same key. 5. Ask for the key every five minutes for twenty-five minutes. 6. Lock the keyring from its own settings and ask once more
+  Expected:  Step 2: the same process id, so the idle time counts from the last reply. Step 3: no process. Step 4: the same key, a new process id, a delay of tens of milliseconds, and no question or window of the browser. Step 5: one process id throughout. Step 6: the keyring's own unlock prompt may appear, and a refusal is an answer of unavailable and not a crash; nothing is written to the keystore
+  Failure:   The process still there at Step 3: the timer is restarted by something other than a reply, or a request counted as activity after it ended. A question of the browser at Step 4: the lock was taken for a missing account. A different key at Step 4: the keystore was read as another account
+  Evidence:  The process lists with their start times, the keys, and the elapsed time of Step 4
+  Status:    open
+````
+
+````
+PT-S5-04-3  A private window opened from a profile signs with the opening profile's key, on a real keyring, on each system
+  Added:     2026-10-31, S5-04, branch wip/int-S5-04
+  Check:     With Allow in private windows turned on for the built-in Account, a private window opened from a profile that has made Main account lists that account as ready and answers the public key of the opening profile; with the switch off it lists none
+  Why here:  Every unit and end-to-end test uses a fake keyring or a keyring that does not rotate. Whether the operating system's keyring opens, in a process with a fresh data folder, a seal made by another process is the operating system's own behaviour: on Windows the key that wraps safeStorage's secret lives in the data folder's Local State file, which a private window does not have, so every account may read as locked there; on Linux the backend is chosen by a switch the private window must be told
+  Setup:     An ordinary build of this branch on Windows, on macOS and on Linux with a working keyring (a Linux desktop started with and without --password-store), a profile with Main account made, and Allow in private windows turned on for the built-in Account in a normal window
+  Steps:     1. Open a private window from the profile's menu. 2. Open the wallet list in the private window (the Available networks popup or the Health view) and note the state of Main account. 3. Ask the Account for the public key at m/44'/60'/0'/0/0 from the private window, with the __orivonDevWallet hook of a test build or a page that asks for one. 4. Compare it with the key the profile's own window gets. 5. Turn the switch off and open another private window
+  Expected:  Step 2: Main account is ready on every system. Step 3 and 4: the same 33-byte key. Step 5: no account is listed. The profile's keystore file is unchanged and the private window's folder holds no wallet folder
+  Failure:   Main account reads locked in the private window on Windows or macOS: the keyring cannot open the opener's seal from a fresh data folder. The fix needs the opener's keyring block copied into the private folder, which is key material, so it waits for the owner's decision; do not copy it on your own. A locked account on Linux with a non-default backend: the switch was not passed on
+  Evidence:  A screenshot of the list and the key, on each system, and the command line of the private window
+  Status:    open
+````
+
 ### S5-05 ETH_0_1 built-in Crypto: JSON module + builtin decoder id, facts decoder, EIP-1559/155
 
 ````

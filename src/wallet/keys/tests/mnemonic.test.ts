@@ -4,7 +4,7 @@ import { wordlist as english } from '@scure/bip39/wordlists/english'
 import { wordlist as japanese } from '@scure/bip39/wordlists/japanese'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import table from '../key-vectors.json'
-import { canonicalPhrase, mnemonicFromEntropy, newPhrase, seedFromPhrase } from '../mnemonic.js'
+import { canonicalPhrase, entropyFromPhrase, mnemonicFromEntropy, newPhrase, seedFromPhrase } from '../mnemonic.js'
 import type { VectorTable } from './vector-rows.js'
 
 const ABANDON = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -160,5 +160,22 @@ describe('a new phrase', () => {
     expect(mnemonicFromEntropy(new Uint8Array(0))).toBeNull()
     expect(mnemonicFromEntropy(new Uint8Array(36))).toBeNull()
     expect(mnemonicFromEntropy(new Uint8Array(16), english)).toBe(ABANDON)
+  })
+})
+
+describe('the entropy of a phrase', () => {
+  it('gives the phrase back through mnemonicFromEntropy, for every size BIP-39 defines', () => {
+    for (const bytes of [16, 20, 24, 28, 32]) {
+      const phrase = mnemonicFromEntropy(Uint8Array.from({ length: bytes }, (_, at) => at * 11 + 3))
+      const entropy = entropyFromPhrase(phrase ?? '')
+      expect(entropy).toHaveLength(bytes)
+      expect(mnemonicFromEntropy(entropy ?? new Uint8Array(0))).toBe(phrase)
+    }
+  })
+
+  it('is read from the canonical form, and refused for text that is not a phrase', () => {
+    expect(bytesToHex(entropyFromPhrase(ABANDON.toUpperCase()) ?? new Uint8Array(1))).toBe('00000000000000000000000000000000')
+    expect(entropyFromPhrase(ABANDON.replace('about', 'abandon'))).toBeNull()
+    expect(entropyFromPhrase('')).toBeNull()
   })
 })
