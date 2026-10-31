@@ -6,6 +6,7 @@ import { btcPayloadRiskWith } from '../btc/btc-decoder.js'
 import { hasPsbtMagic } from '../btc/psbt-inspect.js'
 import { readEthPayload } from '../eth/eth-decoder.js'
 import type { EthReading } from '../eth/eth-facts.js'
+import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
 import { BTC_BIP322, BTC_PSBT } from '../sign-payloads/btc.js'
@@ -94,7 +95,10 @@ function screenEth (input: ScreeningInput): Screening {
   const body = isEthPayloadType(input.payloadType) ? ethBody(input.payloadType, input.payload) : null
   const reading = body === null ? null : readEthPayload(input.payload)
   if (reading === null) return UNREADABLE
-  const contract = subjectOf(reading, reading.contract)
+  // Typed data nothing here can name (a witness transfer, a token's own authorisation) is rated by what it does, which is unknown: the level
+  // of the Permit2 contract or of a well-known token must not stand for a spender nobody judged.
+  const lends = reading.kind === 'typed-data' && reading.contract !== undefined && (reading.contract.toLowerCase() === PERMIT2.toLowerCase() || (reading.chainId !== undefined && knownToken(reading.chainId, reading.contract) !== undefined))
+  const contract = lends ? undefined : subjectOf(reading, reading.contract)
   const power = POWER_KINDS.has(reading.kind) ? subjectOf(reading, reading.spender) : undefined
   const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
   if (reading.kind === 'sign-in') {

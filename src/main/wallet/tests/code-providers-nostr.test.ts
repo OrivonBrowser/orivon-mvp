@@ -25,6 +25,20 @@ describe('a Nostr event', () => {
     expect(signed.sig).toMatch(/^[0-9a-f]{128}$/)
     expect(fixture.sheets[0]?.spec).toMatchObject({ verb: 'sign a Nostr event', risk: 'low', code: 'NOSTR_0_1' })
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'nostr-event', outcome: 'signed' })
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('hello')
+  })
+
+  it('logs nothing of a private chat message\'s text, signed or rejected', async () => {
+    const fixture = await walletFixture()
+    const tab = fixture.newTab(1)
+    const chat = event('a line only the peer may read', 14)
+    fixture.auto.answer = 'confirm'
+    await fixture.call('NOSTR_0_1', 'signEvent', [chat], { tab })
+    fixture.auto.answer = 'reject'
+    await codeOf(fixture.call('NOSTR_0_1', 'signEvent', [chat], { tab }))
+    expect(fixture.log.recent()).toHaveLength(2)
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('only the peer')
+    expect(fixture.sheets[0]?.spec.facts.headline).not.toContain('only the peer')
   })
 
   it('is high when a note of a routine kind carries a delegation tag', async () => {
@@ -70,7 +84,7 @@ describe('a private message', () => {
     await expect(fixture.call('NOSTR_0_1', 'nip44Decrypt', [own.hex, sealed], { tab })).resolves.toBe('a note to myself')
     const decrypt = fixture.sheets.at(-1)?.spec
     expect(decrypt).toMatchObject({ verb: 'read a private message', confirmLabel: 'Read' })
-    expect(decrypt?.facts.headline).toMatch(/stays hidden/)
+    expect(`${decrypt?.facts.headline ?? ''} ${decrypt?.facts.rows.map((row) => row.value).join(' ') ?? ''}`).toMatch(/stays hidden/)
     expect(payload).not.toBe(sealed)
   })
 

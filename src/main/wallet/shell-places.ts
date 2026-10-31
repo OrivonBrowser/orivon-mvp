@@ -7,6 +7,20 @@ import { isScoreLevel } from '../../trust/website-level.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import type { PlaceDeps, SiteScore } from './asking-place.js'
 
+/** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
+export const SITE_SCORE_WAIT_MS = 1500
+
+/** `read`, or `fallback` when it has not answered in `ms`. */
+async function within<T> (read: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<T>((resolve) => { timer = setTimeout(() => { resolve(fallback) }, ms) })
+  try {
+    return await Promise.race([read, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface ShellPlaces {
   readonly places: PlaceDeps
   readonly siteScore: (contents: unknown, origin: string) => Promise<SiteScore>
@@ -24,7 +38,7 @@ export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPla
     async siteScore (contents, origin) {
       const place = windows.findTab(contents as WebContents)
       const url = place?.window.tabs.getState().tabs.find((tab) => tab.id === place.tabId)?.url
-      const trust = url === undefined ? null : await place?.window.siteTrustFor?.(url)
+      const trust = url === undefined ? null : await within(Promise.resolve(place?.window.siteTrustFor?.(url)), SITE_SCORE_WAIT_MS, null)
       if (trust === null || trust === undefined || new URL(url ?? origin).origin !== origin) return { level: null }
       const level = trust.level.level
       return { level: isScoreLevel(level) ? level : null, ...(trust.judged.status === 'judged' ? { provider: trust.judged.provider.name } : {}) }

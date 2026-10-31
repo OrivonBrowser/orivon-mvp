@@ -37,6 +37,16 @@ describe('the operation score of a request', () => {
     await expect(rateOperation({ power: SPENDER }, scoring({ [SPENDER.address]: rated(3) }))).resolves.toEqual({ level: 3, provider: 'Attila' })
   })
 
+  it('asks no one about a request that names neither a contract nor a spender, as a token\'s own authorisation reads', async () => {
+    const asked: string[] = []
+    await expect(rateOperation({}, scoring({ [TOKEN.address]: rated(5) }, asked))).resolves.toBe('not rated')
+    expect(asked).toEqual([])
+  })
+
+  it('rates a witness transfer permit by its spender alone, since Permit2 is not named', async () => {
+    await expect(rateOperation({ power: SPENDER }, scoring({ [SPENDER.address]: rated(2, 'Other') }))).resolves.toEqual({ level: 2, provider: 'Other' })
+  })
+
   it('asks for the origin it was given', async () => {
     const seen: Array<string | undefined> = []
     await rateOperation({ contract: TOKEN }, async (_target, origin) => { seen.push(origin); return NOT_RATED }, 'https://shop.example')

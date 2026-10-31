@@ -86,7 +86,7 @@ describe('a Bitcoin payment', () => {
     const mixed = buildPsbt([spend(0, true), taproot], [{ script: outside, amount: 100_000n }])
     const signed = await fixture.call('BTC_0_1', 'signTransaction', [mixed.bytes], { tab }) as { psbt: Uint8Array }
     expect(signed.psbt.length).toBeGreaterThan(0)
-    expect(fixture.sheets[0]?.spec.facts.headline).toMatch(/fee cannot be checked/)
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''} ${(fixture.sheets[0]?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/fee cannot be checked/)
     expect(fixture.sheets[0]?.spec.risk).toBe('severe')
   })
 
@@ -104,5 +104,15 @@ describe('a Bitcoin payment', () => {
     expect(signature.length).toBeGreaterThan(40)
     expect(fixture.sheets[0]?.spec.verb).toBe('sign a message')
     expect(fixture.sheets[0]?.spec.risk).toBe('medium')
+    expect(fixture.sheets[0]?.spec.facts.headline).not.toContain('prove it')
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
+  })
+
+  it('logs neither the message nor what the person was shown when the person rejects', async () => {
+    const { fixture, tab } = await ready()
+    fixture.auto.answer = 'reject'
+    expect(await codeOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))).toBe('denied')
+    expect(fixture.log.recent()).toHaveLength(1)
+    expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
   })
 })

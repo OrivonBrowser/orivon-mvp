@@ -57,7 +57,7 @@ describe('a call that is no longer wanted', () => {
     const sheet = await nextSheet(fixture)
     tab.origin = 'https://elsewhere.example'
     sheet.answer('confirm')
-    expect(await codeOf(call)).toBe('unavailable')
+    expect(await codeOf(call)).toBe('closed')
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.log.recent()).toEqual([])
   })
@@ -81,8 +81,8 @@ describe('where a signature is asked', () => {
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(1)
     tab.alive = false
-    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
-    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { caller: SITE }))).toBe('unavailable')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('closed')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { caller: SITE }))).toBe('closed')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })
@@ -104,7 +104,7 @@ describe('where a signature is asked', () => {
     fixture.auto.answer = 'confirm'
     const tab = fixture.newTab(5)
     tab.origin = OTHER_SITE
-    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { caller: INTEGRATION, onBehalfOf: SITE, sender: 5 }))).toBe('unavailable')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { caller: INTEGRATION, onBehalfOf: SITE, sender: 5 }))).toBe('closed')
     expect(fixture.sheets).toEqual([])
   })
 

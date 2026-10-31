@@ -28,10 +28,10 @@ describe('the triage store', () => {
   it('does not write the choice of a page on this computer, and keeps the index it was given', () => {
     const dir = folder()
     const store = createTriageStore({ dir, ...quiet })
-    for (const principal of ['https://shop.example', 'http://localhost:5173', 'http://127.0.0.1:8080', 'integration:http://[::1]:3000#pay']) {
+    for (const principal of ['https://shop.example', 'http://localhost:5173', 'http://127.0.0.1:8080', 'integration:http://[::1]:3000#pay', 'http://0.0.0.0:3000', 'http://[::]:3000']) {
       expect(store.edit((state) => setSiteChoice(state, { principal, code: 'ETH_0_1', groupId: 'main' })).ok).toBe(true)
     }
-    expect(store.state().choices).toHaveLength(4)
+    expect(store.state().choices).toHaveLength(6)
     const written = JSON.parse(readFileSync(join(dir, TRIAGE_FILE), 'utf8')) as { choices: Array<{ principal: string }>, next: Record<string, number> }
     expect(written.choices.map((choice) => choice.principal)).toEqual(['https://shop.example'])
     expect(written.next).toEqual({ ETH_0_1: 1 })

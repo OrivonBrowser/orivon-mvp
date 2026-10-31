@@ -85,6 +85,40 @@ describe('Ethereum typed data', () => {
   })
 })
 
+describe('Permit2 transfers that carry a witness, and a token\'s own authorisation', () => {
+  const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
+  const witnessRequest = (primaryType: string, batch: boolean) => ({
+    types: {
+      EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }],
+      TokenPermissions: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint256' }],
+      Witness: [{ name: 'note', type: 'string' }],
+      [primaryType]: [{ name: 'permitted', type: batch ? 'TokenPermissions[]' : 'TokenPermissions' }, { name: 'spender', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'witness', type: 'Witness' }]
+    },
+    primaryType,
+    domain: { name: 'Permit2', chainId: 1, verifyingContract: PERMIT2 },
+    message: { permitted: batch ? [{ token: USDC, amount: MAX.toString() }] : { token: USDC, amount: MAX.toString() }, spender: SPENDER, nonce: 0, deadline: 1_893_456_000, witness: { note: 'x' } }
+  })
+
+  it.each([['PermitWitnessTransferFrom', false], ['PermitBatchWitnessTransferFrom', true]] as const)('reads %s as a permit: severe when unlimited, with the spender as the power', (name, batch) => {
+    const screening = eth(typed(witnessRequest(name, batch)), 'eth-typed-data')
+    expect(screening).toMatchObject({ risk: 'severe', power: { chainId: 1, address: SPENDER } })
+  })
+
+  it('names no contract for typed data it cannot read at Permit2 or at a known token, so neither lends its level', () => {
+    const authorisation = {
+      types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }], TransferWithAuthorization: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }] },
+      primaryType: 'TransferWithAuthorization',
+      domain: { chainId: 1, verifyingContract: USDC },
+      message: { from: OWNER, to: SPENDER, value: '5', validAfter: 0, validBefore: 1_893_456_000, nonce: `0x${'00'.repeat(32)}` }
+    }
+    const screening = eth(typed(authorisation), 'eth-typed-data')
+    expect(screening.risk).toBe('high')
+    expect(screening.contract).toBeUndefined()
+    expect(eth(typed({ ...authorisation, domain: { chainId: 1, verifyingContract: PERMIT2 } }), 'eth-typed-data').contract).toBeUndefined()
+    expect(eth(typed({ ...authorisation, domain: { chainId: 1, verifyingContract: NFT } }), 'eth-typed-data').contract).toMatchObject({ address: NFT })
+  })
+})
+
 describe('an Ethereum message', () => {
   it('rates readable text medium and bytes it cannot show high', () => {
     expect(eth(message('hello'), 'eth-personal-message').risk).toBe('medium')

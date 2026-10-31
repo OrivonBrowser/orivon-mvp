@@ -4,8 +4,7 @@
 profile in `<userData>/wallet/keystore.json`, each sealed with the OS keyring through `safeStorage`'s asynchronous calls.
 `first-launch-account.ts` makes the first account, `Main account` of twelve words, the first time a profile starts, once
 and without a question. `wallet-health.ts` turns what the keystore and the first start found into the Account's health, which
-the Health view and the Available networks popup show (`Needs setup: no OS keyring`). `builtins.ts` is the Account's row in
-the registry (`builtin:orivon-mnemonic`, `Main account (this computer)`), appended to
+the Health view and the Available networks popup show (`Needs setup: no OS keyring`). `builtins.ts` is the registry's rows for the wallet (the Account `builtin:orivon-mnemonic`, `Main account (this computer)`, the three Cryptos and the address lists), appended to
 [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts). `wallet-subsystem.ts` starts all of it after the
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
 `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
@@ -17,7 +16,7 @@ providers of `code-providers.ts` sit on the router while an Account is ready, as
 | `keystore.ts` | `Keystore`: open, list (never opens a seal), create, import, `phraseOf`, and the one writer every change goes through |
 | `first-launch-account.ts` | `createFirstLaunch`: decides, once per process, between private, a test account, an existing keystore, a new account and needs-setup |
 | `wallet-health.ts` | `accountHealth` (pure) and `walletHealth`, the object the registry's health reads and listens to |
-| `builtins.ts` | the Account's registry row |
+| `builtins.ts` | the Account's, the three Cryptos' and the address lists' registry rows |
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |
@@ -46,9 +45,11 @@ folder and a fake keyring.
 **What it depends on.** [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike`, `hasRealKeyring`),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), [`../../wallet/keys/mnemonic.ts`](../../wallet/keys/mnemonic.ts)
 (the phrase's one canonical form and a new phrase), [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts) (the row's type),
-[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context.
+[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts) (the test build's stand-in keyring) and the subsystem context. The wallet codes also depend on [`../standards/`](../standards/) (the router and the decoder runner),
+[`../shell/confirm-sheet/`](../shell/confirm-sheet/) (the sheet a call asks on) and [`../browsing/operation-score.ts`](../browsing/operation-score.ts) (the score of what a request does).
 
-**What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name, or anything that opens a
+**What it must never import.** [`../../renderer/`](../../renderer/), the broker's grants or policy beyond a principal's name and the origin checks
+(`isLoopbackHost` in `triage-store.ts`, `callerKeyFromSenderFrame` in `shell-places.ts`), or anything that opens a
 connection. A wallet read of the network goes through the router, never a socket of its own. `keystore.ts` and `first-launch-account.ts` stay `electron`-free. A phrase leaves `keystore.ts` only through
 `phraseOf`, and only a package that signs or shows it to the person may call that.
 
@@ -106,7 +107,8 @@ nothing and writes nothing to the signing log.
 
 **Without an Account the codes answer null.** The three providers are added to the router while an Account is ready and removed
 when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos and the
-address lists are registered in a private window; the built-in Account is not.
+address lists are registered in a private window; the built-in Account is registered there only while its Allow in private windows
+switch is on, and a private window with the switch off has no Account to answer for the codes.
 
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.

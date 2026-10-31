@@ -22,6 +22,12 @@ const hasShape = (data: TypedData, type: string, shape: ReadonlyArray<readonly [
   return fields.length === shape.length && shape.every(([name, kind]) => fields.some((field) => field.name === name && (kind === 'uint' ? /^uint\d+$/.test(field.type) : field.type === kind)))
 }
 
+/** A struct of exactly `shape` and one more field, as a Permit2 request carries its `witness`. */
+const hasShapePlusOne = (data: TypedData, type: string, shape: ReadonlyArray<readonly [string, string]>): boolean => {
+  const fields = fieldsOf(data, type)
+  return fields.length === shape.length + 1 && shape.every(([name, kind]) => fields.some((field) => field.name === name && (kind === 'uint' ? /^uint\d+$/.test(field.type) : field.type === kind)))
+}
+
 function addressOf (value: JsonValue | undefined): string | null {
   const bytes = parseAddress(value)
   return bytes === null ? null : toChecksumAddress(bytes)
@@ -159,6 +165,17 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.deadline)
     return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
+  }
+  // The same transfer permit with a witness: the extra struct is what the spender must prove at the transfer, and this sheet cannot read it.
+  for (const [name, single] of [['PermitWitnessTransferFrom', true], ['PermitBatchWitnessTransferFrom', false]] as const) {
+    const base: ReadonlyArray<readonly [string, string]> = [['permitted', single ? 'TokenPermissions' : 'TokenPermissions[]'], ...address('spender'), ['nonce', 'uint'], ['deadline', 'uint']]
+    if (primaryType !== name || !hasShape(data, 'TokenPermissions', take) || !hasShapePlusOne(data, name, base)) continue
+    const grants = grantsOf(asList(message.permitted, single), 'uint256', UNLIMITED_AMOUNT)
+    const spender = addressOf(message.spender)
+    const deadline = integerValue('uint256', message.deadline)
+    if (grants === null || spender === null || deadline === null) return null
+    const reading = permitReading(grants, spender, utcTime(deadline), true, network)
+    return { ...reading, warnings: [...reading.warnings, 'It also signs a witness that the browser cannot read'] }
   }
   return null
 }

@@ -17,7 +17,6 @@ import type { SignFlowDeps } from './sign-flow.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 import type { WalletService } from './wallet-service.js'
-import { rootOf } from './asking-place.js'
 
 export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists'>
@@ -57,7 +56,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
     ...PROVIDER_FIELDS(ETH_WALLET_PROVIDER_ID, 'Orivon Ethereum', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const net = deps.reads.eth(context, rootOf(partiesOfCall(deps, context)))
+      const net = deps.reads.eth(context, partiesOfCall(deps, context))
       if (fn === 'chainId') return await net('chainId', [])
       const crypto = createEthCrypto({ net })
       const session = await openSession(deps, crypto, code, context)
@@ -85,7 +84,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
     ...PROVIDER_FIELDS(BTC_WALLET_PROVIDER_ID, 'Orivon Bitcoin', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const getTransaction = deps.reads.transaction(context, rootOf(partiesOfCall(deps, context)))
+      const getTransaction = deps.reads.transaction(context, partiesOfCall(deps, context))
       // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
       const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
       if (fn === 'getAddresses') return [session.text]

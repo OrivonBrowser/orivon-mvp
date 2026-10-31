@@ -148,7 +148,7 @@ export async function walletFixture () {
   const wallet = createWalletProviders({
     service,
     partiesOf: (context) => router.partiesOf(context),
-    reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now }),
+    reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
     flow
   })
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))

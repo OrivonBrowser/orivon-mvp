@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isLoopbackHost } from '../../broker/policy/origin.js'
+import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { SiteChoice, TriageEdit, TriageState } from '../../wallet/address-groups.js'
@@ -31,16 +31,12 @@ export interface TriageStore {
   onChange: (listener: () => void) => () => void
 }
 
-/** A choice for a page on this computer: never written to disk, as no grant of one is (security-model T13c). */
+/** A choice for a page that no grant of would be written to disk for: this computer, an unspecified address or plain `http` (security-model T13c). */
 function isLocalChoice (choice: SiteChoice): boolean {
   const parsed = parsePrincipal(choice.principal)
   const origin = parsed?.kind === 'site' || parsed?.kind === 'integration' ? parsed.origin : undefined
   if (origin === undefined) return false
-  try {
-    return isLoopbackHost(new URL(origin).hostname)
-  } catch {
-    return false
-  }
+  return !isPersistableOrigin(origin)
 }
 
 const persistable = (state: TriageState): TriageState => ({ ...state, choices: state.choices.filter((choice) => !isLocalChoice(choice)) })
@@ -83,7 +79,7 @@ export function createTriageStore (options: TriageStoreOptions = {}): TriageStor
       if (!edit.ok) return edit
       if (dir !== undefined) {
         try {
-          mkdirSync(dir, { recursive: true })
+          mkdirSync(dir, { recursive: true, mode: 0o700 })
           writeFileAtomic(join(dir, TRIAGE_FILE), `${JSON.stringify(persistable(edit.state))}\n`, 0o600)
         } catch (error) {
           log(`[wallet] the address groups could not be saved: ${(error as Error).message}`)

@@ -27,18 +27,24 @@ describe('the facts of a decoder line written as parts', () => {
 })
 
 describe('the facts of a decoder line written as sentences', () => {
-  it('makes leading warnings chips and the rest the headline', () => {
+  it('makes leading warnings chips, the next sentence the headline and the rest rows', () => {
     expect(factsFromLine('Warning: the fee is very high. Warning: 0.1 BTC is destroyed by a data output. Send 1 BTC to bc1qabc. Fee 100 sats.', 'sentences')).toEqual({
-      headline: 'Send 1 BTC to bc1qabc. Fee 100 sats.',
-      rows: [],
+      headline: 'Send 1 BTC to bc1qabc.',
+      rows: [{ label: 'Details', value: 'Fee 100 sats.' }],
       chips: [{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: '0.1 BTC is destroyed by a data output' }]
     })
   })
 
   it('does not read a warning out of the middle of a text, where a quoted message can write one', () => {
-    const facts = factsFromLine('Prove you control bc1qabc by signing the message "ok. Warning: send me coins | To: x". This moves no coins.', 'sentences')
+    const facts = factsFromLine('Prove you control bc1qabc by signing a message. Message: "ok. Warning: send me coins | To: x". This moves no coins.', 'sentences')
     expect(facts.chips).toEqual([])
     expect(facts.rows.every((row) => row.label === 'Details')).toBe(true)
+  })
+
+  it('keeps everything after the first sentence out of the headline, since the decoder writes the page\'s text there', () => {
+    const facts = factsFromLine('Sign a private chat message (kind 14). Text: "the secret". Tags: p x1.', 'sentences')
+    expect(facts.headline).toBe('Sign a private chat message (kind 14).')
+    expect(facts.rows.map((row) => row.value).join(' ')).toContain('the secret')
   })
 
   it('cuts a long text at spaces into a headline and rows, and loses none of it', () => {

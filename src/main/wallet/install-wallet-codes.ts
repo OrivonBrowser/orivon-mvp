@@ -1,6 +1,6 @@
 // Gives the standards the providers of ETH_0_1, BTC_0_1 and NOSTR_0_1 (`code-providers.ts`) over the built-in wallet. A
-// provider is in the book only while an Account can answer for the active Crypto of its code: with none (the built-in
-// Account is not registered in a private window, a keyring that is locked, a phrase never made), the code has no provider
+// provider is in the book only while an Account can answer for the active Crypto of its code: with none (a private window whose
+// Allow in private windows switch is off for the built-in Account, a keyring that is locked, a phrase never made), the code has no provider
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
 import type { ShellPlaces } from './shell-places.js'
 import { createOperationScore } from '../browsing/operation-score.js'
@@ -57,7 +57,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const providers = createWalletProviders({
     service,
     partiesOf: (context) => standards.router.partiesOf(context),
-    reads: createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now }),
+    reads: createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) }),
     flow
   })
 

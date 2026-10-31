@@ -220,7 +220,8 @@ it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm
 
   const sealed = await ask(where, 'NOSTR_0_1', [{ fn: 'nip44Encrypt', args: [own, secret] }], ['confirm'])
   expect(sealed.sheets[0]?.risk).toBe('High risk')
-  expect(sealed.sheets[0]?.headline).toContain(secret)
+  expect(sealed.sheets[0]?.headline).not.toContain(secret)
+  expect(sealed.sheets[0]?.payloadRows.join(' ')).toContain(secret)
   expect(sealed.sheets[0]?.headline).toContain('npub1')
   const payload = (sealed.run.steps[0] as { value: string }).value
   expect(payload).not.toContain(secret)

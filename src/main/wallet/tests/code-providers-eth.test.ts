@@ -67,11 +67,11 @@ describe('a personal message', () => {
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['rejected'])
   })
 
-  it('is unavailable to the page, and logs nothing, when the sheet ends without an answer', async () => {
+  it('is closed to the page, and logs nothing, when the sheet ends without an answer', async () => {
     const fixture = await walletFixture()
     const tab = fixture.newTab(1)
     fixture.auto.answer = 'cancelled'
-    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('closed')
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.log.recent()).toEqual([])
   })

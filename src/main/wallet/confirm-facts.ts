@@ -45,7 +45,10 @@ function chunk (text: string, max: number): [string, string] {
   return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
 }
 
-/** Leading `Warning: ...` sentences are chips; the rest is read as one text and cut into a headline and rows of `Details`, so none of it is lost. */
+/**
+ * Leading `Warning: ...` sentences are chips. The headline is the first sentence of the rest and nothing more, because the decoder writes what the
+ * page supplied after it; every later word goes into rows of `Details`, which the sheet draws as the request's own, so none of it is lost.
+ */
 function fromSentences (line: string): ConfirmFacts {
   const chips: ConfirmChip[] = []
   let rest = line
@@ -55,7 +58,10 @@ function fromSentences (line: string): ConfirmFacts {
     chips.push({ kind: 'caution', text: sentence.slice(WARNING.length) })
     rest = end === -1 ? '' : rest.slice(end + 2)
   }
-  const [headline, afterHeadline] = chunk(rest, HEADLINE_CHARS)
+  const end = rest.indexOf('. ')
+  const [first, later] = end === -1 ? [rest, ''] : [rest.slice(0, end + 1), rest.slice(end + 2)]
+  const [headline, overflow] = chunk(first, HEADLINE_CHARS)
+  const afterHeadline = [overflow, later].filter((part) => part !== '').join(' ')
   const rows: ConfirmRow[] = []
   for (let left = afterHeadline; left !== '' && rows.length < MAX_ROWS;) {
     const [piece, remaining] = chunk(left, ROW_CHARS)
