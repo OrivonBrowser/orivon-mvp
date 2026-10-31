@@ -2741,7 +2741,7 @@ PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
 
 ````
-PT-S8-06-1  A swap Boltz really makes passes the browser's own rebuilding of its tree and address
+PT-S8-06-1  A real Boltz quote's address verifies locally
   Added:     2026-10-31, S8-06, branch wip/int-S8-06
   Check:     The swap a real Boltz answers for an invoice and a refund key of ours is accepted by verifySwap, and the same swap with one byte of its address, one leaf or the refund height changed is refused
   Why here:  The unit tests hold the tree to vectors made by the service's own library and the end-to-end spec reads a mock that answers a well formed swap; only the real service shows whether its live key order, leaf scripts and timeout are the ones the library and the browser rebuild. The Boltz API could not be reached from the machine this package was built on, so no live answer has been compared

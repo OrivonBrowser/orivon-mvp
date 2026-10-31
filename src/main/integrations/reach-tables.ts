@@ -105,6 +105,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
 
 /** What the install prompt says of a group that can carry data out, by `CODE.group`. */
 export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
+  'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
   'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',

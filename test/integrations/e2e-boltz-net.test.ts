@@ -54,7 +54,7 @@ it('[app:boltz-net-0-1-answers-pairs-swaps-and-status] the browser\'s own paymen
   expect(mock.requests[0]?.host).toBe(`127.0.0.1:${String(mock.port)}`)
 
   // The making of a swap is the one request that names the invoice, and it names nothing else of the person.
-  const made = value(await ask('createSubmarine', { ...swapRequest, extra: 'a field the module does not know' }))
+  const made = value(await ask('createSubmarine', swapRequest))
   expect(made).toMatchObject({ address: SWAP_ADDRESS, claimPublicKey: CLAIM_KEY, timeoutBlockHeight: 900_144, expectedAmount: 102_000 })
   expect(typeof made['id']).toBe('string')
   const posts = mock.requests.filter((request) => request.method === 'POST')
@@ -71,6 +71,7 @@ it('[app:boltz-net-0-1-answers-pairs-swaps-and-status] the browser\'s own paymen
   expect(await ask('createSubmarine', { ...swapRequest, refundPublicKey: REFUND_KEY.slice(2) })).toMatchObject({ ok: false, code: 'invalid' })
   expect(await ask('createSubmarine', { ...swapRequest, pairHash: 'ab' })).toMatchObject({ ok: false, code: 'invalid' })
   expect(await ask('createSubmarine', { invoice: INVOICE })).toMatchObject({ ok: false, code: 'invalid' })
+  expect(await ask('createSubmarine', { ...swapRequest, referralId: 'a field the module does not know' })).toMatchObject({ ok: false, code: 'invalid' })
   expect(await ask('swapStatus', '../submarine')).toMatchObject({ ok: false, code: 'invalid' })
   expect(mock.requests.length).toBe(asked)
 
@@ -102,7 +103,7 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
     expect(rows).toHaveLength(1)
     expect(rows[0]?.words).toBe(`Use ${CODE}, a standard this browser does not describe`)
     expect(rows[0]?.detail?.endsWith('Nothing answers it yet.')).toBe(true)
-    expect(`${rows[0]?.words} ${rows[0]?.detail}`).not.toMatch(/Boltz|swap|Lightning|invoice/i)
+    expect(`${rows[0]?.words} ${rows[0]?.detail}`.replaceAll(CODE, '')).not.toMatch(/Boltz|swap|Lightning|invoice/i)
     await answerQuestion(app, 'Allow on this site')
     expect(await asked.outcome).toEqual({ handles: [null] })
     expect(await questionGone(app)).toBe(true)
