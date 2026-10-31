@@ -2,7 +2,7 @@
 // caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
@@ -39,7 +39,10 @@ export function mustBeWanted (context: ProviderContext): void {
 export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext): ServedParties {
   const parties = deps.partiesOf(context)
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
-  if (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null) throw fail('denied', 'this call is not allowed')
+  // The payments caller is the one internal principal the wallet answers as it answers a site: with the main address, on the paying site's
+  // behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
+  const payments = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true
+  if (!payments && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
   return parties
 }
 

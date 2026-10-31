@@ -514,7 +514,23 @@ describe('who a handed context serves', () => {
     const outer = provider('outer', () => 1)
     const { router } = build(table({ [NET]: [outer, inner] }))
     await router.callInternal(BROWSER, NET, 'getBlockHeight', [], { provider: 'inner' })
-    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).toEqual({ caller: BROWSER })
+    expect(router.partiesOf(inner.calls[0]?.ctx as ProviderContext)).toEqual({ caller: BROWSER, internal: true })
+  })
+
+  it('says a call came through the internal door and no other, whatever its caller is named', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    await router.call(useCall(NET, 'getBlockHeight', [], 'internal:payments'), never)
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], {})
+    expect(router.partiesOf(only.calls[0]?.ctx as ProviderContext)).toEqual({ caller: 'internal:payments' })
+    expect(router.partiesOf(only.calls[1]?.ctx as ProviderContext)).toEqual({ caller: 'internal:payments', internal: true })
+  })
+
+  it('hands the tab an internal call serves to the providers that ask whom it serves', async () => {
+    const only = provider('only', () => 7)
+    const { router } = build(table({ [NET]: [only] }))
+    await router.callInternal('internal:payments', NET, 'getBlockHeight', [], { onBehalfOf: SITE, sender: 12 })
+    expect(router.partiesOf(only.calls[0]?.ctx as ProviderContext)).toEqual({ caller: 'internal:payments', onBehalfOf: SITE, sender: 12, internal: true })
   })
 })
 

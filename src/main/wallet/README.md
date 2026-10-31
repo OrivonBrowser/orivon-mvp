@@ -26,7 +26,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `test-wallet-seam.ts` | `ORIVON_TEST_WALLET_MNEMONIC` and `__orivonDevWallet`, compiled out of an ordinary build |
 | `code-providers.ts` | `createWalletProviders`: the `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` providers, one Crypto per call; maps a Crypto's refusal to `invalid` or `unavailable` |
 | `sign-flow.ts` | `confirmAndSign`, `confirmAndCipher`: prepare, decode, screen, rate, ask, and on Confirm check the call is still wanted, then sign and log |
-| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm |
+| `wallet-session.ts` | `openSession`, `mustBeWanted`, `holdsSameKey`: the call's parties, its signal, and the checks made again after Confirm. It answers `internal:payments` as it answers a site, with the main address, only for a call main made through the router's internal door and that names the tab it serves; the sheet then names the site that is paid |
 | `asking-place.ts` | `placeOf`, `askingFor`: which tab a call asks on, from the sender, and when it is anchored instead |
 | `wallet-service.ts` | `createWalletService`: which Accounts, lists and Cryptos serve a code, and the address handed to a site (`siteAddress`) |
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |

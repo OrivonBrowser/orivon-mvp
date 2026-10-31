@@ -55,6 +55,8 @@ export interface ProviderTable {
 export interface InternalCallOptions {
   /** Whom the chain serves ("the load of bisq.eth"). When a `parent` is given, the parent's party wins and this is ignored. */
   readonly onBehalfOf?: string
+  /** The web contents of the tab the work serves, when a tab caused it: a provider that asks the person asks on that tab. Ignored when a `parent` is given. */
+  readonly sender?: number
   /** Ask exactly this provider, with no fallback. */
   readonly provider?: string
   /**
@@ -75,6 +77,8 @@ export interface ServedParties {
   readonly page?: CallingPage
   /** The web contents of the page the chain serves, when a page started it. */
   readonly sender?: number
+  /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
+  readonly internal?: true
 }
 
 export interface StandardRouter extends UseRouter {
@@ -153,6 +157,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const buckets = new Map<string, Bucket>()
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
+  /** The contexts handed out for a call that came through `callInternal`. */
+  const internals = new WeakSet<ProviderContext>()
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
 
@@ -289,6 +295,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         const controller = new AbortController()
         const handed: ProviderContext = { depth: context.depth, deadlineAt: context.deadlineAt, signal: controller.signal }
         parents.set(handed, context)
+        if (internal) internals.add(handed)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
@@ -353,7 +360,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             caller: served.caller,
             ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }),
             ...(served.page === undefined ? {} : { page: served.page }),
-            ...(served.sender === undefined ? {} : { sender: served.sender })
+            ...(served.sender === undefined ? {} : { sender: served.sender }),
+            ...(internals.has(context) ? { internal: true as const } : {})
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
@@ -370,7 +378,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (!next.ok) throw fail(next.code, wordsFor(next.code))
         context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)) }
       } else {
-        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf)
+        context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender)
       }
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
     }
