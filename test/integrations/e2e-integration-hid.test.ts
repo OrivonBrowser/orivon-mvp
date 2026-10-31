@@ -115,6 +115,7 @@ test('a tab of the Account\'s own site is given none of the devices the Account 
     const { sheet, panel, n } = await openHidPanelSheet(app)
     await connectFromPanel(sheet, panel)
     expect(await hostListing(app)).toHaveLength(1)
+    expect(await confirmResults(app)).toEqual([])
     await finishConfirm(app, n)
     expect(await waitFor(async () => (await windowViews(app, HID_PANEL_URL)).panel === null, 30_000)).toBe(true)
 
@@ -130,7 +131,6 @@ test('a tab of the Account\'s own site is given none of the devices the Account 
     })
     expect(seen).not.toContain(NAME)
     expect(await hostListing(app)).toHaveLength(1)
-    expect(await confirmResults(app)).toEqual([])
     expect(await noNativeDialogs(app)).toEqual([])
   } finally {
     await run.close()

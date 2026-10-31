@@ -154,7 +154,7 @@ const MAX_VENDORS_NAMED = 4
  * The grant to use USB devices, for an Account that declares `filters`: a device is a thing a person keeps, so the risk is the table's
  * broad one whatever the filters say. The row names the vendors, the one thing in a filter a person can look up.
  */
-export function hidAccessRow (filters: ReadonlyArray<{ readonly vendorId: number }>): IntegrationGrantRow {
+export function hidAccessRow (filters: ReadonlyArray<{ readonly vendorId: number, readonly productId?: number }>): IntegrationGrantRow {
   const vendors = [...new Set(filters.map((filter) => filter.vendorId))]
   const named = vendors.slice(0, MAX_VENDORS_NAMED).map((id) => {
     const hex = id.toString(16).padStart(4, '0')
