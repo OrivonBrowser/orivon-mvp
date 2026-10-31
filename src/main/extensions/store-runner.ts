@@ -11,9 +11,8 @@ import {
   installChromeWebStore, updateExtensions
 } from '../../../vendor/electron-chrome-web-store/src/browser/index.js'
 import type { UpdateCheckResult, VerifyCrx, WebStoreHost } from '../../../vendor/electron-chrome-web-store/src/browser/types.js'
-import {
-  describeExtensionInstall, readExtensionManifest, type ExtensionInstallDescription
-} from '../../broker/policy/extension-manifest.js'
+import { readExtensionManifest } from '../../broker/policy/extension-manifest.js'
+import { describeExtensionInstall, type ExtensionInstallDescription } from '../../broker/policy/extension-install-description.js'
 import { verifyCrx3 } from './crx.js'
 import { patchStoreUpdater, readRegistry } from './registry-runner.js'
 import type { InstallContext, InstallOutcome } from './install-runner.js'
@@ -97,6 +96,9 @@ export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
   }
 }
 
+/** A manifest name that is a reference into the extension's own message catalogue (`__MSG_extName__`), which only its pages resolve. */
+const isMessageReference = (name: string): boolean => /^__MSG_[A-Za-z0-9_@]+__$/.test(name)
+
 /** Notes an update check's outcome on its entry. A lost note is harmless, and this runs with
  * nobody waiting on it, so a failed registry write is logged: left as a rejection it would be
  * unhandled, and the main process exits on those. */
@@ -129,12 +131,16 @@ export async function startWebStore (ctx: InstallContext, preloadPath: string): 
     ...(ctx.privateSession ? { allowlist: [] } : {}),
     preloadPath,
     verifyCrx,
-    beforeInstall: async ({ manifest, frame }) => {
+    beforeInstall: async ({ manifest, localizedName, frame }) => {
       if (ctx.privateSession) return { action: 'deny' }
       const parsed = readExtensionManifest(manifest)
       if (!parsed.ok) return { action: 'deny' }
       // The store page's own tab shows the question; a frame that is already gone leaves the tab in front.
-      const allowed = await ctx.prompt(describeExtensionInstall(parsed.facts, 'store', ctx.codeGrants?.wordsFor(parsed.facts.requestedCodes)), { contents: webContents.fromFrame(frame) })
+      const description = describeExtensionInstall(parsed.facts, 'store', {
+        uses: ctx.codeGrants?.rowsFor(parsed.facts.requestedCodes) ?? [],
+        ...(isMessageReference(parsed.facts.name) && localizedName !== '' ? { name: localizedName } : {})
+      })
+      const allowed = await ctx.prompt(description, { contents: webContents.fromFrame(frame) })
       return { action: allowed ? 'allow' : 'deny' }
     },
     onUpdateCheck,

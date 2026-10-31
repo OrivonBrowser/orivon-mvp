@@ -86,7 +86,7 @@ async function install (app: ElectronApplication): Promise<{ id: string, said: s
   expect(outcome.installed).toBe(true)
   if (outcome.entry === undefined) throw new Error('the install returned no entry')
   await waitRecovered(app)
-  return { id: outcome.entry.id, said: `${question.message}\n${question.detail}` }
+  return { id: outcome.entry.id, said: [question.message, question.detail, ...question.choices].join('\n') }
 }
 
 const grantsFile = (userData: string, id: string): string => join(userData, 'grants', originHash(extensionPrincipal(id) as string), 'codes.json')
@@ -107,8 +107,8 @@ it('[app:extension-orivon-key-requests-codes] [app:extension-pages-call-codes-as
 
     // The question says what the extension will use, in the words of the standard, and the install grants it.
     const { id, said } = await install(app)
-    expect(said).toContain('It uses these from Orivon:')
-    expect(said).toContain('- Read the Ethereum blockchain: balances, transactions and contract data')
+    expect(said).toContain('Uses from your browser: ')
+    expect(said).toContain('Ethereum network')
     const stored = readFileSync(grantsFile(userData, id), 'utf8')
     expect(stored).toContain(READONLY)
     expect(stored).toContain(`chrome-extension://${id}`)

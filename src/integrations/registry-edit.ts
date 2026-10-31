@@ -4,7 +4,7 @@
 import type { Integration, IntegrationType, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
-import { integrationPrincipal } from '../broker/policy/principal.js'
+import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, keysOf, scopeOfKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
@@ -61,6 +61,16 @@ export interface NewInstalled {
 }
 
 export type NewEntry = NewBuiltIn | NewInstalled
+
+/** An extension the person installed. It is its own principal and no site offered it, so it has an id and nothing to pin: a row of the Extension type, on until the person turns it off. */
+export interface NewExtensionRow {
+  /** The 32-letter id Chromium derives from the extension's key. */
+  readonly id: string
+  readonly name: string
+  /** The codes its manifest asks for. */
+  readonly uses: readonly EntryUse[]
+  readonly installedAt: number
+}
 
 /** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
 const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,63}$|^builtin:std-[A-Z0-9_]{1,96}$/
@@ -219,6 +229,37 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     return done(placeList(entries, type, list))
   }
   return done(commit(entries, type, input.key, [...members, row]))
+}
+
+/** The key of every extension row: the Extension type keeps one list. */
+const EXTENSION_KEY = 'extension'
+
+/**
+ * Adds the row of an installed extension, or renames the one it already has and updates what it uses, leaving its place and
+ * its switch where they are. The row's id is the extension's principal, so a row of a site's integration can never be taken
+ * for it.
+ */
+export function addExtension (entries: readonly IntegrationEntry[], input: NewExtensionRow): RegistryEdit {
+  const principal = extensionPrincipal(input.id)
+  if (principal === null || input.name.length === 0 || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
+  const existing = findEntry(entries, { id: principal, key: EXTENSION_KEY })
+  if (existing !== undefined) return done(entries.map((entry) => entry === existing ? { ...entry, name: input.name, uses: input.uses } : entry))
+  if (entries.some((entry) => entry.id === principal)) return refuse('duplicate')
+  const members = entriesOf(entries, 'extension', EXTENSION_KEY)
+  const row: IntegrationEntry = {
+    id: principal,
+    principal,
+    type: 'extension',
+    key: EXTENSION_KEY,
+    builtIn: false,
+    name: input.name,
+    scope: BROWSER_SCOPE,
+    state: 'on',
+    order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
+    uses: input.uses,
+    installedAt: input.installedAt
+  }
+  return done(commit(entries, 'extension', EXTENSION_KEY, [...members, row]))
 }
 
 /** Moves a row to a place among the rows of its key, counted from 0. */
