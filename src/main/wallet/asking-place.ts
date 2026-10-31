@@ -3,7 +3,7 @@
 // tab's top frame is still on the site: never on "a tab of that origin". When the tab has gone, left the site, or the
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
-import { parsePrincipal } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
@@ -72,7 +72,8 @@ function integrationLabel (principal: string): string {
 export async function askingFor (place: Place, parties: ServedParties, scoreOf: (contents: unknown, origin: string) => Promise<SiteScore>): Promise<Asking> {
   if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(parties.caller) } }
   if (place.kind === 'none') return { asker: { kind: 'internal', label: 'Unknown' } }
-  if (parties.caller === place.root) {
+  // A payment signs in the name of the site it pays: the sheet names that site, never the browser's own payments caller.
+  if (parties.caller === place.root || parties.caller === PAYMENTS_PRINCIPAL) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
     return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }) } }
   }

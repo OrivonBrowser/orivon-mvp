@@ -7,6 +7,9 @@
 // built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
 import { MAIN_GROUP_ID, MAX_ADDRESSES, indexOf } from '../../wallet/address-groups.js'
+import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
+import type { PinnedToken } from '../../wallet/eth/tokens.js'
+import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
 import type { CallTicket, TrackedCallInfo } from '../standards/call-tracker.js'
 import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
@@ -48,6 +51,8 @@ export interface BalanceQuery {
   /** The account and the provider that holds it, so two providers using one account id never share a cache line. */
   readonly accountKey: string
   readonly network: WalletNetwork
+  /** Also read the pinned tokens' balances of the network, one batched call for each (a payment's holdings); the popover reads none. */
+  readonly tokens?: boolean
   readonly triage: TriageState
   /** The address of the account's key at `index` on the default list of the code, or null when it cannot be spelled. */
   readonly derive: (code: CryptoCode, index: number) => Promise<string | null>
@@ -71,6 +76,8 @@ export interface BalanceDeps {
 export interface WalletBalances {
   /** What is known now, without reading: fresh answers, and `pending` where a read would be needed. */
   peek: (query: Pick<BalanceQuery, 'accountKey' | 'network'>) => BalanceSnapshot
+  /** What is known now of each pinned token of the query's network, by symbol: `pending` where `read` with `tokens` would be needed. */
+  peekTokens: (query: Pick<BalanceQuery, 'accountKey' | 'network'>) => Readonly<Record<string, ChainBalance>>
   /** Reads what the cache lacks, joining a read already in flight for the account and network. */
   read: (query: BalanceQuery) => Promise<BalanceSnapshot>
   /** Calls `listener` each time a chain's answer or a price lands. */
@@ -98,6 +105,9 @@ const CHAINS: readonly Chain[] = [
   { name: 'ethereum', crypto: 'ETH_0_1', nodeCode: 'ETH_NET_0_1', readCode: 'ETH_NET_0_1_READONLY', priceCode: 'ETH_PRICE_0_1' },
   { name: 'bitcoin', crypto: 'BTC_0_1', nodeCode: 'BTC_NET_0_1', readCode: 'BTC_NET_0_1_READONLY', priceCode: 'BTC_PRICE_0_1' }
 ]
+
+/** The chain whose pinned tokens a wallet network reads; a network with none reads no token. */
+const CHAIN_OF_NETWORK: Readonly<Record<WalletNetwork, number | undefined>> = { mainnet: MAINNET_CHAIN_ID, sepolia: SEPOLIA_CHAIN_ID, hoodi: undefined }
 
 const PRICE = /^\d{1,12}(?:\.\d{1,18})?$/
 
@@ -155,6 +165,8 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
   const lines = new Map<string, Line>()
   const prices = new Map<string, { readonly at: number, readonly price?: string }>()
   const flights = new Map<string, Promise<BalanceSnapshot>>()
+  /** The main addresses an account spelled, kept for the cache time so a payment read after the popover's does not ask the account again. */
+  const derived = new Map<string, { readonly at: number, readonly list: string[] }>()
   const priceFlights = new Map<string, Promise<void>>()
   const listeners = new Set<() => void>()
 
@@ -178,13 +190,22 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     return chain.name === 'ethereum' && network !== 'mainnet' ? all.filter((node) => node.id === deps.lightClientId) : all
   }
 
-  function peekChain (query: Pick<BalanceQuery, 'accountKey' | 'network'>, chain: Chain): ChainBalance {
-    for (const node of nodes(chain, query.network)) {
-      const line = lines.get(lineKey(query, chain, node.id))
+  function peekNodes (list: readonly NodeRef[], keyOf: (providerId: string) => string): ChainBalance {
+    for (const node of list) {
+      const line = lines.get(keyOf(node.id))
       if (!fresh(line)) return { state: 'pending' }
       if (line.balance !== undefined) return line.balance
     }
     return { state: 'none' }
+  }
+
+  const peekChain = (query: Pick<BalanceQuery, 'accountKey' | 'network'>, chain: Chain): ChainBalance => peekNodes(nodes(chain, query.network), (providerId) => lineKey(query, chain, providerId))
+
+  const tokenKey = (query: Pick<BalanceQuery, 'accountKey' | 'network'>, token: PinnedToken, providerId: string): string => `${query.accountKey}\n${query.network}\ntoken:${token.symbol}\n${providerId}`
+
+  function tokensOf (network: WalletNetwork): readonly PinnedToken[] {
+    const chainId = CHAIN_OF_NETWORK[network]
+    return chainId === undefined ? [] : pinnedTokensOf(chainId)
   }
 
   function pricesFor (network: WalletNetwork): BalanceSnapshot['prices'] {
@@ -197,6 +218,8 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     const bitcoin = answer(CHAINS[1] as Chain)
     return { ...(ethereum === undefined ? {} : { ethereum }), ...(bitcoin === undefined ? {} : { bitcoin }) }
   }
+
+  const peekTokens: WalletBalances['peekTokens'] = (query) => Object.fromEntries(tokensOf(query.network).map((token) => [token.symbol, peekNodes(nodes(CHAINS[0] as Chain, query.network), (providerId) => tokenKey(query, token, providerId))]))
 
   const peek: WalletBalances['peek'] = (query) => ({ ethereum: peekChain(query, CHAINS[0] as Chain), bitcoin: peekChain(query, CHAINS[1] as Chain), prices: pricesFor(query.network) })
 
@@ -229,12 +252,63 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     }
   }
 
-  async function readChain (query: BalanceQuery, chain: Chain, signal: AbortSignal): Promise<void> {
-    let addresses: Promise<string[]> | undefined
-    const derived = async (): Promise<string[]> => {
-      const found = await inPool(mainIndexes(query.triage, chain.crypto), READ_WIDTH, async (index) => await query.derive(chain.crypto, index))
-      return found.filter((address): address is string => address !== null)
+  /** One node's answer for a token across every address, in a single batched call, or null when it could not give one. */
+  async function askTokenNode (query: BalanceQuery, token: PinnedToken, node: NodeRef, addresses: readonly string[], signal: AbortSignal): Promise<Extract<ChainBalance, { state: 'ready' }> | null> {
+    const data = encodeBalancesOf(token.contract, addresses)
+    if (data === null) return null
+    const chain = CHAINS[0] as Chain
+    const viaClient = node.id === deps.lightClientId
+    const onBehalf = query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }
+    const ticket = viaClient ? deps.track({ caller: query.principal, ...onBehalf, code: chain.readCode, waitWords: deps.waitWords(chain.readCode) }) : undefined
+    const call = [{ to: MULTICALL3, data }, 'latest', { ccipRead: false }]
+    try {
+      let reply: unknown
+      let proven = false
+      if (viaClient) {
+        const answer = await deps.provenRead('call', call, { caller: query.principal, ...onBehalf, signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
+        reply = answer.value
+        proven = answer.proven
+      } else {
+        reply = await deps.callInternal(query.principal, chain.readCode, 'call', call, { provider: node.id, signal, ...onBehalf })
+      }
+      const answered = (reply as { data?: unknown } | null)?.data
+      const balances = answered instanceof Uint8Array ? decodeBalancesOf(answered, addresses.length) : null
+      if (balances === null) return null
+      const badge: Badge = viaClient && proven ? { kind: 'verified' } : { kind: 'node', name: node.name, level: deps.levelOf(node.id) }
+      return { state: 'ready', units: balances.reduce((sum, part) => sum + part, 0n), badge }
+    } catch {
+      return null
+    } finally {
+      ticket?.end()
     }
+  }
+
+  /** The pinned tokens of the query's network, one batched call each to the first node that answers; a token already fresh in the cache is not asked again. */
+  async function readTokens (query: BalanceQuery, addressesOf: () => Promise<string[]>, signal: AbortSignal): Promise<void> {
+    const wanted = tokensOf(query.network)
+    if (wanted.length === 0) return
+    const list = await addressesOf().catch(() => [])
+    if (list.length === 0) return
+    for (const token of wanted) {
+      for (const node of nodes(CHAINS[0] as Chain, query.network)) {
+        const key = tokenKey(query, token, node.id)
+        const held = lines.get(key)
+        if (fresh(held)) {
+          if (held.balance !== undefined) break
+          continue
+        }
+        const balance = await askTokenNode(query, token, node, list, signal)
+        lines.set(key, balance === null ? { at: deps.now() } : { at: deps.now(), balance })
+        sweep()
+        changed()
+        if (balance !== null) break
+      }
+    }
+  }
+
+  async function readChain (query: BalanceQuery, chain: Chain, signal: AbortSignal, addressesOf: () => Promise<string[]>): Promise<void> {
+    let addresses: Promise<string[]> | undefined
+    const derived = addressesOf
     for (const node of nodes(chain, query.network)) {
       const key = lineKey(query, chain, node.id)
       const held = lines.get(key)
@@ -280,10 +354,32 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     const backstop = setTimeout(() => { controller.abort() }, FLIGHT_MS)
     backstop.unref?.()
     try {
+      const derivations = new Map<Chain, Promise<string[]>>()
+      const addressesOf = (chain: Chain) => (): Promise<string[]> => {
+        const held = derivations.get(chain)
+        if (held !== undefined) return held
+        const indexes = mainIndexes(query.triage, chain.crypto)
+        const key = `${query.accountKey}\n${chain.crypto}\n${indexes.join(',')}`
+        const kept = derived.get(key)
+        const made = kept !== undefined && deps.now() - kept.at < CACHE_MS
+          ? Promise.resolve(kept.list)
+          : inPool(indexes, READ_WIDTH, async (index) => await query.derive(chain.crypto, index)).then((found) => {
+            const list = found.filter((address): address is string => address !== null)
+            // A list is kept only when the account spelled addresses: a locked account is asked again at the next read.
+            if (list.length > 0) {
+              if (derived.size >= MAX_LINES) derived.delete(derived.keys().next().value as string)
+              derived.set(key, { at: deps.now(), list })
+            }
+            return list
+          })
+        derivations.set(chain, made)
+        return made
+      }
       await Promise.all(CHAINS.map(async (chain) => {
-        await readChain(query, chain, controller.signal)
+        await readChain(query, chain, controller.signal, addressesOf(chain))
         if (query.network === 'mainnet' && peekChain(query, chain).state === 'ready') await readPrice(query, chain)
       }))
+      if (query.tokens === true) await readTokens(query, addressesOf(CHAINS[0] as Chain), controller.signal)
     } finally {
       clearTimeout(backstop)
     }
@@ -292,11 +388,19 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
 
   return {
     peek,
+    peekTokens,
     read (query) {
-      const key = `${query.accountKey}\n${query.network}`
-      const running = flights.get(key)
+      // A read of the tokens too is a flight of its own that waits for the plain one, so the addresses are never asked twice; a plain read joins it.
+      const plain = `${query.accountKey}\n${query.network}`
+      const wide = `${plain}\ntokens`
+      const key = query.tokens === true ? wide : plain
+      const running = flights.get(key) ?? (query.tokens === true ? undefined : flights.get(wide))
       if (running !== undefined) return running
-      const flight = run(query).finally(() => { flights.delete(key) })
+      const earlier = query.tokens === true ? flights.get(plain) : undefined
+      const flight = (async () => {
+        if (earlier !== undefined) await earlier.catch(() => undefined)
+        return await run(query)
+      })().finally(() => { flights.delete(key) })
       flights.set(key, flight)
       return flight
     },

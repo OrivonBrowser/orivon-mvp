@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { BITCOIN_ASSET, ethereumAsset } from '../../../payments/assets.js'
+import { emptyTriageState } from '../../../wallet/address-groups.js'
+import type { BalanceQuery, BalanceSnapshot, ChainBalance } from '../../wallet/balances.js'
+import { createHoldings } from '../holdings.js'
+
+const SITE = 'https://shop.eth'
+const ready = (units: bigint): ChainBalance => ({ state: 'ready', units, badge: { kind: 'verified' } })
+
+function rig (over: { change?: bigint | Error, testNetworks?: boolean, account?: boolean, snapshots?: Record<string, Partial<BalanceSnapshot>>, tokens?: Record<string, Record<string, ChainBalance>> } = {}) {
+  const queries: BalanceQuery[] = []
+  const holdings = createHoldings({
+    balances: () => ({
+      read: async (query) => {
+        queries.push(query)
+        return { ethereum: { state: 'none' }, bitcoin: { state: 'none' }, prices: {}, ...over.snapshots?.[query.network] }
+      },
+      peekTokens: (query) => over.tokens?.[query.network] ?? {}
+    }),
+    account: async () => over.account === false ? undefined : { accountKey: 'builtin\nmain', derive: async () => null },
+    triage: emptyTriageState,
+    testNetworks: () => over.testNetworks === true,
+    ...(over.change === undefined ? {} : { bitcoinChange: async () => { if (over.change instanceof Error) throw over.change; return over.change ?? 0n } })
+  })
+  return { holdings, queries }
+}
+
+describe('what the person holds, for the planner', () => {
+  it('reads as the payments principal for the paying site, with the tokens, and lists what each node answered', async () => {
+    const r = rig({
+      snapshots: { mainnet: { ethereum: ready(10n ** 18n), bitcoin: ready(50_000n) } },
+      tokens: { mainnet: { USDC: ready(25_000_000n), USDT: { state: 'none' }, DAI: ready(0n), WETH: { state: 'pending' } } }
+    })
+    expect(await r.holdings(SITE)).toEqual([
+      { asset: ethereumAsset('mainnet', 'ETH'), balance: 10n ** 18n },
+      { asset: ethereumAsset('mainnet', 'USDC'), balance: 25_000_000n },
+      { asset: BITCOIN_ASSET, balance: 50_000n }
+    ])
+    expect(r.queries).toHaveLength(1)
+    expect(r.queries[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, onBehalfOf: SITE, network: 'mainnet', tokens: true, accountKey: 'builtin\nmain' })
+  })
+
+  it('reads Sepolia only while test networks are on, and holds no Bitcoin there', async () => {
+    const snapshots = { mainnet: { bitcoin: ready(1n) }, sepolia: { ethereum: ready(5n), bitcoin: ready(9n) } }
+    const tokens = { sepolia: { USDC: ready(3n) } }
+    const off = rig({ snapshots, tokens })
+    expect((await off.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC'])
+    expect(off.queries.map((query) => query.network)).toEqual(['mainnet'])
+    const on = rig({ snapshots, tokens, testNetworks: true })
+    expect((await on.holdings(SITE)).map((holding) => holding.asset.asset)).toEqual(['BTC', 'ETH@sepolia', 'USDC@sepolia'])
+    expect(on.queries.map((query) => query.network)).toEqual(['mainnet', 'sepolia'])
+  })
+
+  it('counts what sits at the change address of the paying index in the Bitcoin held, and ignores a change it could not read', async () => {
+    const snapshots = { mainnet: { bitcoin: ready(50_000n) } }
+    expect(await rig({ snapshots, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 57_000n }])
+    expect(await rig({ snapshots: { mainnet: {} }, change: 7_000n }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 7_000n }])
+    expect(await rig({ snapshots, change: new Error('no node') }).holdings(SITE)).toEqual([{ asset: BITCOIN_ASSET, balance: 50_000n }])
+  })
+
+  it('holds nothing when the wallet has no account to read', async () => {
+    const r = rig({ account: false })
+    expect(await r.holdings(SITE)).toEqual([])
+    expect(r.queries).toEqual([])
+  })
+})
