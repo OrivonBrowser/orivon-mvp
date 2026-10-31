@@ -102,7 +102,7 @@ describe('a quote', () => {
       output: AMOUNT,
       fee: { asset: BITCOIN, amount: FEE },
       expiresAt: NOW + QUOTE_LIFETIME_MS,
-      duration: { expected: 3600, worst: SWAP_TIMEOUT_MAX_BLOCKS * 600 },
+      duration: { expected: 1800, worst: SWAP_TIMEOUT_MAX_BLOCKS * 600 },
       custody: 'time-locked',
       timelockBlocks: SWAP_TIMEOUT_MAX_BLOCKS,
       whoCanStop: ['provider'],
@@ -220,7 +220,7 @@ describe('preparing the swap after the person has paid', () => {
     expect(new Set(saved.map((record) => record.refundPublicKey)).size).toBe(2)
   })
 
-  it('reports a lockup below the quote as a change for the person to confirm again', async () => {
+  it('gives a lockup below the quote back as it is and reports the change', async () => {
     const { facilitator } = rig({ expectedAmount: Number(AMOUNT + FEE) - 40 })
     const leg = await legOf(rig().facilitator)
     const prepared = await facilitator.prepare(leg, { destination: invoice() })
@@ -228,14 +228,22 @@ describe('preparing the swap after the person has paid', () => {
     expect(changesOnPrepare(leg, prepared)).toEqual(['input', 'fee'])
   })
 
-  it('bounds the lockup by the fees of the pair as they are when the person has paid, and reports a rise as a change', async () => {
+  it('makes no swap and spends no key when the fees changed since the quote, and makes it on the re-quoted leg', async () => {
     const dearer = { ...PAIR, feeMilliPercent: 200 }
-    const { facilitator } = rig({ pair: dearer, expectedAmount: 100_000 + 200 + 462 })
+    const { facilitator, service, reserve, save } = rig({ pair: dearer, expectedAmount: 100_000 + 200 + 462 })
     const leg = await legOf(rig().facilitator)
     const prepared = await facilitator.prepare(leg, { destination: invoice() })
-    expect(prepared.input).toBe(100_662n)
+    expect(prepared).toEqual({ input: 100_662n, output: AMOUNT, fee: { asset: BITCOIN, amount: 662n }, target: '' })
     expect(changesOnPrepare(leg, prepared)).toEqual(['input', 'fee'])
-    expect(await refusal(rig({ pair: dearer, expectedAmount: 100_000 + 200 + 462 + 1 }).facilitator.prepare(leg, { destination: invoice() }))).toBe('bounds')
+    expect(service.createSubmarine).not.toHaveBeenCalled()
+    expect(reserve).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    const again = await facilitator.prepare({ ...leg, input: prepared.input, fee: prepared.fee }, { destination: invoice() })
+    expect(again.input).toBe(100_662n)
+    expect(again.target.startsWith('bc1p')).toBe(true)
+    expect(service.createSubmarine).toHaveBeenCalledTimes(1)
+    expect(reserve).toHaveBeenCalledTimes(1)
+    expect(await refusal(rig({ pair: dearer, expectedAmount: 100_000 + 200 + 462 + 1 }).facilitator.prepare({ ...leg, input: 100_662n, fee: { asset: BITCOIN, amount: 662n } }, { destination: invoice() }))).toBe('bounds')
   })
 
   it('reads the Regtest network from a Regtest invoice and gives a Regtest address', async () => {
@@ -254,7 +262,7 @@ describe('an invoice that is refused before the service is asked anything', () =
     ['one with no amount', () => validInvoice({ hash: HASH, expirySeconds: 86_400, timestamp: NOW / 1000 }), 'amount'],
     ['one for a part of a satoshi', () => invoice({ hrp: 'lnbc1000005n' }), 'amount'],
     ['one for another amount than the leg', () => invoice({ amountSats: 99_999 }), 'amount'],
-    ['one that lapses before the lockup would confirm', () => invoice({ expirySeconds: 3_000 }), 'expiry'],
+    ['one that lapses before the lockup would confirm', () => invoice({ expirySeconds: 1_800 }), 'expiry'],
     ['one that has lapsed', () => invoice({ expirySeconds: 60, timestamp: NOW / 1000 - 3_600 }), 'expiry']
   ]
   for (const [name, make, reason] of cases) {
@@ -267,6 +275,12 @@ describe('an invoice that is refused before the service is asked anything', () =
       expect(save).not.toHaveBeenCalled()
     })
   }
+
+  it('accepts a fresh invoice with the default expiry of an hour', async () => {
+    const { facilitator } = rig()
+    const prepared = await facilitator.prepare(await legOf(facilitator), { destination: invoice({ expirySeconds: 3_600 }) })
+    expect(prepared.target.startsWith('bc1p')).toBe(true)
+  })
 
   it('refuses a leg that is not one of its own', async () => {
     const { facilitator, service } = rig()
@@ -336,6 +350,7 @@ describe('a swap the service made that is not the one asked for', () => {
     expect(far.saved).toEqual([])
     expect((await rig({ blocks: SWAP_TIMEOUT_MIN_BLOCKS }).facilitator.prepare(leg, { destination: invoice() })).output).toBe(AMOUNT)
     expect((await rig({ blocks: SWAP_TIMEOUT_MAX_BLOCKS }).facilitator.prepare(leg, { destination: invoice() })).output).toBe(AMOUNT)
+    expect((await rig({ blocks: 1008 }).facilitator.prepare(leg, { destination: invoice() })).output).toBe(AMOUNT)
   })
 
   it('answers a refusal of the service as one, and a service that is down as one that may have been reached', async () => {
@@ -343,5 +358,9 @@ describe('a swap the service made that is not the one asked for', () => {
     const leg = await legOf(refused.facilitator)
     expect(await refusal(refused.facilitator.prepare(leg, { destination: invoice() }))).toBe('service')
     expect(refused.reserve).toHaveBeenCalledTimes(1)
+    const down = rig({ create: async () => { throw new BoltzError('unavailable', 'down') } })
+    expect(await refusal(down.facilitator.prepare(await legOf(down.facilitator), { destination: invoice() }))).toBe('service')
+    expect(down.reserve).toHaveBeenCalledTimes(1)
+    expect(down.saved).toEqual([])
   })
 })

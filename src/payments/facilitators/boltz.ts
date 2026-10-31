@@ -21,11 +21,11 @@ export const LIGHTNING: AssetRef = { code: 'LN_0_1', asset: 'BTC' }
 
 /** How long a quoted fee is shown as current. */
 export const QUOTE_LIFETIME_MS = 120_000
-/** The time the lockup is expected to take to confirm: an invoice that lapses before this has passed would be paid after it died. */
-export const LOCKUP_CONFIRMATION_SECONDS = 3600
-/** The blocks between the chain's tip and the height the coins can be refunded from. A window, not Boltz's promise: *provisional*, the live service's range would settle it. */
+/** The time the lockup is expected to take to confirm (three blocks, *provisional*): an invoice that lapses before this has passed would be paid after it died. */
+export const LOCKUP_CONFIRMATION_SECONDS = 1800
+/** The blocks between the chain's tip and the height the coins can be refunded from. A window, not Boltz's promise: *provisional*; the upper end is the sample configuration's 1008-block Taproot swap timeout plus a day, and the live service's range would settle it. */
 export const SWAP_TIMEOUT_MIN_BLOCKS = 72
-export const SWAP_TIMEOUT_MAX_BLOCKS = 432
+export const SWAP_TIMEOUT_MAX_BLOCKS = 1152
 const SECONDS_PER_BLOCK = 600
 const MSAT_PER_SAT = 1000n
 
@@ -159,6 +159,7 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
       const pair = await serviceCall(async () => await deps.service.pairs(call(signal)), signal)
       if (invoiceSats < BigInt(pair.minimalSats) || invoiceSats > BigInt(pair.maximalSats)) return refusal('limits', 'the amount is outside what Boltz takes')
       const ceiling = invoiceSats + feeOf(invoiceSats, pair)
+      if (ceiling !== leg.input) return { input: ceiling, output: invoiceSats, fee: { asset: BITCOIN, amount: ceiling - invoiceSats }, target: '' }
       const tip = await deps.tipHeight(signal)
 
       const refund = await deps.refundKeys.reserve()
