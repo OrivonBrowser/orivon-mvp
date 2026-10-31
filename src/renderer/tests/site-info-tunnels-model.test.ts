@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
-import { ADDRESS_PROBLEM, APP_UPDATES_NOTE, ENFORCE_LINK, HELD_LINE, NO_SWITCH_NOTE, NYM_OFF_LINE, NYM_OFF_LINK, PROXY_UNSET_LINE, TUNNEL_KINDS, addressChangeWords, everywhereHint, openedLine, tunnelListModel } from '../site-info/tunnels-model.js'
+import { ADDRESS_PROBLEM, APP_UPDATES_NOTE, HELD_LINE, NO_SWITCH_NOTE, NYM_OFF_LINE, NYM_OFF_LINK, PROXY_UNSET_LINE, SETTINGS_LINK, TUNNEL_KINDS, addressChangeWords, openedLine, tunnelListModel } from '../site-info/tunnels-model.js'
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, everything: false } } }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 const base: SiteInfo = {
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
   capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
@@ -15,7 +15,7 @@ const noSwitch = (patch: Partial<SiteInfo> = {}): SiteInfo => {
   return rest
 }
 const noView = { pending: undefined }
-const USERS = { sites: 2, apps: 1, everything: false }
+const USERS = { sites: 2, apps: 1, tabs: 0, everything: false }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5' | 'integration') => model.rows.find((one) => one.kind.id === id)
 const TOR = { name: 'Tor', origin: 'https://tor.example' }
 
@@ -48,7 +48,6 @@ describe('a private window held to Nym', () => {
     const model = tunnelListModel(held({ tunnel: { ...tunnel, subject: 'app', via: 'nym' } }), noView)
     expect(model.notes.map((note) => note.text)).toContain(HELD_LINE)
     expect(model.notes.map((note) => note.text), 'a held window gives up nothing for a site kept offline').not.toContain(APP_UPDATES_NOTE)
-    expect(model.hint).toEqual({ text: '', link: 'Open Tunnels settings', everywhere: false })
   })
 
   it('leaves an ordinary window\'s rows as they were', () => {
@@ -158,25 +157,21 @@ describe('a page that does not choose its tunnel here', () => {
   })
 })
 
-describe('the hint under the list', () => {
-  it('leads to the browser-wide switch while it is off', () => {
-    expect(tunnelListModel(info(), noView).hint).toEqual({ text: '', link: ENFORCE_LINK, everywhere: true })
-    expect(ENFORCE_LINK).toBe('Enforce a tunnel browser-wide')
-  })
-
-  it('names the tunnel everything without a choice follows while the browser-wide switch is on, and links to Tunnels settings', () => {
-    expect(tunnelListModel(info({ everywhere: true }), noView).hint).toEqual({ text: everywhereHint('nym'), link: 'Open Tunnels settings', everywhere: false })
-    expect(everywhereHint('socks5')).toBe('Every site that has no choice here goes through your proxy. Change this in Tunnels settings.')
-    expect(tunnelListModel(withTunnel({ defaultKind: 'socks5' }, { everywhere: true }), noView).hint.text).toBe(everywhereHint('socks5'))
-  })
-
-  it('says it also on a page with no choice of its own', () => {
-    expect(tunnelListModel(noSwitch({ everywhere: true }), noView).hint.link).toBe('Open Tunnels settings')
+describe('under the list', () => {
+  it('is the link to Tunnels settings and nothing else, however the browser is set: the Browser-wide panel says what it does itself', () => {
+    expect(SETTINGS_LINK).toBe('Open Tunnels settings')
+    for (const model of [
+      tunnelListModel(info(), noView),
+      tunnelListModel(info({ everywhere: true }), noView),
+      tunnelListModel(withTunnel({ defaultKind: 'socks5' }, { everywhere: true }), noView),
+      tunnelListModel(info({ everywhere: true, tunnelHeld: 'nym' }), noView),
+      tunnelListModel(noSwitch({ everywhere: true }), noView)
+    ]) expect(model).not.toHaveProperty('hint')
   })
 })
 
 describe('the address of the proxy', () => {
-  const saved = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, everything: false } }
+  const saved = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
 
   it('is shown with a Change link, and no field, while one is saved', () => {
     expect(row(tunnelListModel(info(), noView), 'socks5')?.address).toEqual({ saved: '127.0.0.1:9050', editing: false, text: '127.0.0.1:9050', error: null, confirm: null })
@@ -194,10 +189,24 @@ describe('the address of the proxy', () => {
   })
 
   it('words the question for one, for kept-offline sites only, and for the whole browser', () => {
-    expect(addressChangeWords({ sites: 1, apps: 0, everything: false })).toBe('1 site goes through your proxy now. It will use the new address, and what it has open is closed.')
-    expect(addressChangeWords({ sites: 0, apps: 3, everything: false })).toBe('3 sites go through your proxy now. They will use the new address, and what they have open is closed.')
-    expect(addressChangeWords({ sites: 1, apps: 0, everything: true })).toBe('Everything you browse and 1 site go through your proxy now. They will use the new address, and what they have open is closed.')
-    expect(addressChangeWords({ sites: 0, apps: 0, everything: false })).toBe('')
+    expect(addressChangeWords({ sites: 1, apps: 0, tabs: 0, everything: false })).toBe('1 site goes through your proxy now. It will use the new address, and what it has open is closed.')
+    expect(addressChangeWords({ sites: 0, apps: 3, tabs: 0, everything: false })).toBe('3 sites go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(addressChangeWords({ sites: 1, apps: 0, tabs: 0, everything: true })).toBe('Everything you browse and 1 site go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(addressChangeWords({ sites: 0, apps: 0, tabs: 0, everything: false })).toBe('')
+  })
+
+  it('names the tabs that chose the proxy, one or more, alone or with the rest', () => {
+    const words = (users: Partial<SiteTunnel['proxy']['users']>): string => addressChangeWords({ sites: 0, apps: 0, tabs: 0, everything: false, ...users })
+    expect(words({ tabs: 1 })).toBe('1 tab goes through your proxy now. It will use the new address, and what it has open is closed.')
+    expect(words({ tabs: 2 })).toBe('2 tabs go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(words({ tabs: 1, sites: 1 })).toBe('1 tab and 1 site go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(words({ tabs: 3, sites: 2, apps: 1 })).toBe('3 tabs and 3 sites go through your proxy now. They will use the new address, and what they have open is closed.')
+    expect(words({ everything: true, tabs: 1 })).toBe('Everything you browse and 1 tab go through your proxy now. They will use the new address, and what they have open is closed.')
+  })
+
+  it('asks before an address is changed when only tabs go through the proxy', () => {
+    const model = tunnelListModel(withTunnel({ proxy: { ...saved, users: { sites: 0, apps: 0, tabs: 2, everything: false } } }), { pending: undefined, editor: { text: '127.0.0.1:9150', error: null, confirm: true } })
+    expect(row(model, 'socks5')?.address?.confirm).toBe('2 tabs go through your proxy now. They will use the new address, and what they have open is closed.')
   })
 
   it('has no address and no Test where the choice is fixed', () => {
@@ -232,11 +241,10 @@ describe('the tunnel integration the person made active', () => {
     expect(row(model, 'socks5')?.pressOpensEditor, 'the proxy asks for its address instead').toBe(true)
   })
 
-  it('names it in the hint under the list when the whole browser goes through it, and in the line of a page opened by a site that uses it', () => {
-    expect(everywhereHint('integration', TOR)).toBe('Every site that has no choice here goes through Tor. Change this in Tunnels settings.')
+  it('is named in the line of a page opened by a site that uses it', () => {
     expect(openedLine('integration', TOR)).toBe('This page goes through Tor because the site that opened it does.')
-    const model = tunnelListModel(withTunnel({ integration: TOR, defaultKind: 'integration' }, { everywhere: true }), noView)
-    expect(model.hint.text).toBe('Every site that has no choice here goes through Tor. Change this in Tunnels settings.')
+    const model = tunnelListModel(withTunnel({ integration: TOR, via: 'integration', fixed: 'opened', following: false }), noView)
+    expect(model.notes.map((note) => note.text)).toContain('This page goes through Tor because the site that opened it does.')
   })
 
   it('says the tunnel went away and where its sites go now, in the owner\'s words, only when the site chose it', () => {

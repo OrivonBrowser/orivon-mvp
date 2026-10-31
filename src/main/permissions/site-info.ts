@@ -122,12 +122,43 @@ export interface SiteTunnel {
   readonly integration?: ThirdPartyTunnelView
   /** With the site's own pick the third-party tunnel and none active: the tunnel it went through is gone and it goes through a built-in one now. Absent otherwise. */
   readonly removed?: TunnelRemoved
-  /** The person's own proxy: the address saved ('' when none), and what goes through it now, so a change of address can say who it moves. */
-  readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly everything: boolean } }
+  /** The person's own proxy: the address saved ('' when none), and what goes through it now (`tabs`: the tabs whose choice is the proxy, a tab with no website yet included), so a change of address can say who it moves. */
+  readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly tabs: number, readonly everything: boolean } }
   /** For a tab: the choice it carries; absent for a tab with none, whose websites follow their own entries. */
   readonly tabChoice?: TabTunnelChoice
+  /** For a tab showing a website: the "Always use for this site" switch. `on` while the website has an entry of its own, `available` while it is on or the tab has a choice to save. `entry` is the tunnel the website's own entry sends it through (null: none), which the tab's choice can override. */
+  readonly always?: { readonly on: boolean, readonly available: boolean, readonly entry?: SiteTunnelKind | null }
   /** The page does not choose its tunnel here: it runs in a temporary session opened through an app's tunnel, or in the session of the app that opened it. */
   readonly fixed?: 'temporary' | 'opened'
+}
+
+/** A tab that carries a tunnel choice of its own: the words that name it (its title, else its address) and what it keeps. */
+export interface BrowserTunnelTab {
+  readonly title: string
+  readonly choice: TabTunnelChoice
+}
+
+/**
+ * What the Browser-wide panel of the tunnels popup shows: the tunnel the whole browser goes through (`via`, null while it is
+ * not on one), whether the IPFS and Swarm nodes follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
+ * could not be read, and every tab in every window that keeps a choice of its own whatever is set here.
+ */
+export interface BrowserTunnel {
+  readonly via: SiteTunnelKind | null
+  readonly defaultKind: SiteTunnelKind
+  readonly nodes: boolean
+  readonly blocked: SiteTunnel['blocked']
+  readonly proxy: SiteTunnel['proxy']
+  readonly unreadable: boolean
+  readonly tabs: readonly BrowserTunnelTab[]
+  /** The tunnel integration that is active, which the browser can take as a third tunnel; absent while none is. */
+  readonly integration?: ThirdPartyTunnelView
+  /** The browser was set to the tunnel integration and none is active now: what it went through is gone. */
+  readonly removed?: TunnelRemoved
+  /** What the shared route of the browser is doing; absent while it is not on a tunnel. */
+  readonly route?: SiteRoute
+  /** What Nym is doing, while the browser goes through it. */
+  readonly nym?: NymState
 }
 
 export interface SiteInfo {
@@ -152,6 +183,8 @@ export interface SiteInfo {
   readonly tunnelHeld?: 'nym'
   /** The tunnel switch of a website; absent for an installed app, a local file and this computer. */
   readonly tunnel?: SiteTunnel
+  /** The tunnel of the whole browser, for the Browser-wide panel. Absent while routes are not running. */
+  readonly browserTunnel?: BrowserTunnel
   /** True when the site has asked for at least one Orivon capability or
    * picked a file/folder -- what the toolbar key's visibility switches on. */
   readonly asked: boolean
@@ -246,4 +279,9 @@ export function buildSiteInfo (
     uses: [],
     chosen: []
   }
+}
+
+/** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. */
+export function emptySiteInfo (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo {
+  return { origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
 }
