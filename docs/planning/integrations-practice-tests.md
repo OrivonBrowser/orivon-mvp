@@ -3833,3 +3833,17 @@ PT-FX-56-1  A real installed app whose forked program asks for a standard shows 
   Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
   Status:    open
 ````
+### FX-57 Whether the shared library copy is held cannot be timed, and a fetch costs no uncached hash
+
+````
+PT-FX-57-1  A burst of fetches of a declared library module takes the same time whether the shared copy is held or not, on Windows and macOS
+  Added:     2026-10-30, FX-57, branch wip/int-FX-57
+  Check:     On the first load of a pinned Web3site that declares a library, a burst of concurrent fetches of the module takes the same time, to within the noise of the machine, whether the computer already holds the shared copy or not, and a page that loops on the fetch does not slow the browser's other pages
+  Why here:  The unit tests prove that no request waits on the shared copy and that it is hashed once; whether the background hash and the copy into the store leave the response time of the same burst unchanged depends on a real disk, a virus scanner and a cold cache, which differ between Windows and macOS and cannot be reproduced in a test run on one machine
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. The two sites of test/apps/integrations (library-a and library-b) served from a gateway the build reaches, each pinned once by visiting it and answering Grant all, then closed. A scratch page of the tester's own that, once it is open in a tab of the site, runs 200 concurrent fetches of the module's path and logs the total time and the median time of one
+  Steps:     1. With the profile's libraries folder absent, open library-a from its pin and run the burst, three times with a restart of the browser and the libraries folder emptied between them. 2. Open library-b from its pin once so the copy is held, close it, restart without emptying the folder, open library-a and run the burst, three times with a restart between. 3. In a second tab, load a large page while the burst of step 2 runs, and note how long it takes. 4. Compare the series
+  Expected:  The total and median times of the two series differ by less than the spread within one series; the page of step 3 loads in about the time it takes with no burst running; the folder holds one .wasm file after each series
+  Failure:   A series consistently slower or faster when the copy is held: the load path still does different work for the first requests and a page could tell. A second tab that stalls for the length of the burst: requests are still hashing the shared copy in the main process
+  Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
+  Status:    open
+````
