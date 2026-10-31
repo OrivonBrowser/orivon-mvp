@@ -43,7 +43,7 @@ export function createHidGate (deps: HidGateDeps): HidGate {
   const declined = new Set<string>()
   const declinedKey = (origin: string, device: HidDeviceInfo): string => `${origin}\n${deviceKey(device)}`
 
-  const partyOf = (origin: string): HidParty => deps.isApp(origin)
+  const partyOf = (origin: string): Extract<HidParty, { kind: 'app' | 'website' }> => deps.isApp(origin)
     ? { kind: 'app', patterns: deps.appPatterns(origin) }
     : { kind: 'website', blocked: deps.siteBlocked(origin) }
 

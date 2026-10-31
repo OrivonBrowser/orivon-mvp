@@ -19,6 +19,20 @@ interface Details<Frame> {
   readonly frame: Frame | null
 }
 
+/** The devices Electron listed, cut down to what the policy reads, each with the id Chromium needs to be told which was picked. */
+export function listedDevices (deviceList: readonly unknown[]): { readonly listed: HidDeviceInfo[], readonly deviceIds: Map<HidDeviceInfo, string> } {
+  const deviceIds = new Map<HidDeviceInfo, string>()
+  const listed: HidDeviceInfo[] = []
+  for (const entry of deviceList) {
+    const info = hidInfoOf(entry)
+    const deviceId = info === null ? undefined : (entry as { deviceId?: unknown }).deviceId
+    if (info === null || typeof deviceId !== 'string') continue
+    deviceIds.set(info, deviceId)
+    listed.push(info)
+  }
+  return { listed, deviceIds }
+}
+
 export function handleSelectHidDevice<Frame> (
   deps: HidSelectDeps<Frame>,
   event: { preventDefault: () => void },
@@ -29,15 +43,7 @@ export function handleSelectHidDevice<Frame> (
   event.preventDefault()
   const target = deps.target(details.frame)
   if (target === null) { callback(''); return }
-  const deviceIds = new Map<HidDeviceInfo, string>()
-  const listed: HidDeviceInfo[] = []
-  for (const entry of details.deviceList) {
-    const info = hidInfoOf(entry)
-    const deviceId = info === null ? undefined : (entry as { deviceId?: unknown }).deviceId
-    if (info === null || typeof deviceId !== 'string') continue
-    deviceIds.set(info, deviceId)
-    listed.push(info)
-  }
+  const { listed, deviceIds } = listedDevices(details.deviceList)
   const offered = deps.gate.chooserDevices(target.origin, listed)
   if (offered === null) { callback(''); return }
   const answer = async (): Promise<void> => {

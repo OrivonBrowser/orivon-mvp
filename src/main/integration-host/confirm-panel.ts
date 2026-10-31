@@ -50,6 +50,7 @@ async function openPanel (deps: ConfirmPanelDeps, panel: AccountPanel, opening: 
       parent: opening.parent,
       stackedByOwner: true,
       placement: opening.placement,
+      deviceStrip: async (strip) => await opening.hooks.chooseDevice({ name: cleanPanelName(panel.name), ...strip }),
       preload: {
         path: join(import.meta.dirname, '../preload/integration-panel.js'),
         arguments: [`${INTEGRATION_PANEL_URL_ARGUMENT}${panel.url}`],

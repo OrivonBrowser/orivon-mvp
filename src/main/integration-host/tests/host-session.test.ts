@@ -6,6 +6,8 @@ import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 import { hasOwnProxy } from '../../route/own-proxy.js'
 import { UNREACHABLE_PROXY } from '../../route/route-controller.js'
+import { bindIntegrationHid } from '../../sessions/integration-hid.js'
+import type { IntegrationHid } from '../../sessions/integration-hid.js'
 import { clearHostPartition, clearHostStorage, confineHostSession, openHostSession, SEAL_ORDER } from '../host-session.js'
 import { hostPartition } from '../host-partition.js'
 import { INDEX, pinInto, pinned } from './pinned-bundle.js'
@@ -27,6 +29,11 @@ interface Fake {
   /** What the next `resolveProxy` answers, in turn; the last answer repeats. */
   answers: string[]
   ownAtFirstProxy: () => boolean | undefined
+  /** The device and `hid` check handlers in the order the session was given them: the denying ones first. */
+  readonly deviceHandlers: Array<(details: unknown) => boolean>
+  readonly checkHandlers: Array<(contents: unknown, permission: string, origin: string, details: unknown) => boolean>
+  /** The listeners `on` was given for the events the fake does not fire by itself. */
+  readonly listeners: Map<string, Array<(...args: unknown[]) => void>>
 }
 
 function fakeSession (): Fake {
@@ -40,16 +47,22 @@ function fakeSession (): Fake {
     handled,
     proxies,
     answers: [DISCARD],
+    deviceHandlers: [],
+    checkHandlers: [],
+    listeners: new Map(),
     listener: () => before!,
     ownAtFirstProxy: () => ownAtFirstProxy,
     session: undefined as unknown as Session
   }
   const target = {
-    setDevicePermissionHandler: vi.fn((handler: () => boolean) => { calls.push(`device:${String(handler())}`) }),
-    setPermissionCheckHandler: vi.fn((handler: () => boolean) => { calls.push(`check:${String(handler())}`) }),
+    setDevicePermissionHandler: vi.fn((handler: (details: unknown) => boolean) => { fake.deviceHandlers.push(handler); calls.push(`device:${String(handler({ deviceType: 'usb', origin: '', device: {} }))}`) }),
+    setPermissionCheckHandler: vi.fn((handler: (contents: unknown, permission: string, origin: string, details: unknown) => boolean) => { fake.checkHandlers.push(handler); calls.push(`check:${String(handler(undefined, 'media', '', {}))}`) }),
     setPermissionRequestHandler: vi.fn((handler: (a: unknown, b: unknown, callback: (allowed: boolean) => void) => void) => { handler(undefined, 'media', (allowed) => { calls.push(`request:${String(allowed)}`) }) }),
     removeAllListeners: vi.fn((event: string) => { calls.push(`removeAll:${event}`) }),
-    on: vi.fn((event: string, listener: (event: { preventDefault: () => void }) => void) => { listener({ preventDefault: () => { calls.push(`${event}:prevented`) } }) }),
+    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      if (event === 'will-download') listener({ preventDefault: () => { calls.push(`${event}:prevented`) } })
+      else fake.listeners.set(event, [...(fake.listeners.get(event) ?? []), listener])
+    }),
     setSpellCheckerDictionaryDownloadURL: vi.fn((url: string) => { calls.push(`dictionary:${url}`) }),
     setSpellCheckerLanguages: vi.fn((languages: string[]) => { calls.push(`languages:${languages.join(',')}`) }),
     setSpellCheckerEnabled: vi.fn((enabled: boolean) => { calls.push(`spellcheck:${String(enabled)}`) }),
@@ -114,6 +127,82 @@ describe('openHostSession', () => {
     await open(fake)
     for (const call of ['device:false', 'check:false', 'request:false', 'will-download:prevented', 'languages:', 'spellcheck:false', `dictionary:${UNREACHABLE_PROXY}/dictionaries/`]) expect(fake.calls, call).toContain(call)
     expect(fake.calls.indexOf(`dictionary:${UNREACHABLE_PROXY}/dictionaries/`), 'the address is set before the languages').toBeLessThan(fake.calls.indexOf('languages:'))
+  })
+
+  describe('the device questions of an installed integration', () => {
+    const PRINCIPAL = 'integration:https://offer.example#node'
+    const bound = (): IntegrationHid & { readonly asked: string[] } => {
+      const asked: string[] = []
+      return {
+        asked,
+        mayUse: (principal) => { asked.push(`use:${principal}`); return true },
+        devicePermission: (principal) => { asked.push(`device:${principal}`); return true },
+        select: async () => '',
+        forget: (principal, device) => { asked.push(`forget:${principal}:${String(device)}`) }
+      }
+    }
+    afterEach(() => { bindIntegrationHid(undefined) })
+
+    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed'): Promise<void> {
+      electron.fromPartition.mockReturnValue(fake.session)
+      const { storage, bundleHash } = await pinned(ORIGIN)
+      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held })
+    }
+    const deviceFor = (origin: string, deviceType = 'hid'): unknown => ({ deviceType, origin, device: 'd' })
+
+    it('gives the installed host handlers that ask for its own principal and answer only for its own origin', async () => {
+      const hid = bound()
+      bindIntegrationHid(hid)
+      const fake = fakeSession()
+      await installed(fake)
+      const device = fake.deviceHandlers.at(-1)!
+      const check = fake.checkHandlers.at(-1)!
+      expect(device(deviceFor(ORIGIN))).toBe(true)
+      expect(device(deviceFor('https://other.example'))).toBe(false)
+      expect(device(deviceFor(ORIGIN, 'usb'))).toBe(false)
+      expect(check(undefined, 'hid', ORIGIN, {})).toBe(true)
+      expect(check(undefined, 'hid', 'https://other.example', {})).toBe(false)
+      expect(check(undefined, 'hid', ORIGIN, { embeddingOrigin: 'https://other.example' })).toBe(false)
+      expect(check(undefined, 'media', ORIGIN, {})).toBe(false)
+      expect(hid.asked.every((entry) => entry.endsWith(PRINCIPAL))).toBe(true)
+    })
+
+    it('answers no, without the device feature bound', async () => {
+      const fake = fakeSession()
+      await installed(fake)
+      expect(fake.deviceHandlers.at(-1)!(deviceFor(ORIGIN))).toBe(false)
+      expect(fake.checkHandlers.at(-1)!(undefined, 'hid', ORIGIN, {})).toBe(false)
+    })
+
+    it('leaves the session of an integration the site brought for itself denying every device', async () => {
+      bindIntegrationHid(bound())
+      const fake = fakeSession()
+      await installed(fake, 'on-the-fly')
+      expect(fake.deviceHandlers).toHaveLength(1)
+      expect(fake.checkHandlers).toHaveLength(1)
+    })
+
+    it('forgets a device the integration gave back, for its principal, once however often the host starts', async () => {
+      const hid = bound()
+      bindIntegrationHid(hid)
+      const fake = fakeSession()
+      await installed(fake)
+      await installed(fake)
+      expect(fake.listeners.get('hid-device-revoked')).toHaveLength(1)
+      fake.listeners.get('hid-device-revoked')![0]!({}, { device: 'nano' })
+      expect(hid.asked).toEqual([`forget:${PRINCIPAL}:nano`])
+    })
+
+    it('cancels a device question that comes from no placed panel, and never leaves it to Electron', async () => {
+      bindIntegrationHid(bound())
+      const fake = fakeSession()
+      await installed(fake)
+      const answers: string[] = []
+      let prevented = 0
+      fake.listeners.get('select-hid-device')![0]!({ preventDefault: () => { prevented += 1 } }, { frame: null, deviceList: [] }, (id: string) => { answers.push(id) })
+      expect(prevented).toBe(1)
+      expect(answers).toEqual([''])
+    })
   })
 
   it('answers https and http with the integration\'s own files, and refuses what is not its own', async () => {

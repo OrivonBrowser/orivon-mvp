@@ -3,12 +3,15 @@
 // the confirmation sheet's panel; each adds only where the panel goes, and the confirmation's adds a preload of its own. See README.md's Design notes.
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
+import { integrationSessionPrincipal } from '../sessions/integration-hid.js'
+import type { DeviceStrip } from '../sessions/integration-hid.js'
 import { attachShown } from '../shell/attach-view.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { validPanelRect } from './panel-rect.js'
 import type { PanelRect } from './panel-rect.js'
 import { assertHostConfined } from './host-session.js'
 import type { TunnelOf } from './host-session.js'
+import { servePanelStrip } from './hid-panel-route.js'
 import { markIntegrationHost } from './host-view.js'
 
 /** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
@@ -25,6 +28,8 @@ export interface PanelViewSpec {
   readonly preload?: { readonly path: string, readonly arguments: readonly string[], readonly beforeLoad: (contents: WebContents) => void }
   /** True when the panel's owner stacks it itself, right over the view it belongs to, so the window's restack does not lift it above later views. */
   readonly stackedByOwner?: boolean
+  /** Draws a question about a USB device in the window the panel is placed in. When given, `navigator.hid.requestDevice()` in this panel is asked through it while the panel is placed and shown, and cancelled otherwise. */
+  readonly deviceStrip?: DeviceStrip
   /** Where the panel goes in the window's content now, read at each `reposition`; anything that is not a rectangle inside the window hides the panel. */
   readonly placement: () => PanelRect | null
   /** Called once, when the panel ends for any reason after it opened. */
@@ -43,6 +48,14 @@ export interface PanelView {
 }
 
 const open = new WeakMap<BaseWindow, Set<PanelView>>()
+
+/** Every open panel and the principal of the host session it runs in, whether or not its owner stacks it itself. */
+const running = new Set<{ readonly principal: string | undefined, readonly close: () => void }>()
+
+/** Ends every open panel that runs in the session of `principal`'s host: what holds a device open when the integration loses its device grant. */
+export function closePanelsOf (principal: string): void {
+  for (const each of [...running]) if (each.principal === principal) each.close()
+}
 
 /** Lifts every open panel of `parent`, in the order they opened. */
 export function restackPanelViews (parent: BaseWindow): void {
@@ -118,9 +131,15 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     isOpen: () => !ended
   }
 
+  const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('closed') } }
+  running.add(registered)
+  const unserve = spec.deviceStrip === undefined ? undefined : servePanelStrip(webContents, { placed: () => !ended && inWindow && visible, strip: spec.deviceStrip })
+
   function finish (reason: PanelClosedReason): void {
     if (ended) return
     ended = true
+    unserve?.()
+    running.delete(registered)
     open.get(parent)?.delete(panel)
     if (!parent.isDestroyed()) {
       parent.removeListener('closed', onParentClosed)

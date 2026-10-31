@@ -95,7 +95,7 @@ describe('the sheet with an Account\'s panel in its body', () => {
     opened[0]?.opening.hooks.reject('no')
     expect(answers).toEqual(['reject'])
     expect(closes).toHaveLength(1)
-    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['height', 'key', 'leave', 'reject'])
+    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['chooseDevice', 'height', 'key', 'leave', 'reject'])
   })
 
   it('gives the keyboard to the sheet\'s own page when the person leaves the panel', async () => {

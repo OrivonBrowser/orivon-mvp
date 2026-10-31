@@ -8,7 +8,7 @@ import type { PanelBands } from './panel-layout.js'
 import { cleanFailure, cleanPanelName } from './confirm-spec.js'
 import type { ConfirmBody, ConfirmSpec, PanelFrame } from './confirm-spec.js'
 import { confirmPanelSource } from './panel-seam.js'
-import type { ConfirmPanelSource, OpenedPanel, PanelBox, ResolvedPanel } from './panel-seam.js'
+import type { ConfirmPanelSource, DeviceChoice, OpenedPanel, PanelBox, ResolvedPanel } from './panel-seam.js'
 
 export interface PanelPlacementDeps {
   readonly parent: BaseWindow
@@ -24,6 +24,8 @@ export interface PanelPlacementDeps {
   readonly reject: (id: string) => void
   /** The panel did not open or its renderer died: the sheet draws the shell's own body from here on. */
   readonly gone: () => void
+  /** The panel's integration asks to connect to a USB device in the confirmation shown under `id`: the strip above the panel, answered with the device connected or null. */
+  readonly chooseDevice: (id: string, spec: DeviceChoice) => Promise<string | null>
   /** Where the panel's source is read from; the registered one by default. */
   readonly source?: () => ConfirmPanelSource | null
 }
@@ -105,6 +107,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
         placement: () => place(target),
         context: { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
+          chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
           key: () => { if (current === target) deps.rearm() },
           leave: () => { if (current === target) deps.leave() },
           reject: (reason) => {
