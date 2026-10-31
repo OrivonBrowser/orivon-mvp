@@ -96,7 +96,7 @@ describe('createOverlayHost: a cover', () => {
     const host = setup()
     host.show('wash')
     expect(viewOf('wash')?.bounds).toEqual(AREA)
-    expect(viewOf('wash')?.spec.square).toBe(true)
+    expect(viewOf('wash')?.spec.radius).toBe(0)
     viewOf('wash')?.spec.port.size(90)
     expect(viewOf('wash')?.bounds).toEqual(AREA)
   })
