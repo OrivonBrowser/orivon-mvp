@@ -351,7 +351,7 @@ describe('core-answered and browser-only', () => {
   it('refuses a browser-only function to every caller of call, even one named like an internal principal', async () => {
     const only = provider('only', () => true, { codes: [NAMES] })
     const { router } = build(table({ [NAMES]: [only] }))
-    for (const caller of [SITE, integrationPrincipal('https://node.example', 'main') ?? '', BROWSER, 'internal:verifier']) {
+    for (const caller of [SITE, integrationPrincipal('https://node.example', 'main') ?? '', BROWSER, 'internal:verifier', 'internal:wallet']) {
       expect(await code(router.call(useCall(NAMES, 'reorder', [['a']], caller), never))).toBe('denied')
     }
     expect(only.calls).toHaveLength(0)

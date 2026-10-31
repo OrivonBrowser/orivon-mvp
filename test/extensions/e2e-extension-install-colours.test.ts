@@ -19,6 +19,7 @@ import type { QuestionText } from '../support/question-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
+import { waitForExtensionsPage } from './extensions-e2e-helpers.js'
 
 const ALL_SITES = { fixture: 'all-sites', name: 'Orivon E2E All Sites' }
 const SITE_LIST = { fixture: 'site-list', name: 'Orivon E2E Site List' }
@@ -123,8 +124,7 @@ it('all sites is a red row and the button needs two presses; declining installs 
 
     // Removed on the extensions page, as a person does: its row goes with it.
     await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-    expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://extensions')))).toBe(true)
-    const page = app.windows().find((window) => window.url().startsWith('orivon://extensions')) as Page
+    const page = await waitForExtensionsPage(app)
     await page.waitForSelector('.ext-list')
     const remove = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: ALL_SITES.name }) }).locator('button', { hasText: 'Remove' })
     await remove.click()

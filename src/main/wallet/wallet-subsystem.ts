@@ -14,6 +14,8 @@ import { createMnemonicAccount } from './mnemonic-account.js'
 import { createSignerSupervisor } from './signer-launch.js'
 import type { SignerSupervisor } from './signer-supervisor.js'
 import { SigningLog } from './signing-log.js'
+import { createTriageStore } from './triage-store.js'
+import type { TriageStore } from './triage-store.js'
 import { exposeWalletForTests, testWalletPhrase } from './test-wallet-seam.js'
 import { walletHealth } from './wallet-health.js'
 
@@ -25,6 +27,8 @@ export interface WalletServices {
   readonly signer: SignerSupervisor
   /** Memory only in a private runtime. */
   readonly signingLog: SigningLog
+  /** The addresses handed out and to whom (`triage-store.ts`); memory only in a private runtime. */
+  readonly triage: TriageStore
 }
 
 let started: WalletServices | undefined
@@ -58,7 +62,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
         privateSession: ctx.privateSession,
         allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.id === MNEMONIC_ACCOUNT_ID) ?? false
       })
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }) }
+      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage: createTriageStore(ctx.privateSession ? {} : { dir }) }
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => ({ outcome: first.outcome(), accounts: keystore.list() }))
       keystore.onChange(walletHealth.changed)

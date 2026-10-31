@@ -3,7 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { checkDeclaration } from '../install-plan.js'
+import { checkDeclaration, filesOf } from '../install-plan.js'
 import type { DeclarationContext } from '../install-plan.js'
 import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
@@ -42,7 +42,6 @@ describe('the runnable gate', () => {
       { type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'] },
       { type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'] },
       { type: 'payment', id: 'p', name: 'P', legs: ['atomic-swap:BTC>XMR'] },
-      { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA },
       { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of others) {
@@ -50,6 +49,13 @@ describe('the runnable gate', () => {
     }
     expect(codesOf({ type: 'library', id: 'lib', name: 'Lib', library: 'lib.a@1.0.0', module: 'a.wasm', hash: SHA })).not.toContain('not-runnable')
     expect(checkDeclaration({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], hosting: 'component', module: 'd.wasm', hash: SHA }, CTX)[0]?.words).toBe('This version of Orivon cannot run data gathering integrations yet.')
+  })
+
+  it('lets in an extension, which runs in the extension host from the .crx it names', () => {
+    const extension: Integration = { type: 'extension', id: 'e', name: 'E', crx: 'e.crx', hash: SHA }
+
+    expect(checkDeclaration(extension, CTX)).toEqual([])
+    expect(filesOf(extension)).toEqual(['e.crx'])
   })
 
   it('lets in a name resolver hosted as a page or as a component, and refuses one hosted as data', () => {

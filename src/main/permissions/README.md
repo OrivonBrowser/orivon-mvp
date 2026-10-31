@@ -42,6 +42,7 @@ injected by `../shell/window.ts`, never imported here.
 types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 [`../../trust/`](../../trust/) (types), [`../consent/`](../consent/) (`grant-*`,
 `request-grant.ts`, the `SofteningFor` type of `score-softening.ts`), [`../browsing/site-trust.ts`](../browsing/site-trust.ts),
+[`../extensions/registry.ts`](../extensions/registry.ts) (the `ExtensionSource` type, read by `carriedIds` in `site-uses.ts`),
 [`../integrations/`](../integrations/) (`cycle-check.ts`'s `registryIdOf` and `install-refusals.ts`'s `typeWords` in `site-uses.ts`; the `AddOneReply` type in `site-info-controller.ts`),
 [`../verifier/`](../verifier/) (`name-evidence.ts`, `verifier-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
@@ -83,7 +84,7 @@ exists there at all). Computing it once, before the branch, keeps both arms of `
 (registered, unregistered, and the manifest-read failure path) from having to remember it
 separately.
 
-**The site-info popup's "Manage" link opens `orivon://extensions` through `../shell/tabs.ts`'s
+**The site-info popup's "Manage" link opens the Extensions view of `orivon://integrations` through `../shell/tabs.ts`'s
 `openInternal`, the same mechanism `../pages/pages-domain.ts` uses for one internal page to open
 another.** `openSiteSettings` (the "Site settings" row) has the same shape (close the popup, then
 act); both are wired in at `../shell/window-panels.ts`.

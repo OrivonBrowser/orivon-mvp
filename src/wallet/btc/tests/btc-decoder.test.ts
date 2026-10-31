@@ -201,7 +201,7 @@ describe('a message request', () => {
   const request = (message: Uint8Array, to = address): Uint8Array => messagePayload(to, message)
 
   it('says which address it proves and which message, and that it moves no coins', () => {
-    expect(decodeBtc(request(new TextEncoder().encode('Hello World')))).toBe(`Prove you control ${address} by signing the message "Hello World". This moves no coins.`)
+    expect(decodeBtc(request(new TextEncoder().encode('Hello World')))).toBe(`Prove you control ${address} by signing a message. Message: "Hello World". This moves no coins.`)
     expect(btcPayloadRisk(request(new TextEncoder().encode('Hello World')))).toBe('medium')
   })
 
@@ -215,7 +215,7 @@ describe('a message request', () => {
   })
 
   it('reads an empty message and a taproot address', () => {
-    expect(decodeBtc(request(new Uint8Array()))).toContain('signing the message ""')
+    expect(decodeBtc(request(new Uint8Array()))).toContain('Message: ""')
     expect(decodeBtc(request(new TextEncoder().encode('x'), ownAddress(BIP86(4), 'p2tr')))).toContain('bc1p')
   })
 

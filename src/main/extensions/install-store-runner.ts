@@ -19,7 +19,7 @@ import { storeCrxDownloadUrl, storeTestPublisherKeyHash } from './store-download
  * prompt's own wording rather than inventing a second way to describe a
  * permission, so a held-back update's registered reason and a store
  * install's prompt never disagree about what a given permission means. */
-function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts, ctx: InstallContext): string {
+export function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts, ctx: InstallContext): string {
   const wordsOf = (facts: ExtensionManifestFacts): readonly string[] => installRowWords(describeExtensionInstall(facts, 'store', { uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [] }).rows)
   const before = new Set(wordsOf(previous))
   const added = wordsOf(next).filter((line) => !before.has(line))

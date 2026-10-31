@@ -1,6 +1,7 @@
 // Visual QA of an extension in Orivon, in light and in dark, audited, compared with a machine-local pixel baseline and written to
-// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them): the "Site access" card on the details page of an
-// extension at orivon://extensions/details, with the extension reaching all sites and with it limited to the sites in a list (the
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them): the list of the Extensions type of orivon://integrations
+// with an extension's three chips, the "Site access" card on the details page of an
+// extension under it, with the extension reaching all sites and with it limited to the sites in a list (the
 // content-marker fixture, seeded the way a saved registry replays at start), and the question that installing an extension asks,
 // for an extension that reaches all sites and for one that reaches a list of sites.
 //
@@ -16,7 +17,7 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
+import { openExtensionsPage, seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
 
 /** The address field's text: it names the extension by an id that changes on every run, and it is centred, so the whole field is left out. */
 const ADDRESS: Rect = { x: 215, y: 44, width: 880, height: 26 }
@@ -37,10 +38,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 async function openDetails (app: ElectronApplication, chrome: Page, id: string): Promise<Page> {
-  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('extensions', at) }, `/details?id=${id}`)
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://extensions')) as Page
-  await page.waitForLoadState('load')
+  const page = await openExtensionsPage(app, `/details?id=${id}`, chrome)
   await page.waitForSelector('#section-site-access .segmented')
   return page
 }
@@ -67,7 +65,7 @@ for (const scheme of SCHEMES) {
         check('no list is drawn for all sites', await page.locator('#section-site-access .site-editor').count() === 0)
         await showCard(page)
         await state(check, app, `extension-site-access-all-${scheme}`, {
-          expected: 'orivon://extensions is open on the details page of "Orivon E2E Content Marker": a link "All extensions", its tile, name and "Version 1.0.0", and its on and off switch with Remove at the right. Under them a card titled "Site access" (the About card is hidden for this capture, since its id and folder change on every run). Inside it a two-part switch reads "All sites" (chosen: tinted, bold) and "Only these sites"; under it a dim line "The extension can read and change every site it asks for." and, last, a dim line "Changing this reloads the extension.". Below it a card "Private windows" with one switch that is off. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
+          expected: 'The Extensions type of orivon://integrations is open on the details page of "Orivon E2E Content Marker", the sidebar showing Extensions marked and the title "Extensions" with its two tabs above: a link "All extensions", its tile, name and "Version 1.0.0", and its on and off switch with Remove at the right. Under them a card titled "Site access" (the About card is hidden for this capture, since its id and folder change on every run). Inside it a two-part switch reads "All sites" (chosen: tinted, bold) and "Only these sites"; under it a dim line "The extension can read and change every site it asks for." and, last, a dim line "Changing this reloads the extension.". Below it a card "Private windows" with one switch that is off. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
           action: 'Seeded the content-marker extension, which asks for every site, opened its details page and left out the About card.',
           ignore: [ADDRESS]
         })
@@ -91,6 +89,42 @@ for (const scheme of SCHEMES) {
         await state(check, app, `extension-site-access-sites-${scheme}`, {
           expected: 'The same details page, the head as before and the About card left out, with the "Site access" card under the head, now with "Only these sites" chosen (tinted, bold) and "All sites" plain. Under the switch the dim line "The extension can read and change only the sites below, and no other." Then one boxed list of two rows, "example.com" and "news.example.org and its subdomains", each with a small button "Remove" at its right end. Under the list a wide text field holding the words "not a site" with a button "Add a site" at its right, and under the field a line of red text (pale red in the dark scheme) reading `"not a site" is not a site. Use a name such as example.com.`. Last, the dim line "Changing this reloads the extension.", and the "Private windows" card under the card. Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
           action: 'Chose Only these sites, added example.com and *.news.example.org, then typed a text that is no site and pressed Add a site.',
+          ignore: [ADDRESS]
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the Extensions type of the Integrations page draws the list with an extension's three chips, and its details (${scheme})`, async () => {
+    let id = ''
+    const { app, chrome } = await launchShell({ scheme, sandbox: true, seedProfile: (dir: string) => { id = seedFixture(dir, 'content-marker') } })
+    try {
+      await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 1)
+      await waitRecovered(app)
+      await runPhase('visual states of the Extensions type in Integrations', async (check) => {
+        const page = await openExtensionsPage(app, '/', chrome)
+        await page.waitForSelector('.ext-card .ext-chips')
+        const chips = await page.locator('.ext-card:has-text("Orivon E2E Content Marker") .ext-chip').allTextContents()
+        check('the card carries where it came from, how far it reaches and that it is not judged', chips.join('|') === 'Unpacked|All sites|Not judged', chips.join('|'))
+        check('reaching all sites is drawn in the danger tone', await page.locator('.ext-card:has-text("Orivon E2E Content Marker") .ext-chip.danger').textContent() === 'All sites')
+        check('the sidebar marks Extensions', (await page.locator('.side-item[aria-current="page"]').textContent())?.startsWith('Extensions') === true)
+        await page.mouse.move(1230, 420)
+        await state(check, app, `extensions-in-integrations-list-${scheme}`, {
+          expected: 'The Integrations page on its Extensions type. A header "Integrations" with its dim line. On the left the sidebar of types with Extensions tinted and bold. On the right the title "Extensions" with its line, the tabs "My extensions" (underlined) and "Keyboard shortcuts", then a "Developer mode" switch at the left and a filled "Install from file" button at the right. Then two cards: "Orivon E2E Content Marker" with a tile, its version and, after it, three small chips "Unpacked" (grey), "All sites" (red) and "Not judged" (grey), its on switch and Remove at the right; and "uBlock Origin" dimmed, with "Built in", the line "Off." and a "Turn on" button. Nothing overlaps or is cut at a side, and the chips and dim text are readable in this colour scheme.',
+          action: 'Seeded the content-marker extension, which asks for every site, and opened the Extensions type.'
+        })
+
+        await page.locator('.ext-card:has-text("Orivon E2E Content Marker") a.link-btn', { hasText: 'Details' }).click()
+        await page.waitForSelector('#section-site-access .segmented')
+        await showCard(page)
+        check('the details address is a place under the type', page.url() === `orivon://integrations/type/extension/details?id=${id}`, page.url())
+        await state(check, app, `extensions-in-integrations-details-${scheme}`, {
+          expected: 'The Integrations page with Extensions marked in the sidebar. On the right the title "Extensions" with its line and the two tabs, then a link "All extensions", the tile, name "Orivon E2E Content Marker" and "Version 1.0.0" of the extension, and its on switch with Remove at the right. Under them the cards "Site access" (the About card is hidden for this capture, since its id and folder change on every run) and "Private windows". Nothing overlaps or is cut at a side, and the dim text is readable in this colour scheme.',
+          action: 'Pressed Details on the card of the content-marker extension and left out the About card.',
           ignore: [ADDRESS]
         })
       })

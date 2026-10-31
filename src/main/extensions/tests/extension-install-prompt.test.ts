@@ -29,12 +29,12 @@ describe('createExtensionInstallPrompt', () => {
   beforeEach(() => { askQuestion.mockClear() })
 
   it('resolves true when the person picks the first (Add extension) button', async () => {
-    askQuestion.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    askQuestion.mockResolvedValueOnce({ response: 0, checkboxChecked: false, clicked: true })
     expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(true)
   })
 
   it('resolves false when the person picks the second (Cancel) button', async () => {
-    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false, clicked: true })
     expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(false)
   })
 
@@ -80,9 +80,14 @@ describe('createExtensionInstallPrompt', () => {
 
   it('treats a way out as no: only the first button agrees', async () => {
     for (const response of [1, 2, -1]) {
-      askQuestion.mockResolvedValueOnce({ response, checkboxChecked: false })
+      askQuestion.mockResolvedValueOnce({ response, checkboxChecked: false, clicked: true })
       expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(false)
     }
+  })
+
+  it('tells a question that ended with no press from a no', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe('dismissed')
   })
 
   it('asks in the tab of the page the person installed from, or the tab in front when no page asked', async () => {

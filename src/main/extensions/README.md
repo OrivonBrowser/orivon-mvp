@@ -11,7 +11,7 @@ service-worker-preload health check and one-time recovery (`extension-sw-preload
 paired with `../../preload/extension-sw-verify.ts` and `../../preload/extension-api.ts`); the
 Chrome Web Store wiring (`store-runner.ts`, `store-download-seam.ts`,
 `store-test-hook.ts`); where an extension's popup sits and how it is put in its window
-(`extension-popup-geometry.ts`, `extension-popup-host.ts`); and the `orivon://extensions` page's main-side half: `extensions-view.ts`
+(`extension-popup-geometry.ts`, `extension-popup-host.ts`); and the main-side half of the Extensions view of `orivon://integrations`: `extensions-view.ts`
 (the row and details view model), `extensions-view-runner.ts` (reads a manifest, icon and locale
 catalogue off a loaded entry's own folder), `extensions-picker-runner.ts` (the native pickers
 Developer mode's buttons open) and `extensions-domain.ts` (the `InternalDomain` the page's
@@ -64,7 +64,7 @@ in the colours of the one risk table, and its Web3 Score; a row part, so the pag
 `extensions-menu-command.ts`, `extensions-menu-model.ts`, `extensions-menu-names.ts`,
 `extensions-menu-overlay.ts`, `extensions-menu-points.ts`, `extensions-menu-private.ts`, `extensions-page-commands.ts`,
 `extensions-view-runner.ts`, `extensions-view.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`,
-`install-lifecycle.ts`, `install-private.ts`, `install-store-runner.ts`,
+`install-lifecycle.ts`, `install-private.ts`, `install-site-runner.ts`, `install-store-runner.ts`,
 `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`,
 `permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`,
 `shortcuts-page.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
@@ -85,6 +85,7 @@ words `extensions-view.ts` reuses for the page),
 [`../../integrations/registry-edit.ts`](../../integrations/registry-edit.ts)'s `addExtension`, `remove` and `setState` and
 [`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
 (`extension-entries.ts` keeps the row of each installed extension through them),
+[`../../integrations/publisher.ts`](../../integrations/publisher.ts)'s `Publisher` type (the baseline `install-site-runner.ts` keeps with an extension a site carries),
 [`../integrations/builtins/extensions.ts`](../integrations/builtins/extensions.ts)'s `builtInRowOf` and `isBuiltInExtension` (`extension-entries.ts` and `extensions-summary.ts` find the extension the build ships through them),
 [`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
 [`../../broker/policy/extension-host-patterns.ts`](../../broker/policy/extension-host-patterns.ts)
@@ -153,7 +154,7 @@ line shows it only when the bytes installed hash to that value.
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
 extension; `restoreExtensionEntries` puts every row back after a start from this directory's registry, which stays the record of what
 is installed. The row is the extension's own principal (`chrome-extension://<id>`) under the key `extension`, and is not written to
-the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row, which stays when the extension is removed. A refused
+the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page or the toolbar menu, and the row is off while it is not installed. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
 ## The suffix rule, applied here
@@ -162,7 +163,7 @@ or failed change to the registry of integrations is logged and never undoes or b
 |---|---|
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts`, `extension-install-question.ts`, `extension-entries.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `details-site-access.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `request-frames.ts` | The decision -- no `electron`, unit-tested under plain vitest |
-| `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
+| `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-site-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
 | `extension-commands-runner.ts`, `install-extension-commands.ts`, `shortcuts-page.ts` | The keys of extension commands: the table and what a key runs (fakes for everything it reaches), the real session, registry and shell behind it, and what the shortcuts page may ask |
 | `extension-install-prompt.ts`, `extensions-picker-runner.ts` | The install question, asked into the panel of the tab it belongs to through `askQuestion`, and the native file and folder pickers (`dialog.showOpenDialog`), parented to the extensions page's window |
 | `action-pins.ts`, `action-context-menu.ts`, `extensions-menu-model.ts`, `extensions-menu-names.ts`, `extensions-menu-points.ts`, `extensions-menu-deps.ts` | The decision for the toolbar's pins and the Extensions menu -- which extensions sit on the toolbar, the menu's rows and requests, the right-click template, and the slots a feature adds to the menu through |
@@ -181,7 +182,7 @@ or failed change to the registry of integrations is logged and never undoes or b
 | `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which is what each profile's copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the table the host reads to give a tab the instance of its own session (`profile-registry.ts`) |
 | `toolbar-partition.ts` | Points the toolbar's list in a window at the session of the tab in front |
 | `store-test-hook.ts` | Test builds only -- exposes the store methods on `globalThis` for `test/extensions/e2e-extensions-store.test.ts` |
-| `extensions-domain.ts` | The `orivon://extensions` page's `InternalDomain` -- validates every request, wires the pieces above to what the page asks |
+| `extensions-domain.ts` | The Extensions view's `InternalDomain` -- validates every request, wires the pieces above to what the page asks |
 
 ## Design notes
 
@@ -545,3 +546,13 @@ button's own installs go through the same ordinary prompt a fresh install would.
 reaches only store installs: it cannot overwrite an extension installed from a file or a folder
 with the same id, and it removes an extension only after the person confirms, and only one the
 store installed (`store-runner.ts`).
+
+**An extension a Web3site carries is installed and updated by `install-site-runner.ts`, through the same `finishInstall`.**
+The caller (`../integrations/carried-extensions.ts`) reads the `.crx` from the site's verified bundle and hands over its bytes
+with the hash the declaration pins; `installFromSite` refuses bytes that hash to anything else, a package without the
+developer's proof, a private window, and any extension of that id already installed from another source (the copy a site
+carries never takes over the updates of one the person got elsewhere). `updateFromSite` moves it to a newly pinned file only if
+it is the same extension, not an older version, and installs it without a question when `updateRequiresConsent` finds nothing
+wider; otherwise the install question is asked again, and a no records the declined hash in the entry's `updater`
+(`kind: 'site'`) so the same file is not asked about twice. `updater.publisher` is the baseline the standing look compares the
+site's publisher against, and a changed publisher holds the extension at the version it runs.

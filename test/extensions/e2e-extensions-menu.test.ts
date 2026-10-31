@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { closePopup, openExtensionPage, popupView, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { closePopup, openExtensionPage, popupView, rpc, seedFixture, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
 const TEST_TIMEOUT_MS = 240_000
@@ -169,7 +169,7 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
     const labels = await app.evaluate(() => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string, enabled: boolean }> }> }).__menus ?? [])[0]?.items.map((item) => (item.type === 'separator' ? '-' : `${item.label}${item.enabled ? '' : ' (off)'}`)))
     expect(labels).toEqual([`${POPUP_NAME} (off)`, '-', 'Options', 'Unpin from Toolbar', 'Manage Extension', 'Remove from Orivon…'])
     await app.evaluate(() => { const menus = (globalThis as { __menus?: Array<{ items: Array<{ label: string, click: () => void }> }> }).__menus ?? []; menus[0]?.items.find((item) => item.label === 'Manage Extension')?.click() })
-    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://extensions/details?id=${popupId}`)))).toBe(true)
+    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://integrations/type/extension/details?id=${popupId}`)))).toBe(true)
 
     // The pins are on disk before the next launch.
     const prefsFile = join(dir, 'extensions', 'prefs.json')
@@ -204,7 +204,7 @@ it('shows an empty menu with only the way to manage extensions when the button i
     await menu.keyboard.press('ArrowDown')
     expect(await menu.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['key'])).toBe('manage')
     await menu.click('.em-manage')
-    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
+    await waitForExtensionsPage(app)
   } finally {
     await closeElectron(app)
   }

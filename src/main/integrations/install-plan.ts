@@ -39,6 +39,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   'name-resolution': ['page', 'component'],
   'network-node': ['page', 'component'],
   'web3-score': ['data'],
+  extension: ['none'],
   catalogue: ['data'],
   search: ['data'],
   standard: ['data'],
@@ -185,7 +186,7 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-/** The paths in the site's bundle that the declaration needs at run time. */
+/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
 export function filesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
@@ -193,6 +194,7 @@ export function filesOf (declaration: Integration): readonly string[] {
     hosting === 'component' ? declaration.module : undefined,
     hosting === 'component' && declaration.type !== 'library' && declaration.module?.endsWith('.wasm') === true ? gluePathOf(declaration.module) : undefined,
     declaration.type === 'network-node' ? declaration.runner : undefined,
+    declaration.type === 'extension' ? declaration.crx : undefined,
     declaration.type === 'standard' ? declaration.module : undefined,
     declaration.panel
   ]

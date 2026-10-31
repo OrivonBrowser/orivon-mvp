@@ -121,7 +121,7 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
   return groups === undefined || groups.includes(group)
 }
 
-const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid'])
+const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
 /** One wording per code, so that what a page reads never names the provider that failed. */
 const WORDS: Readonly<Record<string, string>> = {

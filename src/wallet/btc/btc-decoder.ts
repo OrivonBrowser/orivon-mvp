@@ -176,10 +176,11 @@ function messageFacts (payload: Uint8Array): string | null {
   } catch {
     shown = ''
   }
+  // The first sentence holds nothing the page wrote: the sheet draws it as its own headline, and the message follows as payload.
   const subject = shown === '' && frame.message.length > 0
-    ? `a message of ${String(frame.message.length)} bytes that is not plain text`
-    : `the message ${JSON.stringify(shown.length > MAX_MESSAGE_SHOWN ? `${shown.slice(0, MAX_MESSAGE_SHOWN)}...` : shown)}${shown.length > MAX_MESSAGE_SHOWN ? ` (${String(shown.length)} characters)` : ''}`
-  return `Prove you control ${frame.address} by signing ${subject}. This moves no coins.`
+    ? `It is a message of ${String(frame.message.length)} bytes that is not plain text.`
+    : `Message: ${JSON.stringify(shown.length > MAX_MESSAGE_SHOWN ? `${shown.slice(0, MAX_MESSAGE_SHOWN)}...` : shown)}${shown.length > MAX_MESSAGE_SHOWN ? ` (${String(shown.length)} characters)` : ''}.`
+  return `Prove you control ${frame.address} by signing a message. ${subject} This moves no coins.`
 }
 
 /** The decoder behind the code's `decoder` field: facts for a PSBT or a BIP-322 request, or null when it is neither. */
@@ -189,11 +190,16 @@ export function decodeBtc (payload: Uint8Array): string | null {
   return messageFacts(payload)
 }
 
-/** How risky the payload is on what the decoder reads from it; `severe` for anything it cannot make sense of. */
-export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
+/** How risky the payload is on what the decoder reads from it, with the wallet's own context; `severe` for anything it cannot make sense of. */
+export function btcPayloadRiskWith (payload: Uint8Array, context: BtcDecoderContext): BtcRisk {
   const tx = readPsbt(payload)
-  if (tx !== null) return analyse(tx, installed).risk
+  if (tx !== null) return analyse(tx, context).risk
   return messageFacts(payload) === null ? 'severe' : 'medium'
+}
+
+/** `btcPayloadRiskWith` with the context the wallet installed. */
+export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
+  return btcPayloadRiskWith(payload, installed)
 }
 
 /** A decoder bound to its own context, for a test or a second wallet. */

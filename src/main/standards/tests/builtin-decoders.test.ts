@@ -44,7 +44,7 @@ describe('builtin decoders', () => {
 
   it('decodes a Bitcoin message request through the process-wide set, and refuses what is not one', () => {
     const request = new TextEncoder().encode('bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\nHello World')
-    expect(decodeBuiltin('btc-0-1', request)).toEqual({ ok: true, facts: 'Prove you control bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu by signing the message "Hello World". This moves no coins.' })
+    expect(decodeBuiltin('btc-0-1', request)).toEqual({ ok: true, facts: 'Prove you control bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu by signing a message. Message: "Hello World". This moves no coins.' })
     expect(decodeBuiltin('btc-0-1', text('not a Bitcoin payload'))).toEqual({ ok: false, reason: 'invalid' })
   })
 

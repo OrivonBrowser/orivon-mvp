@@ -1,14 +1,42 @@
-// The built-in Account as the registry lists it: one row, in the Account list, beside the ones a site offers.
+// What the registry lists for the built-in wallet: the Account, the three Cryptos and the Address lists they derive
+// from. The Account is a row of the Account list, as the ones a site offers are. A new row of the Account type answers
+// 'Allow in private windows' with no (`allowedInPrivateWindows`), so a private session lists it only when the person turned
+// that switch on in a normal window; the Cryptos and the lists are built in and stay registered there.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { BTC_ADDRESS_LISTS } from '../../wallet/btc/btc-address-lists.js'
+import { ETH_ADDRESS_LISTS } from '../../wallet/eth/eth-address-lists.js'
+import { nip06List } from '../../wallet/nostr/nostr-crypto.js'
+import type { DerivationListInfo } from '../../wallet/address-list.js'
 
 export const MNEMONIC_ACCOUNT_ID = 'builtin:orivon-mnemonic'
 /** What the person reads on its card and in its page. */
 export const MNEMONIC_ACCOUNT_NAME = 'Main account (this computer)'
 
-/**
- * A new row of the Account type answers 'Allow in private windows' with no (`allowedInPrivateWindows`), so a private session
- * lists it only when the person turned that switch on in a normal window.
- */
+export const ETH_CRYPTO_ID = 'builtin:orivon-ethereum'
+export const BTC_CRYPTO_ID = 'builtin:orivon-bitcoin'
+export const NOSTR_CRYPTO_ID = 'builtin:orivon-nostr'
+/** The providers that answer for the three Cryptos' rows (`../standards/builtin-providers/builtin-connection.ts`). */
+export const ETH_WALLET_PROVIDER_ID = 'builtin-eth-wallet'
+export const BTC_WALLET_PROVIDER_ID = 'builtin-btc-wallet'
+export const NOSTR_WALLET_PROVIDER_ID = 'builtin-nostr-wallet'
+
+export const NIP06_LIST_ID = 'builtin:nostr-nip06'
+
+/** Every list the build ships, in the order a code's rows start in: the first of each code is its default (MetaMask path, BIP-84, NIP-06). */
+export const WALLET_LISTS: readonly DerivationListInfo[] = [...ETH_ADDRESS_LISTS, ...BTC_ADDRESS_LISTS, nip06List(NIP06_LIST_ID)]
+
+/** A list for a network that holds no value starts off: the person turns it on to try a wallet against it. */
+const startsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
+
 export const accountSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: MNEMONIC_ACCOUNT_ID, type: 'account', key: 'account', name: MNEMONIC_ACCOUNT_NAME, installedAt: 0 }
 ]
+
+export const cryptoSource = (): readonly NewBuiltIn[] => [
+  { builtIn: true, id: ETH_CRYPTO_ID, type: 'crypto', key: 'ETH_0_1', name: 'Orivon Ethereum', provides: ['ETH_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], installedAt: 0 },
+  { builtIn: true, id: BTC_CRYPTO_ID, type: 'crypto', key: 'BTC_0_1', name: 'Orivon Bitcoin', provides: ['BTC_0_1'], uses: [{ code: 'BTC_NET_0_1_READONLY', optional: true }], installedAt: 0 },
+  { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: 'Orivon Nostr', provides: ['NOSTR_0_1'], installedAt: 0 }
+]
+
+export const addressListSource = (): readonly NewBuiltIn[] =>
+  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, state: startsOff(list) ? 'off' : 'on', installedAt: 0 }))
