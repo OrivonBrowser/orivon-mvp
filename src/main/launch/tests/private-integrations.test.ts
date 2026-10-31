@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { codeGrantStorageFor, nodeCodeGrantStorage } from '../../../broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../../broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { Integration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import { replaceActive, setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { bundleFolder } from '../../integrations/bundle-folder.js'
@@ -82,6 +82,20 @@ describe('the integrations a private session starts with', () => {
     expect(session.grants.list().map((record) => record.principal)).toEqual([principalOf(node)])
     expect(codeGrantStorageFor(into, true).read(principalOf(node))).toEqual([ROW])
     expect(messages).toEqual([])
+  })
+
+  it('keep the hid grant row of an allowed Account in its private copy', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    install(ledger, 'account', { allow: true, withCodes: false })
+    const service = open(from)
+    const record = service.grants.get(principalOf(ledger))
+    if (record === undefined) throw new Error('no record')
+    service.grants.put({ ...record, grants: [...record.grants, { id: 'hid', on: true, risk: 3, optional: true }] })
+    const copied = copyPrivateIntegrations(from, into, { log })
+    expect(messages).toEqual([])
+    expect(copied).toEqual(['https://site.example#ledger'])
+    expect(open(into, true).grants.get(principalOf(ledger))?.grants.find((item) => item.id === 'hid')).toMatchObject({ on: true })
   })
 
   it('leave out an integration whose switch was never answered or is off', () => {

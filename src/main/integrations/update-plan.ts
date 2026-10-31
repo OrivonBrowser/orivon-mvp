@@ -7,7 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
 import { typeWords } from './install-refusals.js'
@@ -97,7 +97,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
     ...base,
     kind: 'widened',
     widening,
-    grants: widening.background === true ? next.grants.filter((grant) => grant.id === BACKGROUND_GRANT_ID) : [],
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID)),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }

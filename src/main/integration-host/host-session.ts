@@ -5,11 +5,15 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { session as electronSession } from 'electron'
 import type { Session } from 'electron'
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { markOwnProxy } from '../route/own-proxy.js'
 import { CONFINED_BYPASS, UNREACHABLE_PROXY } from '../route/route-controller.js'
+import { integrationHid, markIntegrationSession } from '../sessions/integration-hid.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createHostHandler, sealVerdict } from './host-handler.js'
 import type { HostSource } from './host-handler.js'
+import { panelStripFor } from './hid-panel-route.js'
 import { partitionOfKind } from './host-partition.js'
 import type { HostKind } from './host-partition.js'
 
@@ -34,6 +38,8 @@ export interface HostSessionSpec {
   readonly tunnelOf: TunnelOf
   /** An integration its site brought for itself runs in a partition of its own, in memory; absent, the host of an installed one. */
   readonly kind?: HostKind
+  /** The session answers USB device questions for this integration, from the person's record of what it was granted. Every other session denies every device. */
+  readonly devices?: boolean
 }
 
 const sealedFor = new WeakMap<Session, string>()
@@ -81,12 +87,48 @@ export async function assertHostConfined (target: Session, tunnelOf: TunnelOf): 
 }
 
 function denyEverything (target: Session): void {
-  // The device handler too: the gate answers it from the origin alone, so the host would be given a device a tab was.
+  // The device handler too: the gate answers it from the origin alone, so the host would be given a device a tab was. A host that holds
+  // the device grant gets handlers of its own after this (`answerDevices`).
   target.setDevicePermissionHandler(() => false)
   target.setPermissionCheckHandler(() => false)
   target.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
   target.removeAllListeners('will-download')
   target.on('will-download', (event) => { event.preventDefault() })
+}
+
+/**
+ * Hands the session's `hid` check and device questions to the device feature, which answers for the principal of this session alone and
+ * only for the integration's own origin: the handlers close over the principal, so nothing the session's pages say can name another.
+ */
+function answerDevices (target: Session, origin: string, principal: string): void {
+  target.setDevicePermissionHandler((details) => details.deviceType === 'hid' && originFromUrl(details.origin) === origin && integrationHid()?.devicePermission(principal, details.device) === true)
+  target.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
+    permission === 'hid' && originFromUrl(requestingOrigin) === origin && (details.embeddingOrigin === undefined || originFromUrl(details.embeddingOrigin) === origin) && integrationHid()?.mayUse(principal) === true)
+}
+
+/** Whether each session's latest start gave it device questions; its listeners read this when an event comes, so the latest start decides. */
+const answersDevices = new WeakMap<Session, boolean>()
+
+/**
+ * `requestDevice()` in this session: served to a panel the confirmation sheet shows, cancelled for anyone else (the hidden host included),
+ * and never left to Electron, whose own answer is the first device in the list. Registered once per session, however often a host starts.
+ */
+function answerSelections (target: Session, principal: string, devices: boolean): void {
+  const listening = answersDevices.has(target)
+  answersDevices.set(target, devices)
+  if (listening) return
+  target.on('select-hid-device', (event, details, callback) => {
+    event.preventDefault()
+    const hid = integrationHid()
+    const strip = answersDevices.get(target) === true ? panelStripFor(details.frame) : undefined
+    if (hid === undefined || strip === undefined) { callback(''); return }
+    hid.select(principal, details.deviceList, strip).then((deviceId) => { callback(deviceId) }, (error: unknown) => {
+      console.error('[orivon][integration-host] the device question failed:', error)
+      callback('')
+    })
+  })
+  // `HIDDevice.forget()`: the integration gives the device back, so the person's approval goes with it.
+  target.on('hid-device-revoked', (_event, details) => { if (answersDevices.get(target) === true) integrationHid()?.forget(principal, details.device) })
 }
 
 /** The dictionary is fetched at a download address the session holds; with it off and the address on the discard port, typing into a field asks nobody. */
@@ -112,16 +154,21 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
   const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId)
   if (partition === null) throw new Error('not a declaration an integration host can be made for')
-  return await openSealedSession(partition, spec)
+  return await openSealedSession(partition, { ...spec, devices: (spec.kind ?? 'installed') === 'installed' })
 }
 
 /** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
 export async function openSealedSession (partition: string, spec: HostSessionSpec): Promise<Session> {
+  const principal = integrationPrincipal(spec.origin, spec.declarationId)
+  if (principal === null) throw new Error('not a declaration an integration host can be made for')
   const target = electronSession.fromPartition(partition, { cache: false })
   markOwnProxy(target)
-  denyEverything(target)
-  silenceSpellcheck(target)
   installSeal(target, spec.origin)
+  markIntegrationSession(target, principal)
+  denyEverything(target)
+  if (spec.devices === true) answerDevices(target, spec.origin, principal)
+  answerSelections(target, principal, spec.devices === true)
+  silenceSpellcheck(target)
   await confineHostSession(target, spec.tunnelOf)
   await serveHostBundle(target, spec.source, spec.origin)
   return target

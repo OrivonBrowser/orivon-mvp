@@ -3,6 +3,8 @@
 // matters: an app not opened this session is revoked through its persisted record, with no live grant to read.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { HidApprovals } from './hid-approvals.js'
+import { hidGrantEnded } from '../integrations/hid-grant.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { filtersFromPatterns } from './hid-policy.js'
 
 type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Broker['app'], 'grantedPatternsSync' | 'heldSync' | 'isRegisteredSync' | 'persistedAppsSync'> }
@@ -29,4 +31,20 @@ export function forgetDevicesWhenGrantEnds (broker: WatchedBroker, approvals: Pi
       if (!filters.some((filter) => filter.vendorId === device.vendorId && (filter.productId === undefined || filter.productId === device.productId))) approvals.forget(origin, device.key)
     }
   })
+}
+
+/**
+ * Switching an Account's device grant off, removing the Account, or an update that no longer lists device filters takes the devices it
+ * was approved for back. Returns the unsubscribe. Read on every change of the registry or the records, never kept.
+ */
+export function forgetIntegrationDevicesWhenGrantEnds (
+  integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'onChange'>,
+  approvals: Pick<HidApprovals, 'origins' | 'forgetOrigin'>
+): () => void {
+  const settle = (): void => {
+    for (const principal of approvals.origins()) if (hidGrantEnded(integrations, principal)) approvals.forgetOrigin(principal)
+  }
+  const stopRows = integrations.onChange(settle)
+  const stopRecords = integrations.grants.onChange(settle)
+  return () => { stopRows(); stopRecords() }
 }

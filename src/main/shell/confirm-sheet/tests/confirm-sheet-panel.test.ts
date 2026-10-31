@@ -2,6 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GUARD_MS } from '../../question/question-spec.js'
+import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
 import { PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH } from '../panel-layout.js'
 import { setConfirmPanelSource } from '../panel-seam.js'
 import type { OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
@@ -10,7 +11,7 @@ import { SPEC } from './confirm-support.js'
 vi.mock('../../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
 vi.mock('../confirm-cover-overlay.js', () => ({ coverIsUp: () => true, CONFIRM_COVER_OVERLAY: 'confirm-cover' }))
 
-const { createConfirmSheet, holdConfirmation } = await import('../confirm-sheet-overlay.js')
+const { createConfirmSheet, holdConfirmation, setConfirmationPhase } = await import('../confirm-sheet-overlay.js')
 
 const clock = { at: 100_000 }
 const WITH_PANEL = { ...SPEC, body: { kind: 'integration' as const, origin: 'https://ledger.example', path: '/panel.html' } }
@@ -34,14 +35,15 @@ function setup (room = true) {
   const base = Object.assign(new EventEmitter(), { getContentSize: () => [1200, room ? 800 : 500] })
   const window = { window: base, chromeHeight: () => 104, overlays: { send: () => {} } }
   const closes: number[] = []
+  const sent: Array<{ type?: string }> = []
   const answers: string[] = []
   const focused: number[] = []
   const handler = createConfirmSheet(() => clock.at)({
-    window, services: {}, send: () => {}, close: () => { closes.push(clock.at) }, viewBounds: () => ({ bounds: SHEET, zoom: 1 }), focusView: () => { focused.push(clock.at) }
+    window, services: {}, send: (message: { type?: string }) => { sent.push(message) }, close: () => { closes.push(clock.at) }, viewBounds: () => ({ bounds: SHEET, zoom: 1 }), focusView: () => { focused.push(clock.at) }
   } as never)
   const id = holdConfirmation(window as never, WITH_PANEL, (answer) => { answers.push(answer) })
   const view = handler.show?.({ id }) as { body: { kind: string }, panel?: { name: string } } | undefined
-  return { handler, id, view, opened, closes, answers, focused }
+  return { handler, id, view, opened, closes, answers, focused, sent }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -95,7 +97,7 @@ describe('the sheet with an Account\'s panel in its body', () => {
     opened[0]?.opening.hooks.reject('no')
     expect(answers).toEqual(['reject'])
     expect(closes).toHaveLength(1)
-    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['height', 'key', 'leave', 'reject'])
+    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['chooseDevice', 'height', 'key', 'leave', 'reject'])
   })
 
   it('gives the keyboard to the sheet\'s own page when the person leaves the panel', async () => {
@@ -120,5 +122,32 @@ describe('the sheet with an Account\'s panel in its body', () => {
     clock.at += GUARD_MS
     handler.request({ type: 'press', id, button: 'reject' })
     expect(answers).toEqual(['reject'])
+  })
+})
+
+describe('the strip a panel asks for', () => {
+  it('is not drawn once the sheet waits for the Account, and is answered null', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    setConfirmationPhase(id, 'waiting')
+    expect(await opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] })).toBeNull()
+    expect(sent.some((message) => message.type === 'strip')).toBe(false)
+  })
+
+  it('ends unanswered when Confirm is pressed with it open', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    const answer = opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] })
+    expect(sent.some((message) => message.type === 'strip')).toBe(true)
+    clock.at += GUARD_MS
+    handler.request({ type: 'press', id, button: 'confirm' })
+    clock.at += MIN_SECOND_PRESS_MS
+    handler.request({ type: 'press', id, button: 'confirm' })
+    expect(await answer).toBeNull()
+    expect(sent.some((message) => message.type === 'strip-end')).toBe(true)
   })
 })
