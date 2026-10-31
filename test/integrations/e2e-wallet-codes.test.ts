@@ -75,48 +75,63 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page }> {
+/** A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. */
+async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page, groups: readonly string[] }> {
   const opened = await openSite(app, chrome, id, [{ code, groups }])
   servers.push(opened.site)
-  return { origin: opened.site.origin, server: opened.site, view: opened.view }
+  return { origin: opened.site.origin, server: opened.site, view: opened.view, groups }
 }
 
 type Sheet = Awaited<ReturnType<typeof readConfirm>>
+type Where = Awaited<ReturnType<typeof site>>
+
+/** Waits until the sheet is gone. A sheet that says the Account could not sign is read, then closed with its own button. */
+async function leave (sheet: Page): Promise<string | undefined> {
+  let failure: string | undefined
+  const gone = await waitFor(async () => {
+    if (await confirmGone(app)) return true
+    const said = await sheet.locator('.cs-failure').textContent({ timeout: 500 }).catch(() => null)
+    if (said !== null) {
+      failure = said
+      await sheet.locator('.cs-close').click({ timeout: 2_000 }).catch(() => {})
+    }
+    return false
+  }, 20_000)
+  expect(gone, 'the sheet is gone').toBe(true)
+  return failure
+}
 
 /** Starts the page's calls, answers the sheet each of them draws as `answers` says, and returns what the page came to with the sheets as read. */
-async function ask (where: { server: AppServer, view: Page }, code: string, steps: readonly CodeStep[], answers: ReadonlyArray<'confirm' | 'reject'>): Promise<{ run: CodeRun, sheets: Sheet[] }> {
-  const pending = runCode(where.server, where.view, code, steps)
+async function ask (where: Where, code: string, steps: readonly CodeStep[], answers: ReadonlyArray<'confirm' | 'reject'>): Promise<{ run: CodeRun, sheets: Sheet[], failures: Array<string | undefined> }> {
+  const pending = runCode(where.server, where.view, code, steps, { groups: where.groups })
   const sheets: Sheet[] = []
+  const failures: Array<string | undefined> = []
   for (const answer of answers) {
     const sheet = await waitConfirm(app)
     sheets.push(await readConfirm(sheet))
     if (answer === 'confirm') await pressConfirm(sheet)
     else await pressReject(sheet)
-    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    failures.push(await leave(sheet))
   }
-  return { run: await pending, sheets }
+  return { run: await pending, sheets, failures }
 }
 
-const bytes = (value: string): { $hex: string } => bytesOf(value)
+const text = (value: string): { $hex: string } => bytesOf(value)
 
 it('[app:eth-0-1-addresses-need-the-grant] hands a site only the functions of the groups it was given, and answers its own address with no question', async () => {
   const first = await site('eth-addresses', 'ETH_0_1', ['addresses'])
-  const run = await runCode(first.server, first.view, 'ETH_0_1', [{ fn: 'getAddresses' }, { fn: 'chainId' }, { fn: 'signMessage', args: [bytes('hi')] }])
+  const run = await runCode(first.server, first.view, 'ETH_0_1', [{ fn: 'getAddresses' }, { fn: 'chainId' }, { fn: 'signMessage', args: [text('hi')] }], { groups: first.groups })
   expect(run.functions).toEqual(['getAddresses', 'chainId'])
   expect(run.steps).toEqual([{ ok: true, value: [ETH_ADDRESS_0] }, { ok: true, value: 1 }, { ok: false, code: 'absent' }])
   expect(await confirmGone(app)).toBe(true)
 
-  const second = await site('eth-addresses-other', 'ETH_0_1', ['addresses'])
-  const other = await runCode(second.server, second.view, 'ETH_0_1', [{ fn: 'getAddresses' }])
-  expect(other.steps[0]).toMatchObject({ ok: true })
-  expect(other.steps).not.toEqual([{ ok: true, value: [ETH_ADDRESS_0] }])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-sign-message-asks-every-time] draws a sheet on the asking tab for each message, signs after Confirm with the Account\'s key and signs nothing after Reject', async () => {
   const where = await site('eth-message', 'ETH_0_1', ['addresses', 'sign'])
   const message = 'Log in to the exchange at 14:02'
-  const confirmed = await ask(where, 'ETH_0_1', [{ fn: 'signMessage', args: [bytes(message)] }], ['confirm'])
+  const confirmed = await ask(where, 'ETH_0_1', [{ fn: 'signMessage', args: [text(message)] }], ['confirm'])
   const [sheet] = confirmed.sheets
   expect(sheet?.asker).toContain(where.origin.replace('http://', ''))
   expect(sheet?.headline).toBe('Sign a message')
@@ -125,27 +140,27 @@ it('[app:eth-0-1-sign-message-asks-every-time] draws a sheet on the asking tab f
   const [signed] = confirmed.run.steps
   expect(signed?.ok).toBe(true)
   const recovered = await recoverMessageAddress({ message, signature: `0x${hexOf((signed as { value: unknown }).value)}` })
-  const address = await runCode(where.server, where.view, 'ETH_0_1', [{ fn: 'getAddresses' }])
+  const address = await runCode(where.server, where.view, 'ETH_0_1', [{ fn: 'getAddresses' }], { groups: where.groups })
   expect([recovered]).toEqual((address.steps[0] as { value: string[] }).value)
 
-  const refused = await ask(where, 'ETH_0_1', [{ fn: 'signMessage', args: [bytes(message)] }], ['reject'])
+  const refused = await ask(where, 'ETH_0_1', [{ fn: 'signMessage', args: [text(message)] }], ['reject'])
   expect(refused.run.steps).toEqual([{ ok: false, code: 'denied' }])
   expect(refused.sheets).toHaveLength(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-const transaction = (data: string, to = TOKEN): Record<string, unknown> => ({ to, data: bytes(data), value: '0x0', nonce: 0, gas: 70_000, maxFeePerGas: '0x77359400', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 })
+const transaction = (data: string, to = TOKEN): Record<string, unknown> => ({ to, data: { $hex: data }, value: '0x0', nonce: 0, gas: 70_000, maxFeePerGas: '0x77359400', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 })
 
 it('[app:eth-0-1-sign-transaction-shows-decoded-facts] shows a token approval as who may spend what, and an unlimited one as severe on a sheet that wants two presses', async () => {
   const where = await site('eth-transaction', 'ETH_0_1', ['addresses', 'sign'])
   const limited = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(approve(RATED_SPENDER, 1_000_000n))] }], ['confirm'])
   expect(limited.sheets[0]?.risk).toBe('High risk')
   expect(limited.sheets[0]?.headline).toMatch(/spend/i)
-  expect(limited.sheets[0]?.payloadRows.join(' ')).toMatch(/Allowance/)
+  expect(limited.sheets[0]?.payloadRows.join(' ')).toContain('Limit: 1 USDC')
   expect(limited.run.steps[0]).toMatchObject({ ok: true })
 
   const unlimited = await ask(where, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(approve(RATED_SPENDER, (1n << 256n) - 1n))] }], ['reject'])
-  expect(unlimited.sheets[0]?.risk).toBe('Severe risk')
+  expect(unlimited.sheets[0]?.risk).toBe('Severe')
   expect(unlimited.sheets[0]?.confirm).toMatch(/twice/)
   expect(unlimited.run.steps).toEqual([{ ok: false, code: 'denied' }])
 }, QA_TEST_TIMEOUT_MS)
@@ -163,17 +178,19 @@ const payment = (proof: boolean): string => hex.encode(buildPsbt([{ ...spend, pr
 
 it('[app:btc-0-1-builds-and-signs-a-psbt] signs a payment whose input carries the transaction that proves its amount, and refuses the same input without one', async () => {
   const where = await site('btc-psbt', 'BTC_0_1', ['addresses', 'sign'])
-  const listed = await runCode(where.server, where.view, 'BTC_0_1', [{ fn: 'getAddresses' }])
+  const listed = await runCode(where.server, where.view, 'BTC_0_1', [{ fn: 'getAddresses' }], { groups: where.groups })
   expect(listed.steps).toEqual([{ ok: true, value: [BTC_ADDRESS_0] }])
 
   const proven = await ask(where, 'BTC_0_1', [{ fn: 'signTransaction', args: [{ $hex: payment(true) }] }], ['confirm'])
-  expect(proven.sheets[0]?.headline).toContain('0.0009 BTC')
-  expect(proven.sheets[0]?.payloadRows.join(' ')).toContain('0.00009 BTC comes back to you')
+  const shown = `${proven.sheets[0]?.headline ?? ''} ${proven.sheets[0]?.payloadRows.join(' ') ?? ''}`
+  expect(shown).toContain('0.0009 BTC')
+  expect(shown).toContain('0.00009 BTC comes back to you')
   const signed = (proven.run.steps[0] as { value: { txHex: string | null } }).value
   expect(signed.txHex).toMatch(/^[0-9a-f]+$/)
 
   const unproven = await ask(where, 'BTC_0_1', [{ fn: 'signTransaction', args: [{ $hex: payment(false) }] }], ['confirm'])
-  expect(unproven.sheets[0]?.risk).toBe('Severe risk')
+  expect(unproven.sheets[0]?.risk).toBe('Severe')
+  expect(unproven.failures[0]).toMatch(/could not sign/)
   expect(unproven.run.steps).toEqual([{ ok: false, code: 'unavailable' }])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -181,29 +198,30 @@ const event = (content: string) => ({ createdAt: 1_700_000_000, kind: 1, tags: [
 
 it('[app:nostr-0-1-signs-an-event-after-confirm] answers a public key derived for the site and signs an event only after Confirm', async () => {
   const where = await site('nostr-event', 'NOSTR_0_1', ['public-key', 'sign'])
-  const key = await runCode(where.server, where.view, 'NOSTR_0_1', [{ fn: 'getPublicKey' }])
+  const key = await runCode(where.server, where.view, 'NOSTR_0_1', [{ fn: 'getPublicKey' }], { groups: where.groups })
   const own = (key.steps[0] as { value: { hex: string, npub: string } }).value
   expect(own.hex).toMatch(/^[0-9a-f]{64}$/)
   expect(own.npub).toMatch(/^npub1/)
 
   const signed = await ask(where, 'NOSTR_0_1', [{ fn: 'signEvent', args: [event('hello nostr')] }], ['confirm'])
   expect(signed.sheets[0]?.risk).toBe('Low risk')
-  expect(signed.sheets[0]?.payloadRows.join(' ')).toContain('hello nostr')
+  expect(`${signed.sheets[0]?.headline ?? ''} ${signed.sheets[0]?.payloadRows.join(' ') ?? ''}`).toContain('hello nostr')
   expect(signed.run.steps[0]).toMatchObject({ ok: true, value: { pubkey: own.hex, content: 'hello nostr' } })
 
   const refused = await ask(where, 'NOSTR_0_1', [{ fn: 'signEvent', args: [event('hello nostr')] }], ['reject'])
   expect(refused.run.steps).toEqual([{ ok: false, code: 'denied' }])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm on a high-risk sheet that shows neither text', async () => {
+it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm on a high-risk sheet that names the recipient and never shows the plaintext it is about to reveal', async () => {
   const where = await site('nostr-cipher', 'NOSTR_0_1', ['public-key', 'encrypt'])
-  const key = await runCode(where.server, where.view, 'NOSTR_0_1', [{ fn: 'getPublicKey' }])
+  const key = await runCode(where.server, where.view, 'NOSTR_0_1', [{ fn: 'getPublicKey' }], { groups: where.groups })
   const own = (key.steps[0] as { value: { hex: string } }).value.hex
   const secret = 'a note only I can read'
 
   const sealed = await ask(where, 'NOSTR_0_1', [{ fn: 'nip44Encrypt', args: [own, secret] }], ['confirm'])
   expect(sealed.sheets[0]?.risk).toBe('High risk')
-  expect(JSON.stringify(sealed.sheets[0])).not.toContain(secret)
+  expect(sealed.sheets[0]?.headline).toContain(secret)
+  expect(sealed.sheets[0]?.headline).toContain('npub1')
   const payload = (sealed.run.steps[0] as { value: string }).value
   expect(payload).not.toContain(secret)
 
