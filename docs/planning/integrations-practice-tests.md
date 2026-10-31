@@ -2796,6 +2796,30 @@ PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
 
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
 
+````
+PT-S8-06-1  A real Boltz quote's address verifies locally
+  Added:     2026-10-31, S8-06, branch wip/int-S8-06
+  Check:     The swap a real Boltz answers for an invoice and a refund key of ours is accepted by verifySwap, and the same swap with one byte of its address, one leaf or the refund height changed is refused
+  Why here:  The unit tests hold the tree to vectors made by the service's own library and the end-to-end spec reads a mock that answers a well formed swap; only the real service shows whether its live key order, leaf scripts and timeout are the ones the library and the browser rebuild. The Boltz API could not be reached from the machine this package was built on, so no live answer has been compared
+  Setup:     A computer with a network, and either the live API (api.boltz.exchange, with an invoice of a Lightning wallet you own for the pair's minimum amount) or Boltz's regtest in Docker with ORIVON_TEST_BOLTZ_URL naming it. A test build (scripts/build-e2e.mjs) and the seam that calls a code below the router (test/integrations/e2e-boltz-net.test.ts shows how). A scratch spec that is not committed, importing verifySwap from src/payments/facilitators/boltz-tree.ts and decodeBolt11 from src/payments/lightning/bolt11.ts. Never pay the address the swap names on the live service
+  Steps:     1. Call pairs and note hash, the limits and the fee rate. 2. Make a key pair of your own and an invoice for the minimum amount. 3. Call createSubmarine with the invoice, the compressed public key and the pairs hash. 4. Pass the answer, the payment hash read from the invoice by decodeBolt11, the key and network "mainnet" (or "regtest") to verifySwap. 5. Pass the same answer with the last character of its address changed, then with its refund leaf output changed in one byte, then with timeoutBlockHeight plus one. 6. Compare timeoutBlockHeight with the tip of the chain and expectedAmount with the invoice amount plus the fee rate and the miner fee of step 1.
+  Expected:  Step 4 returns the address Boltz named and does not throw. Each change of step 5 throws a SwapRefused. Step 6: the height is between 72 and 1152 blocks above the tip, and expectedAmount is at least the invoice amount and at most the amount plus the service fee (rounded up) and the miner fee
+  Failure:   Step 4 refused: the live key order, leaf script or CLTV encoding is not what the browser rebuilds, and the reason names the first part that differs; no swap may be offered until it is settled. Step 6 outside the window: the provisional bounds of the facilitator need the live service's range
+  Evidence:  The answer of step 3, the result of step 4 and the three refusals of step 5, and the numbers of step 6
+  Status:    open
+
+PT-S8-06-2  Invoices from real wallets are read as the wallets show them
+  Added:     2026-10-31, S8-06, branch wip/int-S8-06
+  Check:     decodeBolt11 reads an invoice made by each of several Lightning wallets and nodes to the same amount, payment hash, description, expiry and payee the wallet shows, and refuses a copy with one character changed
+  Why here:  The vectors are the invoices the BOLT 11 text publishes and the ones the reader's own builder makes; the fields real software adds (route hints, metadata, feature bits, a short expiry, a description hash) are only seen in real invoices
+  Setup:     Invoices of at least four different implementations (for example LND, Core Lightning, a mobile wallet and a custodial one), each for a known amount and, in one case, with no amount. A scratch spec that is not committed, importing decodeBolt11 from src/payments/lightning/bolt11.ts
+  Steps:     1. For each invoice, note what the wallet shows: amount, description, expiry and the node's public key. 2. Call decodeBolt11 on it and compare. 3. Change one character of the data part of each invoice and call decodeBolt11 again. 4. Call decodeBolt11 on the invoice in capitals
+  Expected:  Step 2: the same amount in millisatoshis, the same payment hash as the wallet's own decode, description, expiry and payee, and no throw. Step 3: a Bolt11Error, with reason bech32 or signature. Step 4: the same result as step 2
+  Failure:   A throw on an unmodified invoice names the field (reason field, duplicate, features or signature): either the wallet writes something this reader refuses, in which case the invoice cannot be paid from this browser until it is settled, or the reader has a fault. A decode that succeeds after step 3: the checksum or the signature is not checked
+  Evidence:  Each invoice, the wallet's own reading of it, and the decoded result
+  Status:    open
+````
+
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
 
 ### S8-08 Operation scores per payment leg

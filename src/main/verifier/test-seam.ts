@@ -197,3 +197,12 @@ export function thornodeTestUrl (): string | undefined {
   if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_THORNODE_URL must be a loopback http://127.0.0.1:<port> origin')
   return url
 }
+
+/** Test builds only: the Boltz origin the Boltz node asks in place of api.boltz.exchange (`ORIVON_TEST_BOLTZ_URL`, a loopback http origin). */
+export function boltzTestUrl (): string | undefined {
+  if (!SEAM_ENABLED) return undefined
+  const url = process.env['ORIVON_TEST_BOLTZ_URL']?.trim()
+  if (url === undefined || url === '') return undefined
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_BOLTZ_URL must be a loopback http://127.0.0.1:<port> origin')
+  return url
+}

@@ -37,6 +37,9 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  'BOLTZ_NET_0_1.pairs': 'free',
+  'BOLTZ_NET_0_1.createSubmarine': 'writes',
+  'BOLTZ_NET_0_1.swapStatus': 'free',
   'BTC_0_1.getAddresses': 'free',
   'BTC_0_1.getAddressLists': 'free',
   'BTC_0_1.buildTransaction': 'free',
@@ -106,6 +109,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
 
 /** What the install prompt says of a group that can carry data out, by `CODE.group`. */
 export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
+  'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
   'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
