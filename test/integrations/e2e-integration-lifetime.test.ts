@@ -13,7 +13,8 @@ import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { seam } from './channel-support.js'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
-import { ETH, NODE, NODE_ORIGIN, PROBE, PROBE_ORIGIN, SECOND, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
+import { ETH, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
+import type { LifetimeRun } from './lifetime-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
 /** Every host's renderer is gone within this of the last window closing. */
@@ -25,7 +26,7 @@ const DEADLINE_MS = 1_500
 /** The router lets one call through to a failing integration this long after its last strike. */
 const RETRY_AFTER_MS = 60_000
 const pagesAt = async (app: ElectronApplication, origin: string): Promise<number> => await seam<number>(app, 'pagesAt', origin)
-const call = async (app: ElectronApplication, request: { fn: string, args: unknown[], timeoutMs?: number }): Promise<Routed> => await seam<Routed>(app, 'routed', { code: ETH, provider: NODE, ...request })
+const call = async (run: LifetimeRun, request: { fn: string, args: unknown[], timeoutMs?: number }): Promise<Routed> => await seam<Routed>(run.app, 'routed', { code: ETH, provider: run.node, ...request })
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -38,7 +39,7 @@ it('closing the last window quits while two offscreen hosts are live, and no hos
     const run = await launchSites({ nodeBackground: true, probe: true })
     try {
       const { app } = run
-      for (const principal of [NODE, PROBE]) {
+      for (const principal of [run.node, PROBE]) {
         const started = await startHost(app, principal)
         if (!started.ok) throw new Error(`the host of ${principal} did not start: ${JSON.stringify(started)}`)
       }
@@ -83,26 +84,26 @@ it('a node that asked for Background execution is up from the browser start with
       const probe = await reaches(app, PROBE, ['running'])
       check(`the background integration is running without anyone asking (${JSON.stringify(probe)})`, probe !== undefined)
       check('and no tab of its site is open', await pagesAt(app, PROBE_ORIGIN) === 0)
-      const node = await lifetimeOf(app, NODE)
-      check(`the on-demand one is not started with the browser (${JSON.stringify(node)})`, node.state === 'idle' && !(await liveHosts(app)).includes(NODE))
+      const node = await lifetimeOf(app, run.node)
+      check(`the on-demand one is not started with the browser (${JSON.stringify(node)})`, node.state === 'idle' && !(await liveHosts(app)).includes(run.node))
 
-      const started = await startHost(app, NODE)
+      const started = await startHost(app, run.node)
       const startedAt = Date.now()
-      check('a call starts the on-demand host', started.ok && (await reaches(app, NODE, ['running'])) !== undefined)
-      check('and nothing about it is a page of its site', await pagesAt(app, NODE_ORIGIN) === 0)
-      const asleep = await reaches(app, NODE, ['sleeping', 'idle'], IDLE_MS + 15_000)
+      check('a call starts the on-demand host', started.ok && (await reaches(app, run.node, ['running'])) !== undefined)
+      check('and nothing about it is a page of its site', await pagesAt(app, run.nodeOrigin) === 0)
+      const asleep = await reaches(app, run.node, ['sleeping', 'idle'], IDLE_MS + 15_000)
       const sleptAfter = Date.now() - startedAt
       check(`it sleeps once it has gone unused for its idle time (${JSON.stringify(asleep)}, ${String(sleptAfter)} ms)`, asleep !== undefined && sleptAfter >= IDLE_MS - 200)
-      check('and its host is gone, while the background one is still there', await waitFor(async () => !(await liveHosts(app)).includes(NODE)) && (await liveHosts(app)).includes(PROBE) && (await hostPids(app)).length === 1)
+      check('and its host is gone, while the background one is still there', await waitFor(async () => !(await liveHosts(app)).includes(run.node)) && (await liveHosts(app)).includes(PROBE) && (await hostPids(app)).length === 1)
       check('the background integration was not put to sleep with it', (await reaches(app, PROBE, ['running'], 1_000)) !== undefined)
 
-      const again = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
-      check(`the next call starts it again and is answered (${JSON.stringify(again)})`, again.ok && again.value !== undefined && (await liveHosts(app)).includes(NODE))
+      const again = await call(run, { fn: 'chainId', args: [], timeoutMs: 15_000 })
+      check(`the next call starts it again and is answered (${JSON.stringify(again)})`, again.ok && again.value !== undefined && (await liveHosts(app)).includes(run.node))
       check('a call keeps it awake: the idle time counts from the last one', await (async () => {
         await delay(IDLE_MS * 0.6)
-        const kept = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
+        const kept = await call(run, { fn: 'chainId', args: [], timeoutMs: 15_000 })
         await delay(IDLE_MS * 0.6)
-        return kept.ok && (await lifetimeOf(app, NODE)).state === 'running'
+        return kept.ok && (await lifetimeOf(app, run.node)).state === 'running'
       })())
     } finally {
       await run.close()
@@ -119,7 +120,7 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
     const run = await launchSites({ nodeBackground: false })
     try {
       const { app } = run
-      const first = await startHost(app, NODE)
+      const first = await startHost(app, run.node)
       if (!first.ok) throw new Error(`the host did not start: ${JSON.stringify(first)}`)
       const restarts: number[] = []
       for (let crash = 1; crash <= 2; crash++) {
@@ -129,18 +130,18 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
         process.kill(pid, 'SIGKILL')
         const back = await waitFor(async () => {
           const [next] = await hostPids(app)
-          return next !== undefined && next !== pid && (await lifetimeOf(app, NODE)).state === 'running'
+          return next !== undefined && next !== pid && (await lifetimeOf(app, run.node)).state === 'running'
         }, 30_000)
         restarts.push(Date.now() - killedAt)
         check(`crash ${String(crash)}: the host is started again with a renderer of its own (${String(restarts[crash - 1])} ms)`, back)
       }
       check(`and each wait is the supervisor's backoff: a second at first, then longer (${JSON.stringify(restarts)})`, (restarts[0] ?? 0) >= 900 && (restarts[1] ?? 0) >= 1_900 && (restarts[1] ?? 0) > (restarts[0] ?? 0))
-      check('two crashes do not make it failing', (await lifetimeOf(app, NODE)).failing === undefined)
+      check('two crashes do not make it failing', (await lifetimeOf(app, run.node)).failing === undefined)
 
       const [last] = await hostPids(app)
       if (last === undefined) throw new Error('no host to crash')
       process.kill(last, 'SIGKILL')
-      const failed = await reaches(app, NODE, ['failed'], 30_000)
+      const failed = await reaches(app, run.node, ['failed'], 30_000)
       check(`the third crash makes it failing (${JSON.stringify(failed)})`, failed?.failing?.strikes === 3 && failed.failing.kind === 'crash')
       await delay(4_000)
       check('and the supervisor does not start it again meanwhile', (await liveHosts(app)).length === 0 && (await hostPids(app)).length === 0)
@@ -168,29 +169,29 @@ it('a node that does not answer three times is failing, skipped by the router, s
     const run = await launchSites({ nodeBackground: false, secondNode: true })
     try {
       const { app } = run
-      const started = await startHost(app, NODE)
+      const started = await startHost(app, run.node)
       if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
       const chrome = findChrome(app)
       const dotOf = async (): Promise<string | null> => await chrome.locator('#networks-btn .networks-dot').getAttribute('data-dot')
-      const answered = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
-      check(`a node that answers has no card and no strike (${JSON.stringify(answered)})`, answered.ok && (await lifetimeOf(app, NODE)).failing === undefined)
+      const answered = await call(run, { fn: 'chainId', args: [], timeoutMs: 15_000 })
+      check(`a node that answers has no card and no strike (${JSON.stringify(answered)})`, answered.ok && (await lifetimeOf(app, run.node)).failing === undefined)
 
       for (let miss = 1; miss <= 2; miss++) {
-        const slow = await call(app, { fn: 'getBalance', args: [NODE_ADDRESSES.slow], timeoutMs: DEADLINE_MS })
+        const slow = await call(run, { fn: 'getBalance', args: [NODE_ADDRESSES.slow], timeoutMs: DEADLINE_MS })
         check(`miss ${String(miss)}: the call ends at its deadline (${JSON.stringify(slow)})`, !slow.ok && slow.code === 'timeout')
       }
-      const before = await lifetimeOf(app, NODE)
+      const before = await lifetimeOf(app, run.node)
       check(`two misses are not enough (${JSON.stringify(before)})`, before.failing === undefined && before.state === 'running')
-      const third = await call(app, { fn: 'getBalance', args: [NODE_ADDRESSES.slow], timeoutMs: DEADLINE_MS })
+      const third = await call(run, { fn: 'getBalance', args: [NODE_ADDRESSES.slow], timeoutMs: DEADLINE_MS })
       check(`miss 3 ends the same way (${JSON.stringify(third)})`, !third.ok && third.code === 'timeout')
-      const failing = await reaches(app, NODE, ['failed'], 10_000)
+      const failing = await reaches(app, run.node, ['failed'], 10_000)
       check(`the third miss makes it failing and the router skips it (${JSON.stringify(failing)})`, failing?.failing?.strikes === 3 && failing.failing.kind === 'deadline' && failing.skipped)
-      const skipped = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
+      const skipped = await call(run, { fn: 'chainId', args: [], timeoutMs: 15_000 })
       check(`a call that names it finds no provider, since it is skipped (${JSON.stringify(skipped)})`, !skipped.ok && skipped.code === 'unavailable' && skipped.ms < DEADLINE_MS)
 
       const fallback = await seam<Routed>(app, 'routed', { code: ETH, fn: 'chainId', args: [], timeoutMs: 15_000 })
-      check(`a call that names no provider goes to the next row while the first is skipped (${JSON.stringify(fallback)})`, fallback.ok && fallback.ms < DEADLINE_MS && (await liveHosts(app)).includes(SECOND))
-      check('and the second node is well', (await lifetimeOf(app, SECOND)).failing === undefined)
+      check(`a call that names no provider goes to the next row while the first is skipped (${JSON.stringify(fallback)})`, fallback.ok && fallback.ms < DEADLINE_MS && (await liveHosts(app)).includes(run.second))
+      check('and the second node is well', (await lifetimeOf(app, run.second)).failing === undefined)
 
       const popup = await openNetworks(app)
       await waitFor(async () => (await integrationCardsOf(popup)).length > 0)
@@ -205,9 +206,9 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check('where the node that fails is listed', health !== undefined && await waitFor(async () => (await health.locator('body').innerText()).includes('Chain node'), 10_000))
 
       await delay(RETRY_AFTER_MS + 1_000)
-      const trial = await call(app, { fn: 'chainId', args: [], timeoutMs: 15_000 })
+      const trial = await call(run, { fn: 'chainId', args: [], timeoutMs: 15_000 })
       check(`once the wait is over a call is let through, and a clean answer recovers it (${JSON.stringify(trial)})`, trial.ok)
-      const recovered = await lifetimeOf(app, NODE)
+      const recovered = await lifetimeOf(app, run.node)
       check(`it is no longer failing or skipped (${JSON.stringify(recovered)})`, recovered.failing === undefined && !recovered.skipped && recovered.state === 'running')
       check('the card is gone and the dot with it', await waitFor(async () => await dotOf() !== 'amber', 10_000))
     } finally {
