@@ -3,12 +3,14 @@
 // levels all come from this list.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
 import { THORNODE_ENDPOINT } from '../../payments/clients/thornode.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider } from '../standards/standard-router.js'
+import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
 import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
 import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
@@ -16,6 +18,7 @@ import type { PriceNodeDeps } from './price-node.js'
 
 export const ESPLORA_NODE_ID = 'builtin:esplora'
 export const THORNODE_NODE_ID = 'builtin:thornode'
+export const BOLTZ_NODE_ID = 'builtin:boltz'
 export const PRICE_NODE_ID = 'builtin:chainlink-prices'
 
 /** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
@@ -27,6 +30,8 @@ export interface NodeSources {
   readonly esplora: readonly string[]
   /** The THORNode origin, which a test build replaces; absent, the public one. */
   readonly thornode?: string
+  /** The Boltz origin, which a test build replaces; absent, the public one. */
+  readonly boltz?: string
 }
 
 export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
@@ -62,6 +67,14 @@ const THORNODE: NetworkNode = {
   create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), endpoint: env.thornode ?? THORNODE_ENDPOINT, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
 }
 
+const BOLTZ: NetworkNode = {
+  providerId: BOLTZ_PROVIDER_ID,
+  row: { builtIn: true, id: BOLTZ_NODE_ID, type: 'network-node', key: 'BOLTZ_NET_0_1', name: 'Boltz (api.boltz.exchange)', provides: ['BOLTZ_NET_0_1'], installedAt: 0 },
+  // A public server answers, and nothing checks what it says.
+  rating: { level: 1 },
+  create: ({ report, ...env }) => createBoltzProvider({ ...env, fetch: env.fetchFor(BOLTZ_NODE_NAME), endpoint: env.boltz ?? BOLTZ_ENDPOINT, ...(report === undefined ? {} : { report: report(BOLTZ_NODE_ID) }) })
+}
+
 const PRICES: NetworkNode = {
   providerId: PRICE_PROVIDER_ID,
   // One row, listed with the Ether price: it answers the Bitcoin price too, and takes the Ethereum node's read for both.
@@ -71,7 +84,7 @@ const PRICES: NetworkNode = {
   create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE]
+export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE, BOLTZ]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)

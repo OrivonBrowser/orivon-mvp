@@ -2796,6 +2796,30 @@ PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
 
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
 
+````
+PT-S8-06-1  A real Boltz quote's address verifies locally
+  Added:     2026-10-31, S8-06, branch wip/int-S8-06
+  Check:     The swap a real Boltz answers for an invoice and a refund key of ours is accepted by verifySwap, and the same swap with one byte of its address, one leaf or the refund height changed is refused
+  Why here:  The unit tests hold the tree to vectors made by the service's own library and the end-to-end spec reads a mock that answers a well formed swap; only the real service shows whether its live key order, leaf scripts and timeout are the ones the library and the browser rebuild. The Boltz API could not be reached from the machine this package was built on, so no live answer has been compared
+  Setup:     A computer with a network, and either the live API (api.boltz.exchange, with an invoice of a Lightning wallet you own for the pair's minimum amount) or Boltz's regtest in Docker with ORIVON_TEST_BOLTZ_URL naming it. A test build (scripts/build-e2e.mjs) and the seam that calls a code below the router (test/integrations/e2e-boltz-net.test.ts shows how). A scratch spec that is not committed, importing verifySwap from src/payments/facilitators/boltz-tree.ts and decodeBolt11 from src/payments/lightning/bolt11.ts. Never pay the address the swap names on the live service
+  Steps:     1. Call pairs and note hash, the limits and the fee rate. 2. Make a key pair of your own and an invoice for the minimum amount. 3. Call createSubmarine with the invoice, the compressed public key and the pairs hash. 4. Pass the answer, the payment hash read from the invoice by decodeBolt11, the key and network "mainnet" (or "regtest") to verifySwap. 5. Pass the same answer with the last character of its address changed, then with its refund leaf output changed in one byte, then with timeoutBlockHeight plus one. 6. Compare timeoutBlockHeight with the tip of the chain and expectedAmount with the invoice amount plus the fee rate and the miner fee of step 1.
+  Expected:  Step 4 returns the address Boltz named and does not throw. Each change of step 5 throws a SwapRefused. Step 6: the height is between 72 and 1152 blocks above the tip, and expectedAmount is at least the invoice amount and at most the amount plus the service fee (rounded up) and the miner fee
+  Failure:   Step 4 refused: the live key order, leaf script or CLTV encoding is not what the browser rebuilds, and the reason names the first part that differs; no swap may be offered until it is settled. Step 6 outside the window: the provisional bounds of the facilitator need the live service's range
+  Evidence:  The answer of step 3, the result of step 4 and the three refusals of step 5, and the numbers of step 6
+  Status:    open
+
+PT-S8-06-2  Invoices from real wallets are read as the wallets show them
+  Added:     2026-10-31, S8-06, branch wip/int-S8-06
+  Check:     decodeBolt11 reads an invoice made by each of several Lightning wallets and nodes to the same amount, payment hash, description, expiry and payee the wallet shows, and refuses a copy with one character changed
+  Why here:  The vectors are the invoices the BOLT 11 text publishes and the ones the reader's own builder makes; the fields real software adds (route hints, metadata, feature bits, a short expiry, a description hash) are only seen in real invoices
+  Setup:     Invoices of at least four different implementations (for example LND, Core Lightning, a mobile wallet and a custodial one), each for a known amount and, in one case, with no amount. A scratch spec that is not committed, importing decodeBolt11 from src/payments/lightning/bolt11.ts
+  Steps:     1. For each invoice, note what the wallet shows: amount, description, expiry and the node's public key. 2. Call decodeBolt11 on it and compare. 3. Change one character of the data part of each invoice and call decodeBolt11 again. 4. Call decodeBolt11 on the invoice in capitals
+  Expected:  Step 2: the same amount in millisatoshis, the same payment hash as the wallet's own decode, description, expiry and payee, and no throw. Step 3: a Bolt11Error, with reason bech32 or signature. Step 4: the same result as step 2
+  Failure:   A throw on an unmodified invoice names the field (reason field, duplicate, features or signature): either the wallet writes something this reader refuses, in which case the invoice cannot be paid from this browser until it is settled, or the reader has a fault. A decode that succeeds after step 3: the checksum or the signature is not checked
+  Evidence:  Each invoice, the wallet's own reading of it, and the decoded result
+  Status:    open
+````
+
 ### S8-07 Boltz execution: lockup, status watch, script-path refund after timeout, preimage in
 
 ### S8-08 Operation scores per payment leg
@@ -3831,5 +3855,19 @@ PT-FX-56-1  A real installed app whose forked program asks for a standard shows 
   Expected:  Steps 2 and 3: nothing is drawn over the second tab and what is typed lands in its text box. Step 4: the question is in the app's tab, names the app, and Allow gives the program its handle. Step 5: the question goes with the tab and the program's ask fails as closed
   Failure:   A question over the second tab, or typing that stopped landing in the text box: the question was drawn in the tab in front. A question in the app's tab that stays after the tab shows another page: it was watching the hidden page
   Evidence:  A screenshot of the second tab at step 3 and of the app's tab at step 4, and the program's log
+  Status:    open
+````
+### FX-57 Whether the shared library copy is held cannot be timed, and a fetch costs no uncached hash
+
+````
+PT-FX-57-1  A burst of fetches of a declared library module takes the same time whether the shared copy is held or not, on Windows and macOS
+  Added:     2026-10-30, FX-57, branch wip/int-FX-57
+  Check:     On the first load of a pinned Web3site that declares a library, a burst of concurrent fetches of the module takes the same time, to within the noise of the machine, whether the computer already holds the shared copy or not, and a page that loops on the fetch does not slow the browser's other pages
+  Why here:  The unit tests prove that no request waits on the shared copy and that it is hashed once; whether the background hash and the copy into the store leave the response time of the same burst unchanged depends on a real disk, a virus scanner and a cold cache, which differ between Windows and macOS and cannot be reproduced in a test run on one machine
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. The two sites of test/apps/integrations (library-a and library-b) served from a gateway the build reaches, each pinned once by visiting it and answering Grant all, then closed. A scratch page of the tester's own that, once it is open in a tab of the site, runs 200 concurrent fetches of the module's path and logs the total time and the median time of one
+  Steps:     1. With the profile's libraries folder absent, open library-a from its pin and run the burst, three times with a restart of the browser and the libraries folder emptied between them. 2. Open library-b from its pin once so the copy is held, close it, restart without emptying the folder, open library-a and run the burst, three times with a restart between. 3. In a second tab, load a large page while the burst of step 2 runs, and note how long it takes. 4. Compare the series
+  Expected:  The total and median times of the two series differ by less than the spread within one series; the page of step 3 loads in about the time it takes with no burst running; the folder holds one .wasm file after each series
+  Failure:   A series consistently slower or faster when the copy is held: the load path still does different work for the first requests and a page could tell. A second tab that stalls for the length of the burst: requests are still hashing the shared copy in the main process
+  Evidence:  The two lists of times with their medians, the load time of step 3, and the folder listing
   Status:    open
 ````
