@@ -6,7 +6,7 @@ what the site asked for, and fills a transaction's nonce, gas and fees through a
 `eth-decoder.ts` is the built-in decoder `eth-0-1` (`decodeEth`): the facts a person confirms, read from the payload bytes
 with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, `eth-transaction.ts`, `eth-typed-data.ts`,
 `eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
-`eth-known.ts` (networks and tokens) and `eth-facts.ts` (the one-line form). `eth-address-lists.ts` holds the three Address
+`eth-known.ts` (networks, and a token by the pinned table below) and `eth-facts.ts` (the one-line form). `tokens.ts` is the pinned token table: chain, contract, symbol, decimals and where each address came from, pure data with no imports. It is the only source of a token for the decoder, the payment planner and the executors; a token it does not list is shown as its address with raw base units, and nothing reads `symbol()` or `decimals()` from a chain. `eth-address-lists.ts` holds the three Address
 lists. `eth-vectors.json` is the table of published and cross-checked values the code must reproduce, and `conformance.ts`
 runs the module's behaviour vectors against any implementation of the Crypto. `chainlink.ts` is the one file here that reads
 a price and signs nothing: the call a Chainlink feed takes (`latestRoundData()`), the two mainnet USD proxies with where each
