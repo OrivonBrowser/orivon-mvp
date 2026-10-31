@@ -1,0 +1,77 @@
+{
+  "format": "orivon-standard/1",
+  "code": "LIBHASH_0_1@library-component.eth",
+  "kind": "crypto",
+  "title": "Library hash",
+  "waitWords": "Hashing",
+  "description": "SHA-256 of bytes, worked out on this computer by a library the integration links, and sent nowhere.",
+  "groups": {
+    "compute": {
+      "words": "Hash bytes on this computer",
+      "risk": 1,
+      "section": "read",
+      "learns": "the bytes you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "digest": {
+      "group": "compute",
+      "args": [
+        {
+          "name": "data",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 32
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "hex": {
+      "group": "compute",
+      "args": [
+        {
+          "name": "data",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "twice": {
+      "group": "compute",
+      "args": [
+        {
+          "name": "data",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "digest answers the 32 bytes of the SHA-256 of the data; hex answers them as 64 lower-case hexadecimal digits; twice answers the hexadecimal SHA-256 of the digest.",
+    "vectors": []
+  }
+}

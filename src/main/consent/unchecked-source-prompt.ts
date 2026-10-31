@@ -3,7 +3,7 @@
 // here; the panel and the tab it is drawn in come through ./ask-caller.ts, like the other `*-prompt.ts` files.
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
-import { askCaller } from './ask-caller.js'
+import { askCaller, holdCaller, watchCaller } from './ask-caller.js'
 import { describeCapabilityGrant } from './grant-prompt-capability.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { DialogCaller } from './request-grant.js'
@@ -18,6 +18,8 @@ export interface UncheckedSourceFacts {
   /** The host that serves it. */
   readonly server: string
   readonly scheme: 'https' | 'http'
+  /** The Ethereum node that said where the name points without proving it, when that is why nothing can check the source. */
+  readonly node?: string
   /** The broad grants the site holds and has not had confirmed: `key` is `grantKey`'s. */
   readonly grants: ReadonlyArray<{ readonly key: string, readonly capability: CapabilityKind, readonly patterns: readonly Pattern[] }>
   /** Every other grant it holds at a broad risk, given while its files were checked, and has not had confirmed: the groups of standard codes it was allowed to use. */
@@ -45,14 +47,17 @@ export interface UncheckedSourceAnswer {
 const NOT_NOW = 0
 const LOAD = 1
 
+/** The question for a load whose source is a server Orivon cannot check, or for one an Ethereum node that does not prove its answers said where to find: that node chose the content, so no check of the files says anything about the name. */
 export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionSpec {
   const plainHttp = facts.scheme === 'http' ? ' It loads over plain HTTP, which anyone on the network can change.' : ''
   return {
     kind: 'consent',
     origin: formatOriginForDisplay(facts.origin),
     warning: true,
-    title: `${facts.name} now loads from its server`,
-    message: `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`,
+    title: facts.node === undefined ? `${facts.name} now loads from its server` : `${facts.name} now loads what ${facts.node} says`,
+    message: facts.node === undefined
+      ? `Orivon cannot check what ${facts.server} sends, and the server can change it at any time. ${facts.name} holds permissions you gave it while its files were checked.${plainHttp}`
+      : `${facts.node} is an Ethereum node you use, and it does not prove its answers, so Orivon cannot tell that what it says ${facts.name} points to is what its owner chose. ${facts.name} holds permissions you gave it while its files were checked.`,
     choices: [
       ...facts.grants.map(({ capability, patterns }, index) => {
         const { message, explanation } = describeCapabilityGrant(capability, patterns)
@@ -60,25 +65,40 @@ export function uncheckedSourceQuestion (facts: UncheckedSourceFacts): QuestionS
       }),
       ...(facts.others ?? []).map(({ words, detail, risk, icon }, index) => ({ id: String(facts.grants.length + index), icon, message: words, ...(detail === undefined ? {} : { detail }), warning: true, on: true, risk: riskLevelOf(risk) }))
     ],
-    choicesNote: 'Switch off what it should not keep when it loads from the server.',
-    buttons: ['Not now', 'Load from the server'],
+    choicesNote: facts.node === undefined ? 'Switch off what it should not keep when it loads from the server.' : 'Switch off what it should not keep when it loads what the node says.',
+    buttons: ['Not now', facts.node === undefined ? 'Load from the server' : 'Load what the node says'],
     cancelId: NOT_NOW,
     guarded: [NOT_NOW, LOAD],
-    // Load keeps the grants still switched on, so it needs two presses while one of them is high or severe: every broad grant is.
-    doublePressWhenRisky: [LOAD],
+    // Every row is broad by construction, a camera or a microphone included though the table calls those medium, so Load always takes two presses.
+    doublePress: [LOAD],
+    doublePressNote: `Press ${facts.node === undefined ? 'Load from the server' : 'Load what the node says'} twice: it keeps every permission still switched on.`,
     focus: NOT_NOW
   }
 }
 
-/** Asks in the calling tab's panel. Only a press of Load answers with grants; an id the question did not offer is never kept. Switch ids are positions, because the panel cuts a longer id. */
+const NOT_LOADED: UncheckedSourceAnswer = { load: false, kept: [], dropped: [] }
+
+/**
+ * Asks in the calling tab's panel, with the tab held where it is and the question withdrawn when the tab leaves the site
+ * it is about. Only a press of Load answers with grants, and only while the tab is still on that site; an id the question
+ * did not offer is never kept. Switch ids are positions, because the panel cuts a longer id.
+ */
 export async function askAboutUncheckedSource (caller: DialogCaller | undefined, facts: UncheckedSourceFacts, signal?: AbortSignal): Promise<UncheckedSourceAnswer> {
-  const answer = await askCaller(caller, uncheckedSourceQuestion(facts), signal)
-  if (answer.clicked !== true || answer.response !== LOAD) return { load: false, kept: [], dropped: [] }
-  const left = new Set(answer.chosen ?? [])
-  const keys = [...facts.grants, ...(facts.others ?? [])].map(({ key }) => key)
-  return {
-    load: true,
-    kept: keys.filter((_, index) => left.has(String(index))),
-    dropped: keys.filter((_, index) => !left.has(String(index)))
+  const release = holdCaller(caller)
+  const watch = watchCaller(caller, facts.origin)
+  try {
+    const answer = await askCaller(caller, uncheckedSourceQuestion(facts), signal === undefined ? watch.signal : AbortSignal.any([signal, watch.signal]))
+    if (answer.clicked !== true || answer.response !== LOAD) return NOT_LOADED
+    if (caller !== undefined && !caller.stillOn(facts.origin)) return NOT_LOADED
+    const left = new Set(answer.chosen ?? [])
+    const keys = [...facts.grants, ...(facts.others ?? [])].map(({ key }) => key)
+    return {
+      load: true,
+      kept: keys.filter((_, index) => left.has(String(index))),
+      dropped: keys.filter((_, index) => !left.has(String(index)))
+    }
+  } finally {
+    watch.dispose()
+    release()
   }
 }

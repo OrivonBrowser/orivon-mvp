@@ -102,7 +102,8 @@ describe('installFromFolder', () => {
       const codeGrants = {
         rowsFor: (codes: readonly string[]) => { events.push(`rows ${codes.join(',')}`); return [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }] },
         record: (id: string, codes: readonly string[]) => { events.push(`record ${id} ${codes.join(',')}`) },
-        forget: () => { events.push('forget') }
+        forget: () => { events.push('forget') },
+        forgetKept: async () => {}
       }
       let said: readonly unknown[] = []
       const outcome = await installFromFolder({ userDataPath, session, codeGrants, prompt: async (description) => { events.push('prompt'); said = description.rows?.uses ?? []; return true } }, source)
@@ -118,7 +119,7 @@ describe('installFromFolder', () => {
       const userDataPath = join(root, 'userData')
       const { session } = fakeSession()
       const forgotten: string[] = []
-      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) } }
+      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) }, forgetKept: async () => {} }
       const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
       const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
       if (!installed.installed) throw new Error('install failed')
@@ -127,11 +128,26 @@ describe('installFromFolder', () => {
     })
   })
 
+  it('lets go of what the extension kept in the node, after its grants, so a reinstall under the same id finds none of it', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const events: string[] = []
+      const codeGrants = { wordsFor: () => [], record: () => {}, forget: (id: string) => { events.push(`forget ${id}`) }, forgetKept: async (id: string) => { events.push(`kept ${id}`) } }
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
+      if (!installed.installed) throw new Error('install failed')
+      await uninstall({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, installed.entry.id)
+      expect(events).toEqual([`forget ${installed.entry.id}`, `kept ${installed.entry.id}`])
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
   it('records no code grant when the person declines the prompt', async () => {
     await withTempDir(async (root) => {
       const { session } = fakeSession()
       const recorded: string[] = []
-      const codeGrants = { rowsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {} }
+      const codeGrants = { rowsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {}, forgetKept: async () => {} }
       const asking = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
       const declined = await installFromFolder({ userDataPath: join(root, 'userData'), session, codeGrants, prompt: ALWAYS_DENY }, asking)
       expect(declined.installed).toBe(false)

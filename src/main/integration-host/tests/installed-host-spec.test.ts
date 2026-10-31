@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { DataGatheringIntegration, Integration } from '../../../contracts/index.js'
+import type { DataGatheringIntegration, Integration, NetworkNodeIntegration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
@@ -10,7 +10,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { BACKGROUND_GRANT_ID } from '../../../standards/risk-table.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec } from '../installed-host-spec.js'
+import { checkedHostSpec, functionsAnsweredBy, hostProvides, installedHostSpec, libraryLinks } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -136,6 +136,18 @@ describe('checkedHostSpec', () => {
   })
 })
 
+describe('checkedHostSpec for the test of an update', () => {
+  it('has a principal and a declaration id of its own, within the 64 characters an id may have', () => {
+    const own = checkedHostSpec(ORIGIN, node, BUNDLES, HASH, undefined, undefined, true)
+    const installed = checkedHostSpec(ORIGIN, node, BUNDLES, HASH)
+    expect(own?.principal).not.toBe(installed?.principal)
+    expect(own?.declarationId).toBe('node.under-test')
+    const long = checkedHostSpec(ORIGIN, { ...node, id: 'a'.repeat(64) }, BUNDLES, HASH, undefined, undefined, true)
+    expect(long?.declarationId).toHaveLength(64)
+    expect(long?.principal).not.toBeNull()
+  })
+})
+
 describe('checkedHostSpec for a data source that runs as a page', () => {
   const source: DataGatheringIntegration = { type: 'data-gathering', id: 'source', name: 'Source', records: ['arw'], entry: 'source.html' }
   const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
@@ -231,5 +243,51 @@ describe('installedHostSpec for a component', () => {
 
   it('never takes the egress path: a component is started without the sockets world', () => {
     expect(calcSpec()?.component?.egress).toBe(false)
+  })
+})
+
+describe('checkedHostSpec for a component', () => {
+  const CODE = 'CALC_0_1@site.example'
+  const wasm: NetworkNodeIntegration = { type: 'network-node', id: 'wasm', name: 'Wasm', codes: [CODE], hosting: 'component', module: 'node/calc.wasm', hash: HASH }
+  const functions = (code: string): readonly string[] => code === CODE ? ['add', 'multiply'] : []
+
+  it('links the libraries it is given, as the component will once it is added', () => {
+    const library: Integration = { type: 'library', id: 'lib', name: 'Hash', library: 'lib.hash@0.1.0', module: 'lib/hash.wasm', hash: HASH }
+    const spec = checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions, libraryLinks(ORIGIN, [wasm, library]))
+    expect(spec?.component?.libraries).toEqual({ 'lib.hash@0.1.0': { glue: `${ORIGIN}/lib/hash.p2/hash.js`, base: `${ORIGIN}/lib/hash.p2/` } })
+    expect(spec?.source.component?.libraries).toEqual([{ declared: 'lib.hash@0.1.0', module: 'lib/hash.wasm', hash: HASH }])
+  })
+
+  it('is the host document of its own over the bundle just pinned, with no network granted and none asked for, its sockets refused', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, 'c'.repeat(64), functions)).toEqual({
+      principal: integrationPrincipal(ORIGIN, 'wasm'),
+      origin: ORIGIN,
+      declarationId: 'wasm',
+      kind: 'install-check',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      tunnel: false,
+      entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
+      source: { storage: BUNDLES, bundleHash: 'c'.repeat(64), component: { module: 'node/calc.wasm', hash: HASH } },
+      component: { glue: `${ORIGIN}/node/calc.p2/calc.js`, base: `${ORIGIN}/node/calc.p2/`, egress: false, offline: true, background: false, codes: { [CODE]: ['add', 'multiply'] } }
+    })
+  })
+
+  it('has none when a code it provides has no function the browser knows, a module that is no .wasm of the origin, or no module', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'node/calc.js' }, BUNDLES, HASH, functions)).toBeNull()
+    expect(checkedHostSpec(ORIGIN, { ...wasm, module: 'https://elsewhere.example/calc.wasm' }, BUNDLES, HASH, functions)).toBeNull()
+    const { module: _module, ...bare } = wasm
+    expect(checkedHostSpec(ORIGIN, bare, BUNDLES, HASH, functions)).toBeNull()
+  })
+
+  it('is told no sockets even for a type that reaches the network, which an installed host of the same node is', () => {
+    expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component).toMatchObject({ egress: false, offline: true })
+    const grant = grantFor(wasm, ORIGIN, { bundleHash: HASH })
+    const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
+    const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions)
+    expect(installedSpec?.component?.egress).toBe(true)
+    expect(installedSpec?.component).not.toHaveProperty('offline')
   })
 })

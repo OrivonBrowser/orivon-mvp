@@ -8,7 +8,7 @@ import type { CapabilityKind, IntegrationType, Pattern } from '../contracts/inde
 import { isNonPublicAddressLiteral } from '../broker/policy/address.js'
 import { normalizeHost } from '../broker/policy/canonical-host.js'
 import { MAX_PATTERNS } from '../broker/policy/connect-preflight.js'
-import { hostSpecKind, parsePattern, parsePortSpec } from '../broker/policy/connect-patterns.js'
+import { LOCALHOST, hostSpecKind, parsePattern, parsePortSpec } from '../broker/policy/connect-patterns.js'
 import { effectiveRisk } from './floors.js'
 import type { Section } from './floors.js'
 
@@ -37,7 +37,10 @@ function isSinglePort (spec: string): boolean {
   return parsed !== null && parsed !== 'any' && parsed.lo === parsed.hi
 }
 
-/** What a `host:port` list reaches, read through the grammar the connect check itself uses; a pattern it cannot read reaches nothing. */
+/**
+ * What a `host:port` list reaches, read through the grammar the connect check itself uses; a pattern it cannot read reaches nothing.
+ * The name `localhost` reaches this device as the loopback literals do, in whatever spelling `hostMatches` reads as it.
+ */
 function connectBreadth (patterns: readonly Pattern[]): ConnectBreadth {
   const named = new Set<string>()
   let onlySinglePorts = true
@@ -50,7 +53,8 @@ function connectBreadth (patterns: readonly Pattern[]): ConnectBreadth {
     if (kind === 'authorises-nothing') continue
     if (kind === 'any-public-unicast') anyPublicAddress = true
     else named.add(parsed.host)
-    if (kind === 'address-literal' && isNonPublicAddressLiteral(normalizeHost(parsed.host))) nonPublicAddress = true
+    const host = normalizeHost(parsed.host)
+    if (host === LOCALHOST || (kind === 'address-literal' && isNonPublicAddressLiteral(host))) nonPublicAddress = true
     if (!isSinglePort(parsed.port)) onlySinglePorts = false
   }
   return { hosts: named.size, onlySinglePorts, anyPublicAddress, nonPublicAddress }
@@ -132,6 +136,12 @@ export interface IntegrationGrantRow {
 export const BACKGROUND_GRANT_ID = 'background'
 
 export const BACKGROUND_EXECUTION: IntegrationGrantRow = { risk: 6, words: 'Runs while the browser runs' }
+
+/** The id of the grant to share bandwidth and storage with the network, asked beside the grant of the type when a network node's code defines the group `share`. */
+export const SHARE_GRANT_ID = 'share'
+
+/** The words of that grant; its risk is the group's own, raised to the floor of its section. */
+export const RESOURCE_SHARING_WORDS = 'Shares your bandwidth and storage with the network'
 
 /** Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here. */
 const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {

@@ -50,6 +50,26 @@ const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
 export const BACKGROUND_EXPORT = 'orivon:integration/background'
 const REACTOR_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...REACTOR_ASYNC_IMPORTS.map(glueName)])
 
+/** A library a component's glue links: the interface it imports and the id a site declares the library under. */
+export interface LibraryImport {
+  /** `orivon:lib/hash`, the name the glue reads the import by. */
+  readonly interface: string
+  /** `lib.hash@0.1.0`. */
+  readonly declared: string
+}
+
+const LIBRARY_IMPORT = /orivon:lib\/([a-z][a-z0-9-]{0,39})@((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?)/g
+
+/** Every library `glue` links, once each. A name with no version could not be declared, so it names none. */
+export function libraryImportsOf (glue: string): LibraryImport[] {
+  const found = new Map<string, LibraryImport>()
+  for (const [, name, version] of glue.matchAll(LIBRARY_IMPORT)) {
+    const declared = `lib.${name as string}@${version as string}`
+    if (!found.has(declared)) found.set(declared, { interface: `orivon:lib/${name as string}`, declared })
+  }
+  return [...found.values()]
+}
+
 /** Whether `text` is jco's instantiation-mode output at all: a fallback page served for a missing file is not. */
 export function isJcoOutput (text: string): boolean {
   return /export\s*(?:async\s+)?function\s+instantiate\b|export\s*\{[^}]*\binstantiate\b/.test(text) && new RegExp(TRAMPOLINE.source).test(text)

@@ -14,6 +14,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, integrationGrantRow } from '../../standards/risk-table.js'
+import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { siteOf } from './page-rows.js'
 
@@ -149,12 +150,14 @@ const ACCOUNT_COPY = 'It starts there with a copy of its own storage, so the sam
 const BUILT_IN_WORDS = 'Orivon runs it there too. What changes there is forgotten when the window closes.'
 const BUILT_IN_ACCOUNT = 'It signs there from the same keys. Creating or importing an account stays unavailable in a private window.'
 const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
+const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
 
 /** What the switch 'Allow in private windows' says it does for this integration. */
-export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'>): string {
+export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension' && !entry.builtIn) return EXTENSION_WORDS
+  if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
   if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }

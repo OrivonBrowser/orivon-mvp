@@ -16,8 +16,10 @@ import { providesSection } from './views/sections/provides.js'
 import { updatesSection } from './views/sections/updates.js'
 import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
+import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
+import { runnerSection } from './views/sections/runner.js'
 import { typeListView } from './views/type-list.js'
 
 export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
@@ -64,7 +66,8 @@ export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
 /** A type that needs more than the generic list gets its own view here, one line each. */
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
   'web3-score': scoresView,
-  library: librariesView()
+  library: librariesView(),
+  dashboard: dashboardView
 }
 
 /** One per line; shown sorted by `order`. */
@@ -77,7 +80,8 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   usedBySection,
   updatesSection,
   privateWindowsSection,
-  actionsSection
+  actionsSection,
+  runnerSection
 ]
 
 const sortedSections = [...ENTRY_SECTIONS].sort((a, b) => a.order - b.order)

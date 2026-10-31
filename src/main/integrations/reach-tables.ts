@@ -37,6 +37,11 @@ export type Reach = 'free' | 'sends' | 'writes'
 
 /** The verdict on every function of every official module, by `CODE.function`. A function missing here reads as unclassified. */
 export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
+  'BTC_0_1.getAddresses': 'free',
+  'BTC_0_1.getAddressLists': 'free',
+  'BTC_0_1.buildTransaction': 'free',
+  'BTC_0_1.signTransaction': 'free',
+  'BTC_0_1.signMessage': 'free',
   'BTC_NET_0_1.getUTXOs': 'free',
   'BTC_NET_0_1.getTransaction': 'free',
   'BTC_NET_0_1.getAddressHistory': 'free',
@@ -48,6 +53,11 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'CRYPTO_ACCESS_0_1.supported': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
+  'ETH_0_1.getAddresses': 'free',
+  'ETH_0_1.chainId': 'free',
+  'ETH_0_1.signMessage': 'free',
+  'ETH_0_1.signTypedData': 'free',
+  'ETH_0_1.signTransaction': 'free',
   'ETH_NET_0_1.chainId': 'free',
   'ETH_NET_0_1.blockNumber': 'free',
   'ETH_NET_0_1.getBalance': 'free',
@@ -66,6 +76,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_NET_0_1.getProof': 'free',
   'ETH_NET_0_1.sendRawTransaction': 'writes',
   'ETH_PRICE_0_1.price': 'free',
+  'INTEGRATION_LIST_0_1.list': 'free',
   'IPFS_0_1.get': 'sends',
   'IPFS_0_1.stat': 'sends',
   'IPFS_0_1.add': 'writes',
@@ -77,7 +88,15 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'NOSTR_0_1.signEvent': 'free',
   'NOSTR_0_1.nip44Encrypt': 'free',
   'NOSTR_0_1.nip44Decrypt': 'free',
+  // Browser-only: no integration can use it, so these only keep the table whole.
+  'PASSWORD_0_1.listForSite': 'free',
+  'PASSWORD_0_1.reveal': 'free',
+  'PASSWORD_0_1.save': 'writes',
+  'PASSWORD_0_1.remove': 'writes',
   'SWARM_0_1.get': 'sends',
+  'THORNODE_NET_0_1.quote': 'free',
+  'THORNODE_NET_0_1.inboundAddresses': 'free',
+  'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free'
 }
 
@@ -88,6 +107,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
+  'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
 }
 

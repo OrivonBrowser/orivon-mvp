@@ -35,7 +35,7 @@ export async function dispatchUse (
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
-      return await call(broker, origin, payload, ctx, abandoned, cancelled)
+      return await call(broker, origin, payload, ctx, abandoned, cancelled, event.sender.id)
     }
     case 'use.cancel': {
       if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
@@ -87,7 +87,7 @@ async function request (broker: Broker, origin: string, params: UseRequestParams
       release()
     }
     if (!caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
-    broker.use.grant(origin, plan, answer, answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder })
+    broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
   const router = ctx?.standards?.useRouter
@@ -108,14 +108,15 @@ async function call (
   params: UseCallParams,
   ctx: UseCtx | undefined,
   abandoned: AbortSignal,
-  cancelled: AbortSignal | undefined
+  cancelled: AbortSignal | undefined,
+  sender?: number
 ): Promise<unknown> {
   const authorization = broker.use.authorize(origin, params.code, params.fn, params.args)
   try {
     const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
     const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args]
+      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args], ...(sender === undefined ? {} : { sender })
     }
     let value: unknown
     try {

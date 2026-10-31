@@ -284,25 +284,23 @@ export function describeInstallConsent (
  * S4-5's `needs-capability-prompt`: an ALREADY-INSTALLED app's update asks
  * for more than the person already agreed to. `requestedPatterns` is
  * `src/loader/index.ts`'s `LoadNeedsCapabilityPrompt.requestedPatterns` --
- * already the manifest's own full declared set (`update.ts`'s own doc:
- * capability-prompt "subsumes reconsent... re-establishes consent for the
- * app as it now is") -- so this renders every currently-declared
- * capability, the same complete-picture framing `describeInstallConsent`
- * uses at first install, under a headline that says plainly this is more
- * than what was already approved rather than reusing "This Web3site wants to:"
- * unchanged, which would read as a first ask.
+ * the manifest's declared set without a kind the person refused -- so this
+ * renders every kind the update would leave allowed, the same complete-
+ * picture framing `describeInstallConsent` uses at first install, under a
+ * headline that says plainly this is more than what was already approved
+ * rather than reusing "This Web3site wants to:" unchanged, which would read
+ * as a first ask. `held` names the kinds the person already allows in full
+ * (`./held-kinds.ts`); each such row is marked, so the new row stands out.
  */
 export function describeCapabilityPrompt (
   origin: string,
   manifest: Manifest,
   requestedPatterns: PatternSet,
-  level?: ScoreLevel
+  level?: ScoreLevel,
+  held: readonly CapabilityKind[] = []
 ): GrantPromptContent {
   const capabilities = Object.keys(requestedPatterns) as readonly CapabilityKind[]
-  // A170 is scoped to describeInstallConsent's own dialog -- this screen's
-  // `capabilities` is already exactly what is being asked about here, so
-  // there is no held-vs-outstanding distinction of the SAME kind to mark.
-  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This Web3site wants to do more than you already allowed:', [], level)
+  return describeCapabilitySet(origin, manifest, requestedPatterns, capabilities, 'This Web3site wants to do more than you already allowed:', held, level)
 }
 
 /**

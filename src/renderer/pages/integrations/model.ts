@@ -83,6 +83,7 @@ export function healthWords (health: RowHealth): string {
     case 'starting': return 'Starting'
     case 'off': return health.reason ?? 'Off'
     case 'needs-setup': return health.reason === undefined ? 'Needs setup' : `Needs setup: ${health.reason}`
+    case 'needs-ok': return health.reason === undefined ? 'Needs your OK' : `Needs your OK: ${health.reason}`
     case 'failing': return health.reason === undefined ? 'Failing' : `Failing: ${health.reason}`
   }
 }
@@ -92,6 +93,7 @@ export function refusalWords (reason: string, detail?: string): string {
   switch (reason) {
     case 'private-session': return 'Integrations are added, removed and allowed in a normal window.'
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
+    case 'declined': return 'Your dashboard stays as it was: you did not allow the new one to see your integrations.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
@@ -130,12 +132,12 @@ export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]
 
 /**
  * The integrations the Health view has a card for, each once however many keys it answers: one Orivon turned off, one that
- * fails, and one that cannot answer until the person acts. A row the person switched off is not a problem. Those Orivon turned
- * off come first, then the failing ones.
+ * fails, one stopped until the person says yes to its site's new publisher, and one that cannot answer until the person acts. A
+ * row the person switched off is not a problem. Those Orivon turned off come first, then the failing ones.
  */
 export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   const rank = (row: IntegrationRow): number => row.turnedOff !== undefined ? 0 : row.health.status === 'failing' ? 1 : 2
-  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
+  const isProblem = (row: IntegrationRow): boolean => row.turnedOff !== undefined || row.health.status === 'needs-ok' || (row.state !== 'off' && (row.health.status === 'needs-setup' || row.health.status === 'failing'))
   const first = new Map<string, IntegrationRow>()
   for (const row of snapshot.rows) {
     const held = first.get(row.id)

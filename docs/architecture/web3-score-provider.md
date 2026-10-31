@@ -460,8 +460,10 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 
 What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
 code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated", and so do the first visit's rows for the codes a
-site declares and the question that gives back an archive's code grants. Each asks the providers first, so the line it draws is a
-settled level. An integration's install prompt and its page will show it too (*provisional*: the install prompt draws no connection
+site declares and the question that gives back an archive's code grants. The first visit's rows and the archive question ask the
+providers first, so the line they draw is a settled level; the question a running page raises with `orivon.use` starts the ask and
+never waits for it, because the time that question takes to open would tell the page whether a third-party integration provides its
+code, so it draws the level as it stands and the next question draws one that settled meanwhile. An integration's install prompt and its page will show it too (*provisional*: the install prompt draws no connection
 line yet, and the integration's page does not exist yet).
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set

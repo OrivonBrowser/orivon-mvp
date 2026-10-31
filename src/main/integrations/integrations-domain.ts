@@ -13,7 +13,7 @@ import { DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, findEntry } from '../../i
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { applyLoadOrder } from './builtins/loading.js'
@@ -35,7 +35,7 @@ const MAX_ADDRESS_LENGTH = 2048
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
  * `turned-off` a row Orivon switched off, which a person cannot switch on or make the default.
  */
-export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed'
+export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'failed' | 'declined'
 
 export type DomainReply =
   | { readonly ok: true }
@@ -55,12 +55,19 @@ export interface IntegrationsDomainDeps {
   readonly extensions?: { readonly setEnabled: (id: string, on: boolean) => Promise<void>, readonly uninstall: (id: string) => Promise<void> }
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
+  readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
   readonly findSource?: (recordType: string, caller: InternalCaller) => void
   /** What an integration's own page reads of the browser. Without it the page has none. */
   readonly detail?: DetailFacts
+  /** The node runner of an installed network node: whether an integration has one the browser can open now, and opening it in a sheet over the page that asked. Without it the page offers none. */
+  readonly runner?: {
+    readonly has: (id: string) => boolean
+    readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
+  }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
@@ -198,6 +205,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
+          if (state === 'on' && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const extensionId = extensionIdOf(row)
@@ -218,8 +226,18 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (effective !== undefined && effective !== state) return reply('wrong-state')
           return change((entries) => setState(entries, ref, state))
         }
-        case 'makeDefault':
+        case 'makeDefault': {
+          const ref = refOf(request)
+          const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
+          // A dashboard sees the whole list of what is installed, so choosing one asks first.
+          if (ref !== undefined && row?.type === 'dashboard' && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           return makeDefaultOf(request)
+        }
+        case 'useDashboard': {
+          const ref = refOf(request)
+          if (ref === undefined) return INVALID
+          return deps.useDashboard === undefined ? { ok: false, reason: 'unavailable' } : await deps.useDashboard(ref, caller)
+        }
         case 'backToBuiltIn': {
           // `type` names the command, so the integration type of the group travels as `kind`.
           if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
@@ -284,6 +302,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (deps.findOne === undefined) return { ok: false, reason: 'unavailable' }
           deps.findOne(request.code, caller)
           return { ok: true }
+        }
+        case 'runner':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, runner: deps.runner?.has(request.id) === true } : INVALID
+        case 'openRunner': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
+          return await deps.runner.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

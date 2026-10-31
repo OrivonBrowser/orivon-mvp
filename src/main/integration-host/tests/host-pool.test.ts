@@ -28,6 +28,8 @@ interface Setup {
   readonly pool: HostPool
   readonly forks: ReturnType<typeof forkRig>
   readonly cleared: string[]
+  /** The kind of host each cleared session belonged to, in the order cleared; `undefined` for a declaration that had no host. */
+  readonly clearedKinds: Array<string | undefined>
   readonly timers: Array<() => void>
   readonly clock: { at: number }
 }
@@ -35,19 +37,20 @@ interface Setup {
 function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean } = {}): Setup {
   const forks = forkRig()
   const cleared: string[] = []
+  const clearedKinds: Array<string | undefined> = []
   const timers: Array<() => void> = []
   const clock = { at: 1 }
   const pool = createHostPool({
     privateSession: options.privateSession ?? false,
     fork: forks.fork,
     ...(options.busy === undefined ? {} : { busy: options.busy }),
-    clearStorage: async (origin, id) => { cleared.push(`${origin}#${id}`) },
+    clearStorage: async (origin, id, kind) => { cleared.push(`${origin}#${id}`); clearedKinds.push(kind) },
     now: () => { clock.at += 1; return clock.at },
     setTimer: (callback) => { timers.push(callback); return 0 },
     exitWaitMs: options.exitWaitMs ?? 50,
     ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent })
   })
-  return { pool, forks, cleared, timers, clock }
+  return { pool, forks, cleared, clearedKinds, timers, clock }
 }
 
 const acquire = async (pool: HostPool, id: string, extra: Partial<HostSpec> = {}) => await pool.acquire(principalOf(id), () => specOf(id, extra))
@@ -158,6 +161,33 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(forks.fork).toHaveBeenCalledTimes(1)
   })
 
+  it('starts a crashed host again after its integration was off and is back, though the restart found it gone', async () => {
+    const { pool, forks, timers } = setup()
+    let present = true
+    await pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    present = false
+    forks.hosts[0]?.gone(139)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    present = true
+    expect((await pool.acquire(principalOf('a'), () => specOf('a'))).ok).toBe(true)
+    expect(forks.fork).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a host whose integration went off while the acquire waited for room', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 1000 })
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    let present = true
+    const wanted = pool.acquire(principalOf('e'), () => present ? specOf('e') : null)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    present = false
+    forks.hosts[0]!.gone(0)
+    expect(await wanted).toEqual({ ok: false, reason: 'unknown' })
+    expect(forks.hosts).toHaveLength(4)
+  })
+
   it('does not restart a host that could not open, and frees its place', async () => {
     const timers: Array<() => void> = []
     const fork = vi.fn((): ReturnType<typeof createHostProcess> => createHostProcess({ open: async () => { throw new Error('no session') }, channel: () => ({ port1: fakePort(), port2: '' }) }))
@@ -241,6 +271,35 @@ describe('ending a host', () => {
     await new Promise<void>((resolve) => { setImmediate(resolve) })
     expect(forks.fork).toHaveBeenCalledTimes(1)
     expect(pool.live()).toEqual([])
+  })
+
+  it('clears the session of the kind of host it ended, and of every kind when there was none', async () => {
+    const { pool, clearedKinds } = setup()
+    await acquire(pool, 'otf', { kind: 'on-the-fly' })
+    await pool.end(principalOf('otf'))
+    await acquire(pool, 'plain')
+    await pool.end(principalOf('plain'))
+    await pool.end(principalOf('never-started'))
+    expect(clearedKinds).toEqual(['on-the-fly', 'installed', undefined])
+  })
+
+  it('leaves a host of the other kind alone when told which kind to end, and clears the session of the kind asked for when none runs', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'installed' })
+    await pool.end(principalOf('x'), 'on-the-fly')
+    expect(clearedKinds).toEqual([])
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    await pool.end(principalOf('never-started'), 'on-the-fly')
+    expect(clearedKinds).toEqual(['on-the-fly'])
+  })
+
+  it('stops a host of the other kind, session cleared, before it starts the one now resolved', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'on-the-fly' })
+    expect((await acquire(pool, 'x', { kind: 'installed' })).ok).toBe(true)
+    expect(clearedKinds).toEqual(['on-the-fly'])
+    expect(forks.hosts).toHaveLength(2)
+    expect(forks.hosts[0]?.closes.count).toBe(1)
   })
 
   it('clears the session of a declaration that has no host, because a reinstall must start empty', async () => {

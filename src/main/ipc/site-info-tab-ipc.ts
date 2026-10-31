@@ -34,7 +34,7 @@ export function registerSiteInfoTabIpc (
         return info
       case 'setTunnel': {
         if (info === undefined) return
-        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5') return { ok: false, info } satisfies TunnelResult
+        if (command.kind !== null && command.kind !== 'nym' && command.kind !== 'socks5' && command.kind !== 'integration') return { ok: false, info } satisfies TunnelResult
         const ok = controller.setTabTunnel(tabId, command.kind)
         return { ok, info: ok ? controller.tabInfoFor(tabId) ?? info : info } satisfies TunnelResult
       }

@@ -21,6 +21,7 @@ export type RefusalCode =
   | 'bare-code'
   | 'foreign-definer'
   | 'revoked'
+  | 'revoked-code'
   | 'library-source'
   | 'reserved-namespace'
   | 'unroutable-namespace'
@@ -84,8 +85,14 @@ export const noPage = (name: string): Refusal =>
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')
 
+export const noDashboardPage = (): Refusal =>
+  refusal('not-runnable', 'This dashboard names no page to show, so a new tab would have nothing to open.')
+
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
+
+export const servedFromItsOwnName = (name: string, host: string): Refusal =>
+  refusal('cycle', `${name} answers Ethereum reads, and its page is served from ${host}, a name that is read through an Ethereum node, so it could not start before a node had answered for it.`)
 
 export const wrongKind = (type: IntegrationType, code: StandardCode, kind: ModuleKind): Refusal =>
   refusal('wrong-kind', `${code} is defined for ${KIND_WORDS(kind)} integrations, not for ${article(TYPE_WORDS[type]).toLowerCase()} ${TYPE_WORDS[type]}.`)
@@ -117,6 +124,9 @@ export const foreignDefiner = (code: StandardCode, definer: string, host: string
 
 export const revoked = (reason: string): Refusal =>
   refusal('revoked', `Orivon has turned this integration off: ${reason}`)
+
+export const revokedCode = (code: StandardCode): Refusal =>
+  refusal('revoked-code', `An integration that defined ${code} is installed and turned off by Orivon, and what people granted on ${code} would carry over to a new definition. Remove that integration first, or define a new MAJOR version of the code.`)
 
 export const libraryNeedsKeptSite = (origin: string): Refusal =>
   refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)

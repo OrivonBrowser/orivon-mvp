@@ -12,6 +12,7 @@ export const ONLY_THIS_TIME = 'Only this time'
 export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
+export const ON_THE_FLY_WORDS = 'runs only on this site'
 
 /** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
 export function usesOn (rows: readonly CodeUseRow[]): number {
@@ -36,7 +37,7 @@ export function switchLabel (row: CodeUseRow): string {
 
 /** What the Add to browser button of a row is called to a screen reader. */
 export function addLabel (row: BringsRow): string {
-  return `${ADD_LABEL}: ${row.name}, ${row.typeWords}`
+  return `${ADD_LABEL}: ${row.name}, ${row.onTheFly === undefined ? row.typeWords : `${row.onTheFly.code}, ${ON_THE_FLY_WORDS}`}`
 }
 
 /** What the page says when an integration was not added; the words are the install's, or the browser's when main said none. */

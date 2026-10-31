@@ -175,3 +175,28 @@ describe('an Ethereum node that is a page', () => {
     expect(s.fallback.calls).toBe(0)
   })
 })
+
+describe('a code a site defines, with a function that writes', () => {
+  const MINE = 'MYCOIN_0_1@x.eth'
+  const mine = { ...moduleJson(), code: MINE } as StandardModule
+  const providerOver = (error: unknown) => createIntegrationProvider({
+    principal: NODE, name: 'n', where: 'w', codes: [MINE],
+    channelFor: async () => { throw error },
+    partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {}
+  })
+  const context = { depth: 1, deadlineAt: Date.now() + 1000, signal: never }
+
+  it('ends the router walk with timeout when the write fails, so no provider after this one is handed the bytes', async () => {
+    await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context)).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('still reaches the asker as unavailable when a read fails, so the router walks on', async () => {
+    await expect(providerOver(fail('unavailable', 'gone')).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {
+    for (const fn of ['noSuchFunction', 'toString', '__proto__']) {
+      await expect(providerOver(fail('unavailable', 'gone')).call(MINE, fn, [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    }
+  })
+})

@@ -97,7 +97,7 @@ function groupSection (group: IntegrationGroup, ctx: PageContext): HTMLElement {
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
-    rows.length === 0 ? emptyKey(group, ctx) : list,
+    rows.length === 0 ? (group.answeredBy === undefined ? emptyKey(group, ctx) : h('div', { className: 'empty-key answered-by', textContent: `Answered by ${group.answeredBy}` })) : list,
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }
 

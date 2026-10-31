@@ -46,6 +46,12 @@ export interface StagingWriter {
   close(): Promise<void>
 }
 
+/** A staged file made from an existing file: `linked` is whether it is a hard link to it (one file on disk) or a copy of its bytes. */
+export interface StagedCopy {
+  readonly id: string
+  readonly linked: boolean
+}
+
 export interface LoaderStorage {
   /**
    * The raw value previously passed to writePin for this origin, or
@@ -132,6 +138,18 @@ export interface LoaderStorage {
    * partial file, and a crash leaves one or the other.
    */
   commitStaged(origin: string, id: string, path: string): Promise<void>
+  /**
+   * Stages a file with the bytes of the regular file at `from`, in `area`: a hard link where the filesystem allows
+   * one and a copy where it does not. Nothing is ever written through the link; a staged file is only renamed into
+   * place or deleted. Absent in a storage that cannot, and the caller then fetches the file instead.
+   */
+  stageCopy?(origin: string, area: string, from: string): Promise<StagedCopy>
+  /**
+   * Replaces the pinned file at `path` with a hard link to the file at `from`, atomically, when the pinned file is
+   * still the one `identity` names (an install that replaced it meanwhile is left alone). False when the link could
+   * not be made or the file changed: the pinned file is then as it was. Absent in a storage that cannot link.
+   */
+  linkAsset?(origin: string, path: string, from: string, identity: string): Promise<boolean>
   /** Ends `area` and deletes every file left in it (a no-op when there is none). Other areas of `origin` are untouched. */
   clearStaging(origin: string, area: string): Promise<void>
   /**

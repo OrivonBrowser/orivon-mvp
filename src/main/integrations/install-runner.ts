@@ -1,20 +1,19 @@
 // What an install does once the plan is read: it fetches the site's files when an integration needs them, checks that each
 // integration does what it says, asks the person once, and only then writes. Whatever was written is taken back when a
 // later step fails, so a refusal leaves the browser as it was. Installs run one at a time.
-import type { CodeGrantAnswer, CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { PublisherRead } from '../../integrations/publisher.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
-import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import type { StandardModule } from '../../standards/module-format.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import type { LibraryStore } from '../libraries/library-store.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
+import { answerOf, offered, titlesOf } from './code-grant-plan.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
@@ -23,12 +22,12 @@ import type { Refusal } from './install-refusals.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { checkComponent } from './component-checks.js'
-import { checkLibrary, keepLibraries } from './library-items.js'
-import { checkItem } from './item-checks.js'
+import { checkAll } from './item-run-checks.js'
+import type { Checked, CheckPin } from './item-run-checks.js'
+import { keepLibraries } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
-import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
+import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, otherBundle, tooLarge, tooMany } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { offerRestart } from './restart-offer.js'
@@ -54,6 +53,10 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly connectionOf?: ((bundleHash: string) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
+  /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
+  readonly publisher?: PublisherReader
+  /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none'> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {
@@ -92,30 +95,6 @@ function newItems (deps: InstallRunDeps, plan: InstallPlan): { readonly items: r
   return { items, refusals }
 }
 
-const titlesOf = (deps: InstallRunDeps, item: PlanItem): Readonly<Record<string, string>> =>
-  Object.fromEntries(item.uses.flatMap((use) => {
-    const title = deps.standards.view.describe(use.code)?.title
-    return title === undefined ? [] : [[use.code, title]]
-  }))
-
-/** What the code-grant ledger is told was offered: the groups of each code the browser describes. */
-function offered (item: PlanItem, origin: string): CodeGrantPlan {
-  const codes = item.uses.filter((use) => use.defined).map((use): PlanCode => ({
-    code: use.code,
-    known: true,
-    declined: false,
-    groups: use.groups.map((group) => ({ id: group.id, words: group.words, risk: group.risk, section: group.section, alreadyGranted: false }))
-  }))
-  return { origin, codes, unasked: codes.length > 0 }
-}
-
-const answerOf = (given: ItemAnswer): CodeGrantAnswer => ({ decision: 'remembered', groups: given.uses.map((use) => ({ code: use.code, groups: use.groups })) })
-
-interface Checked {
-  readonly modules: ReadonlyMap<string, StandardModule>
-  readonly reports: ReadonlyMap<string, ConformanceReport>
-}
-
 type Fetched = { readonly bundle: FetchedBundle | undefined } | { readonly refusal: RunRefusal }
 
 /** The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. */
@@ -135,10 +114,7 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
  * The pin a page node's tests need before the person is asked: its host serves the bundle from the integrations' store, so the
  * bundle is pinned first and taken back with the rest when nothing is added. A pin another record of the origin holds stays.
  */
-interface EarlyPin {
-  readonly ensure: () => Promise<PinResult>
-  /** The hash pinned, once it is. */
-  readonly hash: () => string | undefined
+interface EarlyPin extends CheckPin {
   /** Releases the origin's bundle, unless a record of the origin holds one. */
   readonly takeBack: () => Promise<void>
 }
@@ -159,43 +135,6 @@ function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundl
   }
 }
 
-/** What each item proves before the person is asked: its provider answers, its module is the declared file, its vectors pass. The first refusal ends the run. */
-async function checkAll (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], bundle: FetchedBundle | undefined, pin: EarlyPin | undefined): Promise<Checked | { readonly refusal: RunRefusal }> {
-  const { nodes } = deps
-  const conformance: ConformanceDeps = {
-    files: {
-      origin: plan.origin,
-      // Pinning for a page node's tests moves the staged files into the store, so a later item reads its file from the pin.
-      read: async (path, maxBytes) => {
-        if (bundle === undefined) return undefined
-        const staged = await deps.bundles.readFetched(bundle, path, maxBytes)
-        if (staged !== undefined || pin?.hash() === undefined || !deps.bundles.hasFetched(bundle, path)) return staged
-        const pinned = await deps.bundles.readFile(plan.origin, path)
-        return pinned === undefined || pinned.byteLength > maxBytes ? undefined : pinned
-      }
-    },
-    decoders: deps.decoders,
-    registry: deps.standards.view,
-    invokeFor: deps.invokeFor,
-    startNode: nodes === undefined ? undefined : async (declaration) => {
-      if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
-      const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash }) : { ok: false, reason: pinned.reason }
-    }
-  }
-  const modules = new Map<string, StandardModule>()
-  const reports = new Map<string, ConformanceReport>()
-  for (const item of items) {
-    const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
-    if (refused !== undefined) return { refusal: refused }
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance })
-    if (!checked.ok) return { refusal: checked.refusal }
-    if (checked.module !== undefined) modules.set(item.id, checked.module)
-    if (checked.conformance !== undefined) reports.set(item.id, checked.conformance)
-  }
-  return { modules, reports }
-}
-
 interface Writing {
   readonly plan: InstallPlan
   readonly items: readonly PlanItem[]
@@ -204,11 +143,13 @@ interface Writing {
   /** The pin made for a page node's tests, if one was; the bundle is not pinned again. */
   readonly pin: EarlyPin | undefined
   readonly checked: Checked
+  /** Who publishes the site now, when it was read. */
+  readonly publisher: PublisherRead | undefined
 }
 
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
-  const { plan, items, answers, bundle, pin, checked } = work
+  const { plan, items, answers, bundle, pin, checked, publisher } = work
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -237,7 +178,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const given = item.asksNothing ? { id: item.id, grants: [], uses: [] } satisfies ItemAnswer : answers.get(item.id)
     if (given === undefined || item.principal === null) return refused(notSaved())
     const principal = item.principal
-    deps.use.grantPrincipal(principal, offered(item, plan.origin), answerOf(given), { askedAtInstall: true })
+    deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
     const report = checked.reports.get(item.id)
     const record: IntegrationGrant = {
@@ -252,6 +193,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       declarationHash: item.declarationHash,
       ...(bundleHash === undefined ? {} : { bundleHash }),
       ...(report === undefined ? {} : { conformance: { ...report, at } }),
+      // A read that was not proven records nothing and stops the integration until the person accepts who publishes it.
+      ...(publisher?.ok === true ? { publisher: publisher.publisher } : {}),
+      ...(publisher?.ok === false ? { stopped: { reason: 'not-recorded' as const, at } } : {}),
       grantedAt: at
     }
     deps.integrations.grants.put(record)
@@ -296,10 +240,13 @@ async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<
 interface Done {
   readonly result: InstallRunResult
   readonly items: readonly PlanItem[]
+  /** The name resolvers an update that ran first gave a new namespace: the restart is offered for them with the items, once the turn is released. */
+  readonly updated: readonly PlanItem[]
 }
 
 async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
-  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items })
+  const updated: PlanItem[] = []
+  const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items, updated })
   const planned = await buildInstallPlan(deps, request)
   if (!planned.ok) return done(refused(planned.refusal))
   const { plan } = planned
@@ -308,7 +255,12 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   const fresh = newItems(deps, plan)
   if (fresh.refusals.length > 0) return done(refused(...fresh.refusals))
   const { items } = fresh
-  const fetched = await fetchFiles(deps, plan, items, request)
+  let fetched = await fetchFiles(deps, plan, items, request)
+  if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
+    const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
+    if (first === 'cancelled') return done({ outcome: 'cancelled' })
+    if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
+  }
   if ('refusal' in fetched) return done(refused(fetched.refusal))
   const { bundle } = fetched
   const pin = bundle === undefined ? undefined : pinEarly(deps, plan, bundle)
@@ -323,7 +275,7 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
       type: item.declaration.type,
       grants: item.grants,
       uses: item.uses,
-      titles: titlesOf(deps, item),
+      titles: titlesOf(deps.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...(item.declaration.type === 'network-node' ? { connection } : {})
     }))
@@ -337,7 +289,8 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
     try {
-      const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked }, undo)
+      const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
+      const result = await write(deps, { plan, items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
       return done(result, items)
     } catch (error) {
@@ -375,7 +328,9 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
   return {
     install: async (request) => {
       const finished = await turns(async () => await installOnce(deps, request))
-      return finished.result.outcome === 'installed' ? await withRestartOffer(deps, request, finished.items, finished.result) : finished.result
+      if (finished.result.outcome === 'installed') return await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
+      if (finished.updated.length > 0 && deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
+      return finished.result
     }
   }
 }

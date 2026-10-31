@@ -11,7 +11,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQ
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
-import { dismissMissingProviderSheet, registerBareSite, startAppServer } from './use-support.js'
+import { dismissMissingProviderSheet, leaveBitcoinUnprovided, registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import type { WorkerAsk, WorkerReply } from './worker-use-worker-entry.js'
 
@@ -37,6 +37,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  await leaveBitcoinUnprovided(app)
   elsewhere = await startAppServer()
   servers.push(elsewhere)
 }, 120_000)

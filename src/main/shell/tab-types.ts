@@ -332,6 +332,8 @@ export interface TabRecord {
    * dashboardUrl` is a plain http:// address in dev mode, which a page
    * could otherwise steer an unrelated tab's `wc.getURL()` to match). */
   isDashboardTab: boolean
+  /** The address of the integration dashboard this tab was opened as; absent for Orivon's own new tab (`TabViewHost.dashboardUrl`). Read with `dashboardUrlOf`, so a tab showing either is told apart from one that navigated away the same way. */
+  dashboardUrl?: string
   /** The shell's own page this tab was opened as, or null. Set only by
    * `TabManager.openInternal`; cleared when the tab navigates to a website. */
   internalPage: InternalPageId | null

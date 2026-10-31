@@ -84,12 +84,9 @@ export interface FixedLoad {
 }
 
 interface Entry {
-  /** The mount this entry is currently waiting on: the very first one for
-   * this key, once there is no `good` yet. Once `good` exists, a fresh
-   * request within `SITE_TTL_MS` still reads this directly (it is simply
-   * the already-resolved record), so nothing above needs to branch on
-   * whether `good` exists for the FRESH case -- only the stale one below
-   * does. */
+  /** The mount this entry is currently waiting on: the very first one for this key, once there is no `good` yet. Once `good`
+   * exists, a request within `SITE_TTL_MS` still reads this directly (it is the already-resolved record), so only the stale
+   * case has to look at `good`. */
   settled: Promise<SiteRecord>
   /** Past this, `settled` is no longer served with no check at all. */
   expires: number
@@ -108,14 +105,10 @@ interface Entry {
    * apart: `good` goes on describing what the open document runs until the person loads the page again.
    */
   moved: SiteRecord | undefined
-  /** A background re-prove already running -- kept separate from `expires`
-   * so a stale request is served the same fast, non-blocking way whether
-   * or not one happens to already be in flight; `expires` alone conflating
-   * "still fresh" with "a revalidation was just paced" would make the
-   * SECOND concurrent stale caller wait on the revalidation the FIRST one
-   * only started as a side effect, which is not what either caller asked
-   * for. */
-  revalidating: Promise<void> | undefined
+  /** A re-prove already running -- kept apart from `expires`, so a stale request is served the same fast way whether or not one is in
+   * flight (`expires` alone would make the second stale caller wait on a re-prove the first only started as a side effect). It
+   * answers the record it found, for a caller that joins it (`proveNow`). */
+  revalidating: Promise<SiteRecord> | undefined
   /** Paces a FAILED revalidation's retry; checked only once nothing is
    * currently revalidating. */
   retryAt: number | undefined
@@ -129,6 +122,8 @@ export class Sites {
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
   /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
   private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
+  /** `proveNow` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
+  private readonly asking = new Slots(1)
   /** Part of every key, so a mount made under an order the person has since changed is never found. */
   private generation = 0
 
@@ -189,7 +184,7 @@ export class Sites {
     // never awaited by THIS call.
     if (current?.good !== undefined && now - current.good.mountedAt <= STALE_SERVE_MS) {
       this.use(key, current)
-      this.revalidate(key, current, host, partition, choice, fixed)
+      this.revalidate(current, host, partition, choice, fixed)
       if (fresh) this.tellRow(host, current.good)
       return current.good
     }
@@ -238,25 +233,26 @@ export class Sites {
     return `${partition} ${host} ${choiceKey(choice)} g${String(this.generation)}`
   }
 
-  /** Starts a background re-prove for `key`, unless one is already running
-   * or a previous failure's retry delay has not yet passed. On success,
-   * `good` and `settled` both move to the fresh record and the TTL resets,
-   * when it is the same bytes (root, row, checks); a re-prove that landed
-   * elsewhere is kept as `moved`, and the next page load the person starts
-   * takes it. On failure, `good` is untouched and a short retry delay is set
-   * so a burst of stale requests paces to one re-prove, not one each. */
-  private revalidate (key: string, entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): void {
+  /** Starts a background re-prove, unless one is already running or a
+   * previous failure's retry delay has not yet passed. */
+  private revalidate (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): void {
     if (entry.revalidating !== undefined) return
     if (entry.retryAt !== undefined && entry.retryAt > this.now()) return
-    const attempt = this.mount(host, partition, choice, fixed)
-    entry.revalidating = attempt.then(
+    this.reprove(entry, host, partition, choice, fixed).catch(() => {}) // the caller has its answer; a failure reads as `retryAt`
+  }
+
+  /** The re-prove running, or a new one. On success, `good` and `settled` move to the fresh record and the TTL resets, when it is the
+   * same bytes (root, row, checks); a re-prove that landed elsewhere is kept as `moved`, and the next page load the person starts takes
+   * it. On failure, `good` is untouched and a short retry delay paces a burst of stale requests to one re-prove, not one each. */
+  private async reprove (entry: Entry, host: string, partition: string, choice: LoadChoice, fixed: FixedLoad | undefined): Promise<SiteRecord> {
+    entry.revalidating ??= this.mount(host, partition, choice, fixed).then(
       (record) => {
         if (entry.good !== undefined && servedAs(record) !== servedAs(entry.good)) {
           // Stale, so no request is served as fresh from `settled`; the next re-prove waits a TTL instead of running on every request.
           entry.moved = record
           entry.expires = 0
           entry.retryAt = this.now() + SITE_TTL_MS
-          return
+          return record
         }
         // The same bytes: what the cross-check has found so far about them stays with the site.
         const kept = entry.good?.crossCheck === undefined ? record : { ...record, crossCheck: entry.good.crossCheck }
@@ -265,11 +261,32 @@ export class Sites {
         entry.settled = Promise.resolve(kept)
         entry.expires = this.now() + SITE_TTL_MS
         entry.retryAt = undefined
+        return kept
       },
-      () => {
+      (error: unknown) => {
         entry.retryAt = this.now() + FAILURE_TTL_MS
+        throw error
       }
     ).finally(() => { entry.revalidating = undefined })
+    return await entry.revalidating
+  }
+
+  /**
+   * The name as it reads now, for a caller asking whether it moved: a kept record cannot answer that, however fresh it is, so this proves
+   * the name again under `choice` (an update check is held to the record the app came from), joining a mount already running. Other bytes
+   * than the open document came from are kept as `moved` and answered, as `latest` does. Throws a ResolutionError; a name that has just
+   * failed is not asked again until its retry delay has passed.
+   */
+  async proveNow (host: string, partition: string, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.asking.run(async () => {
+      const key = this.keyOf(partition, host, choice)
+      const current = this.entries.get(key)
+      if (current?.good === undefined || this.now() - current.good.mountedAt > STALE_SERVE_MS) return await this.latest(host, partition, false, choice)
+      const paced = current.revalidating === undefined && current.moved === undefined && current.retryAt !== undefined && current.retryAt > this.now() // a `moved` entry's `retryAt` is TTL pacing, no failure
+      if (paced) throw new ResolutionError('unavailable', `${host} could not be verified a moment ago`)
+      this.use(key, current)
+      return await this.reprove(current, host, partition, choice, undefined)
+    })
   }
 
   /** The load of records the caller fixed (`FixedLoad`), kept in `partition` under `label` as a name's mount is under its host. */
@@ -317,14 +334,17 @@ export class Sites {
 
   /**
    * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root`, under no other condition than
-   * that: a request that names a root is for the release an update check read, which the name's walk without the hold may not lead to.
-   * Only the shell's own requests to the host make such a mount, so a request cannot reach one it did not already have in its partition.
+   * that: a request that names a root is for the release an update check read (its last proof, `moved` when it landed on other bytes), which
+   * the name's walk without the hold may not lead to. Only the shell's own requests make such a mount, so a request cannot reach another's.
    */
   async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
+    const names = (record: SiteRecord | undefined): record is SiteRecord =>
+      record?.site.root !== undefined && rootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
     for (const entry of this.entries.values()) {
       if (entry.held?.host !== host || entry.held.partition !== partition) continue
+      if (names(entry.moved)) return entry.moved
       const record = await this.servable(entry)
-      if (record?.site.root !== undefined && rootId(record.site.root) === root) return record
+      if (names(record)) return record
     }
     return undefined
   }
@@ -460,6 +480,10 @@ export class RoutedSites implements ServedSites, FixedSites {
 
   async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
     return await this.for(route).latest(host, partition, retry, choice)
+  }
+
+  async proveNow (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
+    return await this.for(route).proveNow(host, partition, choice)
   }
 
   async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute): Promise<SiteRecord> {

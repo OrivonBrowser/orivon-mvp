@@ -31,6 +31,8 @@ import { createPinCoverageTracker } from '../serve/pin-coverage.js'
 import type { PinCoverageSnapshot } from '../serve/pin-coverage.js'
 import { createAppRequestHandler, fetchThirdParty, resolveVerifiedBundle } from '../serve/serve.js'
 import { createLiveRequestHandler } from '../serve/live-serve.js'
+import { pageLoads } from '../serve/page-loads.js'
+import { watchPageLoads } from './page-load-marks.js'
 import type { LiveBundle } from '../serve/live-serve.js'
 import { fetchFromVerifier } from './fetch.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
@@ -273,9 +275,11 @@ export function reachOnlyHandlerFor (broker: Broker, opener: string): (request: 
 export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promise<void> {
   const { origin } = bundle
   const reachSlots = broker === undefined ? undefined : reachSlotsFor(broker, origin)
+  await watchPageLoads()
   const handler = createLiveRequestHandler({
     ...bundle,
     fetchVerified: bundle.fetchNetwork === undefined ? fetchFromVerifier : undefined,
+    takePageLoad: (url) => pageLoads.take(url),
     grantedConnectPatterns: broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),

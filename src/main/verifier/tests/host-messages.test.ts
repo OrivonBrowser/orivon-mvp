@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord } from '../host-messages.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
 import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
 
@@ -517,10 +517,65 @@ describe('isFromHost status, for a failure that is the person\'s servers\'', () 
   })
 })
 
+describe('isNameRecord, for a record an installed resolver said', () => {
+  const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance })
+
+  it('accepts the unproven provenance of a resolver under its own name', () => {
+    expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', proven: false }))).toBe(true)
+  })
+
+  it.each([
+    ['claiming to be proven', { via: 'integration', provider: 'Fixture names', proven: true }],
+    ['with no word on proof', { via: 'integration', provider: 'Fixture names' }],
+    ['under the name of the light client', { via: 'integration', provider: 'Helios', proven: false }],
+    ['under a spaced name of the light client', { via: 'integration', provider: 'H e l i o s', proven: false }],
+    ['with no name', { via: 'integration', proven: false }],
+    ['with an empty name', { via: 'integration', provider: '', proven: false }],
+    ['with a name too long to show', { via: 'integration', provider: 'x'.repeat(65), proven: false }],
+    ['with a bidi override in the name', { via: 'integration', provider: 'Fixture\u202e names', proven: false }]
+  ])('refuses a provenance %s', (_what, provenance) => {
+    expect(isNameRecord(said(provenance))).toBe(false)
+  })
+})
+
+describe('creditsUnknownResolver, for a site a host says an installed resolver answered', () => {
+  const site = (provider: string): unknown => ({ host: 'site.fixturens', resolver: 'name-resolver', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider, proven: false } }] })
+  const known = new Set(['Fixture names'])
+
+  it('lets a resolver on the list through, and a site no resolver was credited for', () => {
+    expect(creditsUnknownResolver('mount', site('Fixture names'), known)).toBe(false)
+    expect(creditsUnknownResolver('provenance', null, known)).toBe(false)
+    expect(creditsUnknownResolver('mount', { host: 'a.eth', resolver: 'ens', pointers: [{ step: 'contenthash', provenance: { via: 'chain' } }] }, known)).toBe(false)
+  })
+
+  it.each(['mount', 'provenance'] as const)('refuses a %s credited to a name main did not give', (kind) => {
+    expect(creditsUnknownResolver(kind, site('As Ledger said'), known)).toBe(true)
+    expect(creditsUnknownResolver(kind, site('Fixture names'), new Set())).toBe(true)
+  })
+})
+
 describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
   it('is a count of the rows deleted', () => {
     expect(isHostReplyValue('swarm-forget', { removed: 0 })).toBe(true)
     expect(isHostReplyValue('swarm-forget', { removed: 12 })).toBe(true)
     for (const bad of [{}, { removed: -1 }, { removed: 1.5 }, { removed: '3' }, null, 3, { ok: true }]) expect(isHostReplyValue('swarm-forget', bad), JSON.stringify(bad)).toBe(false)
+  })
+})
+
+describe('isFromHost checkpoint-wanted', () => {
+  const wanted = { type: 'checkpoint-wanted', id: 3, network: 'sepolia' }
+
+  it.each(['sepolia', 'hoodi'])('accepts a question for %s', (network) => {
+    expect(isFromHost({ ...wanted, network })).toBe(true)
+  })
+
+  it.each([
+    ['mainnet, whose client is never given a checkpoint this way', { network: 'mainnet' }],
+    ['a network that is not one', { network: 'goerli' }],
+    ['no network', { network: undefined }],
+    ['an id that is not a count', { id: -1 }],
+    ['an id that is not a number', { id: '3' }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost({ ...wanted, ...fields })).toBe(false)
   })
 })

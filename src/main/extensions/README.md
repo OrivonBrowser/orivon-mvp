@@ -67,6 +67,7 @@ page's "Site access" card and its `setSiteAccess` request).
 `shortcuts-page.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
 `store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
+[`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only),
 [`../route/site-partition.ts`](../route/site-partition.ts) (durable: which profile a session name stands for, and the names of the two profile sessions), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts)'s `webRequestOwnerFor`/
 `RUN_LAST` and [`../install/granted-origin-csp.ts`](../install/granted-origin-csp.ts)'s
 `withAppendedCsp` (`extension-sandbox-csp.ts`'s own dependencies -- the same header-composition
@@ -130,7 +131,7 @@ same exception, reached only through the virtual specifiers above).
 `extension-code-grants.ts` words each group of each code for `finishInstall`'s question and, after the extension loaded,
 replaces what the principal `chrome-extension://<id>` holds with those groups, marked as asked at install. A declined or failed
 install records nothing, an update that widens `orivon.codes` asks again through `updateRequiresConsent`, and `uninstall`
-forgets the principal. A private window reads the extension's `codes.json` from the copy `private-extensions.ts` makes for an
+forgets the principal and lets go of what it kept in the IPFS node (`forgetKept`, wired in `extensions-subsystem.ts` to `forgetCodeFiles` of [`../verifier/`](../verifier/README.md)), because the slot keeps its key and a reinstall gets the same id. A private window reads the extension's `codes.json` from the copy `private-extensions.ts` makes for an
 extension allowed there, and keeps every change in memory.
 
 **The install question names how far an extension reaches, in the colour the one risk table gives it.**

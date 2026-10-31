@@ -63,7 +63,7 @@ beforeEach(() => { askAbout.mockReset() })
 describe('the held set', () => {
   it('holds a site that holds a broad grant not yet confirmed, and no other', () => {
     const { source } = setup({ [ORIGIN]: [connectAll], [OTHER]: [storage] })
-    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
     expect(source.holds(OTHER)).toEqual([])
     expect(source.holds('https://nothing.eth')).toEqual([])
   })
@@ -71,35 +71,38 @@ describe('the held set', () => {
   it('stops holding once every broad grant is confirmed, and holds again for one that is not', () => {
     const { source, choices } = setup()
     choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'https')
-    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
     choices.confirmGrants(ORIGIN, [SECRETS], 'https')
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
     choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'http')
+    expect(source.holds(ORIGIN)).toEqual(['node'])
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'node')
     expect(source.holds(ORIGIN)).toEqual([])
   })
 
-  it('does not let a confirmation over https cover a load over http, nor the other way round', () => {
+  it('does not let a confirmation over https cover a load over http or one an Ethereum node pointed at, nor the other way round', () => {
     const { source, choices } = setup({ [ORIGIN]: [connectAll, secrets] })
     choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'https')
-    expect(source.holds(ORIGIN)).toEqual(['http'])
+    expect(source.holds(ORIGIN)).toEqual(['http', 'node'])
     choices.forgetConfirmedGrants(ORIGIN)
     choices.confirmGrants(ORIGIN, [CONNECT_ALL, SECRETS], 'http')
-    expect(source.holds(ORIGIN)).toEqual(['https'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'node'])
   })
 
   it('reads the confirmed grants afresh, so forgetting them holds the site again', () => {
     const { source, choices } = setup({ [ORIGIN]: [connectAll] })
     choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'https')
     choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'http')
+    choices.confirmGrants(ORIGIN, [CONNECT_ALL], 'node')
     expect(source.holds(ORIGIN)).toEqual([])
     choices.forgetConfirmedGrants(ORIGIN)
-    expect(source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   it('knows the grants on disk before anything registers the site, and ignores a kind it does not know', () => {
     const { source } = setup({ [ORIGIN]: [{ capability: 'a.kind.nobody.has' as CapabilityKind, patterns: [] }], [OTHER]: [secrets] })
     expect(source.holds(ORIGIN)).toEqual([])
-    expect(source.holds(OTHER)).toEqual(['https', 'http'])
+    expect(source.holds(OTHER)).toEqual(['https', 'http', 'node'])
   })
 
   it('follows a grant given or revoked, from the live grants and not only from disk', async () => {
@@ -107,7 +110,7 @@ describe('the held set', () => {
     expect(rig.source.holds(ORIGIN)).toEqual([])
     rig.liveGrants.set(ORIGIN, [connectAll])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http', 'node']) })
     rig.liveGrants.set(ORIGIN, [storage])
     rig.persisted.set(ORIGIN, [])
     rig.notify(ORIGIN)
@@ -124,14 +127,15 @@ describe('the held set', () => {
 })
 
 describe('a confirmation and the grant it was given for', () => {
-  const confirmBoth = (choices: LoadChoicesStore, keys: string[]): void => {
+  const confirmEverywhere = (choices: LoadChoicesStore, keys: string[]): void => {
     choices.confirmGrants(ORIGIN, keys, 'https')
     choices.confirmGrants(ORIGIN, keys, 'http')
+    choices.confirmGrants(ORIGIN, keys, 'node')
   }
 
   it('ends with the grant: given again after a revoke, it is held again', async () => {
     const rig = setup({ [ORIGIN]: [connectAll] })
-    confirmBoth(rig.choices, [CONNECT_ALL])
+    confirmEverywhere(rig.choices, [CONNECT_ALL])
     expect(rig.source.holds(ORIGIN)).toEqual([])
     rig.persisted.set(ORIGIN, [])
     rig.liveGrants.set(ORIGIN, [])
@@ -140,12 +144,12 @@ describe('a confirmation and the grant it was given for', () => {
     expect(rig.choices.confirmedGrants(ORIGIN, 'http')).toEqual([])
     rig.liveGrants.set(ORIGIN, [connectAll])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http', 'node']) })
   })
 
   it('ends with a grant revoked while the site is not loaded, which only the grants on disk show', async () => {
     const rig = setup({ [ORIGIN]: [connectAll, secrets] })
-    confirmBoth(rig.choices, [CONNECT_ALL, SECRETS])
+    confirmEverywhere(rig.choices, [CONNECT_ALL, SECRETS])
     await rig.broker.revokePersisted(ORIGIN, 'secrets')
     rig.notify(ORIGIN)
     await vi.waitFor(() => { expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL]) })
@@ -155,7 +159,7 @@ describe('a confirmation and the grant it was given for', () => {
 
   it('stays for a grant still held when another is taken away', async () => {
     const rig = setup({ [ORIGIN]: [connectAll, secrets] })
-    confirmBoth(rig.choices, [CONNECT_ALL, SECRETS])
+    confirmEverywhere(rig.choices, [CONNECT_ALL, SECRETS])
     rig.liveGrants.set(ORIGIN, [connectAll, storage])
     rig.persisted.set(ORIGIN, [connectAll])
     rig.notify(ORIGIN)
@@ -164,7 +168,7 @@ describe('a confirmation and the grant it was given for', () => {
 
   it('is not pruned by a change to a standard-code grant', async () => {
     const rig = setup({ [ORIGIN]: [connectAll] })
-    confirmBoth(rig.choices, [CONNECT_ALL])
+    confirmEverywhere(rig.choices, [CONNECT_ALL])
     rig.persisted.set(ORIGIN, [])
     rig.notify(ORIGIN, 'code')
     await Promise.resolve()
@@ -188,6 +192,25 @@ describe('the question', () => {
     expect(askAbout.mock.calls[0]?.[1].scheme).toBe('http')
   })
 
+  it('names the Ethereum node that said where the name points, and confirms over the node alone', async () => {
+    const rig = setup()
+    const NODE_NOTICE = { host: 'pick.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }
+    askAbout.mockResolvedValue(answer({ kept: [CONNECT_ALL, SECRETS] }))
+    await rig.source.held(NODE_NOTICE)
+    expect(askAbout.mock.calls[0]?.[1]).toMatchObject({ origin: ORIGIN, name: 'pick.eth', node: 'dRPC' })
+    expect(rig.choices.confirmedGrants(ORIGIN, 'node')).toEqual([CONNECT_ALL, SECRETS])
+    expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
+    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig.reloads).toEqual([ORIGIN])
+  })
+
+  it('does not name a node for a load held for its server', async () => {
+    const { source } = setup()
+    askAbout.mockResolvedValue(answer({ load: false }))
+    await source.held(NOTICE)
+    expect(askAbout.mock.calls[0]?.[1]).not.toHaveProperty('node')
+  })
+
   it('leaves out a grant already confirmed', async () => {
     const { source, choices } = setup()
     choices.confirmGrants(ORIGIN, [SECRETS], 'https')
@@ -202,7 +225,7 @@ describe('the question', () => {
     await rig.source.held(NOTICE)
     expect(rig.revoked).toEqual([[ORIGIN, 'tcp.connect']])
     expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([SECRETS])
-    expect(rig.source.holds(ORIGIN)).toEqual(['http'])
+    expect(rig.source.holds(ORIGIN)).toEqual(['http', 'node'])
     expect(rig.reloads).toEqual([ORIGIN, ORIGIN])
   })
 
@@ -213,6 +236,7 @@ describe('the question', () => {
     expect(rig.revoked).toEqual([])
     expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([CONNECT_ALL, SECRETS])
     expect(rig.choices.confirmedGrants(ORIGIN, 'http')).toEqual([])
+    expect(rig.choices.confirmedGrants(ORIGIN, 'node')).toEqual([])
     expect(rig.reloads).toEqual([ORIGIN])
   })
 
@@ -230,7 +254,7 @@ describe('the question', () => {
     expect(rig.revoked).toEqual([])
     expect(rig.choices.confirmedGrants(ORIGIN, 'https')).toEqual([])
     expect(rig.reloads).toEqual([])
-    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   it('asks one question per site at a time', async () => {
@@ -288,7 +312,7 @@ describe('the question', () => {
     const rig = setup(undefined, {})
     await rig.source.held({ ...NOTICE, navigation: false })
     expect(askAbout).not.toHaveBeenCalled()
-    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http'])
+    expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http', 'node'])
   })
 
   describe('a page load whose tab does not show the site yet', () => {
@@ -331,10 +355,10 @@ describe('the question', () => {
     const rig = setup({ [ORIGIN]: [connectAll] })
     askAbout.mockResolvedValueOnce(answer({ kept: [CONNECT_ALL] }))
     await rig.source.held(NOTICE)
-    expect(rig.source.holds(ORIGIN)).toEqual(['http'])
+    expect(rig.source.holds(ORIGIN)).toEqual(['http', 'node'])
     rig.persisted.set(ORIGIN, [connectAll, secrets])
     rig.notify(ORIGIN)
-    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http']) })
+    await vi.waitFor(() => { expect(rig.source.holds(ORIGIN)).toEqual(['https', 'http', 'node']) })
     askAbout.mockResolvedValueOnce(answer({ load: false }))
     await rig.source.held(NOTICE)
     expect(askAbout.mock.calls[1]?.[1].grants.map(({ key }) => key)).toEqual([SECRETS])

@@ -36,6 +36,8 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     restoreBaseManifest(dirname(entry.path), undefined)
     ctx.prefs?.forget(id)
     ctx.codeGrants?.forget(id)
+    // The slot keeps its key, so a reinstall gets this id again: what the extension kept in the IPFS node goes with the grants, or the reinstall would read it back.
+    await ctx.codeGrants?.forgetKept(id)
     ctx.entries?.forget(id)
     writeRegistry(ctx.userDataPath, registry.filter((candidate) => candidate.id !== id))
   })

@@ -27,3 +27,25 @@ export function glueRefusal (glue: string, grant: GlueGrant): string | null {
   if (refused.length === 0) return null
   return `its code asks for ${refused.join(', ')}, which a component of this type is never given`
 }
+
+const WASI_INTERFACE = /wasi:([a-z][a-z0-9-]*)\/[a-z][a-z0-9-]*/g
+const BROWSER_INTERFACE = /orivon:integration\/[a-z][a-z0-9-]*/g
+
+/**
+ * The `wasi:` packages a library may be given, and may name: they reach nothing outside the component's own memory. Everything else a
+ * host serves (the file system, the command line, sockets, http) is a way out, and a library has no way out of its own.
+ */
+export const LIBRARY_WASI_PACKAGES: ReadonlySet<string> = new Set(['io', 'clocks', 'random'])
+
+/**
+ * Why `glue` may not run as a library, in words for the person, or null. A library runs with what its caller passes it and holds no
+ * grant, so the glue is refused when it names any interface beyond `LIBRARY_WASI_PACKAGES`, or the codes of the browser. Read from the
+ * text for the same reason `socketInterfacesIn` is.
+ */
+export function libraryGlueRefusal (glue: string): string | null {
+  const refused = new Set<string>()
+  for (const [name, wasiPackage] of glue.matchAll(WASI_INTERFACE)) if (!LIBRARY_WASI_PACKAGES.has(wasiPackage as string)) refused.add(name)
+  for (const [name] of glue.matchAll(BROWSER_INTERFACE)) refused.add(name)
+  if (refused.size === 0) return null
+  return `its code asks for ${[...refused].sort().join(', ')}, which a library is never given: it runs with only what its caller passes`
+}

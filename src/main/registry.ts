@@ -40,8 +40,10 @@ import type { IntegrationHost } from './integration-host/integration-host-subsys
 import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
+import type { OnTheFly } from './integrations/on-the-fly.js'
 import { createPublishedSlot } from './published-slot.js'
-import { integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, standardsSlot } from './registry-integrations.js'
+import { dashboardSlot, integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, onTheFlySlot, standardsSlot } from './registry-integrations.js'
+import type { DashboardService } from './dashboard/dashboard-service.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import type { IntegrationsContext } from './registry-integrations.js'
 
@@ -329,6 +331,14 @@ class SubsystemContextImpl implements SubsystemContext {
     return integrationHealthSlot.get(this)
   }
 
+  get dashboard (): DashboardService | undefined {
+    return dashboardSlot.get(this)
+  }
+
+  get onTheFly (): OnTheFly | undefined {
+    return onTheFlySlot.get(this)
+  }
+
   get libraries (): LibraryStore | undefined {
     return librariesSlot.get(this)
   }
@@ -448,11 +458,13 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
 
 export {
   publishCatalogue,
+  publishDashboard,
   publishIntegrationHealth,
   publishIntegrationHost,
   publishIntegrationInstall,
   publishIntegrations,
   publishLibraries,
+  publishOnTheFly,
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'

@@ -1,5 +1,5 @@
 // The standard codes an extension asks for in its manifest (`orivon.codes`), as main handles them: the rows the install question
-// shows, the grant recorded when the person agrees to that question, and the grants forgotten when the extension is removed. The
+// shows, the grant recorded when the person agrees to that question, and the grants and the files kept in the IPFS node forgotten when the extension is removed. The
 // extension's principal is `chrome-extension://<id>` (`../../broker/policy/principal.ts`); its grants live in the broker's code-grant
 // ledger beside every site's and integration's, marked as asked at install. Nothing asks the person later, on the extension's page.
 
@@ -20,10 +20,17 @@ export interface ExtensionCodeGrants {
   record (id: string, codes: readonly string[], options?: { readonly asked: boolean }): void
   /** Everything the extension `id` holds, stored and in memory. Never throws. */
   forget (id: string): void
+  /** Lets go of what the extension `id` kept in the IPFS node and names its partitions anew, so a reinstall under the same id finds none of it. Never rejects: a node that cannot be asked is logged. */
+  forgetKept (id: string): Promise<void>
 }
 
 /** `factsOf` is read at each ask, so a provider the person added a moment ago is the one named; without it a row is worded by what its group lets the extension do. */
-export function createExtensionCodeGrants (broker: () => Broker | undefined, factsOf: () => FactsOf | undefined = () => undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionCodeGrants {
+export function createExtensionCodeGrants (
+  broker: () => Broker | undefined,
+  factsOf: () => FactsOf | undefined = () => undefined,
+  log: (message: string) => void = (message) => { console.warn(message) },
+  forgetFiles?: (principal: string) => Promise<void>
+): ExtensionCodeGrants {
   return {
     rowsFor (codes) {
       const held = broker()
@@ -65,6 +72,16 @@ export function createExtensionCodeGrants (broker: () => Broker | undefined, fac
         held.use.forgetPrincipal(principal)
       } catch (error) {
         log(`[extensions] the standards ${id} held could not be removed: ${String(error)}`)
+      }
+    },
+
+    async forgetKept (id) {
+      const principal = extensionPrincipal(id)
+      if (principal === null || forgetFiles === undefined) return
+      try {
+        await forgetFiles(principal)
+      } catch (error) {
+        log(`[extensions] what ${id} kept in the IPFS node may remain: ${String(error)}`)
       }
     }
   }

@@ -3,6 +3,8 @@
 // fetch/bundle.ts runs every asset through. Split out of fetch/bundle.ts
 // (Rule 2): that file owns the bundle, this one owns a single leaf.
 
+import { createHash } from 'node:crypto'
+import type { Hash } from 'node:crypto'
 import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { fetchWithBudget, rejected } from './budget.js'
@@ -39,6 +41,15 @@ export interface AssetFetchContext {
   readonly bundleSignal: AbortSignal
   /** Pauses between attempts at one asset. */
   readonly retryBackoffMs: readonly number[]
+  /** The library modules of this bundle the computer may already hold: staged from the held copy when it is, fetched when it is not. */
+  readonly shared?: SharedModules
+}
+
+/** The declared SHA-256 of each library module in a bundle, by canonical path, and where a held copy of one is. */
+export interface SharedModules {
+  readonly hashes: ReadonlyMap<string, string>
+  /** The file of the copy held for this hash, or undefined when none is. */
+  readonly pathOf: (sha256: string) => string | undefined
 }
 
 /**
@@ -52,6 +63,18 @@ export function resolveUrl (path: string, base: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Resolves the app's entry point (or any declared path) to the canonical path bundleTree()'s
+ * output must be checked against -- exact-string against `tree.assets`, never a second, looser
+ * notion of "matches". Guarded via resolveUrl: validateEntry's own encoding walks `entry` one
+ * segment at a time, a different algorithm from resolving the whole string here, so a string
+ * that survives one is not proven to survive the other.
+ */
+export function entryCanonicalPath (canonicalOrigin: string, entry: string): string | null {
+  const resolved = resolveUrl(entry, `${canonicalOrigin}/`)
+  return resolved === null ? null : canonicalAssetPath(resolved)
 }
 
 /**
@@ -106,6 +129,8 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
   }
   const canonicalPath = canonicalAssetPath(assetUrl)
   if (canonicalPath === null) return rejected(`asset ${assetPath} resolved to a URL with no canonical path: ${assetUrl}`)
+  const held = await stageHeldModule(ctx, canonicalPath)
+  if (held !== undefined) return held
 
   let writer
   try {
@@ -139,26 +164,57 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
   }
 }
 
+async function * hashing (chunks: AsyncIterable<Uint8Array>, hash: Hash): AsyncGenerator<Uint8Array> {
+  for await (const chunk of chunks) {
+    hash.update(chunk)
+    yield chunk
+  }
+}
+
 /**
- * Runs `work` over `items`, at most `limit` at once, in input order of
- * starting. Stops starting new items after the first rejection, calls
- * `onFailure` once so the caller can abort what is still in flight, and
- * returns that first rejection.
+ * A declared library module the computer holds, staged as a link to the held copy instead of being asked of the site.
+ * Its bytes are read back from the staged file and must hash to the hash the manifest declares, in the one pass that
+ * also gives its leaf; anything else (no copy, a copy that is not those bytes, a storage that cannot link) is
+ * `undefined`, and the module is fetched as any other file.
+ */
+async function stageHeldModule (ctx: AssetFetchContext, canonicalPath: string): Promise<StagedAsset | undefined> {
+  const declared = ctx.shared?.hashes.get(canonicalPath)
+  const from = declared === undefined ? undefined : ctx.shared?.pathOf(declared)
+  if (declared === undefined || from === undefined || ctx.storage.stageCopy === undefined) return undefined
+  try {
+    const copy = await ctx.storage.stageCopy(ctx.canonicalOrigin, ctx.area, from)
+    const stream = await ctx.storage.readStaged(ctx.canonicalOrigin, copy.id)
+    if (stream === undefined || stream.byteLength > ctx.assetCap) return undefined
+    const digest = createHash('sha256')
+    const leaf = await leafOf(canonicalPath, stream.byteLength, hashing(stream.chunks, digest))
+    return digest.digest('hex') === declared ? { path: canonicalPath, byteLength: stream.byteLength, leaf, staged: copy.id } : undefined
+  } catch (error) {
+    console.warn('[loader] a held library module could not be staged; it is fetched instead', ctx.canonicalOrigin, error)
+    return undefined
+  }
+}
+
+/**
+ * Runs `work` over `items`, at most `limit` at once, each starting in the
+ * order `nextIndex` names them (input order when absent). Stops starting new
+ * items after the first rejection, calls `onFailure` once so the caller can
+ * abort what is still in flight, and returns that first rejection. The
+ * results are in input order whatever the order of starting.
  */
 export async function forEachBounded<T, R> (
   items: readonly T[],
   limit: number,
-  work: (item: T) => Promise<R | FetchBundleRejected>,
-  onFailure: () => void
+  work: (item: T, index: number) => Promise<R | FetchBundleRejected>,
+  onFailure: () => void,
+  nextIndex: () => number | undefined = inputOrder(items.length)
 ): Promise<R[] | FetchBundleRejected> {
   const results: R[] = new Array<R>(items.length)
-  let next = 0
   let failure: FetchBundleRejected | undefined
   const lane = async (): Promise<void> => {
-    while (failure === undefined && next < items.length) {
-      const index = next
-      next += 1
-      const outcome = await work(items[index] as T)
+    while (failure === undefined) {
+      const index = nextIndex()
+      if (index === undefined) return
+      const outcome = await work(items[index] as T, index)
       if (typeof outcome === 'object' && outcome !== null && 'ok' in outcome && outcome.ok === false) {
         if (failure === undefined) {
           failure = outcome
@@ -171,4 +227,9 @@ export async function forEachBounded<T, R> (
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
   return failure ?? results
+}
+
+function inputOrder (length: number): () => number | undefined {
+  let next = 0
+  return () => next < length ? next++ : undefined
 }

@@ -5,6 +5,7 @@
 // build: same gate and reasoning as ../shell/question/question-test-hook.ts.
 import type { InstallFromReply } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
+import type { ReviewOutcome, UpdateOutcome } from '../integrations/integration-updates.js'
 import type { InstallRunResult } from '../integrations/install-runner.js'
 import type { RemoveResult } from '../integrations/remove-integration.js'
 
@@ -18,6 +19,12 @@ export interface IntegrationInstallTestHook {
   readonly installFrom: (address: string) => void
   /** Removes the integration `id` (`<origin>#<declarationId>`); how it ended is appended to `removals`. */
   readonly remove: (id: string) => void
+  /** Looks at the integrations installed from `origin` as the standing watch does: the publisher, then the version its name leads to. How it ended is appended to `updated`. */
+  readonly update: (origin: string) => void
+  /** The person's OK on a stopped integration (`<origin>#<declarationId>`); how it ended is appended to `reviewed`. */
+  readonly review: (id: string) => void
+  readonly updated: UpdateOutcome[]
+  readonly reviewed: ReviewOutcome[]
   readonly outcomes: InstallRunResult[]
   readonly removals: RemoveResult[]
   readonly replies: InstallFromReply[]
@@ -33,8 +40,18 @@ export function installIntegrationInstallTestHook (service: IntegrationInstall):
   const outcomes: InstallRunResult[] = []
   const removals: RemoveResult[] = []
   const replies: InstallFromReply[] = []
+  const updated: UpdateOutcome[] = []
+  const reviewed: ReviewOutcome[] = []
   globalThis.__orivonDevIntegrationInstall = {
     outcomes,
+    updated,
+    reviewed,
+    update: (origin) => {
+      void service.updates?.check(origin).then((outcome) => { updated.push(outcome) }).catch((error: unknown) => { console.error('[integrations] the test hook\'s update check failed:', error) })
+    },
+    review: (id) => {
+      void service.updates?.review(id).then((outcome) => { reviewed.push(outcome) }).catch((error: unknown) => { console.error('[integrations] the test hook\'s review failed:', error) })
+    },
     removals,
     replies,
     installFrom: (address) => {
