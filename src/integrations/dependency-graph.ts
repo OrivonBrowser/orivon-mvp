@@ -13,6 +13,10 @@ export const WEB3_SCORE_CODE = 'WEB3_SCORE_0_1'
 export const DATA_GATHERING_CODE = 'DATA_GATHERING_0_1'
 /** The code an Account answers, for the wallet alone: the browser calls it, no site and no integration can. */
 export const ACCOUNT_CODE = 'ACCOUNT_0_1'
+/** The code a Crypto answers, for the wallet alone, whichever coin codes it lists: the wallet asks it for the address of a key and for what an Account signs. */
+export const CRYPTO_RULES_CODE = 'CRYPTO_RULES_0_1'
+/** The code an Address list answers, for the wallet alone: the path template of the list it offers for a coin. */
+export const ADDRESS_LIST_CODE = 'ADDRESS_LIST_0_1'
 
 export interface GraphNode {
   readonly id: string
@@ -36,6 +40,19 @@ export function providesOf (declaration: Integration): readonly StandardCode[] {
     // One that asks a server (`endpoint`) or that gives nothing to run is answered by the browser's own gatherer, not by code.
     case 'data-gathering': return declaration.endpoint === undefined && (declaration.entry !== undefined || declaration.module !== undefined) && declaration.hosting !== 'data' ? [DATA_GATHERING_CODE] : []
     default: return []
+  }
+}
+
+/**
+ * The codes the host of a declaration provides, which the wallet calls it through. For most types these are the codes it answers
+ * (`providesOf`). A Crypto answers the coin codes it lists to the sites that ask, through the wallet, and the wallet asks it through
+ * `CRYPTO_RULES_0_1`; an Address list is asked through `ADDRESS_LIST_0_1`. Neither site nor integration can call those two codes.
+ */
+export function hostCodesOf (declaration: Integration): readonly StandardCode[] {
+  switch (declaration.type) {
+    case 'crypto': return [CRYPTO_RULES_CODE]
+    case 'address-list': return [ADDRESS_LIST_CODE]
+    default: return providesOf(declaration)
   }
 }
 
