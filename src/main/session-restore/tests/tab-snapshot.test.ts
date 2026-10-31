@@ -141,6 +141,14 @@ describe('sanitizeSnapshot', () => {
     expect(kept?.index).toBe(1)
   })
 
+  it('brings a tab saved on a page that moved back on the place it moved to', () => {
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/' } })).toMatchObject({ internal: { page: 'integrations', path: '/type/extension' }, url: 'orivon://integrations/type/extension' })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/details?id=abc' } })).toMatchObject({ internal: { page: 'integrations', path: '/type/extension/details?id=abc' } })
+    for (const internal of [{ page: 'Extensions', path: '/' }, { page: 'extensions', path: 'x' }, { page: 'extensions', path: `/${'x'.repeat(3000)}` }]) {
+      expect(sanitizeSnapshot({ url: 'https://a.example/', internal }), JSON.stringify(internal)).toBeNull()
+    }
+  })
+
   it('accepts an internal page that exists and refuses one that does not, a path without a slash, the private start page or a reader page, which has no article to show', () => {
     expect(sanitizeSnapshot({ url: 'x', internal: { page: 'history', path: '/' } })).toMatchObject({ internal: { page: 'history', path: '/' }, url: 'orivon://history/' })
     for (const internal of [{ page: 'nope', path: '/' }, { page: 'settings', path: 'x' }, { page: 'settings', path: 4 }, { page: 'private', path: '/' }, { page: 'reader', path: '/' }, { page: 'settings', path: `/${'x'.repeat(3000)}` }]) {

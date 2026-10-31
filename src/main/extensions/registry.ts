@@ -20,7 +20,7 @@ export type ExtensionSource =
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
  * install and an `unpacked` one are both `{ kind: 'none' }`, for different
- * reasons `reason` names) -- `orivon://extensions` always shows who updates
+ * reasons `reason` names) -- the Extensions view of `orivon://integrations` always shows who updates
  * each extension, so this can never be left implicit in `source`.
  */
 export type ExtensionUpdater =

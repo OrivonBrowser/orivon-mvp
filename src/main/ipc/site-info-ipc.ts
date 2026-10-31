@@ -133,8 +133,8 @@ export type SiteInfoCommand =
   /** The tunnel list's links to Settings > Tunnels: `everywhere` lands on the browser-wide switch. */
   | { type: 'openTunnelSettings'; everywhere: boolean }
   /** The extensions disclosure's own "Manage" link (docs/planning/extensions-
-   * exploration.md): opens `orivon://extensions` the same way `openSiteSettings`
-   * opens the Site settings page. */
+   * exploration.md): opens the Extensions view of Integrations the same way
+   * `openSiteSettings` opens the Site settings page. */
   | { type: 'openExtensions' }
   /** The Certificate row: closes this popup and opens the certificate viewer for the active tab. */
   | { type: 'certificate' }

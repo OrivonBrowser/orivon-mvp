@@ -2848,6 +2848,35 @@ PT-S7-05a-1  Remove uBlock Origin, restart twice: it never comes back; its row t
 
 ### S7-05b Extensions' views move into orivon://integrations; orivon://extensions redirects there
 
+````
+PT-S7-05b-1  Tabs left on orivon://extensions come back on the Extensions view of Integrations
+  Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
+  Check:     A pinned tab on orivon://extensions in one window, a tab on its shortcuts place in another, and in a third window one tab on orivon://integrations and one on orivon://extensions/details?id=<an installed extension's id>, left by the last session, come back on the Extensions view of orivon://integrations with the place below the address kept; the main menu, the toolbar menu's manage link and Settings open that view.
+  Why here:  The end-to-end spec proves one typed address and one saved tab; whether a lived-in profile (several windows, a pin, a tab group) comes back right, and reads right to a person, needs such a profile. A window opens one tab per internal page, so a window that held an Integrations tab and an Extensions tab comes back with one tab, on the later of the two paths. A bookmark or a history entry never holds a page of the shell, so there is nothing of those to move.
+  Setup:     A profile whose session file, written by a build from before this change, holds the three windows above (the first with a tab group), and the setting "Continue where you left off" on. `node scripts/run-headless.mjs` only.
+  Steps:     1. Start the browser; read each window's tabs, titles and addresses and what each shows.
+             2. Quit and start again; read the tabs once more.
+             3. Open the Extensions view from the main menu, the toolbar menu's manage link and the Settings row, and read the address bar.
+  Expected:  Step 1: the pinned tab shows the list of extensions inside Integrations with Extensions selected in the sidebar; the second window's tab shows the keyboard shortcuts tab; the third window has one tab, on the details of that extension with its name as the heading, and no address bar reads orivon://extensions. Step 2: the same places, the pin and the group kept. Step 3: all three land on orivon://integrations/type/extension.
+  Failure:   An address bar that still reads orivon://extensions means the saved tab was not read through the moved-pages table (check the snapshot reader); a blank tab means the page id was not remapped before the tab was created; the list instead of the shortcuts tab means the part of the address below the name was dropped.
+  Evidence:  Screenshots of the tabs of each window after step 1 with the address bar in view, and of the Settings row's landing.
+  Status:    open
+
+PT-S7-05b-2  chrome://extensions lands on Integrations, Extensions
+  Added:     2026-10-31, S7-05b, branch wip/int-S7-05b
+  Check:     Typing chrome://extensions, chrome://extensions/shortcuts or the same in capitals opens the Extensions view of Integrations at the right place, with the three chips on each card, and Back steps through the Integrations tab's own places while the new-tab page stays in its own tab.
+  Why here:  The end-to-end spec types the plain spelling and the shortcuts place; whether the spelling a person pastes from a Chrome help page reads right on the page that opens, and whether the Integrations sidebar and the tabs agree with the address, needs a person's eye on the page.
+  Setup:     A fresh profile with the two fixture extensions installed (test/apps/extensions) and a third added from a file. `node scripts/run-headless.mjs` only.
+  Steps:     1. Type chrome://extensions and press Enter.
+             2. Type chrome://extensions/shortcuts and press Enter.
+             3. Type CHROME://Extensions and press Enter.
+             4. Press Back three times.
+  Expected:  Step 1: the Extensions list inside Integrations, Extensions selected in the sidebar, the My extensions tab selected, and each card showing where the extension came from, how many sites it reaches and its Web3 Score. Step 2: the Keyboard shortcuts tab selected. Step 3: the same as step 1. Step 4: each Back returns to the place the Integrations tab showed before, and the address bar never reads chrome:// or orivon://extensions; the new-tab page is still open in its own tab.
+  Failure:   A web search for "chrome://extensions" means the alias table does not know the spelling (check the alias function and the omnibox classifier); the list instead of the shortcuts tab means the part of the address below the name was dropped (check the moved-pages table); a blank page means the redirect answered a page id that has no view.
+  Evidence:  Screenshots of steps 1 to 3 with the address bar in view.
+  Status:    open
+````
+
 ### S7-06 Step 7 close-out: merge gate, docs, practice-test re-read, ledger, merge to main
 
 ### S8-01 orivon.pay contract

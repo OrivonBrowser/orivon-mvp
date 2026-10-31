@@ -101,7 +101,7 @@ describe('buildExtensionRow', () => {
   it('uses the resolved name and description, and the entry\'s own id/version/enabled', () => {
     const facts: ExtensionFacts = { resolvedName: 'Resolved', resolvedDescription: 'A description', iconDataUrl: 'data:image/png;base64,AA==', manifestFacts: undefined }
     expect(buildExtensionRow(BASE, facts)).toEqual({
-      id: BASE.id, name: 'Resolved', version: '1.0.0', description: 'A description', enabled: true, iconDataUrl: 'data:image/png;base64,AA==', parts: {}
+      id: BASE.id, name: 'Resolved', version: '1.0.0', description: 'A description', enabled: true, builtIn: false, iconDataUrl: 'data:image/png;base64,AA==', parts: {}
     })
   })
 

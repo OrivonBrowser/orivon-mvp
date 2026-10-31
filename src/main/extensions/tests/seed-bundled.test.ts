@@ -106,6 +106,13 @@ describe('turnOnBundledExtension', () => {
     expect(gone.calls).toEqual(['restore x'])
   })
 
+  it('lets a second press join the first, so one install runs at a time', async () => {
+    const gone = control([], true)
+    const [first, second] = await Promise.all([turnOnBundledExtension(gone.control, 'x'), turnOnBundledExtension(gone.control, 'x')])
+    expect([first, second]).toEqual([true, true])
+    expect(gone.calls).toEqual(['restore x'])
+  })
+
   it('answers false when the extension could not be installed again', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await turnOnBundledExtension(control([], false).control, 'x')).toBe(false)

@@ -1,12 +1,12 @@
 // The list of installed extensions: one card each, with its on/off switch,
 // Remove and a link to its details, above the install controls. In a private window
 // the list is the extensions running there, read-only, under a banner that says so.
-import { internalBridge } from '../../shared/bridge.js'
-import { h, replaceChildren } from '../../shared/dom.js'
-import { puzzleIcon } from '../../shared/icons.js'
-import { redrawKeepingFocus } from '../../shared/keep-focus.js'
-import { letterTile } from '../../shared/letter-tile.js'
-import type { ExtensionRow, InstallReply } from '../state.js'
+import { internalBridge } from '../../../../shared/bridge.js'
+import { h, replaceChildren } from '../../../../shared/dom.js'
+import { puzzleIcon } from '../../../../shared/icons.js'
+import { redrawKeepingFocus } from '../../../../shared/keep-focus.js'
+import { letterTile } from '../../../../shared/letter-tile.js'
+import type { AbsentBuiltIn, ExtensionRow, InstallReply } from '../state.js'
 import type { CardBadge, ExtensionView, PageContext } from '../types.js'
 import { pathFor } from '../router.js'
 import { removeButton } from './remove-button.js'
@@ -39,7 +39,26 @@ function card (ext: ExtensionRow, ctx: PageContext, badges: readonly CardBadge[]
         ext.description === '' ? null : h('p', { className: 'ext-desc', textContent: ext.description }),
         details),
       ctx.isPrivate ? null : enabledSwitch(ext, ctx),
-      ctx.isPrivate ? null : removeButton(ext, ctx, ctx.refresh)))
+      ctx.isPrivate || ext.builtIn ? null : removeButton(ext, ctx, ctx.refresh)))
+}
+
+/** A built-in extension that was taken away: it stays listed, off, with the press that installs it again. */
+function absentCard (item: AbsentBuiltIn, ctx: PageContext): HTMLElement {
+  const turnedOff = ctx.turnedOff(item.id, item.key)
+  const turnOn = turnedOff === undefined
+    ? h('button', { className: 'btn small', type: 'button', textContent: 'Turn on', onclick: (event: MouseEvent) => { (event.currentTarget as HTMLButtonElement).disabled = true; ctx.turnOnBuiltIn(item.id, item.key) } })
+    : null
+  turnOn?.setAttribute('aria-label', `Turn on ${item.name}`)
+  if (turnOn !== null) turnOn.dataset['focus'] = `${item.id}:turn-on`
+  return h('section', { className: 'ext-card off' },
+    h('div', { className: 'ext-row' },
+      letterTile(item.name, 'ext-icon', 'div'),
+      h('div', { className: 'ext-main' },
+        h('div', { className: 'ext-name-line' },
+          h('strong', { className: 'ext-name', textContent: item.name }),
+          h('span', { className: 'ext-chips' }, h('span', { className: 'ext-chip badge', textContent: 'Built in' }))),
+        h('p', { className: 'ext-desc', textContent: turnedOff === undefined ? 'Off.' : `Turned off by Orivon: ${turnedOff}` })),
+      turnOn))
 }
 
 function emptyState (ctx: PageContext): HTMLElement {
@@ -80,14 +99,16 @@ export function listView (badges: readonly CardBadge[]): ExtensionView {
     render: (root, ctx) => {
       const redraw = (): void => { ctx.refresh() }
       if (root.childElementCount === 0) replaceChildren(root, skeleton())
-      void ctx.request<{ rows: readonly ExtensionRow[] }>('list').then(({ rows }) => {
+      void ctx.request<{ rows: readonly ExtensionRow[], absent?: readonly AbsentBuiltIn[] }>('list').then(({ rows, absent = [] }) => {
         redrawKeepingFocus(root, () => {
           replaceChildren(root,
             ctx.isPrivate
               ? h('div', { className: 'banner info', role: 'status', textContent: 'Only the extensions you allowed in private windows run here. Change this in a normal window.' })
               : actions(ctx, redraw),
             message === null ? null : h('div', { className: 'banner error', role: 'alert', textContent: message }),
-            rows.length === 0 ? emptyState(ctx) : h('div', { className: 'ext-list' }, ...rows.map((ext) => card(ext, ctx, badges))))
+            rows.length === 0 && absent.length === 0
+              ? emptyState(ctx)
+              : h('div', { className: 'ext-list' }, ...rows.map((ext) => card(ext, ctx, badges)), ...absent.map((item) => absentCard(item, ctx))))
         })
       })
     }

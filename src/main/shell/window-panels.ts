@@ -14,7 +14,7 @@ import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
 import { integrationActionsOf } from '../networks/integration-actions.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
-import { parseInternalUrl } from '../pages/internal-pages.js'
+import { extensionsPath, parseInternalUrl } from '../pages/internal-pages.js'
 import { createSiteInfoPanel } from '../permissions/site-info-panel.js'
 import { browserTunnels, proxySetup } from '../permissions/proxy-setup.js'
 import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
@@ -92,10 +92,10 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
     },
     // The extensions disclosure's own "Manage" link: the same
     // close-then-navigate shape as the row above, but to a real page
-    // (`tabs.openInternal`), since `orivon://extensions` is a full page.
+    // (`tabs.openInternal`), since the Extensions view of Integrations is a full page.
     () => {
       siteInfo.close()
-      tabs.openInternal('extensions')
+      tabs.openInternal('integrations', extensionsPath())
     },
     // The Certificate row: the popover gives way to the certificate viewer of the tab in front.
     () => {

@@ -5,15 +5,44 @@
 // (extension-sw-preload-recovery.ts's own doc says why).
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication } from 'playwright'
+import { expect } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
 import { mainOutput } from '../support/launch-electron.mjs'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
 import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+
+/** The address of the Extensions type of the Integrations page, which every place below it starts with. */
+export const EXTENSIONS_PAGE_URL = 'orivon://integrations/type/extension'
+
+/** The window that shows the Extensions type of the Integrations page, if one is open. */
+export function findExtensionsPage (app: ElectronApplication): Page | undefined {
+  return app.windows().find((window) => window.url().startsWith(EXTENSIONS_PAGE_URL))
+}
+
+/** Opens the Extensions type of the Integrations page, or the place below it that `rest` names (`/details?id=<id>`,
+ * `/shortcuts`), the way the shell's own links do, and returns the page once its extensions are drawn. */
+export async function openExtensionsPage (app: ElectronApplication, rest = '/', chrome: Page = findChrome(app)): Promise<Page> {
+  await chrome.evaluate((path) => {
+    (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', path)
+  }, `/type/extension${rest === '/' ? '' : rest}`)
+  return await waitForExtensionsPage(app)
+}
+
+/** Waits for the Extensions type of the Integrations page to be open and to have drawn what it lists. */
+export async function waitForExtensionsPage (app: ElectronApplication): Promise<Page> {
+  expect(await waitFor(() => findExtensionsPage(app) !== undefined)).toBe(true)
+  const page = findExtensionsPage(app) as Page
+  await page.waitForFunction(() => {
+    const view = document.querySelector('.ext-view')
+    return view !== null && view.childElementCount > 0 && view.querySelector('[aria-busy="true"]') === null
+  })
+  return page
+}
 
 /** Copies `test/apps/extensions/<name>/` into the profile the way
  * install-runner.ts would have left it (the stripped manifest, with the

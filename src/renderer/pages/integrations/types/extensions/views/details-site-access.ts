@@ -1,7 +1,7 @@
 // The "Site access" card: whether the extension reaches every site or only the ones listed here. Main sends the
 // choices it offers, the sites in words and what a refused site was; the page sends the mode and the whole list in
 // one request, and main reloads the extension when it changes.
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection, PageContext } from '../types.js'
 

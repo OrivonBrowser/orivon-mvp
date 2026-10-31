@@ -8,7 +8,7 @@ dragged. `types.ts` says what a view, an integration's section and a sidebar lin
 `TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the sidebar, the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
-Health view (`health.ts`) and the Loading view (`loading.ts`). The words the page puts around what main sends are in
+Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions type's views (the list of installed extensions, an extension's details and the keyboard shortcuts) are in [`types/extensions/`](types/extensions/README.md), mounted by one `TYPE_VIEWS` line; its address has places under it (`/type/extension/details?id=`, `/type/extension/shortcuts`), which `router.ts` reads through that folder's router. The words the page puts around what main sends are in
 `entry-words.ts`. Libraries, a type with no integrations of its own to switch, has its list in `views/libraries.ts` (a row for each shared copy, with the sites that use it and a Remove that takes two presses) and its words in `library-words.ts`. The main side is
 [`../../../main/integrations/`](../../../main/integrations/)'s `integrations-domain.ts`.
 

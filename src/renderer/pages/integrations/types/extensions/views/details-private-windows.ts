@@ -1,6 +1,6 @@
 // The "Private windows" card: one switch that lets the extension run in private windows with a copy of its own files,
 // choices and data. Main sends whether it is on (and nothing inside a private window, where the card is left out).
-import { h } from '../../shared/dom.js'
+import { h } from '../../../../shared/dom.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection } from '../types.js'
 

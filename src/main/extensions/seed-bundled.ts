@@ -51,8 +51,18 @@ export interface BundledExtensionControl {
   readonly restoreBundled: (id: string) => Promise<InstallOutcome>
 }
 
-/** Turns on a shipped extension: loads it when it is installed and off, installs it again when the person removed it. Answers whether it is on. */
-export async function turnOnBundledExtension (control: BundledExtensionControl, extensionId: string): Promise<boolean> {
+const turningOn = new Map<string, Promise<boolean>>()
+
+/** Turns on a shipped extension: loads it when it is installed and off, installs it again when the person removed it. Answers whether it is on. A second call for the same extension joins the first. */
+export function turnOnBundledExtension (control: BundledExtensionControl, extensionId: string): Promise<boolean> {
+  const running = turningOn.get(extensionId)
+  if (running !== undefined) return running
+  const started = turnOn(control, extensionId).finally(() => { turningOn.delete(extensionId) })
+  turningOn.set(extensionId, started)
+  return started
+}
+
+async function turnOn (control: BundledExtensionControl, extensionId: string): Promise<boolean> {
   if (control.list().some((extension) => extension.id === extensionId)) {
     await control.setEnabled(extensionId, true)
     return true
