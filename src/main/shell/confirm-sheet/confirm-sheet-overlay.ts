@@ -107,6 +107,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
     let unwatch: () => void = () => {}
 
     const rearm = (): void => {
+      strips.rearm()
       if (gate === null) return
       gate.rearm()
       send({ type: 'arm' })
@@ -114,7 +115,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
     sheets.set(window, { rearm })
 
     /** The strip above an Account's panel, asked for by the panel's integration; it ends with the sheet, with Confirm and with another confirmation. */
-    const strips = createDeviceStrips({ now, send, rearm })
+    const strips = createDeviceStrips({ now, send, rearm, ready: () => coverIsUp(window) })
 
     /** An Account's panel in the body: the sheet only ever lets it reject, and it restarts the guard. */
     const placement = createPanelPlacement({

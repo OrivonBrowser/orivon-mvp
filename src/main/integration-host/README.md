@@ -11,7 +11,7 @@ execution) and when it is let go (ten idle minutes).
 |---|---|
 | `host-partition.ts` | `hostKey`, `hostPartition`, `isHostPartition`: the session name of a declaration (`persist:integration-<64 hex>`, or `integration-<64 hex>` in memory for a loopback or plain-http origin) and the one exact test for it. A declaration a site runs on the fly has `integration-otf-<64 hex>`, in memory in every window |
 | `host-handler.ts` | `createHostHandler` (the origin's pinned bundle at the hash the person accepted, with no reach, grant or header of its own, and no service worker script) and `sealVerdict` (which requests the session lets through). No Electron |
-| `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission (an installed host that holds the USB grant then gets device handlers closed over its principal, and `select-hid-device` served only to a placed panel), sealed, confined to the discard port and answering the bundle; `clearHostStorage` and `clearHostPartition`, for when the integration goes (and, for a site's own, each time its host ends) |
+| `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission (an installed host gets device handlers closed over its principal, which answer no without the USB grant, and `select-hid-device` served only to a placed panel), sealed, confined to the discard port and answering the bundle; `clearHostStorage` and `clearHostPartition`, for when the integration goes (and, for a site's own, each time its host ends) |
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given, after the files and the declaration were checked. No Electron |
@@ -63,12 +63,12 @@ for the slots and the status line, and a unit test pins that it sends the docume
 1. The session is marked with `markOwnProxy` before anything awaits. Making a session fires `session-created`, which the route
    controller answers by adopting it; while the whole browser is on a tunnel it queues a stop of its own, and an unmarked
    session would then be pointed at the tunnel's front.
-2. The permission, device and download refusals and the spellchecker settings follow. The dictionary download address is set
-   before the language list, and the spellchecker is off: typing into a field would otherwise ask the dictionary's server for a
-   file.
-3. The seal is registered through `webRequestOwnerFor`, once per session, at an order below the route guard (-2), so it judges a
+2. The seal is registered through `webRequestOwnerFor`, once per session, at an order below the route guard (-2), so it judges a
    request before anything else on the session does. A cancel ends the chain. It cancels every WebSocket, every request whose
    origin is not the integration's own, and plain http unless the integration's own origin is plain http; `data:` and `blob:` pass.
+3. The session is marked with the principal it speaks as, then the permission, device and download refusals and the spellchecker settings follow. The dictionary download address is set
+   before the language list, and the spellchecker is off: typing into a field would otherwise ask the dictionary's server for a
+   file.
 4. The proxy is set to the discard port with `<-loopback>` as the bypass rule, and `resolveProxy` is asked about a loopback address
    and about a name until it answers the discard port. Chromium bypasses loopback on its own unless the rule takes that away, and
    whatever neither the handler nor the seal sees (a preconnect, WebRTC over TCP) would then reach `127.0.0.1`: the verifier, a

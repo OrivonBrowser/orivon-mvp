@@ -4,7 +4,8 @@
 import type { ChooserSpec } from '../auth/chooser-store.js'
 import { chooserSpecFor, pickedDevice } from './hid-chooser.js'
 import type { HidGate } from './hid-gate.js'
-import { hidInfoOf, type HidDeviceInfo } from './hid-policy.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { deviceKey, hidInfoOf, type HidDeviceInfo } from './hid-policy.js'
 
 export interface HidSelectDeps<Frame> {
   readonly gate: HidGate
@@ -57,4 +58,15 @@ export function handleSelectHidDevice<Frame> (
     console.error('[hid] the device chooser failed:', error)
     callback('')
   })
+}
+
+/**
+ * `HIDDevice.forget()` in an ordinary page: the page gives the device back, so the person's approval for that origin goes with it. A
+ * session an integration runs in is never one: its page's origin is the site's, and the site's own approval is not its to give back.
+ */
+export function forgetRevokedDevice (approvals: { readonly forget: (origin: string, key: string) => boolean }, integrationSession: boolean, details: { readonly device: unknown, readonly origin?: string }): void {
+  if (integrationSession) return
+  const device = hidInfoOf(details.device)
+  const origin = originFromUrl(details.origin ?? '')
+  if (device !== null && origin !== null) approvals.forget(origin, deviceKey(device))
 }

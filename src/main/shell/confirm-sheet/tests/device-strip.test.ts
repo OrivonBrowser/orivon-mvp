@@ -8,8 +8,9 @@ function setup () {
   let at = 1_000
   const send = vi.fn()
   const rearm = vi.fn()
-  const strips = createDeviceStrips({ now: () => at, send, rearm })
-  return { strips, send, rearm, wait: (ms: number) => { at += ms } }
+  const cover = { up: true }
+  const strips = createDeviceStrips({ now: () => at, send, rearm, ready: () => cover.up })
+  return { strips, send, rearm, cover, wait: (ms: number) => { at += ms } }
 }
 
 describe('the strip above a panel', () => {
@@ -22,6 +23,32 @@ describe('the strip above a panel', () => {
     expect(await strips.open('sheet-1', SPEC)).toBeNull()
     strips.end()
     expect(await answer).toBeNull()
+  })
+
+  it('starts the strip\'s own guard over when the window or panel moves', async () => {
+    const { strips, wait } = setup()
+    const answer = strips.open('sheet-1', SPEC)
+    strips.request({ type: 'strip-drawn', id: 'sheet-1' })
+    wait(GUARD_MS + 10)
+    strips.rearm()
+    strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
+    expect(strips.isOpen()).toBe(true)
+    wait(GUARD_MS + 10)
+    strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
+    expect(await answer).toBe('0')
+  })
+
+  it('answers nothing before the wash behind the sheet has drawn', async () => {
+    const { strips, cover, wait } = setup()
+    const answer = strips.open('sheet-1', SPEC)
+    strips.request({ type: 'strip-drawn', id: 'sheet-1' })
+    wait(GUARD_MS + 10)
+    cover.up = false
+    expect(strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })).toBe(true)
+    expect(strips.isOpen()).toBe(true)
+    cover.up = true
+    strips.request({ type: 'strip-pick', id: 'sheet-1', button: 'connect', choice: '0' })
+    expect(await answer).toBe('0')
   })
 
   it('does not open with no device to connect', async () => {

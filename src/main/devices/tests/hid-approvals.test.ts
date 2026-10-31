@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HidApprovals, INTEGRATION_SUBJECTS, MAX_PER_ORIGIN, parseHidApprovals } from '../hid-approvals.js'
+import { HidApprovals, INTEGRATION_SUBJECTS, integrationHidApprovals, MAX_PER_ORIGIN, parseHidApprovals } from '../hid-approvals.js'
 import { deviceKey, integrationDeviceKey } from '../hid-policy.js'
 
 const APP = 'https://wallet.example'
@@ -167,5 +167,24 @@ describe('HidApprovals of integrations', () => {
   it('rebuilds each key from the row when a file is read, so a hand-edited key grants nothing', () => {
     const parsed = parseHidApprovals(JSON.stringify({ version: 1, origins: { [LEDGER]: [{ key: 'forged', vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', approvedAt: 1 }] } }), INTEGRATION_SUBJECTS)
     expect(parsed.get(LEDGER)?.[0]?.key).toBe(integrationDeviceKey(NANO))
+  })
+})
+
+describe('integrationHidApprovals', () => {
+  const PRINCIPAL = 'integration:https://site.example#ledger'
+
+  it('keeps a private session in memory: it approves, writes no file, and a new store is empty', () => {
+    const folder = fileIn()
+    const privateStore = integrationHidApprovals(join(folder, '..'), true)
+    expect(privateStore.approve(PRINCIPAL, NANO)).toBe(true)
+    expect(privateStore.has(PRINCIPAL, integrationDeviceKey(NANO))).toBe(true)
+    expect(() => readFileSync(join(folder, '..', 'hid-integration-devices.json'), 'utf8')).toThrow()
+    expect(integrationHidApprovals(join(folder, '..'), true).list(PRINCIPAL)).toEqual([])
+  })
+
+  it('persists in a normal session', () => {
+    const folder = join(fileIn(), '..')
+    integrationHidApprovals(folder, false).approve(PRINCIPAL, NANO)
+    expect(integrationHidApprovals(folder, false).has(PRINCIPAL, integrationDeviceKey(NANO))).toBe(true)
   })
 })

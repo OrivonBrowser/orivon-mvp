@@ -23,7 +23,7 @@ export function deviceKey (device: HidDeviceInfo): string {
 /**
  * The key an integration's approval is stored under: vendor, the model (the product id's high byte) and serial number, never the
  * product name. A hardware wallet re-enumerates with another product id and name when the app on it opens, so `deviceKey` would
- * lose the approval mid-signing; the integration's declared filters still bound which devices can match at all (provisional, ADR-0068).
+ * lose the approval mid-signing; the integration's declared filters still bound which devices can match at all (provisional).
  */
 export function integrationDeviceKey (device: HidDeviceInfo): string {
   return JSON.stringify([device.vendorId, device.productId >> 8, device.serialNumber ?? ''])

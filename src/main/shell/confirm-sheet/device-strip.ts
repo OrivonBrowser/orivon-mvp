@@ -46,11 +46,15 @@ export interface DeviceStripDeps {
   readonly send: (message: object) => void
   /** Confirm's guard starts over. */
   readonly rearm: () => void
+  /** True once the wash behind the sheet has drawn: nothing is answered before, as with Confirm and Reject. */
+  readonly ready: () => boolean
 }
 
 export interface DeviceStrips {
   /** Opens the strip for the sheet shown under `id` and resolves to the id of the device connected, or null. Null at once when one is open or there is no device. */
   readonly open: (id: string, spec: DeviceChoice) => Promise<string | null>
+  /** The window or the panel moved under the pointer: the strip's guard starts over, as Confirm's does. */
+  readonly rearm: () => void
   /** A key pressed in the sheet: it restarts the strip's guard. */
   readonly key: (key: OverlayKey) => void
   /** True when `command` was one of the strip's: the page's report that it is drawn, or a press. */
@@ -84,6 +88,7 @@ export function createDeviceStrips (deps: DeviceStripDeps): DeviceStrips {
         deps.rearm()
       })
     },
+    rearm: () => { current?.gate.rearm() },
     key: (key) => { current?.gate.key(key) },
     request: (command) => {
       const drawn = drawnId(command)
@@ -94,7 +99,7 @@ export function createDeviceStrips (deps: DeviceStripDeps): DeviceStrips {
       const pick = asPick(command)
       if (pick === undefined) return false
       const held = current
-      if (held === null || held.id !== pick.id) return true
+      if (held === null || held.id !== pick.id || !deps.ready()) return true
       if (pick.button === 'cancel') {
         if (held.gate.reject() === 'answer') close(null)
       } else if (held.choices.has(pick.choice) && held.gate.confirm() === 'answer') {

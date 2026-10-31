@@ -2,6 +2,7 @@
 // "this site may use the device I picked". Read once, synchronously, into memory because the device permission
 // handler is synchronous. Disposable: plain JSON under userData, tied to nothing but Node.
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
@@ -191,4 +192,9 @@ export class HidApprovals {
       return false
     }
   }
+}
+
+/** The approvals of the integrations' own principals: a file under userData, or memory only for a private session, whose approvals end with it. */
+export function integrationHidApprovals (userDataPath: string, isPrivate: boolean): HidApprovals {
+  return new HidApprovals(isPrivate ? null : join(userDataPath, 'hid-integration-devices.json'), Date.now, INTEGRATION_SUBJECTS)
 }

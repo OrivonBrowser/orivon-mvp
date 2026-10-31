@@ -287,8 +287,7 @@ grant of its own, switched on its page: its approvals are filed under its princi
 so a tab of its site is never given a device it was; its hidden host lists the approved devices and cannot ask for
 one; its panel's `requestDevice()` is a guarded strip the shell draws in the confirmation sheet; and switching the
 grant off, or removing the Account, forgets the devices and ends the connection (`ADR-TBD`). WebUSB and Web Serial stay denied for every page, and so does any
-device an app's filters do not match. In this build the kind is declared in the contracts and the permission gate still denies every
-device, until the runtime that enforces the per-device question is built. `ADR-0040` keeps `subprocess` out: a
+device an app's filters do not match. `ADR-0040` keeps `subprocess` out: a
 ported app's native modules and child processes run as WebAssembly inside its own tab, where a
 WASI program's every file call is an `orivon.fs` call under the app's grants, and a WASI 0.2
 component's every socket an `orivon.net` call. That adds no threat row: each host translates and

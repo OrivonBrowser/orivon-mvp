@@ -18,7 +18,7 @@ import { createHidGate } from './hid-gate.js'
 import { forgetIntegrationDevicesWhenGrantEnds } from './hid-grant-watch.js'
 import { createIntegrationHid } from './hid-integration.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
-import { handleSelectHidDevice } from './hid-select.js'
+import { forgetRevokedDevice, handleSelectHidDevice } from './hid-select.js'
 import { createHidSiteAsker } from './hid-site-asker.js'
 
 export const installChoosers: ShellInstaller = {
@@ -115,12 +115,7 @@ export const installChoosers: ShellInstaller = {
         if (integrationSessionPrincipal(session) === undefined) handleSelectHidDevice(select, event, details, callback)
       })
       // `HIDDevice.forget()`: the page gives the device back, so the person's approval goes with it.
-      session.on('hid-device-revoked', (_event, details) => {
-        if (integrationSessionPrincipal(session) !== undefined) return
-        const device = hidInfoOf(details.device)
-        const origin = originFromUrl(details.origin ?? '')
-        if (device !== null && origin !== null) approvals.forget(origin, deviceKey(device))
-      })
+      session.on('hid-device-revoked', (_event, details) => { forgetRevokedDevice(approvals, integrationSessionPrincipal(session) !== undefined, details) })
     }
     app.on('session-created', attach)
     attach(electronSession.defaultSession)
