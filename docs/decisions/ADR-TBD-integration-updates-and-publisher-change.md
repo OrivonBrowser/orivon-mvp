@@ -21,12 +21,15 @@ Integrations keep their own look at the site that offered them.
   type under the same id asks again under its own name. An id the site added is offered through "Brings its own", never installed by
   an update.
 - **The install's refusals run again on the offered declaration.** A version that fails one (a reserved namespace, a bare code a
-  third party may not define, an egress-type ban, a cycle, a revoked declaration) is never offered.
+  third party may not define, an egress-type ban, a cycle, a revoked declaration) is never offered. An installed integration
+  that runs from the site's files and that the site no longer declares refuses the whole update: nothing declares how to test it
+  over the new files, so the person removes it first.
 - **One question for the site.** "Update <name>?" lists only what is new, under the name of the integration it belongs to, with
   "Keep the old version" and "Update". "Update" moves every installed integration of the site together, because they share one
   bundle; "Keep the old version" changes nothing, and is remembered for that version of that site only: a further move of the
-  name asks again, and the site's own update keeps a record of its own, so declining one never silences the other. A panel that is
-  closed answers nothing and asks again at the next look.
+  name asks again, and the site's own update keeps a record of its own, so declining one never silences the other. The record goes
+  with the site's last integration, with Delete and with Clear data. A panel that is closed answers nothing and asks again at the
+  next look.
 - **The move is all or nothing, in an order that leaves the least to mend.** The new files are fetched beside the pinned ones and
   every integration is checked on them first; the hosts of the site stop (a host of an integration of another type ends and its
   session is cleared, as a removal does); standards are replaced, and a code whose definition changed loses every grant on it; the
@@ -51,7 +54,9 @@ Integrations keep their own look at the site that offered them.
   so the router, the registry's providers and the launch of Background execution all skip it; its host is stopped and not started
   again; the health card reads "Needs your OK: new publisher" with Review and Remove. A record with no baseline, or one whose read
   could not be proven when the integration was added, is stopped at once as "publisher not recorded". A read that could not be proven
-  at a later look changes nothing.
+  at a later look stops nothing, and offers and moves nothing: the site's integrations stay as they are until a proven read
+  comes back, and an update the person pressed meanwhile is refused with a notice. A `.eth` name whose pointers no proving node
+  checked is not updated either. A private session runs the same look and records a stop in memory, and offers no version.
 - **Review records a read taken at that moment.** The question shows the account that was recorded and the one read now; once
   accepted, the read is taken again, and it is recorded only if it is the one the question showed. While no proven read can be taken
   the integration stays stopped and says why.
@@ -88,13 +93,16 @@ running behind a router that skips it.
   DNS name served under `ipns` is a notice and no defence: whoever can alter the answer on its way can also leave it as it was, or show the
   recorded key to this check and another to a load. A different key is handled as a proven change is, with the integration stopped
   until the person accepts, and the question names the key DNS gives and says DNS does not prove it. A lookup that fails or finds no
-  DNSLink changes nothing at a look, and stops an integration that is being added as "publisher not recorded". An `https` or `http`
+  DNSLink stops nothing at a look and pauses the site's updates, and stops an integration that is being added as "publisher not recorded". An `https` or `http`
   address, and a DNSLink that names content and no key, records `unobservable`. Such a site is not stopped while its DNSLink names no
   key; the DNSLink starting to name a key is a change, and stops it like any other.
 - **One bundle for each site.** The new files are pinned in place of the old, and the old tree stays beside them while a record
   names it; the hosts are stopped first, and every record of the site then switches in one write. A write the disk refuses, or a
   step that stops after the pin, puts the old tree back, so the records still name files that are held and the hosts start. The old
   tree takes disk room until the move completes or is undone.
+- **A name whose pointers cannot be proven is not updated.** A `.eth` name whose contenthash leads through a DNSLink, or whose
+  node cannot prove its answers, never has every pointer verified, so its integrations are not moved by an update: the person
+  removes them and adds them again, which asks the install's question.
 - **A version that asks for nothing more is not applied.** Its files do not move until a version that asks does, or a new
   integration of the site needs them (then the update is asked first, with no rows). A narrower or renamed declaration keeps the
   accepted snapshot.

@@ -32,6 +32,9 @@ import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
+/** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
+const CHECKPOINT_AGE: Rect = { x: 700, y: 645, width: 440, height: 30 }
+
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
 if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
@@ -184,7 +187,8 @@ for (const scheme of SCHEMES) {
         check('the order is one value and the button leads to Integrations', await settings.locator('#row-web3-load-order .value').count() === 1 && await settings.locator('#row-web3-load-order .lo-row').count() === 0)
         await state(check, app, `settings-web3-load-order-line-${scheme}`, {
           expected: 'orivon://settings/web3 is open with the row "Load sites from" at the top of the page: its help text, which says the order is set in Integrations, under Loading, and on the right one grey paragraph that names the sources in use, in order, separated by ", then " (starting "Site Owner Default, then Orivon\'s IPFS node" and ending "HTTPS The site\'s server"), written out whole over several lines with no ellipsis, and a button "Change in Integrations" beside it. No table of rows, no grips and no On / Ask / Off controls are drawn. The rows below (lookup service, your IPFS node, the Swarm switch) follow under it.',
-          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.'
+          action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Load sites from row to the top.',
+          ignore: [CHECKPOINT_AGE]
         })
       })
     } finally {

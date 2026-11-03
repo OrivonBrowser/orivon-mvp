@@ -110,7 +110,7 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
   // The grants that are not about the type itself read as their own sentence.
-  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID
+  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID || grant.own === true
   const message = own ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
   return {
     row: { kind: 'grant', item: index, grant },

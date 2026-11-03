@@ -17,6 +17,8 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `payments-subsystem.ts` | `createPaymentsServices`, `paymentsSubsystem`, `paymentsServices()`, and `providePaymentsEnvironment`, which `src/main/index.ts` calls once the shell exists with the test-network setting and the light client's host |
 | `facilitator-registry.ts` | `createFacilitatorRegistry`: the rows that are on, in the person's order; none in a private session |
 | `direct-transfer-source.ts` | the direct transfer's row and `FacilitatorSource` |
+| `payment-rules-store.ts` | `createPaymentRulesStore`: the rules a person sets per payment type, kept in `payments/rules.json` of the profile folder (memory only in a private session), and `parseRule`, which reads a rule back with only the fields this build knows |
+| `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
 | `holdings.ts` | `createHoldings`: balances read as `internal:payments` for the paying site; `firstHoldingsAccount` picks the Account the popover shows first |
@@ -52,7 +54,8 @@ executors of the direct transfer, of THORChain and of Uniswap and the ports they
 | `executors/thorchain-state.ts`, `executors/thorchain-ports.ts`, `executors/thorchain-router-ports.ts` | the state a THORChain leg keeps, the ports it adds to a payment's, and their wiring over the node standard |
 
 **What it depends on.** `src/payments/` (the planner and the direct transfer), `src/wallet/` (the pinned tokens, the encoders, the readers of a
-signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`) and the operation score lookup (`../browsing/operation-score.ts`).
+signed transaction and of a PSBT), the router's internal door, the wallet's readers (`../wallet/wallet-readers.ts`), the operation score lookup (`../browsing/operation-score.ts`), and the reader of the
+integrations stores' files (`../integrations/stored-file.ts`), which the rules file is read through, and `src/broker/adapters/atomic-write.ts` (the rules file).
 
 **What it must never import.** A site's grants: everything here runs as `internal:payments`, and a page can neither name that principal nor reach an
 executor, and it never reads `symbol()` or `decimals()` from a chain.
@@ -180,3 +183,10 @@ now pays less than the person confirmed. A router deposit is valid for ten minut
 refused when the wallet builds anything but the vault first, the one data output and the person's own change, when an input is not the person's own coin (THORChain refunds to the
 first input's address), or when the fee is below the rate THORChain asks.
 
+**The rules are the person's, kept apart from the registry.** The registry keeps which facilitators there are, their order and their switches; the rules
+for each payment type are another file, because a rule is not a row. `PaymentsServices.rules()` and `priority()` are what a ranking reads: the rules of the
+funds that leave, and the person's order of every facilitator row, on or off, so a facilitator turned on again takes the place it had. A rule is set or
+cleared one kind at a time (`ruleSettings.set`), and the answer is `saved`, `invalid` (a rule the store would not read back, a facilitator with no row,
+a fee limit of zero, a protocol no facilitator offers) or `not-saved`; nothing changes unless it is `saved`. A fee limit is always in dollars with up
+to two decimals and above zero, because a limit of zero would break every route (a transfer always costs something) and the rule fails closed.
+A private session has no stored rules and sets none: payments are not available there.

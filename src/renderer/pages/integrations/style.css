@@ -42,6 +42,20 @@
 .scores-header-text { min-width: 0; }
 .scores-header-title { color: var(--wink-strong); font-size: 14px; font-weight: 600; }
 .scores-header-detail { margin: 2px 0 0; color: var(--wink-dim); font-size: 13px; max-width: 560px; }
+/* The Payments list's rules: a card for each payment type, a line for each rule, with the chips of 'Only these facilitators' under its line. */
+.rules-intro { max-width: 640px; margin: 0 0 10px; }
+.rule-cards { display: grid; gap: 12px; }
+.rule-card { border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+.rule-card-title { margin: 0; padding: 10px 14px 8px; color: var(--wink-strong); font-size: 14px; font-weight: 600; }
+.rule-lines { list-style: none; margin: 0; padding: 0; }
+.rule-line { display: grid; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--wborder); }
+.rule-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rule-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.rule-limit { width: 84px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.rule-protocol { width: auto; min-width: 120px; }
+.rule-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rule-note { font-size: 12.5px; }
+.payments-private { margin-top: 22px; }
 .group { margin-top: 22px; }
 .group-head { margin-bottom: 8px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; }
 .group-foot { margin-top: 6px; }
@@ -77,6 +91,7 @@
 .row-name { overflow: hidden; color: var(--wink-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .row-name:hover { text-decoration: underline; }
 .row-origin { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-verified { color: var(--wok-text); font-size: 12.5px; }
 .row-health { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
 .row-health > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-filter { justify-self: start; align-items: center; gap: 6px; margin-top: 4px; color: var(--wink-dim); font-size: 12.5px; }

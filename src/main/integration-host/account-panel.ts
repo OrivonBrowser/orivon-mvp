@@ -1,7 +1,7 @@
-// Which Account's panel a confirmation may draw, read fresh from the registry and the record of what the person accepted. Only the
-// Account that signs gets a body, and only while its origin holds nothing an Account's origin may not: keys on this computer or on a
-// device with a network, a code used or a second reach beside them; keys held elsewhere with a reach beyond the one transport the
-// Account names. Anything else draws the shell's own body. No Electron, so the rules run under plain vitest.
+// Which Account's panel a confirmation, or the person setting the Account up, may draw, read fresh from the registry and the record of
+// what the person accepted. Only an Account gets a body, and only while its origin holds nothing an Account's origin may not: keys on
+// this computer or on a device with a network, a code used or a second reach beside them; keys held elsewhere with a reach beyond the
+// one transport the Account names. Anything else draws the shell's own body. No Electron, so the rules run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../contracts/index.js'
@@ -75,4 +75,17 @@ export function accountPanelOf (registry: Registry, body: { readonly origin: str
   if (!originAllowsPanel(declaration, declarationsOf(entries, body.origin))) return null
   const partition = hostPartition(body.origin, declaration.id)
   return partition === null ? null : { principal, origin: body.origin, declarationId: declaration.id, name: declaration.name, url: `${body.origin}${body.path}`, partition }
+}
+
+/**
+ * The panel of the installed Account the registry calls `id`, for the person to open outside a signature (its setup): the Account that
+ * `accountPanelOf` would find for the page it declares, so it has the same refusals, and null when it declares no panel.
+ */
+export function setupPanelOf (registry: Registry, id: string): AccountPanel | null {
+  for (const entry of registry.entries()) {
+    if (entry.builtIn || entry.id !== id || entry.origin === undefined || entry.declaration?.type !== 'account' || entry.declaration.panel === undefined) continue
+    const path = entryCanonicalPath(entry.origin, entry.declaration.panel)
+    return path === null ? null : accountPanelOf(registry, { origin: entry.origin, path })
+  }
+  return null
 }

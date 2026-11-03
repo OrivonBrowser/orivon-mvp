@@ -1,6 +1,6 @@
 // What the Integrations page may ask of the registry: the rows with their groups, and the changes a person makes to
 // them (move, switch, make default, go back to the built-in, remove, add from a site), whether the Web3 Score providers
-// are mixed and whether each one's block list is used. Every request is data from a
+// are mixed and whether each one's block list is used, and the rules a person sets for each payment type. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
@@ -11,6 +11,7 @@ import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState }
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
+import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -24,7 +25,8 @@ import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
-import { defaultHealth, pageList, withBlockLists } from './page-rows.js'
+import { isVerifiedImplementation } from '../../integrations/grant-record.js'
+import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 
 /** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
@@ -66,6 +68,8 @@ export interface IntegrationsDomainDeps {
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the dashboard a new tab opens, after the question an integration dashboard needs. Without it a dashboard is chosen like any exclusive row. */
   readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the Crypto that answers its coin, after the question an installed Crypto needs. Without it a Crypto is chosen like any exclusive row. */
+  readonly useCrypto?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -77,10 +81,17 @@ export interface IntegrationsDomainDeps {
     readonly has: (id: string) => boolean
     readonly open: (id: string, caller: InternalCaller) => Promise<DomainReply>
   }
+  /** The setup of an installed Account that declares a panel: how many accounts it lists now (null when this window offers no setup), and opening its panel in a sheet over the page that asked. Without it the page offers none. */
+  readonly accountSetup?: {
+    readonly accounts: (id: string) => Promise<number | null>
+    readonly open: (id: string, caller: InternalCaller) => DomainReply
+  }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
   readonly libraries?: LibrariesFacts
+  /** The rules a person sets for each payment type. Without it the Payments list has none. */
+  readonly paymentRules?: PaymentRulesSettings
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
 }
@@ -167,7 +178,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
             canFindSource: deps.findSource !== undefined
           }
         case 'list': {
-          const listed = pageList(service.entries(), deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf)
+          const entries = service.entries()
+          const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
+          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf), (id) => verified.has(id))
           return { ...(deps.scoreFilters === undefined ? listed : withBlockLists(listed, deps.scoreFilters)), ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }) }
         }
         case 'setScoreMix': {
@@ -182,6 +195,17 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           // Only a Web3 Score provider's row has a block list.
           if (!service.entries().some((row) => row.id === id && row.type === 'web3-score')) return reply('unknown-entry')
           return deps.scoreFilters.set(id, on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
+        case 'paymentRules':
+          return deps.paymentRules === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, rules: deps.paymentRules.rules(), shielding: deps.paymentRules.shielding() }
+        case 'setPaymentRule': {
+          // Payments are not available in a private window, so a rule set there would be for nothing.
+          if (service.privateSession) return reply('private-session')
+          if (deps.paymentRules === undefined) return { ok: false, reason: 'unavailable' }
+          // Clearing a rule is said as `rule: null`; a request with no `rule` at all is a malformed one, not a clearing.
+          if (request.rule === undefined) return INVALID
+          const changed = deps.paymentRules.set(request.paymentType, request.kind, request.rule === null ? undefined : request.rule)
+          return changed === 'saved' ? { ok: true } : changed === 'invalid' ? INVALID : reply('not-saved')
         }
         case 'move': {
           const ref = refOf(request)
@@ -215,6 +239,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const state = request.state
           const row = findEntry(service.entries(), ref)
           if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const bundledId = builtInExtensionIdOf(row)
@@ -247,6 +272,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees the whole list of what is installed, so choosing one asks first.
           if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          // An installed Crypto decides what is signed for every site, so making one the default asks first.
+          if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {
@@ -326,6 +353,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
           if (deps.runner === undefined) return { ok: false, reason: 'unavailable' }
           return await deps.runner.open(request.id, caller)
+        }
+        case 'setup':
+          return isText(request.id, MAX_ID_LENGTH) ? { ok: true, accounts: await deps.accountSetup?.accounts(request.id) ?? null } : INVALID
+        case 'openSetup': {
+          if (!isText(request.id, MAX_ID_LENGTH)) return INVALID
+          if (deps.accountSetup === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.accountSetup.open(request.id, caller)
         }
         case 'findSource': {
           // The type must be one a site can be loaded from, since the page's word is all main has for it.

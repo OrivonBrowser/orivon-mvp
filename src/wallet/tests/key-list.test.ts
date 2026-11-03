@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keyListCovers, keyListMatches, keyListsOverlap, parseKeyPattern, parsePath, parseTemplate, pathForIndex } from '../key-list.js'
+import { keyListCovers, keyListMatches, keyListsOverlap, parseKeyPattern, parsePath, parseTemplate, pathForIndex, templatesCollide } from '../key-list.js'
 import { READ_PATH_SPELLINGS, REFUSED_PATH_SPELLINGS } from './path-spellings.js'
 
 /** [key list, path, matches]. The mnemonic Account's `m/{*}` must reach every coin's subtree. */
@@ -197,5 +197,41 @@ describe('parseTemplate and pathForIndex', () => {
     const path = pathForIndex(plain, 12)
     expect(keyListMatches(['m/44\'/60\'/0\'/0/{0-*}'], path ?? '')).toBe(true)
     expect(parsePath(path ?? '')).toEqual([{ index: 44, hardened: true }, { index: 60, hardened: true }, { index: 0, hardened: true }, { index: 0, hardened: false }, { index: 12, hardened: false }])
+  })
+})
+
+describe('templatesCollide', () => {
+  const templateOf = (text: string): NonNullable<ReturnType<typeof parseTemplate>> => {
+    const template = parseTemplate(text)
+    if (template === null) throw new Error(`template not read: ${text}`)
+    return template
+  }
+  /** [one template, another, whether they hand two different indexes one path]. */
+  const CASES: ReadonlyArray<readonly [string, string, boolean]> = [
+    // the same slot in the same place: one path is always the same index on both, which a single counter keeps with one group
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/0\'/0/{i}', false],
+    // the built-in lists meet at index 0 of both, and an index belongs to one group
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/{i}\'/0/0', false],
+    ['m/44\'/60\'/{i}\'/0/0', 'm/44\'/60\'/0\'/0/{i}', false],
+    // different depth, different literal, different hardening: no common path
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/0\'/{i}', false],
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/0\'/1/{i}', false],
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/61\'/0\'/0/{i}', false],
+    ['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/0\'/0/{i}\'', false],
+    ['m/44\'/60\'/0\'/1/{i}', 'm/44\'/60\'/{i}\'/0/0', false],
+    // index 0 of one is index 1 of the other: two groups would share the address
+    ['m/44\'/60\'/1\'/0/{i}', 'm/44\'/60\'/{i}\'/0/0', true],
+    ['m/44\'/60\'/{i}\'/0/0', 'm/44\'/60\'/1\'/0/{i}', true],
+    ['m/44\'/60\'/{i}\'/0/5', 'm/44\'/60\'/0\'/0/{i}', true]
+  ]
+  it.each(CASES)('%s against %s: %s', (one, other, collide) => {
+    expect(templatesCollide(templateOf(one), templateOf(other))).toBe(collide)
+  })
+
+  it('finds the path both give, for the fixture list that meets the Ledger Live path', () => {
+    const custom = templateOf('m/44\'/60\'/1\'/0/{i}')
+    const ledger = templateOf('m/44\'/60\'/{i}\'/0/0')
+    expect(pathForIndex(custom, 0)).toBe(pathForIndex(ledger, 1))
+    expect(templatesCollide(custom, ledger)).toBe(true)
   })
 })

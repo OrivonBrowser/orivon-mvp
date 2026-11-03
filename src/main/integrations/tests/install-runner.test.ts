@@ -343,3 +343,56 @@ describe('adding a name resolver for a namespace that is not routed yet', () => 
     expect(made.asked).toHaveLength(1)
   })
 })
+
+describe('a link scheme the site offers', () => {
+  const handler = { type: 'link-scheme', id: 'torrents', name: 'Torrent handler', schemes: ['magnet'] } as const
+
+  it('arrives idle beside the built-in Ask each time, which stays the one in use', async () => {
+    const made = rig({ site: { integrations: [handler] } })
+    // The install gate refuses the type while this build cannot run it; the runner's own rule is proved with the gate left out.
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true })
+
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#torrents`] })
+
+    const rows = made.integrations.entries().filter((entry) => entry.type === 'link-scheme' && entry.key === 'magnet')
+    expect(rows.map((entry) => [entry.builtIn, entry.state])).toEqual([[true, 'on'], [false, 'idle']])
+    expect(rows.find((entry) => entry.builtIn)?.name).toBe('Ask each time')
+  })
+
+  it('is refused while this build cannot run its type, and nothing is written', async () => {
+    const made = rig({ site: { integrations: [handler] } })
+
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['not-runnable'])
+    expect(made.integrations.entries().filter((entry) => entry.type === 'link-scheme')).toEqual([])
+  })
+})
+
+describe('the question about replacing a Crypto', () => {
+  // A Crypto for a coin the wallet does not run is let in by the test build's gate seam and tested as any module, which is all the question needs.
+  const crypto = { type: 'crypto', id: 'test-crypto', name: 'Test Crypto', codes: ['XMR_0_1', 'XMR_0_2'], entry: 'crypto.html' } as const
+  const files = { 'crypto.html': '<!doctype html>' }
+
+  it('is asked once for each code of an added Crypto, after the write', async () => {
+    const made = rig({ site: { integrations: [crypto], files } })
+    const replaceOffer = vi.fn(async (_rows: readonly { id: string, key: string }[]) => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#test-crypto`)).toBe(true) })
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true, replaceOffer })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(replaceOffer).toHaveBeenCalledOnce()
+    expect(replaceOffer.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#test-crypto`, key: 'XMR_0_1' }, { id: `${ORIGIN}#test-crypto`, key: 'XMR_0_2' }])
+  })
+
+  it('is not asked for an integration of another type, nor when the install is refused', async () => {
+    const other = rig({ site: { integrations: [scoreDeclaration()] } })
+    const none = vi.fn(async () => undefined)
+    await createInstallRunner({ ...other.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    const refused = rig({ site: { integrations: [crypto], files } })
+    await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    expect(none).not.toHaveBeenCalled()
+  })
+
+  it('still reports the install as done when the question cannot be shown', async () => {
+    const made = rig({ site: { integrations: [crypto], files } })
+    const runner = createInstallRunner({ ...made.deps, skipRunnableGate: true, replaceOffer: async () => { throw new Error('no window') } })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#test-crypto`] })
+  })
+})

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { setState } from '../../../integrations/registry-edit.js'
+import type { Integration } from '../../../contracts/index.js'
+import { makeDefault, setState } from '../../../integrations/registry-edit.js'
+import { ORIGIN, installed } from '../../integrations/tests/support.js'
 import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletService } from '../wallet-service.js'
 import { createWalletEvents } from '../wallet-events.js'
@@ -80,5 +82,35 @@ describe('the lists a caller may choose', () => {
     ])
     expect((await fixture.service.usableLists('ETH_0_1')).map((list) => [list.id, list.isDefault])).toEqual([['builtin:eth-metamask', true], ['builtin:eth-ledger-live', false], ['builtin:eth-legacy', false]])
     expect(BTC_CRYPTO_ID).toBe('builtin:orivon-bitcoin')
+  })
+})
+
+describe('the lists the person installed', () => {
+  const declaration: Integration = { type: 'address-list', id: 'mine', name: 'Mine', codes: ['ETH_0_1'] }
+  const id = `${ORIGIN}#mine`
+
+  it('give a caller the address at the template the list described, once the list is the default', async () => {
+    const fixture = await walletFixture()
+    fixture.integrations.install(installed(declaration, 'ETH_0_1'))
+    fixture.integrations.change((entries) => makeDefault(entries, { id, key: 'ETH_0_1' }))
+    const offered = { id, code: 'ETH_0_1', label: 'Mine', kind: 'derivation' as const, pathTemplate: 'm/44\'/60\'/0\'/1/{i}' }
+    const service = createWalletService({
+      entries: () => fixture.integrations.entries(),
+      accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }],
+      triage: fixture.triage,
+      kindOf: () => undefined,
+      events: createWalletEvents(),
+      installed: async () => ({ cryptos: [], lists: [offered] })
+    })
+    expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/1/0', listId: id } })
+    expect((await service.usableLists('ETH_0_1')).map((list) => [list.id, list.isDefault])).toContainEqual([id, true])
+  })
+
+  it('are not offered when the installed list answers nothing', async () => {
+    const fixture = await walletFixture()
+    fixture.integrations.install(installed(declaration, 'ETH_0_1'))
+    fixture.integrations.change((entries) => makeDefault(entries, { id, key: 'ETH_0_1' }))
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [], lists: [] }) })
+    expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/0/0' } })
   })
 })

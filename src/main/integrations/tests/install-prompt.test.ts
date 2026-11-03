@@ -170,6 +170,28 @@ describe('the question of a third-party Account', () => {
   })
 })
 
+describe('the question of a third-party Crypto', () => {
+  const crypto: PromptItem = {
+    id: 'https://crypto.example#test-nostr',
+    name: 'Test Nostr',
+    type: 'crypto',
+    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }],
+    uses: [],
+    titles: {},
+    conformance: undefined
+  }
+
+  it('says what the Crypto answers for every site as a sentence of its own, at a high level, with no type before it', () => {
+    const { question } = describeInstall(model([crypto]))
+    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs', risk: 'high', fixed: true })
+  })
+
+  it('keeps the type before the words of a grant that is not a sentence of its own', () => {
+    const list: PromptItem = { ...crypto, type: 'address-list', grants: [{ id: 'address-list', risk: 5, words: 'Chooses the addresses your sites see', optional: false }] }
+    expect(describeInstall(model([list])).question.choices?.[0]?.message).toBe('Address list: chooses the addresses your sites see')
+  })
+})
+
 describe('the connection of a network node', () => {
   const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
 
