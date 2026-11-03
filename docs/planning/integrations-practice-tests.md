@@ -4528,4 +4528,15 @@ PT-FX-65-1  A site with an address of its own cannot have the main address's coi
   Failure:   A signature returned to the page with the address of its own: another address's coins were spent under its request
   Evidence:  The two pages' console output and a screenshot of the sheet in step 4
   Status:    open
+
+PT-FX-65-2  A Nostr relay login and an HTTP login say where they work, on a real relay and a real HTTP service
+  Added:     2026-11-03, FX-65, branch wip/int-FX-65
+  Check:     That the sheet for a kind 22242 event names its relay and the sheet for a kind 27235 event names its method and address, that a login event without them reads as unreadable, and that a relay and a file service that require the login accept the signature when the person confirms
+  Why here:  The unit specs read the event bytes; only a real NIP-42 relay and a NIP-98 service show that what the sheet names is what the service takes the login for
+  Setup:     A normal window on a throwaway profile with a Nostr identity; a test page that calls NOSTR_0_1.signEvent; a NIP-42 relay the tester runs and a NIP-98 file service the tester runs, each on a name the tester controls
+  Steps:     1. From the page, request a kind 22242 event for the relay's challenge and read the sheet. 2. Confirm and let the page authenticate. 3. Request a kind 27235 event for a POST to the service and read the sheet. 4. Confirm and let the page upload a file. 5. Request a kind 22242 event with no relay tag and another with two relay tags, and read each sheet
+  Expected:  Step 1: the sheet names the relay and the tone is high. Step 3: the sheet reads an HTTP login with the method and the address. Steps 2 and 4: the services accept the login. Step 5: both sheets read as unreadable and severe
+  Failure:   A login sheet that does not name its relay or its address: the person cannot tell which service the key logs into
+  Evidence:  A screenshot of each sheet and the services' logs of the accepted logins
+  Status:    open
 ````
