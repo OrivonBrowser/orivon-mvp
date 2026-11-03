@@ -26,6 +26,12 @@ describe('whether a question is answered without being drawn', () => {
     expect((await connect.offer(SITE, 'shop.example', [...WALLET_ROWS, { code: 'MYSTERY_0_1', group: undefined }], UNLOCKED))?.silent).toBe(false)
   })
 
+  it('is, for a Level 4 site, also when the connect rides a read-only network row, and not when that row asks for more than a read', async () => {
+    const { connect } = await connected()
+    expect((await connect.offer(SITE, 'shop.example', [{ code: 'ETH_0_1', group: 'addresses' }, { code: 'ETH_NET_0_1_READONLY', group: 'read' }], UNLOCKED))?.silent).toBe(true)
+    expect((await connect.offer(SITE, 'shop.example', [{ code: 'ETH_0_1', group: 'addresses' }, { code: 'ETH_NET_0_1_READONLY', group: 'other' }], UNLOCKED))?.silent).toBe(false)
+  })
+
   it('is not for a site the score does not unlock, or while the person has the rule off', async () => {
     const { connect } = await connected()
     expect((await connect.offer(SITE, 'shop.example', WALLET_ROWS, { unlock: false, autoConnectOn: true }))?.silent).toBe(false)

@@ -20,6 +20,8 @@ interface World {
   readonly held: Set<string>
   readonly asks: Array<{ codes: readonly string[], groups: readonly string[] }>
   readonly calls: Array<{ code: string, fn: string, args: readonly unknown[] }>
+  /** The question places held now (a notice open). */
+  readonly holds: number
   readonly abandon: AbortController
   readonly tools: CompatTools
 }
@@ -30,6 +32,8 @@ interface WorldOptions {
   readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
   readonly held?: readonly string[]
   readonly key?: string
+  /** Another question of the frame is open, so the notice cannot take its place. */
+  readonly questionOpen?: boolean
 }
 
 const row = (group: string): string => `NOSTR_0_1/${group}`
@@ -48,7 +52,7 @@ function worldOf (options: WorldOptions = {}): World {
   const held = new Set<string>(options.held ?? [])
   const key = options.key ?? KEY
   const abandon = new AbortController()
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], abandon, tools: undefined as unknown as CompatTools }
+  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], holds: 0, abandon, tools: undefined as unknown as CompatTools }
   world.tools = {
     abandoned: abandon.signal,
     caller: { window: () => undefined, stillOn: () => true, id: options.tab ?? 'tab' },
@@ -66,6 +70,7 @@ function worldOf (options: WorldOptions = {}): World {
       if (fn === 'nip44Decrypt') return 'the plain text'
       return null
     },
+    holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
     revoke: () => false
   }
   return world
@@ -320,6 +325,25 @@ describe('a window with no Account', () => {
       expect(world.asks).toEqual([])
       expect(world.calls).toEqual([])
     }
+  })
+
+  it("holds the frame's question place while the notice is open, and gives it back when it closes", async () => {
+    let close: () => void = () => {}
+    const { handle } = handlerOf({ provided: () => false, notice: async () => { await new Promise<void>((resolve) => { close = resolve }) } })
+    const world = worldOf()
+    const pending = handle(ORIGIN, { method: 'signEvent', params: [EVENT] }, world.tools)
+    await settle()
+    expect(world.holds).toBe(1)
+    close()
+    await pending
+    expect(world.holds).toBe(0)
+  })
+
+  it('shows no notice while another question of the frame is open, as a window with an Account would not', async () => {
+    const { handle, noticed } = handlerOf({ provided: () => false })
+    const world = worldOf({ questionOpen: true })
+    expect(await handle(ORIGIN, { method: 'getPublicKey' }, world.tools)).toMatchObject({ ok: false })
+    expect(noticed).toEqual([])
   })
 
   it('hands the notice the signal of the request, so a page that left withdraws it', async () => {

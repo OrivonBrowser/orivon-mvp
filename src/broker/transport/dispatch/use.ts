@@ -1,7 +1,7 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, CodeGrantCaller, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, UseCall, UseCtx } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
@@ -54,7 +54,7 @@ export async function dispatchUse (
 const asking = new WeakMap<object, Set<string>>()
 
 /** Takes the one place a frame has for a principal's open question; `limit` while it holds it. The release frees it once the asker has settled. */
-function openQuestion (frame: object | null, principal: string): () => void {
+export function openQuestion (frame: object | null, principal: string): () => void {
   if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
   const held = asking.get(frame) ?? new Set<string>()
   if (held.has(principal)) throw fail('limit', 'a question is already open for this page')
@@ -64,15 +64,14 @@ function openQuestion (frame: object | null, principal: string): () => void {
 }
 
 /**
- * Asks once for every code that needs it, then answers one entry per code asked, in order. Nothing is learned from a
- * provider before the person answers, and a code that has no handle for any reason is `null` (the same for a code nobody
- * defines, a code nobody provides and a code the person already declined): only a fresh Not now is `denied`, and after it
- * nothing more is asked of the visit. One frame has one question open at a time, and holds its place until the asker settles
+ * Asks once for every code that needs it and records the answer, then returns the plan it was made from. Nothing is learned from a
+ * provider before the person answers. One frame has one question open at a time, and holds its place until the asker settles
  * even when the request's own budget has run out, so the asker must settle when `abandoned` aborts. An answer is recorded only
  * if the page that asked is still on its origin when it arrives: a person who answered looking at another page granted nothing.
- * An extension is never asked here: it asked for its codes at install, so a code it holds no group of is `null` for it as for a page the person declined.
+ * A fresh Not now is `denied`, and after it nothing more is asked of the visit. An extension is never asked here: it asked for its
+ * codes at install. `orivon.pay` asks for its right through this too (./pay.ts), so the question is the same one.
  */
-export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+export async function askForCodes (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<CodeGrantPlan> {
   const plan = broker.use.plan(origin, params.codes, params.groups)
   if (plan.unasked && principalKind(origin) !== 'extension') {
     const ask = ctx?.askCodeGrant
@@ -90,6 +89,15 @@ export async function request (broker: Broker, origin: string, params: UseReques
     broker.use.grant(origin, plan, answer, { declineLeftOff: true, ...(answer.givenUnder === undefined ? {} : { givenUnder: answer.givenUnder }) })
     if (answer.decision === 'not-now') throw fail('denied', 'the request was declined')
   }
+  return plan
+}
+
+/**
+ * Answers one entry per code asked, in order, after `askForCodes`. A code that has no handle for any reason (nobody defines it, nobody
+ * provides it, or the person already declined it) is `null`, the same for all three, so a repeat tells a page nothing a first answer did not.
+ */
+export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+  const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,

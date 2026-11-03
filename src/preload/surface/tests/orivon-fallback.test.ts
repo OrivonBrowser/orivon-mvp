@@ -167,9 +167,10 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       trust: { websiteScore: AnyCall }
       net: { lookup: AnyCall }
       use: AnyCall
+      pay: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, site, fs, id, secrets, trust, net, use, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, net, use, pay, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
       app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }),
@@ -181,6 +182,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       trust.websiteScore('ipfs://bafy'),
       net.lookup({ hostname: 'x.example' }),
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
+      pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),
       web.openContext('https://example.com'), web.setEmbedScript('x')
     ]
 

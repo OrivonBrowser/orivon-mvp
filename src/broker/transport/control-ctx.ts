@@ -4,6 +4,7 @@
 import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
 import type { CompatReply, CompatRequest } from './compat-validation.js'
+import type { PayCtx } from './pay-host.js'
 
 /**
  * What `app.requestGrant`'s own dialog needs to know about the calling tab
@@ -83,6 +84,8 @@ export interface CompatTools {
   readonly holds: (code: string, group: string) => boolean
   /** The ordinary code-grant question (`use.request`): asks for the groups of the codes the person has not yet answered. Rejects as `use.request` does; says nothing of what was answered. */
   readonly ask: (codes: readonly string[], groups: readonly string[]) => Promise<void>
+  /** Takes the frame's one place for an open question, as `ask` does while it waits, for a notice the shim shows in its stead; `limit` while another question holds it. Returns the release. */
+  readonly holdQuestion: () => () => void
   /** One call of a function of a granted code, as the origin's own `use.call`. */
   readonly call: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown>
   /** Takes one group of a code back from the origin. */
@@ -103,4 +106,4 @@ export interface CompatCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & CompatCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx

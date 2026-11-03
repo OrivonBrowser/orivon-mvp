@@ -1,7 +1,7 @@
 // compat.ethereum over the control channel: the shape checked before anything runs, the handler reached only through main's context,
 // and the handler's reach limited to the sending origin's own question and calls. The wallet's mapping is main's (src/main/wallet/compat-ethereum.ts).
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createUseCapability } from '../../capabilities/use.js'
@@ -9,7 +9,7 @@ import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import type { CodeGrantAnswer, CodeGrantCaller, UseCall } from '../../use-contracts.js'
 import { handleControlRequest } from '../ipc.js'
 import type { CompatHandler, CompatTools, ControlCtx } from '../control-ctx.js'
-import { dispatchCompat } from '../dispatch/compat.js'
+import { COMPAT_ASK_MS, dispatchCompat } from '../dispatch/compat.js'
 import type { CompatControlMethod } from '../dispatch/compat.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker } from './ipc.test-helpers.js'
 
@@ -162,6 +162,67 @@ describe('the handler\'s reach', () => {
     await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
 
     expect(outcomes).toEqual(['limit'])
+  })
+
+  it('holds the frame\'s question place for a notice: a use.request meanwhile gets limit, and a held place refuses the hold', async () => {
+    const w = world()
+    let close: () => void = () => {}
+    let held: () => void = () => {}
+    const ctx = ctxWith({
+      askCodeGrant: async () => allow('ETH_0_1', ['addresses']),
+      handler: async (_origin, _request, tools) => {
+        held = tools.holdQuestion()
+        await new Promise<void>((resolve) => { close = resolve })
+        held()
+        return { ok: true, result: null }
+      }
+    })
+    const frame = frameFor(APP)
+    const notice = handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ETH_0_1'] }), w.transport, undefined, ctx)).toMatchObject({ ok: false, code: 'limit' })
+    close()
+    await notice
+    expect(await handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ETH_0_1'] }), w.transport, undefined, ctx)).toMatchObject({ ok: true })
+  })
+
+  it('refuses the hold with limit while a use.request question of the frame is open', async () => {
+    const w = world()
+    let answer: (a: CodeGrantAnswer) => void = () => {}
+    const open = new Promise<CodeGrantAnswer>((resolve) => { answer = resolve })
+    const outcomes: string[] = []
+    const ctx = ctxWith({
+      askCodeGrant: async () => await open,
+      handler: async (_origin, _request, tools) => {
+        try { tools.holdQuestion()() } catch (error) { outcomes.push((error as { code: string }).code) }
+        return { ok: true, result: null }
+      }
+    })
+    const frame = frameFor(APP)
+    const asking = handleControlRequest(w.broker, frame, envelope('use.request', { codes: ['ETH_0_1'] }), w.transport, undefined, ctx)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    await handleControlRequest(w.broker, frame, ethereum({ method: 'x' }), w.transport, undefined, ctx)
+    answer(allow('ETH_0_1', ['addresses']))
+    await asking
+    expect(outcomes).toEqual(['limit'])
+  })
+
+  it('cuts a shim\'s question at COMPAT_ASK_MS on its own clock, before the request\'s budget runs out', async () => {
+    const w = world()
+    const clocks: number[] = []
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => { clocks.push(ms); return AbortSignal.abort() })
+    try {
+      const ctx = ctxWith({
+        askCodeGrant: async (_origin, _plan, _caller, signal) => await new Promise<CodeGrantAnswer>((_resolve, reject) => { if (signal.aborted) reject(new Error('aborted')) }),
+        handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code) })
+      })
+      const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 240_000), w.transport, undefined, ctx)
+      expect(clocks).toContain(COMPAT_ASK_MS)
+      expect(response).toMatchObject({ ok: true, result: { result: 'denied' } })
+    } finally {
+      timeout.mockRestore()
+    }
   })
 
   it('calls a function of a granted code as the origin and refuses one it was not granted, without reaching the router', async () => {

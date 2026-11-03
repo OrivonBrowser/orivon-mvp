@@ -89,10 +89,15 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
     if (tools.abandoned.aborted || missing().length > 0) throw declined()
   }
 
-  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no. */
+  /** The notice a window with no Account shows, closed by the person; then the decline a page reads from a person who said no. It takes the place a question would, so a page cannot tell this window from one with a wallet by what happens beside it. */
   async function available (origin: string, tools: CompatTools): Promise<void> {
     if (deps.provided(origin)) return
-    await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+    const release = tools.holdQuestion()
+    try {
+      await deps.notice(deps.whyUnavailable(), origin, tools.caller, tools.abandoned)
+    } finally {
+      release()
+    }
     throw declined()
   }
 
