@@ -5,6 +5,9 @@
 /** The codes a site connection is made of. Everything else a site asks for, a network or a store of files included, is asked. */
 export const WALLET_CONNECT_CODES: ReadonlySet<string> = new Set(['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
 
+/** The read-only network codes a connect may ask beside the wallet's own: reading the chain changes nothing and spends nothing, so it does not put the question to the person. */
+const READ_ONLY_NETWORK: ReadonlyMap<string, string> = new Map([['ETH_NET_0_1_READONLY', 'read'], ['BTC_NET_0_1_READONLY', 'read']])
+
 export const isWalletConnectCode = (code: string): boolean => WALLET_CONNECT_CODES.has(code)
 
 export type ConnectDecision = 'silent' | 'prompt'
@@ -37,10 +40,10 @@ export interface AskedRow {
 }
 
 /**
- * Whether a question could be answered without being shown: it has rows, and each is a group of a wallet code. A single row of any
- * other code (a broadcast, a store of files, a code no module describes) puts the whole question to the person, because one
+ * Whether a question could be answered without being shown: it has rows, and each is a group of a wallet code or the read group of
+ * a read-only network code. A single row of any other code (a broadcast, a store of files, a code no module describes) puts the whole question to the person, because one
  * answer names every row it grants.
  */
 export function onlyWalletRows (rows: readonly AskedRow[]): boolean {
-  return rows.length > 0 && rows.every((row) => row.group !== undefined && isWalletConnectCode(row.code))
+  return rows.length > 0 && rows.every((row) => row.group !== undefined && (isWalletConnectCode(row.code) || READ_ONLY_NETWORK.get(row.code) === row.group))
 }

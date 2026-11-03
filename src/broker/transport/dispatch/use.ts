@@ -54,7 +54,7 @@ export async function dispatchUse (
 const asking = new WeakMap<object, Set<string>>()
 
 /** Takes the one place a frame has for a principal's open question; `limit` while it holds it. The release frees it once the asker has settled. */
-function openQuestion (frame: object | null, principal: string): () => void {
+export function openQuestion (frame: object | null, principal: string): () => void {
   if (frame === null) throw fail('denied', 'no authenticated origin for this frame')
   const held = asking.get(frame) ?? new Set<string>()
   if (held.has(principal)) throw fail('limit', 'a question is already open for this page')
