@@ -298,7 +298,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     }),
     pages: pagesDomain(services.windows),
     passwords: passwordsDomainFor(services),
-    wallet: walletDomainFor(ctx),
+    wallet: walletDomainFor(ctx, services),
     extensions: extensionsDomain({
       extensions,
       prefs: extensions.prefs,
