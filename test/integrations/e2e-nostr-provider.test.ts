@@ -351,7 +351,8 @@ it('[app:id-request-identity-follows-the-site-switch] a switch on the site\'s pa
   expect(await identity(where, 'closed')).toEqual({ ok: true, value: 'pending' })
 
   // The key taken back as well: every call and `closed` read the grant as gone, and the provider is asked again.
-  expect(await usesPage('public-key')).toEqual(['public-key off', 'sign off'])
+  // A popover opened afterwards lists what is still held and the key's row, and no longer the right that was taken back before.
+  expect(await usesPage('public-key')).toEqual(['public-key off'])
   expect(await identity(where, 'publicKey')).toEqual({ ok: false, code: 'revoked' })
   expect(await identity(where, 'signEvent', EVENT)).toEqual({ ok: false, code: 'revoked' })
   expect(await identity(where, 'closed')).toEqual({ ok: true, value: 'rejected:revoked' })
