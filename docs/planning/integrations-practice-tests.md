@@ -2703,6 +2703,19 @@ PT-S5-16-2  Light and dark themes: the wallet popover reads well in every state
 
 ### S5-17b Accounts, Crypto and Address-list views in orivon://integrations; the three types
 
+````
+PT-S5-17b-1  A third-party Crypto installed beside the built-in reads Idle, and Make default swaps them
+  Added:     2026-10-31, S5-17b, branch wip/int-S5-17b
+  Check:     That after a third-party Crypto for Bitcoin is installed from a real site (S6-05), orivon://integrations lists it under Crypto as Idle beside the built-in one, which reads Default, that Make default asks the replace question before it swaps them, that Back to built-in returns the built-in one to Default, and that the Accounts and Address lists views read right in the same profile in a normal window and in a private one
+  Why here:  The end-to-end specs seed the third-party Crypto into the registry and press the buttons; only a real site's Crypto, installed through the real install sheet, shows that the row's words, the question and the order of the rows read right to a person who did not write them, and only a person reading the page in a private window judges that the missing built-in Account is explained
+  Setup:     The branch's build on a fresh profile with a working system keyring; a Web3site of the tester's own that offers a Crypto for BTC_0_1 and an Account, served from a loopback port and installed through Add from a site; a private window on the same profile
+  Steps:     1. Open orivon://integrations, then Crypto, and read the Bitcoin group. 2. Press Make default on the installed Crypto and read the question; answer it, then read the group again. 3. Press Back to built-in twice. 4. Open Accounts and read each row, then press Manage in Wallet on Main account. 5. Open Address lists and press Make default on the second Ethereum list. 6. Open a private window, then orivon://integrations and Accounts, and read the page; turn Allow in private windows on for the Main account in a normal window, open a new private window and read it again
+  Expected:  Step 1: Orivon Bitcoin reads Built in and Default; the installed one names its site and reads Idle beside Make default; there is no Back to built-in. Step 2: the question names what changes before anything does; after the answer the installed one reads Default and the built-in one Idle, with Back to built-in under the group. Step 3: the built-in one reads Default again. Step 4: Main account reads Recovery phrase on this computer and Built in with a health dot, the installed Account reads where its keys live and its site and has no Manage in Wallet, and the button opens orivon://wallet at the accounts. Step 5: that list reads Default and the first one offers Make default. Step 6: the first private window shows the Main account row reading Not available in a private window with the line that says where to turn it on; the second shows the row with Manage in Wallet
+  Failure:   A swap with no question; two rows reading Default in one group; a Main account row that is missing in a private window without a word; Manage in Wallet on an Account the wallet does not hold; a row whose words overlap or are cut
+  Evidence:  A screenshot of the Bitcoin group before and after the swap, of the Accounts list in each window, and of the question
+  Status:    open
+````
+
 ### S5-18 orivon://wallet page part 2: address lists, address groups, connections, signing log
 
 ### S5-19 PASSWORD_0_1 over a built-in vault Account wrapping PasswordVault
@@ -3056,6 +3069,30 @@ PT-S8-05a-1  A real THORNode BTC -> ETH quote matches the THORChain explorer
 ````
 
 ### S8-05b THORChain facilitator: BTC <-> ETH/USDC legs, deposit executors, router decoder, mock
+
+````
+PT-S8-05b-1  A small real THORChain swap from Bitcoin to Ether with the owner's funds
+  Added:     2026-10-31, S8-05b, branch wip/int-S8-05b
+  Check:     That a swap of a small amount of Bitcoin for Ether, made through the browser's own THORChain leg, deposits to the vault THORChain lists at that moment with the memo the browser wrote, that the Ether arrives at the address given with at least the least amount the sheet showed, and that the leg is called done only after that payout is on the Ethereum chain
+  Why here:  The unit tests and the end-to-end spec read a THORNode mock and chains of their own; only the real network shows whether the vault, the memo form, the minimum amounts and the confirmation times are the ones THORChain keeps today, and whether a deposit made this way is swapped and paid out at all. It spends real money, which no automatic run may
+  Setup:     A build of this branch with the built-in Account holding a few thousand satoshis more than THORChain's minimum for the pair (the quote shows it), a second Ethereum address of the tester's own as the payee, a page of the tester's own that asks the browser to pay in Ether (the payment sheet needs a site to be the payer), the light client on, and the THORChain explorer open in an ordinary browser. Use the smallest amount the sheet allows and no more than the tester can lose
+  Steps:     1. Ask for a payment in Ether to the payee and read the sheet: the route through THORChain, its custody and who can stop it, the time it expects and the least Ether it pays out. 2. Press Pay, read the signature sheet for the Bitcoin transaction and Confirm. 3. In the explorer find the transaction and read its outputs: the vault, the memo and the change. 4. Watch the swap in the explorer until it is paid out, and read the browser's state of the payment as it goes. 5. Open the payee's address on an Ethereum explorer and find the payout. 6. Repeat once with the Bitcoin amount just under THORChain's stated minimum and read the sheet before Pay
+  Expected:  Step 1: a swap leg held by the network, with the time and the least payout THORChain's own quote gives for the same moment. Step 2: the sheet names the site and shows the vault as the address paid. Step 3: output 0 is the vault the explorer lists, one data output carries a memo that begins =:ETH.ETH: with the payee's address and a limit, and the change returns to the tester. Step 4: the payment stays paying until the payout is on Ethereum. Step 5: a payment of at least the least amount shown. Step 6: no route is offered, or the sheet says why
+  Failure:   A vault that is not the one the explorer lists: the vaults were cached or taken from the quote. A memo with an affiliate or a limit of 0: the memo was not the browser's own. A payment called done before the Ethereum payout exists: done was taken from THORNode's word. The deposit refunded: the memo, the dust threshold or the limit is wrong for the live network, and the explorer says which
+  Evidence:  The sheet of step 1, the Bitcoin transaction and the explorer's page for the swap, the Ethereum payout transaction, and the browser's log of the payment
+  Status:    open
+
+PT-S8-05b-2  The pinned router and the layout of its events are the ones on mainnet
+  Added:     2026-10-31, S8-05b, branch wip/int-S8-05b
+  Check:     That the router address pinned for Ethereum mainnet is the one THORChain lists in its inbound addresses today, that a real past Ether deposit to it reads in the signature sheet as a deposit to THORChain with the destination, limit and expiry the explorer shows for that swap, and that the Deposit and TransferOut events of real transactions read to the amounts and memos the explorer shows
+  Why here:  The decoder and the event reader were written to the router's published source and tested with the same layouts; the router address could not be read from THORNode, and no real transaction could be fetched, from the machine this package was built on. Only a real transaction shows that the pinned address is live and that a real payout is read as one
+  Setup:     A computer with a network; an ordinary browser on the THORChain explorer and on an Ethereum explorer; a scratch spec that is not committed, importing readThorchainRouterCall from src/wallet/eth/decoders/thorchain-router.ts and readTransferOut and readDepositEvent from src/wallet/eth/thorchain-calls.ts. The raw transaction and receipt of a recent swap into Ether and of one from Ether, taken from an Ethereum node of the tester's choice
+  Steps:     1. Open https://thornode.ninerealms.com/thorchain/inbound_addresses and read the router of the ETH entry; compare it with THORCHAIN_ROUTERS. 2. Take a past Ether to Bitcoin deposit to that router, pass its to, value and input to readThorchainRouterCall and compare the headline and rows with the swap's page in the explorer. 3. Take the receipt of a recent swap into Ether and pass each log of the router to readTransferOut, and compare the amount, the payee and the memo with the explorer. 4. Do the same with the receipt of the deposit of step 2 and readDepositEvent. 5. Change one byte of the memo in the call of step 2 and read it again
+  Expected:  Step 1: the same address, with the same capitals as the pinned one or the same bytes. Step 2: the headline names the destination Bitcoin address of the swap and the rows show its limit and its expiry. Step 3: the amount is the swap's payout in the token's own units, the payee is the swap's destination, and the memo is OUT: and the id of the deposit in capitals. Step 4: the vault, the asset, the amount and the memo of the deposit. Step 5: the rows change with the byte, and a memo that is no swap reads with its raw text and no destination
+  Failure:   A different router in step 1: the pin is out of date and every Ethereum leg is refused or read as an unknown contract. A log that reads as nothing in step 3 or 4: the event layout is not the one the live router emits. A memo whose id is lower case or has 0x: the leg would never be called done
+  Evidence:  The router addresses of step 1, and for each step the reading beside the explorer's page
+  Status:    open
+````
 
 ### S8-06 Boltz quoting: BOLT11 decoder, BOLTZ_NET_0_1 JSON module and node, swap-tree
 

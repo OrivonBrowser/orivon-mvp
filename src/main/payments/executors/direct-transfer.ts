@@ -24,12 +24,12 @@ export interface PaymentPorts {
 export interface DirectExecutorDeps {
   readonly now: () => number
   readonly testNetworks: () => boolean
-  /** The count of nonces to share with another executor that signs from the same addresses. */
-  readonly nonces?: NonceLedger
   /** Whether a mainnet receipt can be proven: the built-in light client is on. */
   readonly receiptsProvable: () => boolean
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => PaymentPorts
+  /** The ledger of nonces the person's addresses are signed with; every executor that signs for the same addresses shares one. */
+  readonly nonces?: NonceLedger
 }
 
 /** A service that did not answer is a leg that did not start, whatever the service said. */

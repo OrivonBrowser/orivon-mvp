@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { emptyTriageState } from '../../../wallet/address-groups.js'
@@ -39,10 +40,11 @@ function services (over: Partial<PaymentsOptions> = {}) {
 }
 
 describe('the payments services', () => {
-  it('ships the direct transfer and then Uniswap as built-in rows of the payment type, on from the first start', () => {
+  it('ships the direct transfer, THORChain and then Uniswap as built-in rows of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows).toEqual([
       { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0 },
+      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0 },
       { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0 }
     ])
   })
@@ -96,6 +98,7 @@ describe('the payments services', () => {
     for (const call of r.asked) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })
     expect(r.services.supportedAssets().map((entry) => entry.asset.asset)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)?.id).toBe('direct-transfer')
+    expect(r.services.executorFor(THORCHAIN_ID)?.id).toBe('thorchain')
     expect(r.services.executorFor('builtin:other')).toBeUndefined()
   })
 
@@ -119,6 +122,7 @@ describe('the payments services', () => {
     expect(r.services.supportedAssets()).toEqual([])
     expect(await r.services.holdings(SITE)).toEqual([])
     expect(r.services.executorFor(DIRECT_TRANSFER_ID)).toBeUndefined()
+    expect(r.services.executorFor(THORCHAIN_ID)).toBeUndefined()
     expect(r.asked).toEqual([])
   })
 
