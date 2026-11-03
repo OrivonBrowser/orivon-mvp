@@ -640,6 +640,7 @@ the page started has `orivon.pay` too: its call reaches the page's own `orivon.p
 click, still recent, and the Worker's handle carries the payment's `id`, `status()`, `close()` and a `done` and `closed`
 that settle in the Worker when the page's do. A payment asked for from an app's hidden child host is answered
 `'unavailable'` by the browser, with no sheet and no tab's click, for the host is no tab.
+A child that a page-local Worker or thread starts runs as a local Worker of it, so its `orivon.pay` reaches the page's like that Worker's own call does.
 
 ### `window.orivonIntegration`: the other side of `orivon.use`
 

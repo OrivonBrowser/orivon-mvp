@@ -256,7 +256,7 @@ describe('orivon.pay is started by the person and bound to the site the browser 
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it('refuses a Worker\'s payment that comes long after the click, and draws nothing', async () => {
+  it('[app:pay-from-a-worker] refuses a Worker\'s payment that comes long after the click, and draws nothing', async () => {
     const { app, chrome } = await launchShell()
     const site = await startAppServer(await workerPayScripts())
     try {
