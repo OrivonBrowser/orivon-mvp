@@ -9,7 +9,7 @@ import type { IntegrationsService } from '../../integrations/integrations-servic
 import { profile } from '../../integrations/tests/support.js'
 import { HELIOS_ID } from '../../integrations/builtins/network-nodes.js'
 import { BUILTIN_ROW_PROVIDERS } from '../../standards/builtin-providers/builtin-connection.js'
-import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, WALLET_LISTS, accountSource } from '../builtins.js'
+import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
 
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
 const env = { modules: OFFICIAL_MODULES }
@@ -18,7 +18,7 @@ const accountRows = (service: IntegrationsService): string[] => service.entries(
 describe('the built-in Account row', () => {
   it('is one valid row of the Account type, named for the person, listed once among what the build ships', () => {
     const rows = accountSource()
-    expect(rows).toEqual([{ builtIn: true, id: 'builtin:orivon-mnemonic', type: 'account', key: 'account', name: 'Main account (this computer)', installedAt: 0 }])
+    expect(rows).toEqual([{ builtIn: true, id: 'builtin:orivon-mnemonic', type: 'account', key: 'account', name: 'Main account (this computer)', note: 'Recovery phrase on this computer', installedAt: 0 }])
     expect(MNEMONIC_ACCOUNT_ID).toBe('builtin:orivon-mnemonic')
     expect(MNEMONIC_ACCOUNT_NAME).toBe('Main account (this computer)')
     expect(add([], rows[0] as (typeof rows)[number]).ok).toBe(true)
@@ -112,6 +112,14 @@ describe('the built-in Cryptos and Address lists', () => {
       ['builtin:btc-bip84', 'on'], ['builtin:btc-bip86', 'on'], ['builtin:btc-bip84-testnet', 'off'], ['builtin:btc-bip86-testnet', 'off'], ['builtin:btc-bip84-regtest', 'off'], ['builtin:btc-bip86-regtest', 'off']
     ])
     expect(WALLET_LISTS.map((list) => list.id).sort()).toEqual(service.entries().filter((entry) => entry.type === 'address-list').map((entry) => entry.id).sort())
+  })
+
+  it('words each list by its path, with the index as i', () => {
+    const words = Object.fromEntries(addressListSource().map((list) => [list.id, list.note]))
+    expect(words['builtin:eth-metamask']).toBe("m/44'/60'/0'/0/i")
+    expect(words['builtin:eth-ledger-live']).toBe("m/44'/60'/i'/0/0")
+    expect(Object.values(words).every((note) => note !== undefined && !note.includes('{'))).toBe(true)
+    expect(addressListSource()).toHaveLength(WALLET_LISTS.length)
   })
 
   it('stays registered in a private session, which holds no Account', () => {
