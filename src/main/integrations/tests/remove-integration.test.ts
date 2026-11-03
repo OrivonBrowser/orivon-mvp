@@ -6,6 +6,7 @@ import { addWidget } from '../../../integrations/registry-edit.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import { removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
+import { createUpdateKept } from '../update-kept.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { builtIn } from './support.js'
@@ -94,6 +95,24 @@ describe('removing an installed integration', () => {
     warn.mockRestore()
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     expect(made.ledger.granted(principalOf('search'))).toEqual([])
+  })
+
+  it('forgets the version of the site that was kept with the last integration of the site, and not before', async () => {
+    const made = await installed('search', 'score')
+    const updateKept = createUpdateKept({ userData: undefined, log: () => {} })
+    updateKept.keep(ORIGIN, 'root-1')
+    expect((await removeIntegration({ ...depsOf(made), updateKept }, SEARCH)).ok).toBe(true)
+    expect(updateKept.has(ORIGIN, 'root-1')).toBe(true)
+    expect((await removeIntegration({ ...depsOf(made), updateKept }, `${ORIGIN}#score`)).ok).toBe(true)
+    expect(updateKept.has(ORIGIN, 'root-1')).toBe(false)
+  })
+
+  it('keeps the version that was kept when the removal does not go through', async () => {
+    const made = await installed('search')
+    const updateKept = createUpdateKept({ userData: undefined, log: () => {} })
+    updateKept.keep(ORIGIN, 'root-1')
+    expect(await removeIntegration({ ...depsOf(made, async () => { throw new Error('still running') }), updateKept }, SEARCH)).toEqual({ ok: false, reason: 'host-running' })
+    expect(updateKept.has(ORIGIN, 'root-1')).toBe(true)
   })
 
   it('asks about the kept files of nothing it does not remove', async () => {

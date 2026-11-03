@@ -58,7 +58,7 @@ export type ReviewOutcome =
   | { readonly outcome: 'changed' }
 
 export interface IntegrationUpdates {
-  /** Looks at the integrations installed from `origin`: their publisher first, then the version the name leads to. */
+  /** Looks at the integrations installed from `origin`: their publisher first, then the version the name leads to. A publisher that cannot be proven pauses the look (`none`); a private session only stops. */
   check: (origin: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<UpdateOutcome>
   /** The origins that have an integration installed, for the watch. */
   origins: () => readonly string[]
